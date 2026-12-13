@@ -15,6 +15,14 @@ function Frame({ value, hint = false, skin = 'belt' }: {
   </div>;
 }
 
+// Two five-dot constellations, with the middle dot added last for four.
+const dice = [[4], [0,8], [0,4,8], [0,2,6,8], [0,2,4,6,8]];
+function Stars({ value }: { value: number }) {
+  return <div className="star-pair">{frame(value).map((n,i) =>
+    <div key={i}>{(dice[n-1] ?? []).map(cell =>
+      <i key={cell} style={{gridArea: `${1 + Math.floor(cell / 3)} / ${1 + cell % 3}`}}>✦</i>)}</div>)}</div>;
+}
+
 type Props = {
   question: Question;
   onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
@@ -33,16 +41,20 @@ export function Mission({ question: q, onSolve, onMiss, voiceAllowed, reduced }:
   const [hint, setHint] = useState<string | null>(null);
   const [wrong, setWrong] = useState<string[]>([]);
   const readyAt = useRef(Infinity);
+  const [showStars, setShowStars] = useState(false);
   const [bonus, setBonus] = useState(0);
   const [traceAttempt, setTraceAttempt] = useState(0);
 
   useEffect(() => {
     const timer = setTimeout(() => { readyAt.current = performance.now(); setLocked(false); }, 250);
-    return () => clearTimeout(timer);
+    const flash = setTimeout(() => setShowStars(true), 850);
+    return () => { clearTimeout(timer); clearTimeout(flash); };
   }, []);
 
   const feedback = q.kind === 'count' || q.kind === 'pods' || q.kind === 'load'
     ? numberFeedback(q.value)
+    : q.kind === 'complement' ? `${10-q.value} と ${q.value} で 10！`
+    : q.kind === 'teens' ? `10 と ${q.value-10} で ${q.value}！`
     : q.kind === 'word' ? `${[...q.value].join('・')}！ シンカトレイン、はっしん！`
       : q.kind === 'trace' ? `ピカーン！ 「${q.value}」の ビームパーツ かんせい！`
         : `「${q.value}」を キャッチ！`;
@@ -86,7 +98,9 @@ export function Mission({ question: q, onSolve, onMiss, voiceAllowed, reduced }:
     }
     if (choice === q.value) solve();
     else {
-      const message = q.kind === 'count' || q.kind === 'pods'
+      const message = q.kind === 'complement' ? 'あいている ところを かぞえよう！'
+        : q.kind === 'teens' ? 'きんの 10 に あおを たそう！'
+        : q.kind === 'count' || q.kind === 'pods'
         ? q.value > 5 ? `おしい！ うえは 5こ、したは ${q.value - 5}こ だよ！` : 'おしい！ ひかる コアを もういちど みよう！'
         : `おしい！「${q.value}」を さがそう！`;
       retry(message, String(choice));
@@ -112,10 +126,16 @@ export function Mission({ question: q, onSolve, onMiss, voiceAllowed, reduced }:
     <div className="mission-body">
       <div className="mission-main">
         <div className="question-bar"><span className="picot" aria-hidden="true">●</span><h1>{q.prompt}</h1></div>
+        {(q.kind === 'complement' || q.kind === 'teens') && <div className="ten-panel">
+          {q.kind === 'teens' && <><div><b>10</b><Frame value={10}/></div><b>＋</b></>}
+          <div><b>{q.kind === 'teens' ? 'バラ' : 'あと ？こ'}</b>
+            <Frame value={q.kind === 'teens' ? q.value - 10 : answer ? 10 : 10 - q.value} hint={!!hint}/></div>
+        </div>}
         {(q.kind === 'count' || q.kind === 'load') && <div className="belt">
           <div className="belt-label">{q.skin === 'belt' || q.kind === 'load' ? 'カイザードライバー' : q.skin === 'bit' ? 'プラズマビット' : 'シンカトレイン'}</div>
           <div className="turbine"><b>{answer ? q.value : q.kind === 'load' ? progress : '✦'}</b></div>
-          <Frame value={q.kind === 'load' ? progress : q.value} skin={q.kind === 'load' ? 'belt' : q.skin} hint={!!hint}/>
+          {q.constellation && showStars && !hint ? <Stars value={q.value}/> :
+          <Frame value={q.kind === 'load' ? progress : q.value} skin={q.kind === 'load' ? 'belt' : q.skin} hint={!!hint}/> }
         </div>}
         {q.kind === 'pods' && <div className="number-display" aria-hidden="true">{q.value}</div>}
         {q.kind === 'read' && <div className="letter-display" aria-hidden="true">

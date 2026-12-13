@@ -11,7 +11,7 @@ describe('ロボとセーブ', () => {
   it('v1の所持品、装備、名前、学習履歴、設定、進捗を引き継ぐ', () => {
     const disk = storage();
     const current = updateName(newSave(), 'ゆうAた');
-    const { capsuleGauge, duplicateStreak, reducedFx, stars, eyeBreak, stampDays, setPity, ...v1 } = current;
+    const { collected, capsuleGauge, duplicateStreak, reducedFx, stars, eyeBreak, stampDays, setPity, ...v1 } = current;
     const old = { ...v1, known: ['ゆ', 'た'], numbers: { 7: 2 }, read: { ゆ: 2 }, trace: { た: 1 },
       energy: 91, stamps: 2, plays: 12, cardCount: 6, limit: 5, sound: false, voice: false, bgm: .2, se: .6,
       owned: [...v1.owned, 'head:2', 'wing:3', 'weapon:3', 'shield:3', 'color:5'],
@@ -60,7 +60,7 @@ describe('ロボとセーブ', () => {
   });
 });
 
-it('v2から所持パーツ・★・装備・学習データをv3へ移行する', () => {
+it('v2から所持パーツ・★・装備・学習データをv4へ移行する', () => {
   const disk = storage();
   const { eyeBreak, stampDays, setPity, ...v2 } = updateName(newSave(), 'はる');
   const old = {

@@ -4,7 +4,7 @@ import { missingParts, setParts, sets, type Series } from './sets';
 export type PartStars = 1 | 2 | 3 | 4;
 export type SetPity = Partial<Record<Series['id'], number>>;
 type Inventory = { owned: string[]; stars: Record<string, PartStars>; duplicateStreak: number; setPity?: SetPity };
-export type CapsuleKind = 'standard' | 'express' | 'legend';
+export type CapsuleKind = 'standard' | 'boss' | 'express' | 'legend';
 export type CapsuleDrop = Part & { stars: PartStars; isNew: boolean; upgraded: boolean; kind: CapsuleKind; bonusColor?: Part };
 const tiers = [
   { rarity: 'silver', weight: 65 },
@@ -22,6 +22,12 @@ export function drawCapsule(previous: Inventory, random: () => number = Math.ran
   const expressRarity = kind === 'express' ? (random() < .7 ? 'gold' : 'rainbow') : undefined;
   let part = due?.missing[0];
   let bonusColor: Part | undefined;
+  if (kind === 'boss' && !part) {
+    const fresh = featuredParts.filter(candidate => unowned.includes(candidate));
+    const pool = fresh.length ? fresh : sets.flatMap(setParts).filter(candidate => unowned.includes(candidate));
+    const candidates = pool.length ? pool : featuredParts.length ? featuredParts : sets.flatMap(setParts);
+    part = candidates[Math.floor(random() * candidates.length)];
+  }
   if (kind === 'legend') {
     const heads = sets.flatMap(series => setParts(series).slice(0, 1));
     part ??= featuredParts.find(candidate => candidate.category === 'head' && unowned.includes(candidate))

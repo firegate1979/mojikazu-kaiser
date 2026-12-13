@@ -8,7 +8,7 @@ import * as curriculum from './learning/curriculum';
 
 vi.mock('./audio/sound', () => ({ sound: {
   configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(),
-  stopLaser: vi.fn(), music: vi.fn(), effect: vi.fn(),
+  stopLaser: vi.fn(), music: vi.fn(), effect: vi.fn(), chargePower: vi.fn(),
 } }));
 vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ onSolve, next, finish, index }: {
   onSolve: (first: boolean, energy: 2) => void; next: () => void; finish: () => void; index: number;
@@ -56,6 +56,7 @@ function reachMovie(mode = 'かず チャージ') {
 function reachCapsules(mode = 'かず チャージ') {
   reachMovie(mode);
   click('スキップ');
+  if (mode.includes('パトロール')) click('カプセルへ');
   expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
 }
 
@@ -121,6 +122,50 @@ describe('カプセルとフィニッシュ', () => {
     click('もういっかい！');
     expect(container.textContent).toContain('テスト解答 1');
     expect(readSave().stamps).toBe(6);
+  });
+});
+
+describe('そうじゅう', () => {
+  const tick = (ms:number) => act(()=>vi.advanceTimersByTime(ms));
+  it('合体から変形・反射・連打・時間満了で1回だけカプセルへ', ()=>{
+    reachMovie('きょうの パトロール');
+    tick(8050);
+    const pilot=container.querySelector('[data-screen="pilot"]')!;
+    click('へんけい！');
+    tick(200);
+    expect(pilot.getAttribute('data-form')).toBe('train');
+    click('ロボに');
+    expect(pilot.getAttribute('data-form')).toBe('robot');
+    click('バリア');
+    expect(pilot.querySelector('.hex')).toBeTruthy();
+    tick(900);
+    expect(pilot.querySelector('.orb.return')).toBeTruthy();
+    tick(500);
+    click('ひっさつ チャージ');
+    click('ひっさつ チャージ');
+    click('ひっさつ こうせん');
+    expect(pilot.textContent).toContain('★★');
+    tick(1500);
+    expect(pilot.getAttribute('data-action')).toBe('beam');
+    tick(980);
+    tick(60000-4080);
+    expect(pilot.getAttribute('data-action')).toBe('victory');
+    tick(1250);
+    expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
+    expect(readSave()).toMatchObject({distance:1,stamps:1,plays:1});
+  });
+  it('テスト操縦は目安だけ消費し、スキップ後のタイマーを破棄する', ()=>{
+    persist({...newSave(),stamps:2});
+    startApp();
+    click('ロボ かいぞう');
+    click('テストそうじゅう');
+    click('おわる');
+    click('きちに かえる');
+    click('ロボ かいぞう');
+    click('あした パトロール');
+    tick(65000);
+    expect(container.querySelector('[data-screen="hangar"]')).toBeTruthy();
+    expect(readSave()).toMatchObject({distance:0,stamps:2,tests:1,plays:0,stampDays:0});
   });
 });
 

@@ -4,6 +4,125 @@ import { newSave, saveKey } from '../src/game/save';
 import { setParts, sets } from '../src/game/sets';
 import { strokes } from '../src/learning/strokes';
 
+test('Phase 2C 路線とボス5問・操縦・図鑑・成長', async ({ page, browserName }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
+  const data = newSave();
+  data.distance = 39;
+  data.numbers = { 0: 2 }; // The last review question should exercise the timed 1–10 metric.
+  data.focus = 'read';
+  data.voice = false;
+  data.robot.emblem = '7';
+  data.robot.color = 1;
+  data.collected = Array.from({length:32}, (_,i)=>i).filter(i=>i!==26);
+  await page.addInitScript(({key, data, ios}) => {
+    localStorage.setItem(key, JSON.stringify(data));
+    if (ios) {
+      Object.defineProperty(navigator, 'platform', {value:'MacIntel'});
+      Object.defineProperty(navigator, 'maxTouchPoints', {value:5});
+      Object.defineProperty(navigator, 'vibrate', {value:undefined});
+    }
+    if (typeof AudioParam === 'undefined') return;
+    const original = AudioParam.prototype.setValueAtTime;
+    AudioParam.prototype.setValueAtTime = function(v,t) {
+      // D4, the first melody note of the boss track.
+      if (Math.abs(v-293.665)<.01) document.documentElement.dataset.bossNote = 'yes';
+      return original.call(this,v,t);
+    };
+  }, { key:saveKey, data, ios:browserName === 'webkit' });
+  const shot = (name:string) => page.screenshot({path:info.outputPath(name+'.png'),scale:'css'});
+  await page.goto('/');
+  await applySafeArea(page);
+  await tap(page,'はっしん');
+  await verifyLayout(page,'home');
+  await tap(page,'マップ');
+  await verifyLayout(page,'map',true);
+  await expect(page.locator('.stops .tap')).toHaveCount(40);
+  await page.locator('.stops .tap').last().scrollIntoViewIfNeeded();
+  await shot('map');
+  await page.locator('.stops .tap').last().tap();
+  await expect(page.locator('html')).toHaveAttribute('data-music','boss');
+  if (await page.evaluate(()=>typeof AudioContext !== 'undefined')) {
+    await expect(page.locator('html')).toHaveAttribute('data-boss-note','yes');
+  }
+  await expect(page.locator('.battle-barriers i')).toHaveCount(5);
+  for (const [i,kind] of ['complement','teens','read','word','count'].entries()) {
+    const q = screen(page,kind);
+    await expect(q).toBeVisible();
+    await verifyLayout(page,kind);
+    if (i<2) await shot(kind);
+    const value = kind==='word' ? await q.locator('.word-display').getAttribute('aria-label')
+      : kind==='read' ? await q.locator('.letter-display strong').textContent()
+      : String(kind==='complement' ? 10-await readFrame(q) : await readFrame(q));
+    for (const answer of kind==='word' ? [...value!] : [value!]) {
+      await pressAnswer(q.locator('.choice[aria-label="'+answer+'"], .choice:has(input[aria-label="'+answer+'"])'));
+    }
+    await verifyLayout(page,kind);
+    await expect(page.getByLabel('バリア のこり '+(4-i)+'まい')).toBeVisible();
+  }
+  await tap(page,'ひっさつ ビーム');
+  await tap(page,'スキップ');
+  const pilot = screen(page,'pilot');
+  await expect(pilot).toBeVisible();
+  const checkPilot = async () => {
+    for (const control of await pilot.locator('.pilot-top, .pilot-stage, .pilot-pad .tap, .pilot-call').all()) {
+      await expect(control).toBeInViewport({ratio:.99});
+      expect(await control.evaluate(n=>n.scrollWidth<=n.clientWidth+1 && n.scrollHeight<=n.clientHeight+1)).toBe(true);
+    }
+  };
+  await checkPilot();
+  await expect(pilot.locator('.robot text')).toHaveText('7');
+  const field = pilot.locator('.flight-zone');
+  const box = (await field.boundingBox())!;
+  await field.tap({position:{x:box.width*.42,y:box.height*.8}});
+  await expect(pilot).toHaveAttribute('data-action','dash');
+  await pilot.locator('.flight-zone').tap({position:{x:60,y:24}});
+  await expect(pilot).toHaveAttribute('data-action','jump');
+  await pilot.locator('.target-tap').tap();
+  await expect(pilot).toHaveAttribute('data-action','attack');
+  await pilot.locator('.pilot-pad .tap').first().tap();
+  await tap(page,'バリア');
+  await expect(pilot.locator('.hex')).toBeVisible();
+  await shot('barrier');
+  await expect(pilot).toHaveAttribute('data-counters','1');
+  await tap(page,'へんけい');
+  await expect(pilot.locator('.train text')).toHaveText('7');
+  await expect(pilot).toHaveAttribute('data-action','idle');
+  await expect(pilot.locator('.train')).toBeInViewport({ratio:.99});
+  await shot('train');
+  await tap(page,'ロボに');
+  await expect(pilot).toHaveAttribute('data-form','robot');
+  for (let n=0;n<3;n++) await tap(page,'ひっさつ こうせん');
+  await expect(pilot).toHaveAttribute('data-action','beam');
+  await shot('pilot');
+  await expect(pilot).toHaveAttribute('data-action','idle');
+  await tap(page,'カプセルへ');
+  await expect(screen(page,'capsule')).toHaveAttribute('data-kind','boss');
+  await page.locator('.back').tap();
+  await tap(page,'ずかん');
+  await verifyLayout(page,'book',true);
+  await expect(page.locator('.book-card')).toHaveCount(32);
+  await expect(page.locator('.book-card.medal')).toHaveCount(8);
+  await page.locator('.book-card').nth(26).tap();
+  await expect(page.getByRole('status')).toContainText('ギャラクシオン');
+  await expect(page.getByRole('status')).toBeInViewport({ratio:1});
+  await shot('book');
+  await page.locator('.back').tap();
+  await page.locator('.gear').tap();
+  const [a,b]=(await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
+  await page.locator('#gate-answer').fill(String(a*b));
+  await tap(page,'ひらく');
+  await verifyLayout(page,'settings',true);
+  await expect(page.locator('.quick-grid progress')).toHaveCount(10);
+  await shot('parent');
+  const saved = await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),saveKey);
+  expect(saved.distance).toBe(40);
+  expect(saved.stamps).toBe(1);
+  expect(Object.values(saved.quick)).toEqual([expect.objectContaining({seen:1})]);
+  expect(errors).toEqual([]);
+});
+
 const tap = (page: Page, text: string) => page.locator('.tap').filter({ hasText: text }).first().tap();
 const screen = (page: Page, name: string) => page.locator(`[data-screen="${name}"]`);
 

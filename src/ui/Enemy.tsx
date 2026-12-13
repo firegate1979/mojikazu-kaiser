@@ -1,3 +1,4 @@
+import { cards, isBoss } from '../game/routes';
 const monsters = [
   { name: 'モヤモン', body: '#a27be9', belly: '#dfbafb', crest: 'M24 53Q3 43 18 29Q25 9 47 26Q54 7 67 24Q92 11 98 38L103 56Z' },
   { name: 'キラゴン', body: '#4fc8a4', belly: '#c1f7a5', crest: 'M21 54 15 27 36 33 42 11 60 27 76 11 83 33 106 26 100 55Z' },
@@ -6,8 +7,11 @@ const monsters = [
 ] as const;
 
 export function Enemy({ variant, miss, purified }: { variant: number; miss: number; purified: boolean }) {
-  const { name, body, belly, crest } = monsters[variant % monsters.length];
+  const { body, belly, crest } = monsters[variant % monsters.length];
+  const name = cards[variant][1];
+  const boss = isBoss(variant);
   return <svg className="enemy" viewBox="0 0 120 106" role="img" aria-label={name} data-purified={purified || undefined}>
+    <g style={{ filter: `hue-rotate(${Math.floor(variant/4)*49}deg)` }}>
     <ellipse cx="60" cy="94" rx="47" ry="8" fill="#100d31" stroke="#b693ff55"/>
     <g className={miss ? 'enemy-tease' : undefined} key={miss} stroke="#271747" strokeWidth="3" strokeLinejoin="round">
       <path d={crest} fill={belly}/>
@@ -19,6 +23,8 @@ export function Enemy({ variant, miss, purified }: { variant: number; miss: numb
       <path className="enemy-tongue" d="M56 76Q64 74 69 78V85Q64 94 58 87Z" fill="#ff759e" strokeWidth="2"/>
       <path d="M30 66h5m50 0h5" stroke={belly} strokeWidth="4" strokeLinecap="round"/>
     </g>
+    </g>
+    {boss && <path d="M39 27L32 6L50 15L60 2L70 15L88 6L81 27Z" fill="#ffd658" stroke="#682743" strokeWidth="3"/>}
     <circle data-anchor="enemy" cx="60" cy="55" r="0"/>
   </svg>;
 }

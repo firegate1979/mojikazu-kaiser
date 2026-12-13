@@ -1,11 +1,13 @@
 import { Voice } from './voice';
 
-export type Music = 'base' | 'sortie';
-type Effect = 'charge' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch'
+export type Music = 'base' | 'sortie' | 'boss';
+type Effect = 'shield' | 'goo' | 'charge' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch'
   | 'horn' | 'rail' | 'clank' | 'bigclank' | 'boost' | 'kiran'
   | 'slash' | 'thrust' | 'drill' | 'cannon' | 'funnel' | 'crack' | 'purify' | 'capsuleTap' | 'capsuleOpen';
 type Note = [number, number, number, OscillatorType?, number?];
 const effects: Record<Effect, Note[]> = {
+  shield: [[1319,0,.21,'triangle',2100],[2093,.045,.27],[2637,.08,.32]],
+  goo: [[420,0,.18,'triangle',65],[102,.09,.17,'square',54]],
   horn: [[220,0,.48,'triangle'],[330,0,.42,'triangle'],[440,.06,.35,'sine']],
   rail: [[115,0,.12,'square',65],[88,.12,.10,'triangle',51]],
   clank: [[168,0,.12,'square',87],[990,.02,.13,'triangle',480]],
@@ -39,6 +41,8 @@ const noiseEffects: Partial<Record<Effect, readonly [number, number, number]>> =
   capsuleTap: [.09, 3200, 1150], capsuleOpen: [.22, 2100, 380],
 };
 const tracks = {
+  boss: { beat: .132, melody: [62,69,74,0,72,69,65,69,63,70,75,74,72,70,69,0,
+    62,65,69,74,77,76,74,72,69,72,76,81,79,76,73,69], bass: [38,34,36,33] },
   base: { beat: .22, melody: [67,0,64,60,62,64,67,0,69,67,64,62,60,0,64,0], bass: [48,48,53,55] },
   sortie: { beat: .155, melody: [64,64,67,69,71,0,69,67,74,72,71,67,69,71,76,0], bass: [40,43,45,47] },
 };
@@ -99,6 +103,7 @@ export class Sound {
   music(track: Music) {
     if (this.currentTrack === track) return;
     this.currentTrack = track;
+    if (typeof document !== 'undefined') document.documentElement.dataset.music = track;
     this.stopTrack();
     if (this.active && this.settings.sound) this.startTrack();
   }

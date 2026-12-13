@@ -7,6 +7,7 @@ import type { Motion } from '../anim/tween';
 import { FxCanvas, type Effect } from '../fx/FxCanvas';
 import type { Robot } from '../game/parts';
 import type { Question } from '../learning/curriculum';
+import { isBoss } from '../game/routes';
 import { Enemy } from './Enemy';
 import { HapticButton as Tap } from './HapticButton';
 import { Mission } from './Mission';
@@ -22,7 +23,8 @@ type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
 export function BattleMission({ question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
   const awakened = awakenedSet(robot);
-  const [barriers, setBarriers] = useState(4);
+  const total = isBoss(variant) ? 5 : 4;
+  const [barriers, setBarriers] = useState(total);
   const [miss, setMiss] = useState(0);
   const [motion, setMotion] = useState<Motion>();
   const [effect, setEffect] = useState<Effect>();
@@ -68,7 +70,7 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
     sound.effect(awakened?.id === 'liner' ? 'slash' : 'beam');
     sound.say(awakened ? `${awakenedName(awakened)}、かくせい！ ${name}` : name);
     after(290, () => {
-      setPurified(true);
+      setPurified(total !== 5);
       sound.effect('purify');
     });
     after(beamDuration, finish);
@@ -107,7 +109,7 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
       if (funnels) sound.effect('funnel');
     });
     after(weapon.hit, () => {
-      setBarriers(3 - index);
+      setBarriers(total - 1 - index);
       setCaption(critical ? '⚡ フルチャージ！' : weapon.label);
       sound.effect('crack');
     });
@@ -115,7 +117,7 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
       setMotion(undefined);
       setEffect(undefined);
       setCaption('');
-      if (index < 3) {
+      if (index + 1 < total) {
         transition('question');
         next(critical);
       } else {
@@ -127,14 +129,15 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
 
   const special = phase === 'ready' || phase === 'charge' || phase === 'beam';
   return <div className="battle-mission">
-    <div className="battle-hud" data-phase={phase} data-weapon={robot.weapon}>
+    <div className="battle-hud" data-boss={total === 5 || undefined} data-phase={phase} data-weapon={robot.weapon}>
       <div className="battle-robot" data-action={phase === 'attack' || undefined}>
         <RobotRig loadout={robot} facing="right" motion={motion} stars={stars} reduced={reduced}/>
       </div>
       <div className="battle-center">
         <div className="battle-barriers" role="img" aria-label={`バリア のこり ${barriers}まい`}>
-          {Array.from({ length: 4 }, (_, i) => <i key={i} data-broken={i >= barriers || undefined}/>)}
+          {Array.from({ length: total }, (_, i) => <i key={i} data-broken={i >= barriers || undefined}/>)}
         </div>
+        {total === 5 && phase === 'question' && <b className="boss-badge">👑 ボス {index+1}/5</b>}
         {special && <b className="battle-full">⚡ 100%</b>}
         {caption && !special && <span className="battle-call">{caption}</span>}
       </div>

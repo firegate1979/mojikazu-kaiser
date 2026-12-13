@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { type Save, updateName } from '../game/save';
+import { withToday, type Save, updateName } from '../game/save';
 import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
 
 const focusOptions: Record<Profile['focus'], string> = {
@@ -20,6 +20,7 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
   const [answer, setAnswer] = useState('');
   const [hint, setHint] = useState(false);
   const [[left, right]] = useState(() => [3 + Math.floor(Math.random() * 5), 4 + Math.floor(Math.random() * 5)]);
+  const today = withToday(save);
   if (!open) return <section className="stack parent" data-screen="gate">
     <h1>おうちのひと</h1>
     <form className="panel gate" onSubmit={event => {
@@ -35,6 +36,18 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
   </section>;
   return <section className="stack parent" data-screen="settings">
     <h1>おうちのひと</h1>
+    <div className="panel settings">
+      <h2>学習の記録</h2>
+      <p>今日 {today.stamps}回（約{today.stamps * 2}分） ／ 累計 {save.plays}回（約{save.plays * 2}分）</p>
+      <p>学習1回を2分として推定。テスト操縦は別に今日{today.tests}回、累計{save.totalTests}回。</p>
+      <h3>⚡ パッと見 フルチャージ率</h3>
+      <p>数量と数字を選ぶ問題で、初回に正解した速さの目安です。1〜4は2.5秒以内、5〜10は3.5秒以内。集計開始後の成功数／解答数を表示します。</p>
+      <div className="quick-grid">{digits.slice(1).map(n => {
+        const { fast, seen } = save.quick[n] ?? { fast: 0, seen: 0 };
+        return <span key={n}><b>{n}</b> {seen ? Math.round(100 * fast / seen) + '%' : '—'}
+          <progress max={seen || 1} value={fast}/><small>{fast} / {seen}</small></span>;
+      })}</div>
+    </div>
     <div className="panel settings">
       <h2>おなまえヒーロー</h2>
       <label>おなまえ（ひらがな）<input autoComplete="off" key="name" defaultValue={save.name} maxLength={24}
@@ -71,11 +84,11 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
       <label>1日のミッション目安<select value={save.limit} onChange={event =>
         update(previous => ({ ...previous, limit: Number(event.target.value) as Save['limit'] }))}>
         <option value="3">3回</option><option value="5">5回</option><option value="0">むせいげん</option></select></label>
-      <p>目安は、かず・もじ・パトロールの合計です。通常は銀65％、金28％、虹7％。初回の特急便は金70％、虹30％です。新しいパーツが4回続けて出なかったときは次の通常カプセルで未所持が出ます（全パーツ所持後を除く）。セットが3/4のまま5個開けると、次で最後のパーツが出ます。</p>
+      <p>目安は、かず・もじ・パトロール・テスト操縦の合計です。ごほうび操縦の追加消費はありません。ボス初勝利はセット部品確定。スタンプ7日ごとにレジェンドが届きます。通常は銀65％、金28％、虹7％。初回の特急便は金70％、虹30％です。新しいパーツが4回続けて出なかったときは次の通常カプセルで未所持が出ます（通常排出の全パーツ所持後を除く）。セットが3/4のまま5個開けると、次は最後のパーツが優先されます。同時に複数のセットが対象になった場合は順番に届きます。</p>
     </div>
     <div className="panel">
       <h2>定着マップ</h2><p>0 これから ／ 1 練習済み ／ 2 定着</p>
-      <Map label="数字と数の感覚" items={digits} levels={save.numbers}/>
+      <Map label="数字と数の感覚" items={Array.from({length:21}, (_,i)=>String(i))} levels={save.numbers}/>
       <Map label="もじ読み" items={[...kana, ...voiced]} levels={save.read}/>
       <Map label="もじ書き・数字書き" items={[...kana, ...digits]} levels={save.trace}/>
     </div>

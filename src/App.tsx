@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
 import { createMission, ranks, type Mode, type Question } from './learning/curriculum';
-import { cards, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, persist, readSave, todaySeries, tomorrowKey, withToday, type Category, type Save } from './game/save';
+import { cards, isBoss, roster, station, type Station } from './game/routes';
+import { RouteLabel, RouteMap } from './ui/RouteMap';
+import { Enemy } from './ui/Enemy';
+import { Pilot } from './ui/Pilot';
+import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, persist, readSave, todaySeries, tomorrowKey, withToday, type Category, type Save } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { BattleMission } from './ui/BattleMission';
 import { Capsule } from './ui/Capsule';
@@ -14,7 +18,7 @@ import { EyeBreak, SetProgress, StampCard } from './ui/Daily';
 import { Theater } from './ui/Theater';
 import { Parent } from './ui/Parent';
 
-type Screen = 'title' | 'home' | 'letters' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const categoryNames = { head: 'あたま', wing: 'つばさ', weapon: 'みぎうで', shield: 'たて', color: 'いろ', emblem: 'むね' };
 const categoryIcons = { head: '♛', wing: '◭', weapon: '⚔', shield: '⬟', color: '◉', emblem: '★' };
 
@@ -35,7 +39,7 @@ export default function App() {
   const [pose, setPose] = useState(0);
   const [category, setCategory] = useState<Category | 'emblem'>('head');
   const [guide, setGuide] = useState('');
-  const [mission, setMission] = useState<{ mode: Mode; questions: Question[]; id: number; variant: number }>();
+  const [mission, setMission] = useState<{ mode: Mode; questions: Question[]; id: number; variant: number; trip?: Station }>();
   const [index, setIndex] = useState(0);
   const [result, setResult] = useState<Omit<ReturnType<typeof completeMission>, 'save'>>();
   const [movie, setMovie] = useState({ gallery: false, run: 0 });
@@ -46,7 +50,8 @@ export default function App() {
   const completed = useRef(false);
 
   function update(change: (previous: Save) => Save) {
-    const current = change(saveRef.current);
+    const changed = change(saveRef.current);
+    const current = changed.robot === saveRef.current.robot ? changed : collect(changed);
     saveRef.current = current;
     persist(current);
     setSave(current);
@@ -72,10 +77,10 @@ export default function App() {
     sound.say(text, enqueue);
   }
 
-  function go(destination: Screen, announcement = '') {
+  function go(destination: Screen, announcement = '', boss = false) {
     if (destination !== 'capsule') sound.stopVoice();
     sound.stopLaser();
-    sound.music(destination === 'mission' || destination === 'finish' || destination === 'theater' ? 'sortie' : 'base');
+    sound.music(boss ? 'boss' : destination === 'pilot' || destination === 'test' || destination === 'mission' || destination === 'finish' || destination === 'theater' ? 'sortie' : 'base');
     setPose(0);
     setScreen(destination);
     if (announcement) speak(announcement);
@@ -89,27 +94,29 @@ export default function App() {
 
   function openTheater(gallery: boolean) {
     setMovie(previous => ({ gallery, run: previous.run + 1 }));
-    go('theater');
+    go('theater', '', !gallery && !!mission?.trip?.boss);
   }
 
-  function start(mode: Mode, glyph?: string, replay = false) {
+  function start(mode: Mode, glyph?: string, replay = false, distance?: number) {
     const current = saveRef.current.day === dayKey() ? saveRef.current : update(withToday);
     if (dailyLimitReached(current)) {
       openDock(current);
       return;
     }
-    const questions = createMission(mode, current, current.plays);
+    const trip = mode === 'patrol' ? station(distance ?? current.distance) : undefined;
+    const line = trip?.line ?? station(current.distance).line;
+    const questions = createMission(mode, current, current.plays, Math.random, line, trip?.boss);
     if (glyph) {
       const prompt = `ビームで「${glyph}」を なぞろう！`;
       const existing = questions.findIndex(question => question.value === glyph);
       if (existing >= 0) [questions[0], questions[existing]] = [questions[existing], questions[0]];
       else questions[0] = { kind: 'trace', value: glyph, prompt, voice: prompt };
     }
-    setMission({ mode, questions, id: ++serial.current, variant: current.plays % 4 });
+    setMission({ mode, questions, id: ++serial.current, trip, variant: trip?.enemy ?? [2,4,6,8][current.plays % 4] });
     setIndex(0);
     energy.current = 0;
     completed.current = false;
-    go('mission', replay ? `よし！ つぎの パトロール、はっしん！ ${questions[0].voice}` : questions[0].voice);
+    go('mission', trip?.boss ? `ボス！ ${cards[trip.enemy][1]}！ ${questions[0].voice}` : replay ? `よし！ つぎの パトロール、はっしん！ ${questions[0].voice}` : questions[0].voice, trip?.boss);
     sound.effect(replay ? 'launch' : 'charge');
   }
 
@@ -132,11 +139,16 @@ export default function App() {
     energy.current += charge;
     if (question.kind === 'word') return;
     const domain = question.kind === 'trace' ? 'trace' : typeof question.value === 'number' ? 'numbers' : 'read';
-    const key = String(question.value);
+    const key = question.kind === 'complement' ? 'to10-' + question.value : String(question.value);
     update(previous => {
       const levels = { ...previous[domain] };
       levels[key] = Math.min(2, (levels[key] ?? 0) + (first || !levels[key] ? 1 : 0));
-      return { ...previous, [domain]: levels };
+      let quick = previous.quick;
+      if ((question.kind === 'count' || question.kind === 'pods') && question.value > 0) {
+        const stats = quick[key] ?? { seen: 0, fast: 0 };
+        quick = { ...quick, [key]: { seen: stats.seen + 1, fast: stats.fast + Number(charge === 4) } };
+      }
+      return { ...withToday(previous), quick, [domain]: levels };
     });
   }
 
@@ -149,7 +161,7 @@ export default function App() {
   function finishBattle() {
     if (!mission || completed.current) return;
     completed.current = true;
-    const { save: nextSave, ...reward } = completeMission(saveRef.current, energy.current);
+    const { save: nextSave, ...reward } = completeMission(saveRef.current, energy.current, Math.random, dayKey(), mission.trip);
     update(() => nextSave);
     setCapsuleIndex(0);
     setResult(reward);
@@ -179,10 +191,27 @@ export default function App() {
   const preview = { ...save.robot, head: seriesPartIndex(tomorrow, 'head'), wing: seriesPartIndex(tomorrow, 'wing'),
     weapon: seriesPartIndex(tomorrow, 'weapon'), shield: seriesPartIndex(tomorrow, 'shield') };
 
+  const here = station(save.distance);
+  if (screen === 'pilot' || screen === 'test') {
+    const test = screen === 'test';
+    return <div className="app" data-reduced={reduced || undefined}>
+      <Pilot save={save} reduced={reduced} test={test} trip={test ? here : mission!.trip!}
+        register={id => { if (!test) update(previous => collect(previous, id)); }}
+        exit={() => {
+          if (!test) go('capsule');
+          else if (dailyLimitReached(saveRef.current)) openDock();
+          else go('hangar');
+        }}/>
+    </div>;
+  }
   if (screen === 'theater') return <div className="app theater-app" data-reduced={reduced || undefined}>
     <Theater key={movie.run} robot={save.robot} stars={equippedStars(save)} reduced={reduced}
       full={movie.gallery || Boolean(result?.fullMovie)} gallery={movie.gallery}
-      onExit={() => go(movie.gallery ? 'hangar' : 'capsule')} onReplay={() => openTheater(true)}/>
+      onExit={() => {
+        if (movie.gallery) go('hangar');
+        else if (mission?.trip) go('pilot', mission.trip.boss ? 'ボスに とどめだ！ ひっさつ こうせん！' : 'そうじゅう スタート！ そらを タップで ジャンプ！', mission.trip.boss);
+        else go('capsule');
+      }} onReplay={() => openTheater(true)}/>
   </div>;
 
   return <div className="app" data-reduced={reduced || undefined}>
@@ -214,6 +243,7 @@ export default function App() {
           </div>
         </div>
         <div className="home-actions">
+          <Tap className="map-link" onClick={() => go('map', 'いきたい えきを タップ！')}><RouteLabel trip={here}/></Tap>
           <StampCard days={save.stampDays} series={todaySeries(save)}/>
           <Tap className="gold patrol full" onClick={() => start('patrol')}><span className="action-icon">🌈</span>きょうの パトロール！</Tap>
           <div className="menu-grid">
@@ -224,6 +254,7 @@ export default function App() {
           </div>
         </div>
       </section>}
+      {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
         <h1>もじ レーザー</h1><Train/>
         <Tap className="gold full" onClick={() => start('letters')}>✦ ぜんぶ おまかせ</Tap>
@@ -298,7 +329,14 @@ export default function App() {
       </section>}
       {screen === 'hangar' && <section className="hangar stack" data-screen="hangar">
         <div className="hangar-preview">
-          <h1>ロボ かいぞう</h1><Stage save={save} reduced={reduced} pose={pose} onPose={doPose}/>
+          <Tap className="test-trigger" onClick={() => {
+            if (dailyLimitReached(saveRef.current)) { speak('あした パトロールで そうじゅう しよう！'); return; }
+            update(previous => {
+              const today = withToday(previous);
+              return { ...today, tests: today.tests + 1, totalTests: today.totalTests + 1 };
+            });
+            go('test', 'テスト そうじゅう！');
+          }}>{dailyLimitReached(save) ? 'あした パトロールで そうじゅう しよう！' : '🕹️ テストそうじゅう'}</Tap><Stage save={save} reduced={reduced} pose={pose} onPose={doPose}/>
           <Tap className="gold full theater-trigger" onClick={() => openTheater(true)}>🎬 がったいムービー</Tap>
           {awakened && <p className="awakening-label">✨ {awakenedName(awakened)} かくせい！！</p>}
         </div>
@@ -327,10 +365,13 @@ export default function App() {
         </div>
       </section>}
       {screen === 'book' && <section className="stack" data-screen="book">
-        <h1>ロボきち ずかん</h1>
+        <h1>ロボきち ずかん　{save.collected.length} / {cards.length}</h1>
         <div className="book-grid">{cards.map(([icon, name, detail], i) =>
-          <Tap scrollable key={name} disabled={i >= save.cardCount} className="book-card" onClick={() => speak(`${name}。 ${detail}`)}>
-            <span aria-hidden="true">{i < save.cardCount ? icon : '◈'}</span>{i < save.cardCount ? name : '？？？'}
+          <Tap scrollable key={name} disabled={!save.collected.includes(i)} className={save.collected.includes(i) && isBoss(i) ? 'book-card medal' : 'book-card'} onClick={() => speak(`${name}。 ${detail}`)}>
+            {save.collected.includes(i) && (isBoss(i) || roster.some(group => group.includes(i)))
+              ? <Enemy variant={i} miss={0} purified={false}/>
+              : <span aria-hidden="true">{save.collected.includes(i) ? icon : '◈'}</span>}
+            {save.collected.includes(i) ? name : '？？？'}
           </Tap>)}</div>
         {guide && <p className="panel" role="status">{guide}</p>}
       </section>}
