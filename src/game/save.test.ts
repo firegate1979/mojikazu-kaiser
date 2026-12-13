@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { completeMission, dailyLimitReached, emblems, legacySaveKey, newSave, owns, partStars, persist,
-  readSave, saveKey, updateName, withToday } from './save';
+  phase2SaveKey, readSave, saveKey, updateName, withToday } from './save';
 
 function storage() {
   const data = new Map<string, string>();
@@ -11,7 +11,7 @@ describe('ロボとセーブ', () => {
   it('v1の所持品、装備、名前、学習履歴、設定、進捗を引き継ぐ', () => {
     const disk = storage();
     const current = updateName(newSave(), 'ゆうAた');
-    const { capsuleGauge, duplicateStreak, reducedFx, stars, ...v1 } = current;
+    const { capsuleGauge, duplicateStreak, reducedFx, stars, eyeBreak, stampDays, setPity, ...v1 } = current;
     const old = { ...v1, known: ['ゆ', 'た'], numbers: { 7: 2 }, read: { ゆ: 2 }, trace: { た: 1 },
       energy: 91, stamps: 2, plays: 12, cardCount: 6, limit: 5, sound: false, voice: false, bgm: .2, se: .6,
       owned: [...v1.owned, 'head:2', 'wing:3', 'weapon:3', 'shield:3', 'color:5'],
@@ -32,7 +32,7 @@ describe('ロボとセーブ', () => {
 
   it('ゲージの余りを持ち越し、最大2カプセルを出す', () => {
     const first = completeMission(newSave(), 4, () => 0);
-    expect(first.drops).toHaveLength(1);
+    expect(first.drops.map(drop => drop.kind)).toEqual(['standard', 'express']);
     expect(first.save.capsuleGauge).toBe(4);
     const second = completeMission(first.save, 16, () => 0);
     expect(second.drops).toHaveLength(2);
@@ -58,4 +58,40 @@ describe('ロボとセーブ', () => {
   it('不正な保存データから初期状態で起動できる', () => {
     expect(readSave({ getItem: () => '{' }).robot).toEqual(newSave().robot);
   });
+});
+
+it('v2から所持パーツ・★・装備・学習データをv3へ移行する', () => {
+  const disk = storage();
+  const { eyeBreak, stampDays, setPity, ...v2 } = updateName(newSave(), 'はる');
+  const old = {
+    ...v2, owned: [...v2.owned, 'head:4', 'wing:4', 'weapon:3', 'shield:4', 'color:5'],
+    robot: { head: 4, wing: 4, weapon: 3, shield: 4, color: 5, emblem: 'は' },
+    stars: { 'head:4': 4, 'wing:4': 3, 'weapon:3': 2, 'shield:4': 3, 'color:5': 4 },
+    known: ['は', 'る'], numbers: { 7: 2 }, read: { は: 2 }, trace: { る: 1 },
+    capsuleGauge: 12, duplicateStreak: 3, stamps: 2, energy: 32, plays: 7,
+  };
+  disk.setItem(phase2SaveKey, JSON.stringify(old));
+  const upgraded = readSave(disk);
+  expect(upgraded).toMatchObject(old);
+  expect(upgraded).toMatchObject({ stampDays: 0, eyeBreak: true });
+  persist(upgraded, disk);
+  expect(readSave(disk)).toEqual(upgraded);
+  expect(disk.getItem(phase2SaveKey)).toBe(JSON.stringify(old));
+});
+
+it('特急便は1日1個で、休んだ日があっても7日目にレジェンドを受け取る', () => {
+  let save = newSave();
+  for (let day = 1; day <= 7; day++) {
+    const date = `2027-1-${day * 2}`;
+    const first = completeMission(save, 2, () => 0, date);
+    expect(first.fullMovie).toBe(true);
+    expect(first.drops.filter(drop => drop.kind === 'express')).toHaveLength(1);
+    expect(first.save.stampDays).toBe(day);
+    expect(first.drops.some(drop => drop.kind === 'legend')).toBe(day === 7);
+    const second = completeMission(first.save, 2, () => 0, date);
+    expect(second.fullMovie).toBe(false);
+    expect(second.drops.every(drop => drop.kind === 'standard')).toBe(true);
+    expect(second.save.stampDays).toBe(day);
+    save = second.save;
+  }
 });

@@ -1,7 +1,8 @@
 import { kana, starterKana, type Profile } from '../learning/curriculum';
 
-import { drawCapsule, type PartStars } from './gacha';
+import { drawCapsule, type PartStars, type SetPity } from './gacha';
 import { categories, partCatalog, partKey, type Category, type Robot } from './parts';
+import { recommendedSet, sets, type Series } from './sets';
 export { parts, type Category, type Robot } from './parts';
 
 export const cards = [
@@ -18,10 +19,12 @@ export const cards = [
 export type Save = Profile & {
   sound: boolean; voice: boolean; bgm: number; se: number;
   limit: 3 | 5 | 0; day: string; stamps: number; plays: number;
+  eyeBreak: boolean; featured?: Series['id']; stampDays: number; setPity: SetPity;
   energy: number; capsuleGauge: number; duplicateStreak: number;
   stars: Record<string, PartStars>; reducedFx: boolean; owned: string[]; robot: Robot; cardCount: number;
 };
-export const saveKey = 'mojikazu-kaiser:2';
+export const saveKey = 'mojikazu-kaiser:3';
+export const phase2SaveKey = 'mojikazu-kaiser:2';
 export const legacySaveKey = 'mojikazu-kaiser:1';
 export const initialRobot: Robot = { head: 0, wing: 0, weapon: 0, shield: 0, color: 0, emblem: '★' };
 const initialOwned = categories.flatMap(category => [0, 1].map(index => partKey(category, index)));
@@ -36,18 +39,18 @@ export function newSave(): Save {
   return {
     name: '', known: [...starterKana], focus: 'patrol', numbers: {}, read: {}, trace: {},
     sound: true, voice: true, bgm: 0.35, se: 0.7, limit: 3, day: dayKey(), stamps: 0,
-    plays: 0, energy: 0, capsuleGauge: 0, duplicateStreak: 0, stars: {}, reducedFx: false, owned: [...initialOwned], robot: { ...initialRobot }, cardCount: 1,
+    eyeBreak: true, stampDays: 0, setPity: {}, plays: 0, energy: 0, capsuleGauge: 0, duplicateStreak: 0, stars: {}, reducedFx: false, owned: [...initialOwned], robot: { ...initialRobot }, cardCount: 1,
   };
 }
 export function sanitizeName(name: string) {
   return [...name.normalize('NFC')].filter(char => /^[ぁ-ゖ]$/.test(char)).slice(0, 12).join('');
 }
 export function withToday(save: Save, day = dayKey()): Save {
-  return save.day === day ? save : { ...save, day, stamps: 0 };
+  return save.day === day ? save : { ...save, day, stamps: 0, featured: undefined };
 }
 export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save {
   try {
-    const current = storage.getItem(saveKey);
+    const current = storage.getItem(saveKey) ?? storage.getItem(phase2SaveKey);
     const value = JSON.parse(current ?? storage.getItem(legacySaveKey) ?? 'null') as Partial<Save> | null;
     if (!value) return newSave();
     const defaults = newSave();
@@ -61,6 +64,9 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save
     return withToday({
       ...defaults, ...value, name, robot, owned,
       capsuleGauge: current ? nonnegativeInt(value.capsuleGauge) : nonnegativeInt(value.energy) % 8,
+      eyeBreak: value.eyeBreak !== false,
+      stampDays: nonnegativeInt(value.stampDays),
+      setPity: Object.fromEntries(sets.map(series => [series.id, Math.min(5, nonnegativeInt(value.setPity?.[series.id]))])),
       duplicateStreak: Math.min(4, nonnegativeInt(value.duplicateStreak)),
       stars: Object.fromEntries(owned.map(key => [key, Math.max(1, Math.min(4, nonnegativeInt(value.stars?.[key]))) as PartStars])),
       known: Array.isArray(value.known) ? value.known.filter(char => kana.includes(char)) : defaults.known,
@@ -93,18 +99,37 @@ export const partStars = (save: Save, category: Category, index: number) =>
 export const equippedStars = (save: Save) =>
   Math.max(...categories.map(category => partStars(save, category, save.robot[category])));
 
-export function completeMission(previous: Save, energy: number, random = Math.random) {
-  const save = withToday(previous);
+export function tomorrowKey(now = new Date()) {
+  return dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+}
+
+export const todaySeries = (save: Save, day = dayKey()) =>
+  (day === save.day ? sets.find(series => series.id === save.featured) : undefined) ?? recommendedSet(save.owned, day);
+
+export function completeMission(previous: Save, energy: number, random = Math.random, day = dayKey()) {
+  const save = withToday(previous, day);
+  const featured = todaySeries(save, day);
+  const fullMovie = save.stamps === 0;
+  const stampDays = save.stampDays + Number(fullMovie);
   const gauge = save.capsuleGauge + energy;
   const bonus = gauge >= 8;
-  const first = drawCapsule(save, random);
-  const second = bonus ? drawCapsule(first.inventory, random) : undefined;
-  const final = second ?? first;
+  const kinds = [
+    'standard', ...(bonus ? ['standard'] as const : []),
+    ...(fullMovie ? ['express'] as const : []),
+    ...(fullMovie && stampDays % 7 === 0 ? ['legend'] as const : []),
+  ] as const;
+  const drops = [];
+  let inventory = save;
+  for (const kind of kinds) {
+    const result = drawCapsule(inventory, random, kind, featured);
+    inventory = { ...inventory, ...result.inventory };
+    drops.push(result.drop);
+  }
   const cardCount = Math.min(cards.length, save.cardCount + 1);
   return {
-    save: { ...save, ...final.inventory, energy: save.energy + energy,
-      capsuleGauge: gauge - (bonus ? 8 : 0), cardCount, plays: save.plays + 1, stamps: save.stamps + 1 },
-    drops: second ? [first.drop, second.drop] : [first.drop],
+    save: { ...inventory, featured: featured.id, energy: save.energy + energy,
+      capsuleGauge: gauge - (bonus ? 8 : 0), cardCount, plays: save.plays + 1, stamps: save.stamps + 1, stampDays },
+    fullMovie, drops, ownedBefore: save.owned,
     card: cardCount > save.cardCount ? cards[cardCount - 1][1] : null,
   };
 }

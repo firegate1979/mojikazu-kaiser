@@ -1,6 +1,7 @@
+import { awakenedName, awakenedSet } from '../game/sets';
 import { useEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
-import { attackDuration, attackMotion, attacks, autoFireDelay, beamDuration, chargeDuration,
+import { attackDuration, attackMotion, attackFor, isCannon, autoFireDelay, beamDuration, chargeDuration,
   specialMotion, specialName } from '../anim/moves';
 import type { Motion } from '../anim/tween';
 import { FxCanvas, type Effect } from '../fx/FxCanvas';
@@ -20,6 +21,7 @@ type Props = {
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
 export function BattleMission({ question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
+  const awakened = awakenedSet(robot);
   const [barriers, setBarriers] = useState(4);
   const [miss, setMiss] = useState(0);
   const [motion, setMotion] = useState<Motion>();
@@ -61,10 +63,10 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
     const name = specialName(robot);
     setPower(level);
     setCaption(name);
-    setMotion(specialMotion(robot.weapon, true));
-    setEffect({ style: 'beam', duration: beamDuration, power: level, fromWeapon: robot.weapon === 3 });
-    sound.effect('beam');
-    sound.say(name);
+    setMotion(specialMotion(robot.weapon, true, awakened));
+    setEffect({ style: 'beam', duration: beamDuration, power: level, fromWeapon: isCannon(robot.weapon), series: awakened });
+    sound.effect(awakened?.id === 'liner' ? 'slash' : 'beam');
+    sound.say(awakened ? `${awakenedName(awakened)}、かくせい！ ${name}` : name);
     after(290, () => {
       setPurified(true);
       sound.effect('purify');
@@ -80,7 +82,7 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
         timers.current.delete(idleFire.current);
       }
       transition('charge');
-      setMotion(specialMotion(robot.weapon, false));
+      setMotion(specialMotion(robot.weapon, false, awakened));
       setEffect({ style: 'charge', duration: chargeDuration });
       after(chargeDuration, fire);
     }
@@ -94,7 +96,7 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
     if (phaseRef.current !== 'question') return;
     transition('attack');
     onSolve(first, energy);
-    const weapon = attacks[robot.weapon] ?? attacks[0];
+    const weapon = attackFor(robot.weapon);
     const funnels = robot.wing === 2;
     const critical = energy === 4;
     setMiss(0);

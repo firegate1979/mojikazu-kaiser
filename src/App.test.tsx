@@ -20,6 +20,7 @@ let container: HTMLDivElement;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   localStorage.clear();
   container = document.createElement('div');
   document.body.append(container);
@@ -45,19 +46,24 @@ function startApp() {
   click('はっしん！');
 }
 
-function reachCapsules(mode = 'かず チャージ') {
+function reachMovie(mode = 'かず チャージ') {
   startApp();
   click(mode);
   for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
+  expect(container.querySelector('[data-screen="theater"]')).toBeTruthy();
+}
+
+function reachCapsules(mode = 'かず チャージ') {
+  reachMovie(mode);
+  click('スキップ');
   expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
 }
 
 function finish() {
-  for (let i = 0; i < 2; i++) {
+  while (container.querySelector('[data-screen="capsule"]')) {
     act(() => vi.advanceTimersByTime(3000));
     click('つぎへ');
   }
-  expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
 }
 
 describe('カプセルとフィニッシュ', () => {
@@ -70,6 +76,10 @@ describe('カプセルとフィニッシュ', () => {
     finish();
     expect(readSave().stars['head:0']).toBe(3);
     click('もういっかい！');
+    expect(container.querySelector('[data-screen="break"]')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(9999));
+    expect(container.querySelector('[data-screen="break"]')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
     expect(createMission.mock.calls.map(([mode, , play]) => [mode, play])).toEqual([['numbers', 0], ['numbers', 1]]);
     expect(container.textContent).toContain('テスト解答 1');
   });
@@ -83,8 +93,7 @@ describe('カプセルとフィニッシュ', () => {
     click('いま すぐ そうび');
     expect(readSave().robot).not.toEqual(newSave().robot);
     click('つぎへ');
-    act(() => vi.advanceTimersByTime(3000));
-    click('つぎへ');
+    finish();
     click('ロボ かいぞう');
     expect(container.querySelector('[data-screen="hangar"]')).toBeTruthy();
   });
@@ -93,7 +102,6 @@ describe('カプセルとフィニッシュ', () => {
     persist({ ...newSave(), stamps: 2 });
     reachCapsules();
     finish();
-    click('もういっかい！');
     expect(container.querySelector('[data-screen="dock"]')).toBeTruthy();
     click('きちに かえる');
     click('もじ レーザー');
@@ -107,11 +115,48 @@ describe('カプセルとフィニッシュ', () => {
   });
 
   it('むせいげんならスタンプが多くてもパトロールを続けられる', () => {
-    persist({ ...newSave(), limit: 0, stamps: 5 });
+    persist({ ...newSave(), limit: 0, stamps: 5, eyeBreak: false });
     reachCapsules('きょうの パトロール');
     finish();
     click('もういっかい！');
     expect(container.textContent).toContain('テスト解答 1');
     expect(readSave().stamps).toBe(6);
+  });
+});
+
+describe('がったいシアター', () => {
+  it('初回はフル再生で参加でき、スキップはカプセルに進む', () => {
+    reachMovie();
+    const movie = container.querySelector('[data-screen="theater"]');
+    expect(movie?.getAttribute('data-full')).toBe('true');
+    act(() => vi.advanceTimersByTime(1400));
+    click('👆 ガッタイ！');
+    expect(movie?.getAttribute('data-participated')).toBe('true');
+    click('スキップ');
+    act(() => vi.advanceTimersByTime(9000));
+    expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
+    expect(readSave().stampDays).toBe(1);
+  });
+
+  it('同日の次のミッションは短縮版で、放置するとカプセルに進む', () => {
+    persist({ ...newSave(), stamps: 1, stampDays: 1 });
+    reachMovie();
+    expect(container.querySelector('[data-full="false"]')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(4350));
+    expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
+  });
+
+  it('上限後も格納庫でフル再生し、再鑑賞とスキップができる', () => {
+    persist({ ...newSave(), stamps: 3, stampDays: 1 });
+    startApp();
+    click('ロボ かいぞう');
+    click('がったいムービー');
+    act(() => vi.advanceTimersByTime(8050));
+    click('もういちど みる');
+    expect(container.querySelector('[data-full="true"][data-phase="train"]')).toBeTruthy();
+    click('スキップ');
+    expect(container.querySelector('[data-screen="hangar"]')).toBeTruthy();
+    expect(readSave().stamps).toBe(3);
+    expect(readSave().stampDays).toBe(1);
   });
 });

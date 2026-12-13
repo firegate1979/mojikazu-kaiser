@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { drawCapsule } from './gacha';
 import { partCatalog } from './parts';
+import { awakenedSet, missingParts, setIndex, setParts, sets } from './sets';
 import { newSave } from './save';
 
 function rolls(rarity: number, part = 0) {
@@ -40,4 +41,45 @@ describe('メカカプセル', () => {
     }
     expect(initial.stars).toEqual({});
   });
+});
+
+it.each(sets)('$name は同じシリーズの4部位でのみ覚醒する', series => {
+  const robot = { ...newSave().robot, head: setIndex(series, 'head'), wing: setIndex(series, 'wing'),
+    weapon: setIndex(series, 'weapon'), shield: setIndex(series, 'shield') };
+  expect(awakenedSet(robot)).toBe(series);
+  expect(awakenedSet({ ...robot, shield: 0 })).toBeUndefined();
+});
+
+it('3/4になった直後から5個数え、6個目で最後の部位が出る', () => {
+  const series = sets[0];
+  const parts = setParts(series);
+  let inventory = newSave();
+  inventory.owned.push(...parts.slice(0, 3).map(part => part.key));
+  for (let i = 1; i <= 5; i++) {
+    const result = drawCapsule(inventory, rolls(0));
+    expect(result.drop.key).not.toBe(parts[3].key);
+    expect(result.inventory.setPity[series.id]).toBe(i);
+    inventory = { ...inventory, ...result.inventory };
+  }
+  const forced = drawCapsule(inventory, rolls(.8), 'express');
+  expect(forced.drop.key).toBe(parts[3].key);
+  expect(forced.drop.rarity).toBe('rainbow');
+  expect(forced.inventory.setPity[series.id]).toBeUndefined();
+  expect(missingParts(series, forced.inventory.owned)).toHaveLength(0);
+});
+
+it.each([[.6999, 'gold'], [.7, 'rainbow']] as const)('特急便の抽選値 %s は %s', (value, rarity) => {
+  expect(drawCapsule(newSave(), rolls(value), 'express').drop.rarity).toBe(rarity);
+});
+
+it('レジェンドは未所持ヘッドを優先し、入手済みなら★4と専用色を付与する', () => {
+  const fresh = drawCapsule(newSave(), rolls(0), 'legend', sets[1]);
+  expect(fresh.drop.key).toBe(setParts(sets[1])[0].key);
+  expect(fresh.drop.isNew).toBe(true);
+  const veteran = newSave();
+  veteran.owned.push(...sets.map(series => setParts(series)[0].key));
+  const fallback = drawCapsule(veteran, rolls(0), 'legend');
+  expect(fallback.drop.stars).toBe(4);
+  expect(fallback.drop.bonusColor?.key).toBe('color:6');
+  expect(fallback.inventory.owned).toContain('color:6');
 });

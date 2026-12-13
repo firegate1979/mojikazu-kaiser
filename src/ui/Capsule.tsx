@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
 import type { CapsuleDrop } from '../game/gacha';
+import { SetProgress } from './Daily';
 import { HapticButton as Tap } from './HapticButton';
 
 const rarityNames = { silver: 'ぎん', gold: 'きん', rainbow: 'にじ' };
 const partIcons = { head: '♛', wing: '◭', weapon: '⚔', shield: '⬟', color: '◉' };
 
-export function Capsule({ drop, index, total, equip, next }: {
-  drop: CapsuleDrop; index: number; total: number; equip: () => void; next: () => void;
+export function Capsule({ drop, index, total, owned, equip, next }: {
+  drop: CapsuleDrop; index: number; total: number; owned: string[]; equip: () => void; next: () => void;
 }) {
   const [taps, setTaps] = useState(0);
   const [open, setOpen] = useState(false);
@@ -15,17 +16,19 @@ export function Capsule({ drop, index, total, equip, next }: {
   const count = useRef(0);
   const totalTaps = drop.rarity === 'rainbow' ? 4 : 3;
   const rarity = open || taps >= 3 ? drop.rarity : taps >= 2 && drop.rarity !== 'silver' ? 'gold' : 'silver';
-  const message = drop.isNew ? 'あたらしい パーツ！' : drop.upgraded ? '★ パワーアップ！！' : '★ さいこう パワー！';
+  const message = drop.kind === 'legend' && drop.upgraded ? 'いっきに パワーアップ！' : drop.isNew ? 'あたらしい パーツ！' : drop.upgraded ? '★ パワーアップ！！' : '★ さいこう パワー！';
 
   useEffect(() => {
     if (open) {
       sound.effect('capsuleOpen');
-      sound.say(`${drop.name}！ ${message}`);
+      const prefix = drop.kind === 'legend' ? '7こ スタンプ！ レジェンド！ ' : '';
+      const suffix = drop.bonusColor ? ' とくべつないろも ゲット！' : '';
+      sound.say(`${prefix}${drop.name}！ ${message}${suffix}`);
       return;
     }
     const timer = setTimeout(() => setOpen(true), 3000);
     return () => clearTimeout(timer);
-  }, [open, drop.name, message]);
+  }, [open, drop.kind, drop.name, drop.bonusColor, message]);
 
   function knock() {
     if (count.current >= totalTaps) return;
@@ -35,9 +38,15 @@ export function Capsule({ drop, index, total, equip, next }: {
     if (count.current === totalTaps) setOpen(true);
   }
 
-  return <section className="capsule-screen" data-screen="capsule" data-open={open || undefined}>
+  return <section className="capsule-screen" data-screen="capsule" data-open={open || undefined} data-kind={drop.kind}>
     <div className="capsule-visual" data-rarity={rarity}>
-      <h1>メカカプセル <small>{index + 1} / {total}</small></h1>
+      <h1>{drop.kind === 'express' ? '🚄 スペシャルとっきゅうびん' : drop.kind === 'legend' ? '🌈 レジェンドカプセル' : 'メカカプセル'} <small>{index + 1} / {total}</small></h1>
+      {drop.kind === 'express' && <svg className="express-crate" viewBox="0 0 220 90" aria-hidden="true">
+        <path d="M14 20 28 7h164l14 13v56l-14 10H28L14 76Z" fill="#79521e" stroke="#ffe5a5" strokeWidth="3"/>
+        <rect x="24" y="24" width="172" height="49" rx="7" fill="#75471f" stroke="#ffca5a" strokeWidth="3"/>
+        <path d="M37 34v28m16-28v28m114-28v28m16-28v28" stroke="#ecd38b" strokeWidth="5"/>
+        <path d="m112 26-18 27h16l-5 19 23-29h-16Z" fill="#fff1ae"/>
+      </svg>}
       <svg className="mecha-capsule" viewBox="0 0 220 210" aria-hidden="true" data-cracks={taps}>
         <ellipse cx="110" cy="189" rx="76" ry="12" fill="#070c20" stroke="var(--capsule-light)" strokeOpacity=".5"/>
         <g className="capsule-upper">
@@ -62,8 +71,9 @@ export function Capsule({ drop, index, total, equip, next }: {
     <div className="capsule-actions">
       {open ? <>
         <div className="capsule-result" role="status">
-          <p>{rarityNames[drop.rarity]}の パーツ</p><h2>{drop.name}</h2>
+          <p>{drop.kind === 'legend' ? '7こスタンプの ごほうび' : rarityNames[drop.rarity] + 'の パーツ'}</p><h2>{drop.name}</h2>
           <b>{message} {'★'.repeat(drop.stars)}</b>
+          {drop.bonusColor && <p>🌈 {drop.bonusColor.name} かいほう！</p>}
         </div>
         <Tap className="blue full" disabled={equipped} onClick={() => { equip(); setEquipped(true); }}>
           {equipped ? '✓ そうび したよ！' : '🔧 いま すぐ そうび！'}
@@ -71,5 +81,6 @@ export function Capsule({ drop, index, total, equip, next }: {
         <Tap className="gold full" onClick={next}>つぎへ ›</Tap>
       </> : <Tap className="gold full capsule-knock" onClick={knock}>トントン たたこう！</Tap>}
     </div>
+    <SetProgress owned={open ? [...owned, drop.key] : owned}/>
   </section>;
 }

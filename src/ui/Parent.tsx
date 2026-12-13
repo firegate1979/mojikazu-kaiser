@@ -66,10 +66,12 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
         update(previous => ({ ...previous, se: Number(event.target.value) }))}/></label>
       <label className="toggle-row">エフェクトひかえめ<input type="checkbox" checked={save.reducedFx} onChange={event =>
         update(previous => ({ ...previous, reducedFx: event.target.checked }))}/></label>
+      <label className="toggle-row">目の休憩（10秒）<input type="checkbox" checked={save.eyeBreak} onChange={event =>
+        update(previous => ({ ...previous, eyeBreak: event.target.checked }))}/></label>
       <label>1日のミッション目安<select value={save.limit} onChange={event =>
         update(previous => ({ ...previous, limit: Number(event.target.value) as Save['limit'] }))}>
         <option value="3">3回</option><option value="5">5回</option><option value="0">むせいげん</option></select></label>
-      <p>目安は、かず・もじ・パトロールの合計です。カプセルは銀65％、金28％、虹7％。新しいパーツが4回続けて出なかったら、次は未所持のパーツが出ます（全パーツ所持後を除く）。</p>
+      <p>目安は、かず・もじ・パトロールの合計です。通常は銀65％、金28％、虹7％。初回の特急便は金70％、虹30％です。新しいパーツが4回続けて出なかったときは次の通常カプセルで未所持が出ます（全パーツ所持後を除く）。セットが3/4のまま5個開けると、次で最後のパーツが出ます。</p>
     </div>
     <div className="panel">
       <h2>定着マップ</h2><p>0 これから ／ 1 練習済み ／ 2 定着</p>

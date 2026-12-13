@@ -1,10 +1,11 @@
+import type { Series } from '../game/sets';
 import { useLayoutEffect, useRef } from 'react';
 
 type Point = { x: number; y: number };
 type Style = 'slash' | 'thrust' | 'drill' | 'cannon' | 'charge' | 'beam';
 export type Effect = {
   style: Style; duration: number; hit?: number;
-  critical?: boolean; funnels?: boolean; power?: number; fromWeapon?: boolean;
+  critical?: boolean; funnels?: boolean; power?: number; fromWeapon?: boolean; series?: Series;
 };
 const rainbow = ['#ff76b7', '#ffc46c', '#fff185', '#92ffb5', '#65eaff', '#a995ff'];
 const blend = (from: Point, to: Point, p: number): Point => ({
@@ -79,7 +80,8 @@ export function FxCanvas({ effect, reduced }: { effect?: Effect; reduced: boolea
       const tip = anchor(0, .32), chest = anchor(1, .2), enemy = anchor(2, .8);
       const size = bounds.height * .53;
       const hit = effect.hit ?? 0;
-      const colors = effect.critical || effect.style === 'beam' ? rainbow : ['#ffd076', '#fff1d0', '#70ecff'];
+      const colors = effect.series ? [effect.series.color, '#fff6dd', '#9bf0ff']
+        : effect.critical || effect.style === 'beam' ? rainbow : ['#ffd076', '#fff1d0', '#70ecff'];
       ctx.lineCap = 'round';
 
       if (effect.style === 'charge') {
@@ -92,11 +94,19 @@ export function FxCanvas({ effect, reduced }: { effect?: Effect; reduced: boolea
         const beam = size * (.28 + (effect.power ?? 1) * .14) * envelope;
         const origin = effect.fromWeapon ? tip : chest;
         ctx.globalAlpha = reduced ? .65 : .9;
-        colors.forEach((color, i) => {
+        if (effect.series?.id === 'liner' || effect.series?.id === 'rising') {
+          const flight = Math.min(1, time / 340);
+          const start = effect.series.id === 'rising' ? { ...origin, y: origin.y + size * .65 } : origin;
+          const position = blend(start, enemy, flight);
+          arc(ctx, position, size * (1.1 + envelope), effect.series.color, effect.series.id === 'rising');
+          arc(ctx, position, size * .7, '#fff6dd');
+        } else colors.forEach((color, i) => {
           const offset = (i / (colors.length - 1) - .5) * beam;
           line(ctx, { x: origin.x, y: origin.y + offset * .25 }, { x: enemy.x, y: enemy.y + offset }, Math.max(1, beam * .22), color);
         });
-        line(ctx, origin, enemy, Math.max(1, beam * .19), '#fff5da');
+        if (effect.series?.id !== 'liner' && effect.series?.id !== 'rising') {
+          line(ctx, origin, enemy, Math.max(1, beam * .19), '#fff5da');
+        }
         burst(ctx, enemy, (time - 160) / 750, size * 1.8, colors, reduced ? 5 : 30);
       } else {
         const flight = Math.min(1, Math.max(0, (time - 135) / (hit - 135)));

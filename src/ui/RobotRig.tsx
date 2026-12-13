@@ -1,29 +1,33 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { Robot as Loadout } from '../game/parts';
+import { awakenedSet } from '../game/sets';
+import { SeriesPart } from './SeriesParts';
 import { pivots, type JointName } from '../anim/poses';
 import { samplePose, jointTransform, type Motion } from '../anim/tween';
 
-const paint = [
+export const paint = [
   ['#2e74ee','#effaff','#fb4d62'],
   ['#0fc497','#e1fff0','#ffc550'],
   ['#e84754','#ffd5d9','#ff9763'],
   ['#e7a72c','#fff1b9','#6a7cff'],
   ['#839fc4','#f4faff','#35dff9'],
   ['#4b4a69','#bcb8db','#ed87fc'],
+  ['#8a6efc','#e3ffef','#ffad70'],
 ];
 const mirrorX = 'translate(360) scale(-1 1)';
-const weaponPivots = [[58,210], [60,206], [62,190], [60,190]] as const;
-const weaponTips = [[61,52], [60,58], [50,126], [51,140]] as const;
+const weaponPivots = [[58,210], [60,206], [62,190], [60,190], [59,195], [59,210], [58,195], [60,194]] as const;
+const weaponTips = [[61,52], [60,58], [50,126], [51,140], [51,130], [54,56], [48,128], [59,135]] as const;
 
 function Joint({ name, children }: { name: JointName; children: ReactNode }) {
   return <g data-joint={name}>{children}</g>;
 }
 
-type Props = { loadout: Loadout; motion?: Motion; facing?: 'left' | 'right'; stars?: number; reduced?: boolean };
-export function RobotRig({ loadout, motion, facing = 'left', stars = 1, reduced = false }: Props) {
+type Props = { loadout: Loadout; motion?: Motion; facing?: 'left' | 'right'; stars?: number; reduced?: boolean; movie?: boolean };
+export function RobotRig({ loadout, motion, facing = 'left', stars = 1, reduced = false, movie = false }: Props) {
   const id = useId();
   const svg = useRef<SVGSVGElement>(null);
   const [main, shell, accent] = paint[loadout.color] ?? paint[0];
+  const awakened = awakenedSet(loadout);
   const armor = `url(#${id}-armor)`;
   const metal = `url(#${id}-metal)`;
   const [tipX, tipY] = weaponTips[loadout.weapon] ?? weaponTips[0];
@@ -55,7 +59,8 @@ export function RobotRig({ loadout, motion, facing = 'left', stars = 1, reduced 
   }, [motion, reduced, loadout.weapon]);
 
   return <svg ref={svg} className="robot" viewBox="0 0 360 332" role="img" aria-label="カスタムしたカイザーロボ"
-    data-stars={stars} data-reduced={reduced || undefined}>
+    data-stars={stars} data-reduced={reduced || undefined} data-movie={movie || undefined}
+    data-awakened={awakened?.id} style={{ '--awakening': awakened?.color } as CSSProperties}>
     <defs>
       <linearGradient id={`${id}-armor`} x2=".85" y2="1"><stop stopColor={shell}/><stop offset=".29" stopColor={main}/><stop offset="1" stopColor="#14244c"/></linearGradient>
       <linearGradient id={`${id}-metal`} x2=".55" y2="1"><stop stopColor="#fff"/><stop offset=".5" stopColor={shell}/><stop offset="1" stopColor="#52668c"/></linearGradient>
@@ -64,6 +69,11 @@ export function RobotRig({ loadout, motion, facing = 'left', stars = 1, reduced 
     <ellipse cx="180" cy="307" rx="143" ry="24" fill={`url(#${id}-light)`}/>
     <ellipse cx="180" cy="304" rx="120" ry="17" fill="#092447" stroke="#50d7f8" strokeWidth="2"/>
     <ellipse cx="180" cy="303" rx="91" ry="10" fill="#133b63" stroke="#2f87b0" strokeDasharray="9 8"/>
+    {awakened && <g className="awakening-aura" fill="none" stroke={awakened.color}>
+      <ellipse cx="180" cy="172" rx="159" ry="137" strokeWidth="2" strokeDasharray="8 18"/>
+      <ellipse cx="180" cy="168" rx="165" ry="144" strokeWidth="5" strokeOpacity=".3"/>
+      <path d="m30 93 5-14 5 14-5 14Zm289 65 7-14 7 14-7 14ZM220 27l5-15 5 15-5 15Z" fill={awakened.color}/>
+    </g>}
     <g transform={facing === 'right' ? mirrorX : undefined}>
       <Joint name="root"><g className="rig-hover" stroke="#081529" strokeWidth="3.5" strokeLinejoin="round">
         {[false, true].map(mirror => <Joint key={String(mirror)} name={mirror ? 'legL' : 'legR'}>
@@ -86,6 +96,8 @@ export function RobotRig({ loadout, motion, facing = 'left', stars = 1, reduced 
             d="M0 12 12 0 24 12 24 40 12 50 0 40Z" fill={mirror ? '#3ed9ff' : '#ffce54'} stroke="#e9fbff"/>)}
         {loadout.wing === 3 && <><path d="m65 42 35 6 14 27-8 93H57l-5-91Z" fill={metal}/><path d="m65 52 28 4 7 53-39-4Z" fill={main}/><path d="m60 145 40 4-4 30H64Z" fill="#2fdbff"/></>}
               {loadout.wing === 4 && <><path d="M151 134 30 35 48 107 19 82 48 149 95 177 148 158Z" fill={metal} stroke="#b1dfff"/><path d="m35 50 103 85-39-7-49-32Z" fill={accent}/><path d="m48 119 70 32-28 5Z" fill={main}/></>}
+              {loadout.wing >= 5 && <SeriesPart slot="wing" variant={loadout.wing - 5} {...{ armor, metal, accent }}/>}
+              {movie && <path className="movie-flame" d="m63 152 10 40 11-25 8 34 13-49Z" fill="#9df4ff" stroke="#fff3ae"/>}
             </g></g>
           </Joint>)}
           {[false, true].map(mirror => <Joint key={String(mirror)} name={mirror ? 'armL' : 'armR'}>
@@ -102,6 +114,7 @@ export function RobotRig({ loadout, motion, facing = 'left', stars = 1, reduced 
       {loadout.weapon === 1 && <g transform="rotate(-16 60 206)"><path d="M60 58 42 111 57 106 55 232H66L64 106 80 111Z" fill="#ffd35d" stroke="#fff2b5"/></g>}
       {loadout.weapon === 2 && <><path d="m32 190 18-64 19 9 18 69-27 22Z" fill={metal}/><path d="m42 154 32 13m-38 9 43 14" stroke={main} strokeWidth="8"/></>}
       {loadout.weapon === 3 && <><path d="M29 132h47l11 64-20 28-36-12Z" fill={armor}/><ellipse cx="51" cy="140" rx="20" ry="13" fill="#193157" stroke="#63dbff"/><ellipse cx="51" cy="140" rx="9" ry="6" fill="#64fbff"/></>}
+                {loadout.weapon >= 4 && <SeriesPart slot="weapon" variant={loadout.weapon - 4} {...{ armor, metal, accent }}/>}
                 <circle data-anchor="weapon" cx={tipX} cy={tipY} r="0" transform={loadout.weapon === 0 ? 'rotate(-18 57 213)' : loadout.weapon === 1 ? 'rotate(-16 60 206)' : undefined}/>
               </g></Joint>}
               {mirror && <Joint name="shield">
@@ -110,6 +123,7 @@ export function RobotRig({ loadout, motion, facing = 'left', stars = 1, reduced 
       {loadout.shield === 2 && <path d="M273 130 331 151 325 207 285 237 243 196Z" fill="#62e8ff" fillOpacity=".43" stroke="#a0f4ff" strokeWidth="5"/>}
       {loadout.shield === 3 && <path d="m286 132 13 29 32 3-24 21 6 32-28-16-27 17 5-32-24-21 32-4Z" fill="#ffd267" stroke="#fff0ab"/>}
                 {loadout.shield === 4 && <><path d="m290 120 38 25 3 47-44 50-40-47 7-50Z" fill={metal} stroke="#c3faff"/><path d="m288 137 19 38-20 44-20-43Z" fill={accent}/></>}
+                {loadout.shield >= 5 && <SeriesPart slot="shield" variant={loadout.shield - 5} {...{ armor, metal, accent }}/>}
               </Joint>}
             </Joint>
           </Joint>)}
@@ -122,13 +136,14 @@ export function RobotRig({ loadout, motion, facing = 'left', stars = 1, reduced 
       <path d="m147 74 33 7 33-7-5 22-28 7-28-7Z" fill="#17294b"/>
             <Joint name="eyes"><g className="rig-eyes">
       <path d="m156 82 19 4-5 7-12-2Zm48 0-19 4 5 7 12-2Z" fill="#54f5ff" stroke="none"/>
-            </g></Joint>
+            </g>{movie && <path className="movie-eyes" stroke="#c7ffff" strokeWidth="2" d="M149 88h30m-15-14v28m17-14h30m-15-14v28"/>}</Joint>
       <path d="m170 98 10-3 10 3-1 10-9 5-9-5Z" fill={accent}/>
       {loadout.head === 0 && <path d="M180 79 134 40 155 47 180 62 205 47 226 40Z" fill="#ffcd50"/>}
       {loadout.head === 1 && <path d="M142 67 158 40Q179 20 204 42L218 67 180 54Z" fill={armor} stroke="#dcfaff"/>}
       {loadout.head === 2 && <path d="M153 67 148 42 165 55 180 21 196 55 212 43 207 68 180 59Z" fill="#5af1ff"/>}
       {loadout.head === 3 && <path d="M146 69 158 45 180 50 203 45 215 69 204 86 180 77 157 86Z" fill={accent}/>}
             {loadout.head === 4 && <path d="m140 68 9-38 23 24 8-32 8 32 23-24 9 38-40 10Z" fill={metal} stroke="#a8f5ff"/>}
+      {loadout.head >= 5 && <SeriesPart slot="head" variant={loadout.head - 5} {...{ armor, metal, accent }}/>}
       <path d="m173 57 7-9 7 9-7 9Z" fill="#ff5a73"/>
           </Joint>
       <path d="m180 126 23 12 1 27-24 14-24-14 1-27Z" fill="#11243e" stroke="#ffd373" strokeWidth="4"/>

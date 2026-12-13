@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { kana, voiced } from '../src/learning/curriculum';
 import { newSave, saveKey } from '../src/game/save';
+import { setParts, sets } from '../src/game/sets';
 import { strokes } from '../src/learning/strokes';
 
 const tap = (page: Page, text: string) => page.locator('.tap').filter({ hasText: text }).first().tap();
@@ -27,7 +28,7 @@ async function verifyLayout(page: Page, name: string, allowScroll = false) {
       problems.push(`unexpected vertical scrolling: ${main.scrollHeight} > ${main.clientHeight}`);
     }
     const hud = section.closest('.battle-mission')?.querySelector<HTMLElement>('.battle-hud');
-    const controls = Array.from(section.querySelectorAll<HTMLElement>('.tap, .trace-pad canvas, h1, .stamps, .mission-feedback, .rewards, .belt, .number-display, .letter-display, .word-display'))
+    const controls = Array.from(section.querySelectorAll<HTMLElement>('.tap, .trace-pad canvas, h1, .stamps, .mission-feedback, .rewards, .belt, .number-display, .letter-display, .word-display, .set-progress, .daily-card, .dock-preview'))
       .filter(control => control.getClientRects().length);
     if (hud) controls.push(hud);
     for (const control of controls) {
@@ -60,7 +61,7 @@ async function verifyLayout(page: Page, name: string, allowScroll = false) {
     for (let i = 0; i < controls.length; i++) {
       const a = controls[i].getBoundingClientRect();
       for (const other of controls.slice(i + 1)) {
-        if (other.closest('.part-grid') && !controls[i].closest('.part-grid')) continue;
+        if (other.closest('.part-grid') !== controls[i].closest('.part-grid')) continue;
         const b = other.getBoundingClientRect();
         if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
             Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) problems.push('overlapping controls');
@@ -180,6 +181,8 @@ async function finishReward(page: Page, browserName: string, screenshots?: (name
   await expect(screen(page, 'special').getByRole('meter')).toHaveAttribute('aria-valuenow', '5');
   await screenshots?.('beam');
   await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'beam');
+  await expect(screen(page, 'theater')).toBeVisible();
+  await tap(page, 'スキップ');
   await expect(screen(page, 'capsule')).toBeVisible();
   await verifyLayout(page, 'capsule');
   const total = Number((await screen(page, 'capsule').locator('h1 small').textContent())!.split('/')[1]);
@@ -227,6 +230,8 @@ test('フィニッシュの3ボタンが収まり、続行・装備・帰還で�
   await finishReward(page, browserName);
   await checkFinish();
   await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'もういっかい！' }));
+  await verifyLayout(page, 'break');
+  await page.getByRole('button', { name: /おうちのひと用/ }).tap();
   await expect(page.getByLabel('バリア のこり 4まい')).toBeVisible();
   await finishWords(page);
   await finishReward(page, browserName);
@@ -237,8 +242,8 @@ test('フィニッシュの3ボタンが収まり、続行・装備・帰還で�
   await startWords();
   await finishWords(page);
   await finishReward(page, browserName);
-  await checkFinish();
-  await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'きちへ もどる' }));
+  await verifyLayout(page, 'dock');
+  await tap(page, 'きちに かえる');
   await expect(screen(page, 'home')).toBeVisible();
 });
 
@@ -463,10 +468,144 @@ test('装備した4武器で攻撃し、必殺技とカプセルは放置でも�
   await expect(screen(page, 'special')).toBeVisible();
   await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'beam');
   await expect(screen(page, 'special').getByRole('meter')).toHaveAttribute('aria-valuenow', '1');
-  await expect(screen(page, 'capsule')).toBeVisible();
+  await expect(screen(page, 'theater')).toBeVisible();
+  await expect(screen(page, 'capsule')).toBeVisible({ timeout: 11000 });
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), saveKey);
   await expect(screen(page, 'capsule').getByRole('status')).toBeVisible();
   const afterOpening = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), saveKey);
   expect(afterOpening).toEqual(stored);
+  expect(errors).toEqual([]);
+});
+
+test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', async ({ page, browserName }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const save = newSave();
+  save.sound = false;
+  save.name = 'はる';
+  save.stampDays = 6;
+  save.owned.push(...sets.flatMap(series => setParts(series).map(part => part.key)), 'color:3');
+  save.robot = { head: 5, wing: 5, weapon: 4, shield: 5, color: 3, emblem: 'は' };
+  save.stars = { 'weapon:4': 4 };
+  await page.addInitScript(({ key, save, emulateIOS }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
+    Math.random = () => .2;
+    if (emulateIOS) {
+      Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
+      Object.defineProperty(navigator, 'vibrate', { value: undefined });
+    }
+  }, { key: saveKey, save, emulateIOS: browserName === 'webkit' });
+  await page.goto('/');
+  await applySafeArea(page);
+  await tap(page, 'はっしん！');
+  await verifyLayout(page, 'home');
+  await tap(page, 'ロボ かいぞう');
+  await verifyLayout(page, 'hangar');
+  const hangar = screen(page, 'hangar');
+  await expect(hangar.locator('.robot')).toHaveAttribute('data-awakened', 'liner');
+  await expect(hangar.locator('.series-badge strong')).toHaveText(['4/4', '4/4', '4/4', '4/4']);
+  for (const [tab, slot] of [['あたま', 'head'], ['つばさ', 'wing'], ['みぎうで', 'weapon'], ['たて', 'shield']] as const) {
+    await tap(page, tab);
+    const buttons = hangar.locator('.part-grid .tap');
+    for (const variant of [1, 2, 3, 0]) {
+      const part = setParts(sets[variant]).find(part => part.category === slot)!;
+      await buttons.nth(part.index).tap();
+      await expect(hangar.locator(`[data-series-part="${slot}"][data-variant="${variant}"]`)).toHaveCount(slot === 'wing' ? 2 : 1);
+    }
+  }
+  await tap(page, 'がったいムービー');
+  const theater = screen(page, 'theater');
+  await expect(theater).toHaveAttribute('data-full', 'true');
+  await expect(theater.locator('.movie-train text')).toHaveText('は');
+  await expect(theater.locator('.movie-train path[fill="#e7a72c"]')).toHaveCount(1);
+  const join = theater.locator('.tap').filter({ hasText: '👆 ガッタイ！' });
+  await expect(join).toBeVisible();
+  if (browserName === 'webkit') await expect(join.locator('input[switch]')).toHaveCount(1);
+  await expect(join).toBeInViewport({ ratio: 1 });
+  await expect(theater.locator('.movie-skip')).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath('movie-join.png') });
+  await join.tap();
+  await expect(theater).toHaveAttribute('data-participated', 'true');
+  await expect(theater.locator('.robot')).toHaveAttribute('data-awakened', 'liner');
+  await expect(theater.locator('.robot')).toHaveAttribute('data-stars', '4');
+  await expect(theater.locator('.robot text')).toHaveText('は');
+  await expect(theater).toHaveAttribute('data-phase', 'final');
+  await expect(theater.getByRole('heading')).toContainText('かくせい');
+  await expect(theater.locator('[data-joint][opacity]')).toHaveCount(0);
+  await expect(theater.locator('[data-joint="weapon"]')).toHaveAttribute('transform', /rotate\(-/);
+  await expect(theater.locator('.movie-copy')).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => theater.locator('.rig-hover').evaluate(robot => {
+    const view = robot.closest('.movie-view')!.getBoundingClientRect();
+    return Array.from(robot.querySelectorAll<SVGGeometryElement>('path, rect, ellipse, circle')).every(shape => {
+      const matrix = shape.getScreenCTM()!;
+      const length = shape.getTotalLength();
+      if (!length) return true;
+      return Array.from({ length: 41 }, (_, i) => {
+        const { x, y } = shape.getPointAtLength(length * i / 40).matrixTransform(matrix);
+        return x >= view.left && x <= view.right && y >= view.top && y <= view.bottom;
+      }).every(Boolean);
+    });
+  })).toBe(true);
+  await page.screenshot({ path: info.outputPath('movie-awakened.png') });
+  await theater.locator('.movie-skip .tap').tap();
+  await expect(hangar).toBeVisible();
+  await page.getByRole('button', { name: /きち/ }).tap();
+
+  const startWords = async () => {
+    await tap(page, 'もじ レーザー');
+    await tap(page, 'ことば れんけつ');
+    await finishWords(page);
+    await tap(page, 'ひっさつ ビーム');
+    await expect(theater).toBeVisible();
+  };
+  await startWords();
+  await expect(theater).toHaveAttribute('data-full', 'true');
+  await tap(page, 'スキップ');
+  const capsule = screen(page, 'capsule');
+  for (const kind of ['standard', 'standard', 'express', 'legend']) {
+    await expect(capsule).toHaveAttribute('data-kind', kind);
+    await verifyLayout(page, 'capsule');
+    if (kind === 'express') {
+      await expect(capsule.locator('.express-crate')).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: info.outputPath('express.png') });
+    }
+    for (let i = 0; i < 4 && await capsule.locator('.capsule-knock').count(); i++) {
+      await tap(page, 'トントン');
+    }
+    await verifyLayout(page, 'capsule');
+    if (kind === 'legend') await expect(capsule).toContainText('レジェンドオーロラ');
+    await tap(page, 'つぎへ');
+  }
+  await tap(page, 'もういっかい！');
+  await verifyLayout(page, 'break');
+  await expect(screen(page, 'break')).toContainText('まどの そとの とおく');
+  await page.screenshot({ path: info.outputPath('eye-break.png') });
+  await page.getByRole('button', { name: /おうちのひと用/ }).tap();
+  await finishWords(page);
+  await tap(page, 'ひっさつ ビーム');
+  await expect(theater).toHaveAttribute('data-full', 'false');
+  await tap(page, 'スキップ');
+  while (await capsule.count()) {
+    expect(await capsule.getAttribute('data-kind')).toBe('standard');
+    for (let i = 0; i < 4 && await capsule.locator('.capsule-knock').count(); i++) {
+      await tap(page, 'トントン');
+    }
+    await tap(page, 'つぎへ');
+  }
+  await tap(page, 'きちへ もどる');
+  await page.evaluate(key => {
+    const save = JSON.parse(localStorage.getItem(key)!);
+    save.stamps = 3;
+    localStorage.setItem(key, JSON.stringify(save));
+  }, saveKey);
+  await page.reload();
+  await applySafeArea(page);
+  await tap(page, 'はっしん！');
+  await tap(page, 'きょうの パトロール');
+  await verifyLayout(page, 'dock');
+  await expect(screen(page, 'dock').locator('.dock-preview')).toContainText('あしたの よこく');
+  await expect(screen(page, 'dock').locator('.dock-silhouette .robot')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('dock.png') });
   expect(errors).toEqual([]);
 });

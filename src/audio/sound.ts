@@ -2,9 +2,16 @@ import { Voice } from './voice';
 
 export type Music = 'base' | 'sortie';
 type Effect = 'charge' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch'
+  | 'horn' | 'rail' | 'clank' | 'bigclank' | 'boost' | 'kiran'
   | 'slash' | 'thrust' | 'drill' | 'cannon' | 'funnel' | 'crack' | 'purify' | 'capsuleTap' | 'capsuleOpen';
 type Note = [number, number, number, OscillatorType?, number?];
 const effects: Record<Effect, Note[]> = {
+  horn: [[220,0,.48,'triangle'],[330,0,.42,'triangle'],[440,.06,.35,'sine']],
+  rail: [[115,0,.12,'square',65],[88,.12,.10,'triangle',51]],
+  clank: [[168,0,.12,'square',87],[990,.02,.13,'triangle',480]],
+  bigclank: [[104,0,.23,'sawtooth',49],[388,.03,.22,'triangle',108]],
+  boost: [[160,0,.28,'sawtooth',790]],
+  kiran: [[1410,0,.13],[1880,.05,.16],[2490,.11,.23]],
   charge: [[280,0,.09,'square',120],[560,.045,.16,'triangle',930]],
   launch: [[125,0,.32,'sawtooth',780],[523,.17,.14],[784,.25,.15],[1047,.33,.24]],
   pack: [[150,0,.12,'square',68],[390,.065,.16,'sawtooth',1260],[660,.17,.23],[880,.21,.28]],
@@ -26,6 +33,7 @@ const effects: Record<Effect, Note[]> = {
   capsuleOpen: [[175,0,.17,'square',66],[660,.08,.16],[880,.17,.2],[1320,.26,.36]],
 };
 const noiseEffects: Partial<Record<Effect, readonly [number, number, number]>> = {
+  rail: [.2, 420, 210], clank: [.12, 2100, 920], bigclank: [.27, 1100, 280], boost: [.29, 540, 1990],
   slash: [.19, 3750, 720], thrust: [.22, 620, 2800], drill: [.32, 1320, 2450],
   cannon: [.27, 900, 135], crack: [.14, 2700, 850],
   capsuleTap: [.09, 3200, 1150], capsuleOpen: [.22, 2100, 380],
@@ -104,6 +112,8 @@ export class Sound {
   effect(effect: Effect) {
     if (!this.settings.sound || !this.context || !this.effectsBus) return;
     const bus = this.effectsBus;
+    const noise = noiseEffects[effect];
+    if (noise) this.noise(bus, ...noise);
     for (const [from, delay, duration, type, to] of effects[effect]) {
       this.tone(bus, this.effectNodes, from, this.context.currentTime + delay, duration, .115, type, to);
     }
