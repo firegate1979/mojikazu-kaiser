@@ -103,6 +103,9 @@ test('Phase 2C 路線とボス5問・操縦・図鑑・成長', async ({ page, b
   await tap(page,'ずかん');
   await verifyLayout(page,'book',true);
   await expect(page.locator('.book-card')).toHaveCount(32);
+  const lastCard = page.locator('.book-card').last();
+  await lastCard.scrollIntoViewIfNeeded();
+  await expect(lastCard).toBeInViewport({ratio:1});
   await expect(page.locator('.book-card.medal')).toHaveCount(8);
   await page.locator('.book-card').nth(26).tap();
   await expect(page.getByRole('status')).toContainText('ギャラクシオン');
