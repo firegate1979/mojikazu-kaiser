@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { availableRank, connectCar, createMission, digits, frame, kana, loadCore, ranks, voiced } from './curriculum';
+import { availableRank, connectCar, createMission, digits, frame, kana, ranks, voiced } from './curriculum';
 import { newSave } from '../game/save';
 import { followCheckpoint, samplePointerSegment, strokes, type Point } from './strokes';
 
 describe('数のチャージ', () => {
-  it('7を黄金5＋青2に分けて、5個パックと1個の両方で装填できる', () => {
+  it('7を黄金5＋青2に分ける', () => {
     expect(frame(7)).toEqual([5, 2]);
     expect(frame(0)).toEqual([0, 0]);
     expect(frame(10)).toEqual([5, 5]);
-    let count = loadCore(0, 5, 7);
-    count = loadCore(count, 1, 7);
-    count = loadCore(count, 1, 7);
-    expect(count).toBe(7);
-    expect(loadCore(6, 5, 7)).toBe(6);
   });
   it('初回は1〜4から始めて量から数字、数字から量、装填を4問に混ぜる', () => {
     const questions = createMission('numbers', newSave(), 0, () => .42);

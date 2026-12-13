@@ -50,8 +50,6 @@ export type Profile = {
 };
 
 export const frame = (n: number): [number, number] => [Math.min(n, 5), Math.max(n - 5, 0)];
-export const loadCore = (current: number, amount: 1 | 5, target: number) =>
-  current + amount <= target ? current + amount : current;
 export const numberFeedback = (n: number) =>
   n > 5 ? `ご と ${numberNames[n - 5]} で、${numberNames[n]}！` : `${numberNames[n]}こ！`;
 export const connectCar = (word: string, position: number, char: string) =>

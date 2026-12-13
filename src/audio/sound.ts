@@ -1,7 +1,7 @@
 import { Voice } from './voice';
 
 export type Music = 'base' | 'sortie' | 'boss';
-type Effect = 'shield' | 'goo' | 'charge' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch'
+type Effect = 'shield' | 'goo' | 'charge' | 'release' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch'
   | 'horn' | 'rail' | 'clank' | 'bigclank' | 'boost' | 'kiran'
   | 'slash' | 'thrust' | 'drill' | 'cannon' | 'funnel' | 'crack' | 'purify' | 'capsuleTap' | 'capsuleOpen';
 type Note = [number, number, number, OscillatorType?, number?];
@@ -15,6 +15,7 @@ const effects: Record<Effect, Note[]> = {
   boost: [[160,0,.28,'sawtooth',790]],
   kiran: [[1410,0,.13],[1880,.05,.16],[2490,.11,.23]],
   charge: [[280,0,.09,'square',120],[560,.045,.16,'triangle',930]],
+  release: [[650,0,.1,'sine',160]],
   launch: [[125,0,.32,'sawtooth',780],[523,.17,.14],[784,.25,.15],[1047,.33,.24]],
   pack: [[150,0,.12,'square',68],[390,.065,.16,'sawtooth',1260],[660,.17,.23],[880,.21,.28]],
   hint: [[392,0,.13],[523,.12,.22]],
@@ -35,7 +36,7 @@ const effects: Record<Effect, Note[]> = {
   capsuleOpen: [[175,0,.17,'square',66],[660,.08,.16],[880,.17,.2],[1320,.26,.36]],
 };
 const noiseEffects: Partial<Record<Effect, readonly [number, number, number]>> = {
-  rail: [.2, 420, 210], clank: [.12, 2100, 920], bigclank: [.27, 1100, 280], boost: [.29, 540, 1990],
+  release: [.075, 2100, 470], rail: [.2, 420, 210], clank: [.12, 2100, 920], bigclank: [.27, 1100, 280], boost: [.29, 540, 1990],
   slash: [.19, 3750, 720], thrust: [.22, 620, 2800], drill: [.32, 1320, 2450],
   cannon: [.27, 900, 135], crack: [.14, 2700, 850],
   capsuleTap: [.09, 3200, 1150], capsuleOpen: [.22, 2100, 380],

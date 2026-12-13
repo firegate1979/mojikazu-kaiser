@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
-import { connectCar, frame, loadCore, numberFeedback, picture, type Question } from '../learning/curriculum';
+import { connectCar, frame, numberFeedback, picture, type Question } from '../learning/curriculum';
 import { HapticButton } from './HapticButton';
 import { TracePad } from './TracePad';
 
@@ -35,6 +35,8 @@ export function Mission({ question: q, onSolve, onMiss, voiceAllowed, reduced }:
   const miss = useRef(false);
   const done = useRef(false);
   const value = useRef(0);
+  const [cores, setCores] = useState<boolean[]>(() => Array(10).fill(false));
+  const lit = cores.filter(Boolean).length;
   const [locked, setLocked] = useState(true);
   const [answer, setAnswer] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -107,35 +109,60 @@ export function Mission({ question: q, onSolve, onMiss, voiceAllowed, reduced }:
     }
   }
 
-  function load(amount: 1 | 5) {
+  function toggleCore(index: number) {
+    if (locked || done.current) return;
+    sound.effect(cores[index] ? 'release' : 'charge');
+    setCores(previous => previous.map((on, slot) => slot === index ? !on : on));
+    setHint(null);
+  }
+
+  function launchCharge() {
     if (q.kind !== 'load' || locked || done.current) return;
-    const nextValue = loadCore(value.current, amount, q.value);
-    if (nextValue === value.current) {
-      retry('いっぱいに なりそう！ あと 1こ ずつ いれよう！');
+    if (lit === q.value) {
+      solve();
       return;
     }
-    value.current = nextValue;
-    setProgress(nextValue);
-    setHint(null);
-    sound.effect(amount === 5 ? 'pack' : 'charge');
-    if (nextValue === q.value) solve();
+    miss.current = true;
+    const message = lit === 0 ? 'コアを タップして ひからせよう！'
+      : lit > q.value ? `いま ${lit}こ！ ひかる コアを さわると きえるよ！`
+      : `いま ${lit}こ！ あと すこし ひからせよう！`;
+    setHint(message);
+    sound.effect('hint');
+    sound.say(message);
   }
 
   const inactive = locked || answer;
   return <section className={`mission mission-${q.kind} ${answer ? 'is-solved' : ''}`} data-screen={q.kind}>
     <div className="mission-body">
       <div className="mission-main">
-        <div className="question-bar"><span className="picot" aria-hidden="true">●</span><h1>{q.prompt}</h1></div>
+        <div className="question-bar"><span className="picot" aria-hidden="true">●</span><h1>{q.kind === 'load' ? <>コアを <strong>{q.value}</strong>こ いれよう！</> : q.prompt}</h1></div>
         {(q.kind === 'complement' || q.kind === 'teens') && <div className="ten-panel">
           {q.kind === 'teens' && <><div><b>10</b><Frame value={10}/></div><b>＋</b></>}
           <div><b>{q.kind === 'teens' ? 'バラ' : 'あと ？こ'}</b>
             <Frame value={q.kind === 'teens' ? q.value - 10 : answer ? 10 : 10 - q.value} hint={!!hint}/></div>
         </div>}
-        {(q.kind === 'count' || q.kind === 'load') && <div className="belt">
-          <div className="belt-label">{q.skin === 'belt' || q.kind === 'load' ? 'カイザードライバー' : q.skin === 'bit' ? 'プラズマビット' : 'シンカトレイン'}</div>
-          <div className="turbine"><b>{answer ? q.value : q.kind === 'load' ? progress : '✦'}</b></div>
-          {q.constellation && showStars && !hint ? <Stars value={q.value}/> :
-          <Frame value={q.kind === 'load' ? progress : q.value} skin={q.kind === 'load' ? 'belt' : q.skin} hint={!!hint}/> }
+        {q.kind === 'load' && <div className="belt charge-belt">
+          <div className="belt-label">カイザードライバー</div>
+          <div className="charge-frame">
+            {[0, 1].map(row => {
+              const slots = cores.slice(row * 5, row * 5 + 5);
+              return <div className={`core-row row-${row}`} key={row} data-full={slots.every(Boolean) || undefined}>
+                {slots.map((on, column) => {
+                  const index = row * 5 + column;
+                  return <HapticButton key={index} className={`charge-core ${on ? 'lit' : ''}`}
+                    label={`コア ${index + 1}`} selected={on} disabled={inactive} onClick={() => toggleCore(index)}>
+                    <span className="core-gem" aria-hidden="true">{on ? '✦' : ''}</span>
+                  </HapticButton>;
+                })}
+              </div>;
+            })}
+          </div>
+          <div className="charge-guide">👆 コアを タップ</div>
+        </div>}
+        {q.kind === 'count' && <div className="belt">
+          <div className="belt-label">{q.skin === 'belt' ? 'カイザードライバー' : q.skin === 'bit' ? 'プラズマビット' : 'シンカトレイン'}</div>
+          <div className="turbine"><b>{answer ? q.value : '✦'}</b></div>
+          {q.constellation && showStars && !hint ? <Stars value={q.value}/> : <Frame value={q.value} skin={q.skin} hint={!!hint}/>}
         </div>}
         {q.kind === 'pods' && <div className="number-display" aria-hidden="true">{q.value}</div>}
         {q.kind === 'read' && <div className="letter-display" aria-hidden="true">
@@ -151,14 +178,9 @@ export function Mission({ question: q, onSolve, onMiss, voiceAllowed, reduced }:
         {q.kind === 'trace' && <TracePad key={traceAttempt} glyph={q.value} disabled={inactive} onComplete={solve} reducedFx={reduced}/>}
       </div>
       <div className="mission-controls">
-        {q.kind === 'load' && <div className="choices two">
-          {q.value === 0
-            ? <HapticButton className="choice span gold" disabled={inactive} onClick={solve}>0こで はっしん</HapticButton>
-            : <>
-              <HapticButton className="choice gold" disabled={inactive} onClick={() => load(5)}>⚡ 5こパック</HapticButton>
-              <HapticButton className="choice blue" disabled={inactive} onClick={() => load(1)}>◆ 1こ</HapticButton>
-            </>}
-        </div>}
+        {q.kind === 'load' && <HapticButton className="gold charge-launch" disabled={inactive} onClick={launchCharge}>
+          🚀 チャージ はっしゃ！！
+        </HapticButton>}
         {q.kind !== 'load' && q.kind !== 'trace' && <div className={`choices ${q.options.length < 4 ? 'three' : q.options.length === 5 ? 'five' : 'four'} ${q.kind === 'pods' ? 'pods' : ''}`}>
           {q.options.map((option, i) => {
             const selected = q.kind === 'word' ? q.value[progress] === option : option === q.value;

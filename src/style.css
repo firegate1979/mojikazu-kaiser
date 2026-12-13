@@ -880,3 +880,71 @@ input:not([type="checkbox"], [type="range"]), select {
 }
 
 .movie-copy h1 span { display: inline-block; }
+
+.mission-load .mission-main { display: contents; }
+.mission-load .charge-belt {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 7px 8px;
+}
+.charge-frame { width: min(100%, 400px); display: grid; gap: 7px; }
+.charge-frame .core-row { gap: 6px; padding: 4px; }
+.mission-load .charge-core {
+  min-height: 50px;
+  padding: 0;
+  border-radius: 12px;
+  background: #101a2d;
+  border: 2px solid var(--core-dark);
+}
+.mission-load .charge-core:disabled, .mission-load .charge-core[data-disabled] { opacity: 1; }
+.core-gem {
+  display: grid;
+  place-items: center;
+  width: min(72%, 45px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid var(--core-dark);
+  background: #1b2942;
+}
+.charge-core.lit .core-gem {
+  color: #192035;
+  background: radial-gradient(circle at 35% 25%, #fff, var(--core-light) 30%, var(--core) 70%);
+  border-color: var(--core-light);
+  box-shadow: 0 0 12px var(--core);
+  animation: core-ignite .27s ease-out;
+}
+.charge-frame .row-0[data-full] {
+  border-color: #ffde80;
+  box-shadow: inset 0 0 14px #ffa83e8c, 0 0 10px #ffce667d;
+  background: linear-gradient(90deg, #614017, #a46d24, #614017);
+}
+@keyframes core-ignite {
+  from { transform: scale(.75); filter: brightness(1.7); }
+  to { transform: scale(1); filter: brightness(1); }
+}
+.charge-guide { color: #bed0ec; font-size: 12px; font-weight: 800; line-height: 1.2; }
+.mission-load .question-bar strong { color: var(--gold); font-size: clamp(27px, 5vw, 38px); line-height: 1; }
+.mission-load .charge-launch { min-height: 62px; font-size: clamp(16px, 3vw, 23px); }
+@media (orientation: landscape) {
+  .mission-load .mission-body {
+    grid-template-areas: "belt prompt" "belt controls" "belt tools";
+    align-items: center;
+    row-gap: 5px;
+  }
+  .mission-load .charge-belt { grid-area: belt; }
+  .mission-load .question-bar { grid-area: prompt; }
+}
+@media (orientation: landscape) and (max-height: 350px) {
+  .battle-mission:has(.mission-load) { --battle-height: 50px; gap: 4px; }
+  .mission-load .charge-belt { padding-block: 4px; }
+  .mission-load .charge-belt .belt-label { display: none; }
+  .mission-load .mission-body {
+    grid-template-areas: "belt prompt" "belt launch" "belt tools" "feedback feedback";
+    row-gap: 3px;
+  }
+  .mission-load .mission-controls { display: contents; }
+  .mission-load .charge-launch { grid-area: launch; }
+  .mission-load .mission-feedback { grid-area: feedback; text-align: center; }
+  .mission-load .mission-feedback .bonus { display: inline; margin-inline-start: 6px; }
+  .mission-load .charge-launch, .mission-load .mission-tools .tap { min-height: 48px; }
+}

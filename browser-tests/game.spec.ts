@@ -183,6 +183,7 @@ async function verifyLayout(page: Page, name: string, allowScroll = false) {
     for (let i = 0; i < controls.length; i++) {
       const a = controls[i].getBoundingClientRect();
       for (const other of controls.slice(i + 1)) {
+        if (controls[i].contains(other) || other.contains(controls[i])) continue;
         if (other.closest('.part-grid') !== controls[i].closest('.part-grid')) continue;
         const b = other.getBoundingClientRect();
         if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
@@ -416,8 +417,8 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
       }
     } else {
       const answer = Number((await mission.locator('h1').innerText()).match(/\d+/)?.[0]);
-      if (answer >= 5) await pressAnswer(mission.locator('.choice').filter({ hasText: '5こパック' }));
-      for (let i = answer >= 5 ? 5 : 0; i < answer; i++) await pressAnswer(mission.locator('.choice').filter({ hasText: '1こ' }));
+      for (let i = 0; i < answer; i++) await mission.locator('.charge-core').nth(i).tap();
+      await mission.locator('.charge-launch').tap();
     }
     await verifyLayout(page, kind);
     await expect(page.getByLabel(`バリア のこり ${3 - index}まい`)).toBeVisible();
@@ -730,4 +731,67 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await expect(screen(page, 'dock').locator('.dock-silhouette .robot')).toBeVisible();
   await page.screenshot({ path: info.outputPath('dock.png') });
   expect(errors).toEqual([]);
+});
+test('コアを5個点灯して1個消し、4個でフルチャージ発射', async ({ page, browserName }, info) => {
+  const data = { ...newSave(), numbers: { 1: 0, 2: 3, 3: 3, 4: 2, 5: 1 } };
+  await page.addInitScript(({ key, data, ios }) => {
+    localStorage.setItem(key, JSON.stringify(data));
+    if (ios) {
+      Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
+      Object.defineProperty(navigator, 'vibrate', { value: undefined });
+    }
+  }, { key: saveKey, data, ios: browserName === 'webkit' });
+  await page.goto('/');
+  await applySafeArea(page);
+  await tap(page, 'はっしん！');
+  await tap(page, 'かず チャージ');
+  await pressAnswer(screen(page, 'count').locator('.choice[aria-label="1"], .choice:has(input[aria-label="1"])'));
+  const pods = screen(page, 'pods');
+  await pressAnswer(pods.locator('.choice:has(.row-0[data-lit="5"])'));
+
+  const mission = screen(page, 'load');
+  await expect(mission.locator('h1 strong')).toHaveText('4');
+  await verifyLayout(page, 'load');
+  const cores = mission.locator('.charge-core');
+  await expect(cores).toHaveCount(10);
+  if (browserName === 'webkit') await expect(cores.locator('input[switch]')).toHaveCount(10);
+  const layout = await mission.evaluate(section => {
+    const hud = section.closest('.battle-mission')!.querySelector('.battle-hud')!.getBoundingClientRect();
+    const main = section.closest('main')!.getBoundingClientRect();
+    const belt = section.querySelector('.charge-belt')!.getBoundingClientRect();
+    const prompt = section.querySelector('.question-bar')!.getBoundingClientRect();
+    const controls = [...section.querySelectorAll('.charge-core, .charge-launch, .replay')];
+    const boxes = controls.map(control => control.getBoundingClientRect());
+    return {
+      clearance: Math.min(hud.top - main.top, ...boxes.map(box =>
+        Math.min(box.top - hud.bottom, main.bottom - box.bottom, box.left - main.left, main.right - box.right))),
+      overlaps: boxes.some((a, i) => boxes.slice(i + 1).some(b =>
+        Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
+        Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top))),
+      width: Math.min(...boxes.slice(0, 10).map(box => box.width)),
+      height: Math.min(...boxes.slice(0, 10).map(box => box.height)),
+      columnGap: boxes[1].left - boxes[0].right,
+      rowGap: boxes[5].top - boxes[0].bottom,
+      split: matchMedia('(orientation: landscape)').matches ? prompt.left - belt.right : belt.top - prompt.bottom,
+    };
+  });
+  await info.attach('core-layout', { body: JSON.stringify(layout), contentType: 'application/json' });
+  expect(layout.clearance).toBeGreaterThanOrEqual(0);
+  expect(layout.overlaps).toBe(false);
+  expect(layout.width).toBeGreaterThanOrEqual(48);
+  expect(layout.height).toBeGreaterThanOrEqual(48);
+  expect(layout.columnGap).toBeGreaterThanOrEqual(6);
+  expect(layout.rowGap).toBeGreaterThanOrEqual(6);
+  expect(layout.split).toBeGreaterThanOrEqual(0);
+  for (const index of [4, 1, 3, 0, 2]) await pressAnswer(cores.nth(index));
+  await expect(mission.locator('.charge-core.lit')).toHaveCount(5);
+  await expect(mission.locator('.row-0')).toHaveAttribute('data-full', 'true');
+  await pressAnswer(cores.nth(1));
+  await expect(mission.locator('.charge-core.lit')).toHaveCount(4);
+  await expect(cores.nth(1)).not.toHaveClass(/lit/);
+  await pressAnswer(mission.locator('.charge-launch'));
+  await expect(mission.getByRole('status')).toContainText('イッパツ・フルチャージ');
+  await expect(page.getByLabel('バリア のこり 1まい')).toBeVisible();
+  await expect(screen(page, 'count')).toBeVisible();
 });
