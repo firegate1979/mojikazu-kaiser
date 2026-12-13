@@ -1,0 +1,78 @@
+import { useState } from 'react';
+import { type Save, updateName } from '../game/save';
+import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
+
+const focusOptions: Record<Profile['focus'], string> = {
+  patrol: 'ぜんぶおまかせパトロール', numbers: 'かず中心', read: 'もじ読み中心', trace: 'もじ書き中心',
+};
+
+function Map({ label, items, levels }: { label: string; items: string[]; levels: LevelMap }) {
+  return <section className="level-map">
+    <h3>{label}</h3>
+    <div>{items.map(char => {
+      const level = levels[char] ?? 0;
+      return <span key={char} data-level={level} aria-label={`${char}、定着 ${level} / 2`}>{char}<small>{level}</small></span>;
+    })}</div>
+  </section>;
+}
+export function Parent({ save, update }: { save: Save; update: (fn: (previous: Save) => Save) => void }) {
+  const [open, setOpen] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const [hint, setHint] = useState(false);
+  const [[left, right]] = useState(() => [3 + Math.floor(Math.random() * 5), 4 + Math.floor(Math.random() * 5)]);
+  if (!open) return <section className="stack parent" data-screen="gate">
+    <h1>おうちのひと</h1>
+    <form className="panel gate" onSubmit={event => {
+      event.preventDefault();
+      if (Number(answer.normalize('NFKC')) === left * right) setOpen(true);
+      else setHint(true);
+    }}>
+      <label htmlFor="gate-answer">{left} × {right} ＝ ？</label>
+      <input id="gate-answer" value={answer} onChange={event => setAnswer(event.target.value)} inputMode="numeric" autoComplete="off"/>
+      <button type="submit" className="tap gold">ひらく</button>
+      {hint && <p role="status">もう一度お試しください。</p>}
+    </form>
+  </section>;
+  return <section className="stack parent" data-screen="settings">
+    <h1>おうちのひと</h1>
+    <div className="panel settings">
+      <h2>おなまえヒーロー</h2>
+      <label>おなまえ（ひらがな）<input autoComplete="off" key="name" defaultValue={save.name} maxLength={24}
+        onBlur={event => {
+          update(previous => updateName(previous, event.target.value));
+          event.target.value = updateName(save, event.target.value).name;
+        }}
+        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur(); }}/></label>
+      <p>名前の文字が優先して出題されます。頭文字は格納庫で胸のエンブレムにできます。</p>
+      <label>伸ばしたいモード
+        <select value={save.focus} onChange={event => update(previous => ({ ...previous, focus: event.target.value as Profile['focus'] }))}>
+          {Object.entries(focusOptions).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
+        </select>
+      </label>
+      <h3>得意な文字</h3>
+      <p>最初は五十音の先頭20文字を選んであります。お子さまに合わせて選び直せます。</p>
+      <div className="known-grid">{kana.map(char =>
+        <button type="button" key={char} aria-pressed={save.known.includes(char)}
+          onClick={() => update(previous => ({ ...previous, known: previous.known.includes(char)
+            ? previous.known.filter(item => item !== char) : [...previous.known, char] }))}>{char}</button>)}</div>
+    </div>
+    <div className="panel settings">
+      <h2>音と遊ぶ時間</h2>
+      <label className="toggle-row">声の読み上げ<input type="checkbox" checked={save.voice} onChange={event =>
+        update(previous => ({ ...previous, voice: event.target.checked }))}/></label>
+      <label>BGM音量 <input type="range" min="0" max="1" step=".05" value={save.bgm} onChange={event =>
+        update(previous => ({ ...previous, bgm: Number(event.target.value) }))}/></label>
+      <label>効果音の音量 <input type="range" min="0" max="1" step=".05" value={save.se} onChange={event =>
+        update(previous => ({ ...previous, se: Number(event.target.value) }))}/></label>
+      <label>1日のパトロール目安<select value={save.limit} onChange={event =>
+        update(previous => ({ ...previous, limit: Number(event.target.value) as Save['limit'] }))}>
+        <option value="3">3回</option><option value="5">5回</option><option value="0">むせいげん</option></select></label>
+    </div>
+    <div className="panel">
+      <h2>定着マップ</h2><p>0 これから ／ 1 練習済み ／ 2 定着</p>
+      <Map label="数字と数の感覚" items={digits} levels={save.numbers}/>
+      <Map label="もじ読み" items={[...kana, ...voiced]} levels={save.read}/>
+      <Map label="もじ書き・数字書き" items={[...kana, ...digits]} levels={save.trace}/>
+    </div>
+  </section>;
+}

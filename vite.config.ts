@@ -1,0 +1,28 @@
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  base: './',
+  plugins: [react(), VitePWA({
+    registerType: 'autoUpdate',
+    includeAssets: ['icons/kaiser.svg', 'icons/apple-touch-icon.png'],
+    manifest: {
+      name: 'モジカズ・カイザー ～へんしん＆シンカ合体！もじかずロボ基地～',
+      short_name: 'モジカズ・カイザー',
+      lang: 'ja', start_url: './', scope: './', display: 'standalone', orientation: 'any',
+      theme_color: '#080f22', background_color: '#080f22',
+      icons: [
+        { src: 'icons/kaiser.svg', sizes: 'any', type: 'image/svg+xml' },
+        { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+        { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+        { src: 'icons/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    },
+    workbox: {
+      navigateFallback: './index.html',
+      globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+    },
+  })],
+  test: { include: ['src/**/*.test.ts'] },
+});

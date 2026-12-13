@@ -1,0 +1,137 @@
+import { strokes } from './strokes';
+
+export const kana = [...'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん'];
+export const voiced = [...'がばだびずぱ'];
+export const digits = ['0','1','2','3','4','5','6','7','8','9','10'];
+export const numberNames = ['ぜろ','いち','に','さん','よん','ご','ろく','なな','はち','きゅう','じゅう'];
+export const starterKana = [...'あいうえおかきくけこさしすせそたちつてと'];
+export const ranks = [
+  [...'しつくへてひそろ', '1','7'],
+  [...'こいりうけとにらちさき', '4','2','3','5'],
+  [...'たよはほまもせやゆわれねんえおかな', '6','9','0','10'],
+  [...'あめぬむみすふるをの', '8'],
+];
+const vocabulary = [
+  ['しんか','🚄'],['ひかり','✨'],['つばさ','🪽'],['ろけっと','🚀'],['かぶと','🪲'],
+  ['びーむ','💫'],['がったい','🤖'],['そら','☁️'],['ほし','⭐'],['つき','🌙'],
+  ['うみ','🌊'],['やま','⛰️'],['いし','🪨'],['くも','☁️'],['あめ','☔'],
+  ['いぬ','🐶'],['ねこ','🐱'],['くま','🐻'],['とり','🐦'],['ふね','🚢'],
+  ['はな','🌷'],['すし','🍣'],['こあ','💎'],['かぜ','🍃'],['だっしゅ','💨'],
+] as const;
+
+const pictures: Record<string, [string, string]> = {
+  あ:['🐜','あり'],い:['🪨','いし'],う:['🌊','うみ'],え:['🚉','えき'],お:['👹','おに'],
+  か:['🦀','かに'],き:['🌳','き'],く:['🐻','くま'],け:['🧶','けいと'],こ:['💎','こあ'],
+  さ:['🐟','さかな'],し:['🚄','しんか'],す:['🍣','すし'],せ:['🌍','せかい'],そ:['☁️','そら'],
+  た:['🐙','たこ'],ち:['🌍','ちきゅう'],つ:['🪽','つばさ'],て:['✋','て'],と:['🐦','とり'],
+  な:['🍆','なす'],に:['🥕','にんじん'],ぬ:['🧣','ぬの'],ね:['🐱','ねこ'],の:['📒','のーと'],
+  は:['🌷','はな'],ひ:['✨','ひかり'],ふ:['🚢','ふね'],へ:['🚁','へり'],ほ:['⭐','ほし'],
+  ま:['🪟','まど'],み:['💧','みず'],む:['🐛','むし'],め:['👀','め'],も:['🍑','もも'],
+  や:['⛰️','やま'],ゆ:['⛄','ゆき'],よ:['🌃','よる'],ら:['🦁','らいおん'],り:['🍎','りんご'],
+  る:['💎','るびー'],れ:['🍋','れもん'],ろ:['🚀','ろけっと'],わ:['🐊','わに'],
+  を:['🎈','ふうせんを もつ'],ん:['🚄','しんかの まんなか'],
+  が:['🤖','がったい'],ば:['🚌','ばす'],だ:['💨','だっしゅ'],び:['💫','びーむ'],ず:['📖','ずかん'],ぱ:['🍞','ぱん'],
+};
+export const picture = (char: string) => pictures[char] ?? ['✨', char];
+
+export type LevelMap = Record<string, number>;
+export type Mode = 'patrol' | 'numbers' | 'letters' | 'read' | 'word' | 'trace';
+type Base = { prompt: string; voice: string };
+export type Question =
+  | (Base & { kind: 'count' | 'pods' | 'load'; value: number; options: number[]; skin: 'belt' | 'bit' | 'train' })
+  | (Base & { kind: 'read'; value: string; options: string[]; support: boolean })
+  | (Base & { kind: 'word'; value: string; icon: string; options: string[] })
+  | (Base & { kind: 'trace'; value: string });
+
+export type Profile = {
+  name: string; known: string[]; focus: 'patrol' | 'numbers' | 'read' | 'trace';
+  numbers: LevelMap; read: LevelMap; trace: LevelMap;
+};
+
+export const frame = (n: number): [number, number] => [Math.min(n, 5), Math.max(n - 5, 0)];
+export const loadCore = (current: number, amount: 1 | 5, target: number) =>
+  current + amount <= target ? current + amount : current;
+export const numberFeedback = (n: number) =>
+  n > 5 ? `ご と ${numberNames[n - 5]} で、${numberNames[n]}！` : `${numberNames[n]}こ！`;
+export const connectCar = (word: string, position: number, char: string) =>
+  word[position] === char ? position + 1 : position;
+
+function shuffle<T>(items: readonly T[], rng: () => number): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function availableRank(trace: LevelMap) {
+  const cleared = (rank: string[]) => rank.filter(char => (trace[char] ?? 0) > 0).length;
+  let rank = 0;
+  while (rank < ranks.length - 1 && cleared(ranks[rank]) >= 4) rank++;
+  return rank;
+}
+
+export function createMission(mode: Mode, profile: Profile, plays: number, rng = Math.random): Question[] {
+  const kinds: Question['kind'][] = {
+    patrol: profile.focus === 'numbers' ? ['count','load','read','trace']
+      : profile.focus === 'read' ? ['count','pods','read','word']
+      : profile.focus === 'trace' ? ['count','load','trace','trace']
+      : ['count', plays % 2 ? 'pods' : 'load', 'read', 'trace'],
+    numbers: ['count','pods','load',plays % 2 ? 'pods' : 'count'],
+    letters: ['read','word','trace',plays % 2 ? 'word' : 'read'],
+    read: ['read','read','read','read'],
+    word: ['word','word','word','word'],
+    trace: ['trace','trace','trace','trace'],
+  }[mode] as Question['kind'][];
+  const used = new Set<string>();
+  const nameKana = [...new Set(profile.name)];
+  const known = new Set(profile.known);
+  const pick = <T extends string | number>(pool: readonly T[], score: (value: T) => number): T => {
+    const values = shuffle(pool, rng).sort((a, b) =>
+      (score(b) - 40 * Number(used.has(String(b)))) -
+      (score(a) - 40 * Number(used.has(String(a)))));
+    const value = values[0];
+    used.add(String(value));
+    return value;
+  };
+  return kinds.map((kind, index): Question => {
+    if (kind === 'count' || kind === 'pods' || kind === 'load') {
+      const basics = [1,2,3,4];
+      const advanced = plays > 2 ? [0,5,6,7,8,9,10] : [5,6,7,8,9,10];
+      const practicedBasics = basics.filter(n => profile.numbers[n] > 0).length;
+      const pool = index === 0 && practicedBasics < 4 ? basics : plays > 2 ? [...basics, ...advanced] : advanced;
+      const value = pick(pool, n => 2 - (profile.numbers[n] ?? 0));
+      const options = shuffle([value, ...shuffle(pool.filter(n => n !== value), rng).slice(0, 2)], rng);
+      const prompt = kind === 'count' ? 'ひかる コアは いくつ？'
+        : kind === 'pods' ? `${value}こ の ポッドは どれ？` : `コアを ${value}こ いれよう！`;
+      return { kind, value, options, prompt, skin: (['belt','bit','train'] as const)[plays % 3],
+        voice: kind === 'count' ? prompt : `${numberNames[value]}！ ${prompt}` };
+    }
+    if (kind === 'read') {
+      const pool = [...new Set([...kana, ...voiced, ...nameKana])];
+      const value = pick(pool, char => (nameKana.includes(char) ? 6 : 0) + 3 -
+        (profile.read[char] ?? (known.has(char) ? 1 : 0)) * 2);
+      const support = (profile.read[value] ?? (known.has(value) ? 1 : 0)) < 2;
+      const options = shuffle([value, ...shuffle(pool.filter(ch => ch !== value), rng).slice(0, support ? 2 : 3)], rng);
+      const [, clue] = picture(value);
+      return { kind, value, options, support, prompt: support ? `「${value}」を つかまえよう！` : 'きこえた もじを つかまえよう！',
+        voice: `「${value}」！ ${clue}の「${value}」は どれかな？` };
+    }
+    if (kind === 'word') {
+      const words = vocabulary.map(([word]) => word);
+      const value = pick(words, word =>
+        [...word].filter(char => known.has(char) || profile.read[char] > 0).length / word.length
+        - (plays < 3 && word.length > 3 ? 2 : 0));
+      const icon = vocabulary.find(([word]) => word === value)![1];
+      const options = shuffle([...new Set([...value, ...shuffle(kana.filter(ch => !value.includes(ch)), rng).slice(0, 1)])], rng);
+      return { kind, value, icon, options, prompt: `「${value}」を れんけつ！`, voice: `「${value}」を れんけつ しよう！` };
+    }
+    const rank = availableRank(profile.trace);
+    const pool = [...new Set([...ranks.slice(0, rank + 1).flat(), ...nameKana.filter(char => strokes[char])])];
+    const value = pick(pool, char => (nameKana.includes(char) ? 8 : 0) + (known.has(char) ? 1 : 0)
+      + ranks.findIndex(group => group.includes(char)) - 2 * (profile.trace[char] ?? 0));
+    const prompt = `ビームで「${value}」を なぞろう！`;
+    return { kind: 'trace', value, prompt, voice: prompt };
+  });
+}

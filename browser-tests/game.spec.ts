@@ -1,0 +1,230 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { strokes } from '../src/learning/strokes';
+
+const tap = (page: Page, text: string) => page.locator('.tap').filter({ hasText: text }).first().tap();
+const screen = (page: Page, name: string) => page.locator(`[data-screen="${name}"]`);
+
+async function verifyLayout(page: Page, name: string, allowScroll = false) {
+  const view = screen(page, name);
+  await expect(view).toBeVisible();
+  const defects = await view.evaluate((section, allowScroll) => {
+    const main = section.closest('main')!;
+    const mainBox = main.getBoundingClientRect();
+    const problems: string[] = [];
+    if (main.scrollWidth > main.clientWidth + 1) problems.push('horizontal scrolling');
+    if (!allowScroll && main.scrollHeight > main.clientHeight + 1) problems.push('unexpected vertical scrolling');
+    const controls = Array.from(section.querySelectorAll<HTMLElement>('.tap, canvas, .question-bar h1'));
+    for (const control of controls) {
+      const rect = control.getBoundingClientRect();
+      if (rect.left < mainBox.left - 1 || rect.right > mainBox.right + 1) {
+        problems.push(`outside viewport: ${control.textContent}`);
+      }
+      if (control.scrollWidth > control.clientWidth + 2 || control.scrollHeight > control.clientHeight + 2) {
+        problems.push(`clipped content: ${control.textContent}`);
+      }
+      if (control.classList.contains('tap') && rect.height < 67) problems.push('short tap target');
+      if (control instanceof HTMLCanvasElement && (rect.width < 240 || rect.height < 240)) problems.push('small trace pad');
+    }
+    for (let i = 0; i < controls.length; i++) {
+      const a = controls[i].getBoundingClientRect();
+      for (const other of controls.slice(i + 1)) {
+        const b = other.getBoundingClientRect();
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
+            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) problems.push('overlapping controls');
+      }
+    }
+    return problems;
+  }, allowScroll);
+  expect(defects, name).toEqual([]);
+}
+
+async function pressAnswer(choice: Locator) {
+  await expect(choice).toHaveCount(1);
+  const input = choice.locator('input');
+  if (await input.count()) await expect(input).toBeEnabled();
+  else await expect(choice).toBeEnabled();
+  await choice.tap();
+}
+
+async function trace(page: Page, browserName: string) {
+  const canvas = page.locator('canvas');
+  await expect(canvas).toHaveAttribute('aria-disabled', 'false');
+  const glyph = (await canvas.getAttribute('data-glyph'))!;
+  const paths = strokes[glyph];
+  const bounds = (await canvas.boundingBox())!;
+  const scrollBefore = await page.locator('main').evaluate(main => main.scrollTop);
+  const touch = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  for (const path of paths) {
+    const points = await page.evaluate(path => {
+      const element = document.createElementNS('http://www.w3.org/2000/svg','path');
+      element.setAttribute('d', path);
+      return Array.from({ length: 30 }, (_, i) => {
+        const { x, y } = element.getPointAtLength(element.getTotalLength() * i / 29);
+        return { x, y };
+      });
+    }, path);
+    const pixels = points.map(point => ({
+      x: bounds.x + point.x * bounds.width / 100,
+      y: bounds.y + point.y * bounds.height / 100,
+    }));
+    const [start, ...moves] = pixels;
+    if (touch) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+      for (const move of moves) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [move] });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      for (const move of moves) await page.mouse.move(move.x, move.y);
+      await page.mouse.up();
+    }
+  }
+  await touch?.detach();
+  await expect(canvas).toHaveAttribute('data-stroke', String(paths.length));
+  await expect(page.locator('main').evaluate(main => main.scrollTop)).resolves.toBe(scrollBefore);
+}
+
+async function readFrame(locator: Locator) {
+  return locator.locator('.core-row').evaluateAll(rows => rows.reduce((n, row) => n + Number(row.getAttribute('data-lit')), 0));
+}
+
+test('全画面のレイアウト、解答、なぞり、保護者設定、ロボ換装', async ({ page, browserName }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(({ emulateIOS }) => {
+    Math.random = () => .42;
+    if (emulateIOS) {
+      Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
+      Object.defineProperty(navigator, 'vibrate', { value: undefined });
+    }
+  }, { emulateIOS: browserName === 'webkit' });
+  await page.goto('/');
+  if (info.project.name.endsWith('390x844')) {
+    await page.addStyleTag({ content: '.app { padding-top: 47px; padding-bottom: 34px; }' });
+  }
+  await verifyLayout(page, 'title');
+  await page.getByRole('button', { name: '🔊 おと ON' }).tap();
+  await expect(page.getByRole('button', { name: '🔇 おと OFF' })).toBeVisible();
+  await tap(page, 'はっしん！');
+  await verifyLayout(page, 'home');
+  await page.screenshot({ path: info.outputPath('home.png') });
+
+  await tap(page, 'かず チャージ');
+  if (browserName === 'webkit') await expect(page.locator('.choices input[switch]')).toHaveCount(3);
+  for (const [index, kind] of ['count','pods','load','count'].entries()) {
+    await verifyLayout(page, kind);
+    const mission = screen(page, kind);
+    if (index === 0) {
+      await page.screenshot({ path: info.outputPath('belt.png') });
+      const correct = await readFrame(mission.locator('.belt .frame'));
+      const wrong = mission.locator(`.choice[aria-label]:not([aria-label="${correct}"]), .choice:has(input[aria-label]:not([aria-label="${correct}"]))`).first();
+      await pressAnswer(wrong);
+      await expect(mission.getByRole('status')).toContainText('おしい');
+    }
+    if (kind === 'count') {
+      const answer = await readFrame(mission.locator('.belt .frame'));
+      await pressAnswer(mission.locator(`.choice[aria-label="${answer}"], .choice:has(input[aria-label="${answer}"])`));
+    } else if (kind === 'pods') {
+      const answer = Number(await mission.locator('.number-display').textContent());
+      const options = mission.locator('.choice');
+      for (let i = 0; i < await options.count(); i++) {
+        const option = options.nth(i);
+        if (await readFrame(option) === answer) { await pressAnswer(option); break; }
+      }
+    } else {
+      const answer = Number((await mission.locator('h1').innerText()).match(/\d+/)?.[0]);
+      await pressAnswer(mission.locator('.choice').filter({ hasText: '5こパック' }));
+      for (let i = 5; i < answer; i++) await pressAnswer(mission.locator('.choice').filter({ hasText: '1こ' }));
+    }
+    await tap(page, index === 3 ? 'フィニッシュ' : 'つぎへ');
+  }
+  await verifyLayout(page, 'finish');
+  await expect(screen(page, 'finish')).toContainText('カイザー・ヘンシン！');
+  await tap(page, 'きちに かえる');
+
+  await tap(page, 'もじ レーザー');
+  await verifyLayout(page, 'letters');
+  await tap(page, 'もじ キャッチ');
+  await verifyLayout(page, 'read');
+  const glyph = await screen(page, 'read').locator('.letter-display strong').textContent();
+  await pressAnswer(screen(page, 'read').locator(`.choice[aria-label="${glyph}"], .choice:has(input[aria-label="${glyph}"])`));
+  await expect(screen(page, 'read').getByRole('status')).toContainText('イッパツ');
+  await page.getByRole('button', { name: /きち/ }).tap();
+
+  await tap(page, 'もじ レーザー');
+  await tap(page, 'ことば れんけつ');
+  for (let i = 0; i < 4; i++) {
+    await verifyLayout(page, 'word');
+    const word = (await screen(page, 'word').locator('.word-display').getAttribute('aria-label'))!;
+    for (const char of word) {
+      await pressAnswer(screen(page, 'word').locator(`.choice[aria-label="${char}"], .choice:has(input[aria-label="${char}"])`));
+    }
+    await tap(page, i === 3 ? 'フィニッシュ' : 'つぎへ');
+  }
+  await verifyLayout(page, 'finish');
+  await expect(screen(page, 'finish')).toContainText('シンカ・ガッタイ！');
+  await tap(page, 'きちに かえる');
+
+  await tap(page, 'ロボ かいぞう');
+  await verifyLayout(page, 'hangar');
+  await tap(page, '超特急ヘッド');
+  await expect(page.locator('.tap').filter({ hasText: '超特急ヘッド' })).toHaveAttribute(browserName === 'webkit' ? 'data-selected' : 'aria-pressed', 'true');
+  await page.getByRole('button', { name: /きち/ }).tap();
+  await tap(page, 'ずかん');
+  await verifyLayout(page, 'book', true);
+
+  await page.getByRole('button', { name: /きち/ }).tap();
+  await page.getByRole('button', { name: 'おうちのひと' }).tap();
+  await verifyLayout(page, 'gate');
+  const equation = (await screen(page, 'gate').locator('label').textContent())!.match(/\d+/g)!;
+  await page.locator('#gate-answer').fill(String(Number(equation[0]) * Number(equation[1])));
+  await page.getByRole('button', { name: 'ひらく' }).tap();
+  await verifyLayout(page, 'settings', true);
+  await page.getByRole('textbox', { name: 'おなまえ（ひらがな）' }).fill('ゆうた');
+  await page.getByRole('textbox', { name: 'おなまえ（ひらがな）' }).press('Enter');
+  await expect(page.locator('.level-map')).toHaveCount(3);
+  await page.getByRole('button', { name: /きち/ }).tap();
+  await expect(page.getByRole('heading', { name: 'ゆうた カイザー' })).toBeVisible();
+
+  await page.evaluate(() => {
+    const current = JSON.parse(localStorage.getItem('mojikazu-kaiser:1')!);
+    current.stamps = 3;
+    localStorage.setItem('mojikazu-kaiser:1', JSON.stringify(current));
+  });
+  await page.reload();
+  await tap(page, 'はっしん！');
+  await tap(page, 'きょうの パトロール');
+  await verifyLayout(page, 'dock');
+  await tap(page, 'きちに かえる');
+
+  await tap(page, 'もじ レーザー');
+  await tap(page, 'もじを えらぶ');
+  await verifyLayout(page, 'practice', true);
+  await tap(page, 'し');
+  await verifyLayout(page, 'trace');
+  await expect(page.locator('canvas')).toHaveAttribute('data-glyph', 'し');
+  await expect(screen(page, 'trace').locator('.replay')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('trace.png') });
+  await trace(page, browserName);
+  await expect(screen(page, 'trace').getByRole('status')).toContainText('かんせい');
+  expect(errors).toEqual([]);
+});
+
+test('インストール用画像を配信し、オフラインで起動できる', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise<void>(resolve =>
+      navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true }));
+  });
+  const manifest = await page.request.get('/manifest.webmanifest');
+  expect(manifest.ok()).toBe(true);
+  const details = await manifest.json();
+  for (const icon of details.icons) expect((await page.request.get(icon.src)).ok()).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(screen(page, 'title')).toBeVisible();
+});
