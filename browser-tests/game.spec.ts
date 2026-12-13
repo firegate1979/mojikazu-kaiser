@@ -1,8 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { kana, voiced } from '../src/learning/curriculum';
 import { strokes } from '../src/learning/strokes';
 
 const tap = (page: Page, text: string) => page.locator('.tap').filter({ hasText: text }).first().tap();
 const screen = (page: Page, name: string) => page.locator(`[data-screen="${name}"]`);
+
+async function applySafeArea(page: Page) {
+  await page.addStyleTag({ content: `
+    @media (width: 844px) { .app { --safe-left: 59px; --safe-right: 59px; --safe-bottom: 21px; } }
+    @media (height: 844px) and (orientation: portrait) { .app { --safe-top: 47px; --safe-bottom: 34px; } }
+  ` });
+}
 
 async function verifyLayout(page: Page, name: string, allowScroll = false) {
   const view = screen(page, name);
@@ -10,24 +18,46 @@ async function verifyLayout(page: Page, name: string, allowScroll = false) {
   const defects = await view.evaluate((section, allowScroll) => {
     const main = section.closest('main')!;
     const mainBox = main.getBoundingClientRect();
+    const landscape = matchMedia('(orientation: landscape)').matches;
+    const shortLandscape = landscape && innerHeight <= 500;
     const problems: string[] = [];
     if (main.scrollWidth > main.clientWidth + 1) problems.push('horizontal scrolling');
-    if (!allowScroll && main.scrollHeight > main.clientHeight + 1) problems.push('unexpected vertical scrolling');
-    const controls = Array.from(section.querySelectorAll<HTMLElement>('.tap, canvas, .question-bar h1'));
+    if (!allowScroll && main.scrollHeight > main.clientHeight + 1) {
+      problems.push(`unexpected vertical scrolling: ${main.scrollHeight} > ${main.clientHeight}`);
+    }
+    const controls = Array.from(section.querySelectorAll<HTMLElement>('.tap, canvas, h1, .stamps, .mission-heading, .mission-feedback, .rewards, .belt, .number-display, .letter-display, .word-display'))
+      .filter(control => control.getClientRects().length);
     for (const control of controls) {
       const rect = control.getBoundingClientRect();
+      const scroller = landscape ? control.closest('.part-grid') : null;
       if (rect.left < mainBox.left - 1 || rect.right > mainBox.right + 1) {
         problems.push(`outside viewport: ${control.textContent}`);
+      }
+      if (!allowScroll && !scroller && (rect.top < mainBox.top - 1 || rect.bottom > mainBox.bottom + 1)) {
+        problems.push(`vertically outside viewport: ${control.textContent}`);
       }
       if (control.scrollWidth > control.clientWidth + 2 || control.scrollHeight > control.clientHeight + 2) {
         problems.push(`clipped content: ${control.textContent}`);
       }
-      if (control.classList.contains('tap') && rect.height < 67) problems.push('short tap target');
-      if (control instanceof HTMLCanvasElement && (rect.width < 240 || rect.height < 240)) problems.push('small trace pad');
+      if (control.classList.contains('tap') && rect.height < (shortLandscape ? 47 : 67)) problems.push('short tap target');
+      if (control instanceof HTMLCanvasElement && (rect.width < (shortLandscape ? 225 : 240) ||
+        Math.abs(rect.width - rect.height) > .1)) problems.push(`small or distorted trace pad: ${rect.width} × ${rect.height}`);
+    }
+    if (landscape) {
+      const columns = [
+        ['.title-head', '.launch'], ['.home-hero', '.home-actions'], ['.question-bar', '.choices'],
+        ['.trace-pad', '.question-bar'], ['.finish-stage', '.finish-actions'], ['.hangar-preview', '.hangar-controls'],
+      ];
+      for (const [target, action] of columns) {
+        const left = section.querySelector(target)?.getBoundingClientRect();
+        const right = section.querySelector(action)?.getBoundingClientRect();
+        if (left && right && left.right > right.left) problems.push(`columns overlap: ${target} / ${action}`);
+      }
     }
     for (let i = 0; i < controls.length; i++) {
       const a = controls[i].getBoundingClientRect();
       for (const other of controls.slice(i + 1)) {
+        if (other.closest('.part-grid') && !controls[i].closest('.part-grid')) continue;
         const b = other.getBoundingClientRect();
         if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
             Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) problems.push('overlapping controls');
@@ -46,23 +76,28 @@ async function pressAnswer(choice: Locator) {
   await choice.tap();
 }
 
-async function trace(page: Page, browserName: string) {
+async function strokePoints(page: Page, path: string) {
+  return page.evaluate(path => {
+    const element = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    element.setAttribute('d', path);
+    return Array.from({ length: 30 }, (_, i) => {
+      const { x, y } = element.getPointAtLength(element.getTotalLength() * i / 29);
+      return { x, y };
+    });
+  }, path);
+}
+
+async function tracePaths(
+  page: Page, browserName: string, paths: [path: string, first?: number, last?: number][],
+  beforeRelease?: () => Promise<void>,
+) {
   const canvas = page.locator('canvas');
   await expect(canvas).toHaveAttribute('aria-disabled', 'false');
-  const glyph = (await canvas.getAttribute('data-glyph'))!;
-  const paths = strokes[glyph];
   const bounds = (await canvas.boundingBox())!;
   const scrollBefore = await page.locator('main').evaluate(main => main.scrollTop);
   const touch = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
-  for (const path of paths) {
-    const points = await page.evaluate(path => {
-      const element = document.createElementNS('http://www.w3.org/2000/svg','path');
-      element.setAttribute('d', path);
-      return Array.from({ length: 30 }, (_, i) => {
-        const { x, y } = element.getPointAtLength(element.getTotalLength() * i / 29);
-        return { x, y };
-      });
-    }, path);
+  for (const [path, first, last] of paths) {
+    const points = (await strokePoints(page, path)).slice(first, last);
     const pixels = points.map(point => ({
       x: bounds.x + point.x * bounds.width / 100,
       y: bounds.y + point.y * bounds.height / 100,
@@ -73,17 +108,48 @@ async function trace(page: Page, browserName: string) {
       for (const move of moves) {
         await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [move] });
       }
+      await beforeRelease?.();
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     } else {
       await page.mouse.move(start.x, start.y);
       await page.mouse.down();
       for (const move of moves) await page.mouse.move(move.x, move.y);
+      await beforeRelease?.();
       await page.mouse.up();
     }
   }
   await touch?.detach();
-  await expect(canvas).toHaveAttribute('data-stroke', String(paths.length));
   await expect(page.locator('main').evaluate(main => main.scrollTop)).resolves.toBe(scrollBefore);
+}
+
+async function trace(page: Page, browserName: string) {
+  const canvas = page.locator('canvas');
+  const glyph = (await canvas.getAttribute('data-glyph'))!;
+  const paths = strokes[glyph];
+  await tracePaths(page, browserName, paths.map(path => [path]));
+  await expect(canvas).toHaveAttribute('data-stroke', String(paths.length));
+}
+
+async function verifyRotation(page: Page, browserName: string) {
+  const portrait = { width: 390, height: 844 };
+  const landscape = { width: 844, height: 320 };
+  await page.setViewportSize(portrait);
+  const canvas = page.locator('canvas');
+  const [first, second, third] = strokes['あ'];
+  await tracePaths(page, browserName, [[first]]);
+  await expect(canvas).toHaveAttribute('data-stroke', '1');
+  await page.setViewportSize(landscape);
+  await verifyLayout(page, 'trace');
+  await expect(canvas).toHaveAttribute('data-stroke', '1');
+  await tracePaths(page, browserName, [[second]]);
+  await expect(canvas).toHaveAttribute('data-stroke', '2');
+  await tracePaths(page, browserName, [[third, 0, 16]], () => page.setViewportSize(portrait));
+  await verifyLayout(page, 'trace');
+  await expect(screen(page, 'trace').getByLabel('1 / 4')).toBeVisible();
+  await expect(canvas).toHaveAttribute('data-stroke', '2');
+  // Resume halfway through the curved stroke without returning to its start.
+  await tracePaths(page, browserName, [[third, 17]]);
+  await expect(canvas).toHaveAttribute('data-stroke', '3');
 }
 
 async function readFrame(locator: Locator) {
@@ -97,6 +163,7 @@ async function finishWords(page: Page, checkLayout = false) {
     for (const char of word) {
       await pressAnswer(screen(page, 'word').locator(`.choice[aria-label="${char}"], .choice:has(input[aria-label="${char}"])`));
     }
+    if (checkLayout) await verifyLayout(page, 'word');
     await tap(page, i === 3 ? 'フィニッシュ' : 'つぎへ');
   }
 }
@@ -110,6 +177,7 @@ test('フィニッシュの3ボタンが収まり、続行・装備・帰還で�
     }
   }, browserName === 'webkit');
   await page.goto('/');
+  await applySafeArea(page);
   await page.getByRole('button', { name: '🔊 おと ON' }).tap();
   await tap(page, 'はっしん！');
   const startWords = async () => {
@@ -145,7 +213,6 @@ test('フィニッシュの3ボタンが収まり、続行・装備・帰還で�
 });
 
 test('全画面のレイアウト、解答、なぞり、保護者設定、ロボ換装', async ({ page, browserName }, info) => {
-  test.skip(info.project.name.endsWith('375x560'), '低いビューポートではフィニッシュ画面を検証する');
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(({ emulateIOS }) => {
@@ -157,9 +224,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
     }
   }, { emulateIOS: browserName === 'webkit' });
   await page.goto('/');
-  if (info.project.name.endsWith('390x844')) {
-    await page.addStyleTag({ content: '.app { padding-top: 47px; padding-bottom: 34px; }' });
-  }
+  await applySafeArea(page);
   await verifyLayout(page, 'title');
   await page.getByRole('button', { name: '🔊 おと ON' }).tap();
   await expect(page.getByRole('button', { name: '🔇 おと OFF' })).toBeVisible();
@@ -194,6 +259,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
       await pressAnswer(mission.locator('.choice').filter({ hasText: '5こパック' }));
       for (let i = 5; i < answer; i++) await pressAnswer(mission.locator('.choice').filter({ hasText: '1こ' }));
     }
+    await verifyLayout(page, kind);
     await tap(page, index === 3 ? 'フィニッシュ' : 'つぎへ');
   }
   await verifyLayout(page, 'finish');
@@ -217,12 +283,21 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await tap(page, 'きちへ もどる');
 
   await tap(page, 'ロボ かいぞう');
-  await verifyLayout(page, 'hangar');
+  await verifyLayout(page, 'hangar', info.project.name.endsWith('-375x560'));
+  const part = screen(page, 'hangar').locator('.part-grid .tap').last();
+  await part.scrollIntoViewIfNeeded();
+  await expect(part).toBeInViewport({ ratio: .99 });
+  if (page.viewportSize()!.width > page.viewportSize()!.height) {
+    await expect(screen(page, 'hangar').locator('.robot')).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => page.locator('main').evaluate(main => main.scrollTop)).toBe(0);
+  }
   await tap(page, '超特急ヘッド');
   await expect(page.locator('.tap').filter({ hasText: '超特急ヘッド' })).toHaveAttribute(browserName === 'webkit' ? 'data-selected' : 'aria-pressed', 'true');
   await page.getByRole('button', { name: /きち/ }).tap();
   await tap(page, 'ずかん');
   await verifyLayout(page, 'book', true);
+  await screen(page, 'book').locator('.book-card').last().scrollIntoViewIfNeeded();
+  await expect(screen(page, 'book').locator('.book-card').last()).toBeInViewport({ ratio: 1 });
 
   await page.getByRole('button', { name: /きち/ }).tap();
   await page.getByRole('button', { name: 'おうちのひと' }).tap();
@@ -231,22 +306,36 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await page.locator('#gate-answer').fill(String(Number(equation[0]) * Number(equation[1])));
   await page.getByRole('button', { name: 'ひらく' }).tap();
   await verifyLayout(page, 'settings', true);
-  await page.getByRole('textbox', { name: 'おなまえ（ひらがな）' }).fill('ゆうた');
+  await page.locator('.level-map').last().locator('[data-level]').last().scrollIntoViewIfNeeded();
+  await expect(page.locator('.level-map').last().locator('[data-level]').last()).toBeInViewport({ ratio: 1 });
+  await page.getByRole('textbox', { name: 'おなまえ（ひらがな）' }).fill('あいうえおかきくけこさし');
   await page.getByRole('textbox', { name: 'おなまえ（ひらがな）' }).press('Enter');
   await expect(page.locator('.level-map')).toHaveCount(3);
   await page.getByRole('button', { name: /きち/ }).tap();
-  await expect(page.getByRole('heading', { name: 'ゆうた カイザー' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'あいうえおかきくけこさし カイザー' })).toBeVisible();
+  await verifyLayout(page, 'home');
 
-  await page.evaluate(() => {
+  await page.evaluate(characters => {
     const current = JSON.parse(localStorage.getItem('mojikazu-kaiser:1')!);
     current.stamps = 3;
+    current.read = Object.fromEntries(characters.map(char => [char, 2]));
     localStorage.setItem('mojikazu-kaiser:1', JSON.stringify(current));
-  });
+  }, [...kana, ...voiced]);
   await page.reload();
+  await applySafeArea(page);
   await tap(page, 'はっしん！');
   await tap(page, 'きょうの パトロール');
   await verifyLayout(page, 'dock');
   await tap(page, 'きちに かえる');
+
+  await tap(page, 'もじ レーザー');
+  await tap(page, 'もじ キャッチ');
+  await expect(screen(page, 'read').locator('.choice')).toHaveCount(4);
+  await verifyLayout(page, 'read');
+  const advancedGlyph = await screen(page, 'read').locator('.letter-display strong').textContent();
+  await pressAnswer(screen(page, 'read').locator(`.choice[aria-label="${advancedGlyph}"], .choice:has(input[aria-label="${advancedGlyph}"])`));
+  await verifyLayout(page, 'read');
+  await page.getByRole('button', { name: /きち/ }).tap();
 
   await tap(page, 'もじ レーザー');
   await tap(page, 'もじを えらぶ');
@@ -257,7 +346,18 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await expect(screen(page, 'trace').locator('.replay')).toBeVisible();
   await page.screenshot({ path: info.outputPath('trace.png') });
   await trace(page, browserName);
+  await verifyLayout(page, 'trace');
   await expect(screen(page, 'trace').getByRole('status')).toContainText('かんせい');
+  if (info.project.name.endsWith('-390x844')) {
+    await page.reload();
+    await applySafeArea(page);
+    await tap(page, 'はっしん！');
+    await tap(page, 'もじ レーザー');
+    await tap(page, 'もじを えらぶ');
+    await tap(page, 'あ');
+    await verifyRotation(page, browserName);
+    await expect(screen(page, 'trace').getByRole('status')).toContainText('かんせい');
+  }
   expect(errors).toEqual([]);
 });
 
@@ -271,6 +371,7 @@ test('インストール用画像を配信し、オフラインで起動でき�
   const manifest = await page.request.get('/manifest.webmanifest');
   expect(manifest.ok()).toBe(true);
   const details = await manifest.json();
+  expect(details.orientation).toBe('any');
   for (const icon of details.icons) expect((await page.request.get(icon.src)).ok()).toBe(true);
   await context.setOffline(true);
   await page.reload();

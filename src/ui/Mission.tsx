@@ -34,6 +34,7 @@ export function Mission({ question: q, index, onSolve, next, voiceAllowed }: Pro
   const [hint, setHint] = useState<string | null>(null);
   const [wrong, setWrong] = useState<string[]>([]);
   const [bonus, setBonus] = useState(false);
+  const [traceAttempt, setTraceAttempt] = useState(0);
 
   useEffect(() => {
     const timer = setTimeout(() => setLocked(false), 400);
@@ -130,13 +131,16 @@ export function Mission({ question: q, index, onSolve, next, voiceAllowed }: Pro
             {[...q.value].map((char, i) => <span className={i < progress ? 'car linked' : 'car'} key={i}>{i < progress ? char : '·'}</span>)}
           </div>
         </div>}
-        {q.kind === 'trace' && <TracePad glyph={q.value} disabled={inactive} onComplete={solve}/>}
+        {q.kind === 'trace' && <TracePad key={traceAttempt} glyph={q.value} disabled={inactive} onComplete={solve}/>}
       </div>
       <div className="mission-controls">
         {q.kind === 'load' && <div className="choices two">
-          <HapticButton className="choice gold" disabled={inactive || q.value === 0} onClick={() => load(5)}>⚡ 5こパック</HapticButton>
-          <HapticButton className="choice blue" disabled={inactive || q.value === 0} onClick={() => load(1)}>◆ 1こ</HapticButton>
-          {q.value === 0 && <HapticButton className="choice span gold" disabled={inactive} onClick={solve}>0こで はっしん</HapticButton>}
+          {q.value === 0
+            ? <HapticButton className="choice span gold" disabled={inactive} onClick={solve}>0こで はっしん</HapticButton>
+            : <>
+              <HapticButton className="choice gold" disabled={inactive} onClick={() => load(5)}>⚡ 5こパック</HapticButton>
+              <HapticButton className="choice blue" disabled={inactive} onClick={() => load(1)}>◆ 1こ</HapticButton>
+            </>}
         </div>}
         {q.kind !== 'load' && q.kind !== 'trace' && <div className={`choices ${q.options.length < 4 ? 'three' : q.options.length === 5 ? 'five' : 'four'} ${q.kind === 'pods' ? 'pods' : ''}`}>
           {q.options.map((option, i) => {
@@ -154,10 +158,12 @@ export function Mission({ question: q, index, onSolve, next, voiceAllowed }: Pro
           {answer ? <>{feedback}{bonus && <span className="bonus">⚡ イッパツ ボーナス ×2</span>}</>
             : hint ?? (q.kind === 'trace' ? 'ひかる まるから スタート！' : '')}
         </div>
-        {answer
-          ? <HapticButton className="gold full" onClick={next}>{index === 3 ? '⚡ フィニッシュ！' : 'つぎへ ▶'}</HapticButton>
-          : <HapticButton className="replay full" onClick={() => sound.say(hint ?? q.voice)}>🔊 もういっかい きく</HapticButton>}
+        {answer && <HapticButton className="gold full" onClick={next}>{index === 3 ? '⚡ フィニッシュ！' : 'つぎへ ▶'}</HapticButton>}
       </div>
+      {!answer && <div className="mission-tools">
+        <HapticButton className="replay full" onClick={() => sound.say(hint ?? q.voice)}>🔊 もういっかい きく</HapticButton>
+        {q.kind === 'trace' && <HapticButton disabled={locked} onClick={() => setTraceAttempt(attempt => attempt + 1)}>↶ かきなおす</HapticButton>}
+      </div>}
     </div>
   </section>;
 }

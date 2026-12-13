@@ -17,6 +17,7 @@ function prepare(path: string) {
 
 type Drawing = {
   stroke: number; next: number; pointer?: number; last?: Point;
+  bounds?: DOMRect;
   sparks: { point: Point; time: number }[];
 };
 const freshDrawing = (): Drawing => ({ stroke: 0, next: 0, sparks: [] });
@@ -106,8 +107,7 @@ export function TracePad({ glyph, disabled, onComplete }: { glyph: string; disab
     return () => { cancelAnimationFrame(frame); sound.stopLaser(); };
   }, [paths]);
 
-  function position(event: PointerEvent<HTMLCanvasElement>): Point {
-    const rect = event.currentTarget.getBoundingClientRect();
+  function position(event: PointerEvent<HTMLCanvasElement>, rect: DOMRect): Point {
     return [(event.clientX - rect.left) * 100 / rect.width, (event.clientY - rect.top) * 100 / rect.height];
   }
 
@@ -115,6 +115,7 @@ export function TracePad({ glyph, disabled, onComplete }: { glyph: string; disab
     if (drawing.current.pointer !== pointer) return;
     drawing.current.pointer = undefined;
     drawing.current.last = undefined;
+    drawing.current.bounds = undefined;
     sound.stopLaser();
   }
 
@@ -122,13 +123,15 @@ export function TracePad({ glyph, disabled, onComplete }: { glyph: string; disab
     const state = drawing.current;
     const active = paths[state.stroke];
     if (disabled || !active || state.pointer !== undefined || event.button !== 0) return;
-    const point = position(event);
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const point = position(event, bounds);
     if (distance(point, active.points[state.next]) > traceRadius * 1.35) {
       sound.effect('hint');
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
     state.pointer = event.pointerId;
+    state.bounds = bounds;
     state.last = point;
     state.next = followCheckpoint(active.points, state.next, point);
     sound.startLaser();
@@ -137,8 +140,16 @@ export function TracePad({ glyph, disabled, onComplete }: { glyph: string; disab
   function move(event: PointerEvent<HTMLCanvasElement>) {
     const state = drawing.current;
     const active = paths[state.stroke];
-    if (state.pointer !== event.pointerId || !state.last || !active) return;
-    const point = position(event);
+    const bounds = state.bounds;
+    if (state.pointer !== event.pointerId || !state.last || !active || !bounds) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    // A rotation can move the pad under a captured pointer. Keep the checkpoint
+    // and let the player resume from it without joining two viewport positions.
+    if (rect.x !== bounds.x || rect.y !== bounds.y || rect.width !== bounds.width || rect.height !== bounds.height) {
+      end(event.pointerId);
+      return;
+    }
+    const point = position(event, rect);
     const speed = distance(state.last, point);
     const before = state.next;
     for (const sample of samplePointerSegment(state.last, point)) {
