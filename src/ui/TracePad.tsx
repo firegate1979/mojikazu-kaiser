@@ -22,7 +22,7 @@ type Drawing = {
 };
 const freshDrawing = (): Drawing => ({ stroke: 0, next: 0, sparks: [] });
 
-export function TracePad({ glyph, disabled, onComplete }: { glyph: string; disabled: boolean; onComplete: () => void }) {
+export function TracePad({ glyph, disabled, onComplete, reducedFx }: { glyph: string; disabled: boolean; onComplete: () => void; reducedFx: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [paths] = useState(() => strokes[glyph].map(prepare));
   const drawing = useRef(freshDrawing());
@@ -32,7 +32,7 @@ export function TracePad({ glyph, disabled, onComplete }: { glyph: string; disab
     const ctx = canvas.current?.getContext('2d');
     if (!ctx) return;
     const scale = canvas.current!.width / 100;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = reducedFx || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame = 0;
     const render = (time: number) => {
       const state = drawing.current;
@@ -105,7 +105,7 @@ export function TracePad({ glyph, disabled, onComplete }: { glyph: string; disab
     };
     frame = requestAnimationFrame(render);
     return () => { cancelAnimationFrame(frame); sound.stopLaser(); };
-  }, [paths]);
+  }, [paths, reducedFx]);
 
   function position(event: PointerEvent<HTMLCanvasElement>, rect: DOMRect): Point {
     return [(event.clientX - rect.left) * 100 / rect.width, (event.clientY - rect.top) * 100 / rect.height];

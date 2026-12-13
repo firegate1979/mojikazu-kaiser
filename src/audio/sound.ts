@@ -1,7 +1,8 @@
 import { Voice } from './voice';
 
 export type Music = 'base' | 'sortie';
-type Effect = 'charge' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch';
+type Effect = 'charge' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch'
+  | 'slash' | 'thrust' | 'drill' | 'cannon' | 'funnel' | 'crack' | 'purify' | 'capsuleTap' | 'capsuleOpen';
 type Note = [number, number, number, OscillatorType?, number?];
 const effects: Record<Effect, Note[]> = {
   charge: [[280,0,.09,'square',120],[560,.045,.16,'triangle',930]],
@@ -14,6 +15,20 @@ const effects: Record<Effect, Note[]> = {
   combine: [[523,0,.26,'sawtooth'],[659,0,.26,'triangle'],[180,.27,.12,'square',85],[250,.42,.14,'square',98],[660,.56,.26],[880,.69,.24],[1109,.84,.42]],
   beam: [[240,0,.42,'sawtooth',1750],[1420,.12,.44,'square',240],[1047,.42,.23],[1319,.55,.26],[1568,.7,.3],[2093,.88,.34]],
   spark: [[880,0,.13],[1180,.075,.2]],
+  slash: [[950,0,.21,'sawtooth',190]],
+  thrust: [[175,0,.22,'triangle',1150],[1040,.12,.14]],
+  drill: [[150,0,.12,'sawtooth',210],[185,.08,.13,'sawtooth',250],[245,.17,.17,'sawtooth',145]],
+  cannon: [[310,0,.12,'square',75],[325,.095,.12,'square',80],[340,.19,.15,'square',65]],
+  funnel: [[890,.09,.08],[1180,.17,.10],[1720,.25,.16]],
+  crack: [[380,0,.11,'square',92],[1570,.04,.17]],
+  purify: [[660,0,.18],[880,.09,.21],[1175,.18,.33]],
+  capsuleTap: [[215,0,.12,'square',105],[1710,.022,.14,'triangle',780]],
+  capsuleOpen: [[175,0,.17,'square',66],[660,.08,.16],[880,.17,.2],[1320,.26,.36]],
+};
+const noiseEffects: Partial<Record<Effect, readonly [number, number, number]>> = {
+  slash: [.19, 3750, 720], thrust: [.22, 620, 2800], drill: [.32, 1320, 2450],
+  cannon: [.27, 900, 135], crack: [.14, 2700, 850],
+  capsuleTap: [.09, 3200, 1150], capsuleOpen: [.22, 2100, 380],
 };
 const tracks = {
   base: { beat: .22, melody: [67,0,64,60,62,64,67,0,69,67,64,62,60,0,64,0], bass: [48,48,53,55] },
@@ -27,7 +42,8 @@ export class Sound {
   private effectsBus?: GainNode;
   private musicTimer?: ReturnType<typeof setInterval>;
   private readonly musicNodes = new Set<OscillatorNode>();
-  private readonly effectNodes = new Set<OscillatorNode>();
+  private readonly effectNodes = new Set<AudioScheduledSourceNode>();
+  private noiseBuffer?: AudioBuffer;
   private laser?: { oscillator: OscillatorNode; gain: GainNode };
   private currentTrack: Music = 'base';
   private active = false;
@@ -79,8 +95,8 @@ export class Sound {
     if (this.active && this.settings.sound) this.startTrack();
   }
 
-  say(text: string) {
-    if (this.active && this.settings.sound && this.settings.voice) this.voice.say(text);
+  say(text: string, enqueue = false) {
+    if (this.active && this.settings.sound && this.settings.voice) this.voice.say(text, 1, enqueue);
   }
 
   stopVoice() { this.voice.stop(); }
@@ -91,6 +107,43 @@ export class Sound {
     for (const [from, delay, duration, type, to] of effects[effect]) {
       this.tone(bus, this.effectNodes, from, this.context.currentTime + delay, duration, .115, type, to);
     }
+  }
+
+  chargePower(power: number) {
+    if (!this.settings.sound || !this.context || !this.effectsBus) return;
+    const pitch = 370 * 2 ** ((power - 1) / 4);
+    this.tone(this.effectsBus, this.effectNodes, pitch, this.context.currentTime, .18, .13, 'triangle', pitch * 1.6);
+  }
+
+  private noise(bus: GainNode, duration: number, from: number, to: number) {
+    const context = this.context!;
+    if (!this.noiseBuffer) {
+      this.noiseBuffer = context.createBuffer(1, Math.ceil(context.sampleRate * .4), context.sampleRate);
+      const samples = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    }
+    const now = context.currentTime;
+    const source = context.createBufferSource();
+    const filter = context.createBiquadFilter();
+    const gain = context.createGain();
+    source.buffer = this.noiseBuffer;
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(from, now);
+    filter.frequency.exponentialRampToValueAtTime(to, now + duration);
+    gain.gain.setValueAtTime(.3, now);
+    gain.gain.exponentialRampToValueAtTime(.001, now + duration);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(bus);
+    this.effectNodes.add(source);
+    source.onended = () => {
+      this.effectNodes.delete(source);
+      source.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+    source.start(now);
+    source.stop(now + duration);
   }
 
   startLaser() {
@@ -127,7 +180,7 @@ export class Sound {
     this.stopNodes(this.effectNodes);
   }
 
-  private stopNodes(nodes: Set<OscillatorNode>) {
+  private stopNodes(nodes: Set<AudioScheduledSourceNode>) {
     for (const oscillator of nodes) {
       oscillator.stop();
       oscillator.disconnect();
@@ -168,7 +221,7 @@ export class Sound {
     this.musicTimer = setInterval(fill, 70);
   }
 
-  private tone(bus: GainNode, nodes: Set<OscillatorNode>, hz: number, start: number,
+  private tone(bus: GainNode, nodes: Set<AudioScheduledSourceNode>, hz: number, start: number,
     duration: number, volume: number, type: OscillatorType = 'triangle', to?: number) {
     const context = this.context!;
     const oscillator = context.createOscillator();

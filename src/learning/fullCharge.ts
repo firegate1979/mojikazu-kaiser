@@ -1,0 +1,16 @@
+import type { Question } from './curriculum';
+
+export function answerEnergy(question: Question, first: boolean, elapsedMs: number, rewrites = 0): 1 | 2 | 4 {
+  if (!first) return 1;
+  switch (question.kind) {
+    case 'count':
+    case 'pods':
+      return question.value >= 1 && question.value <= 10 && elapsedMs <= (question.value < 5 ? 2500 : 3500) ? 4 : 2;
+    case 'read':
+      return elapsedMs <= 3000 ? 4 : 2;
+    case 'trace':
+      return rewrites === 0 ? 4 : 2;
+    default:
+      return 4;
+  }
+}

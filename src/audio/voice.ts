@@ -20,9 +20,9 @@ export class Voice {
     this.say(' ', 0);
   }
 
-  say(text: string, volume = 1) {
+  say(text: string, volume = 1, enqueue = false) {
     if (!this.synth) return;
-    this.stop();
+    if (!enqueue) this.stop();
     const message = this.utter(text);
     message.lang = 'ja-JP';
     message.rate = 0.88;

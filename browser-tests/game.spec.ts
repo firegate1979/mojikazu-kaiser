@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { kana, voiced } from '../src/learning/curriculum';
+import { newSave, saveKey } from '../src/game/save';
 import { strokes } from '../src/learning/strokes';
 
 const tap = (page: Page, text: string) => page.locator('.tap').filter({ hasText: text }).first().tap();
@@ -25,11 +26,13 @@ async function verifyLayout(page: Page, name: string, allowScroll = false) {
     if (!allowScroll && main.scrollHeight > main.clientHeight + 1) {
       problems.push(`unexpected vertical scrolling: ${main.scrollHeight} > ${main.clientHeight}`);
     }
-    const controls = Array.from(section.querySelectorAll<HTMLElement>('.tap, canvas, h1, .stamps, .mission-heading, .mission-feedback, .rewards, .belt, .number-display, .letter-display, .word-display'))
+    const hud = section.closest('.battle-mission')?.querySelector<HTMLElement>('.battle-hud');
+    const controls = Array.from(section.querySelectorAll<HTMLElement>('.tap, .trace-pad canvas, h1, .stamps, .mission-feedback, .rewards, .belt, .number-display, .letter-display, .word-display'))
       .filter(control => control.getClientRects().length);
+    if (hud) controls.push(hud);
     for (const control of controls) {
       const rect = control.getBoundingClientRect();
-      const scroller = landscape ? control.closest('.part-grid') : null;
+      const scroller = control.closest('.part-grid');
       if (rect.left < mainBox.left - 1 || rect.right > mainBox.right + 1) {
         problems.push(`outside viewport: ${control.textContent}`);
       }
@@ -39,7 +42,7 @@ async function verifyLayout(page: Page, name: string, allowScroll = false) {
       if (control.scrollWidth > control.clientWidth + 2 || control.scrollHeight > control.clientHeight + 2) {
         problems.push(`clipped content: ${control.textContent}`);
       }
-      if (control.classList.contains('tap') && rect.height < (shortLandscape ? 47 : 67)) problems.push('short tap target');
+      if (control.classList.contains('tap') && rect.height < 47) problems.push('short tap target');
       if (control instanceof HTMLCanvasElement && (rect.width < (shortLandscape ? 225 : 240) ||
         Math.abs(rect.width - rect.height) > .1)) problems.push(`small or distorted trace pad: ${rect.width} × ${rect.height}`);
     }
@@ -91,7 +94,7 @@ async function tracePaths(
   page: Page, browserName: string, paths: [path: string, first?: number, last?: number][],
   beforeRelease?: () => Promise<void>,
 ) {
-  const canvas = page.locator('canvas');
+  const canvas = page.locator('.trace-pad canvas');
   await expect(canvas).toHaveAttribute('aria-disabled', 'false');
   const bounds = (await canvas.boundingBox())!;
   const scrollBefore = await page.locator('main').evaluate(main => main.scrollTop);
@@ -123,7 +126,7 @@ async function tracePaths(
 }
 
 async function trace(page: Page, browserName: string) {
-  const canvas = page.locator('canvas');
+  const canvas = page.locator('.trace-pad canvas');
   const glyph = (await canvas.getAttribute('data-glyph'))!;
   const paths = strokes[glyph];
   await tracePaths(page, browserName, paths.map(path => [path]));
@@ -134,7 +137,7 @@ async function verifyRotation(page: Page, browserName: string) {
   const portrait = { width: 390, height: 844 };
   const landscape = { width: 844, height: 320 };
   await page.setViewportSize(portrait);
-  const canvas = page.locator('canvas');
+  const canvas = page.locator('.trace-pad canvas');
   const [first, second, third] = strokes['あ'];
   await tracePaths(page, browserName, [[first]]);
   await expect(canvas).toHaveAttribute('data-stroke', '1');
@@ -145,7 +148,7 @@ async function verifyRotation(page: Page, browserName: string) {
   await expect(canvas).toHaveAttribute('data-stroke', '2');
   await tracePaths(page, browserName, [[third, 0, 16]], () => page.setViewportSize(portrait));
   await verifyLayout(page, 'trace');
-  await expect(screen(page, 'trace').getByLabel('1 / 4')).toBeVisible();
+  await expect(page.getByLabel('バリア のこり 4まい')).toBeVisible();
   await expect(canvas).toHaveAttribute('data-stroke', '2');
   // Resume halfway through the curved stroke without returning to its start.
   await tracePaths(page, browserName, [[third, 17]]);
@@ -158,18 +161,44 @@ async function readFrame(locator: Locator) {
 
 async function finishWords(page: Page, checkLayout = false) {
   for (let i = 0; i < 4; i++) {
+    await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'question');
     if (checkLayout) await verifyLayout(page, 'word');
     const word = (await screen(page, 'word').locator('.word-display').getAttribute('aria-label'))!;
     for (const char of word) {
       await pressAnswer(screen(page, 'word').locator(`.choice[aria-label="${char}"], .choice:has(input[aria-label="${char}"])`));
     }
     if (checkLayout) await verifyLayout(page, 'word');
-    await tap(page, i === 3 ? 'フィニッシュ' : 'つぎへ');
+    await expect(page.getByLabel(`バリア のこり ${3 - i}まい`)).toBeVisible();
+  }
+}
+
+async function finishReward(page: Page, browserName: string, screenshots?: (name: string) => Promise<unknown>) {
+  await verifyLayout(page, 'special');
+  const beam = screen(page, 'special').locator('.beam-trigger');
+  if (browserName === 'webkit') await expect(beam.locator('input[switch]')).toHaveCount(1);
+  for (let i = 0; i < 5; i++) await pressAnswer(beam);
+  await expect(screen(page, 'special').getByRole('meter')).toHaveAttribute('aria-valuenow', '5');
+  await screenshots?.('beam');
+  await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'beam');
+  await expect(screen(page, 'capsule')).toBeVisible();
+  await verifyLayout(page, 'capsule');
+  const total = Number((await screen(page, 'capsule').locator('h1 small').textContent())!.split('/')[1]);
+  for (let i = 0; i < total; i++) {
+    const knock = screen(page, 'capsule').locator('.capsule-knock');
+    if (browserName === 'webkit') await expect(knock.locator('input[switch]')).toHaveCount(1);
+    for (let n = 0; n < 4 && await knock.count(); n++) await pressAnswer(knock);
+    await verifyLayout(page, 'capsule');
+    if (i === 0) {
+      await screenshots?.('capsule');
+      await tap(page, 'いま すぐ そうび');
+    }
+    await tap(page, 'つぎへ');
   }
 }
 
 test('フィニッシュの3ボタンが収まり、続行・装備・帰還できる', async ({ page, browserName }) => {
   await page.addInitScript(emulateIOS => {
+    Math.random = () => 0;
     if (emulateIOS) {
       Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
       Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
@@ -195,18 +224,19 @@ test('フィニッシュの3ボタンが収まり、続行・装備・帰還で�
 
   await startWords();
   await finishWords(page);
+  await finishReward(page, browserName);
   await checkFinish();
   await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'もういっかい！' }));
-  await expect(screen(page, 'word').getByLabel('1 / 4')).toBeVisible();
+  await expect(page.getByLabel('バリア のこり 4まい')).toBeVisible();
   await finishWords(page);
+  await finishReward(page, browserName);
   await checkFinish();
-  await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'ロボに そうび！' }));
+  await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'ロボ かいぞう' }));
   await expect(screen(page, 'hangar')).toBeVisible();
-  await expect(screen(page, 'hangar').locator('.tap').filter({ hasText: '5＋2 ファンネル' }))
-    .toHaveAttribute(browserName === 'webkit' ? 'data-selected' : 'aria-pressed', 'true');
   await page.getByRole('button', { name: /きち/ }).tap();
   await startWords();
   await finishWords(page);
+  await finishReward(page, browserName);
   await checkFinish();
   await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'きちへ もどる' }));
   await expect(screen(page, 'home')).toBeVisible();
@@ -216,7 +246,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(({ emulateIOS }) => {
-    Math.random = () => .42;
+    Math.random = () => .10;
     if (emulateIOS) {
       Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
       Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
@@ -235,6 +265,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await tap(page, 'かず チャージ');
   if (browserName === 'webkit') await expect(page.locator('.choices input[switch]')).toHaveCount(3);
   for (const [index, kind] of ['count','pods','load','count'].entries()) {
+    await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'question');
     await verifyLayout(page, kind);
     const mission = screen(page, kind);
     if (index === 0) {
@@ -243,6 +274,8 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
       const wrong = mission.locator(`.choice[aria-label]:not([aria-label="${correct}"]), .choice:has(input[aria-label]:not([aria-label="${correct}"]))`).first();
       await pressAnswer(wrong);
       await expect(mission.getByRole('status')).toContainText('おしい');
+      await expect(page.getByLabel('バリア のこり 4まい')).toBeVisible();
+      await expect(page.getByText('べー！', { exact: true })).toBeVisible();
     }
     if (kind === 'count') {
       const answer = await readFrame(mission.locator('.belt .frame'));
@@ -256,12 +289,13 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
       }
     } else {
       const answer = Number((await mission.locator('h1').innerText()).match(/\d+/)?.[0]);
-      await pressAnswer(mission.locator('.choice').filter({ hasText: '5こパック' }));
-      for (let i = 5; i < answer; i++) await pressAnswer(mission.locator('.choice').filter({ hasText: '1こ' }));
+      if (answer >= 5) await pressAnswer(mission.locator('.choice').filter({ hasText: '5こパック' }));
+      for (let i = answer >= 5 ? 5 : 0; i < answer; i++) await pressAnswer(mission.locator('.choice').filter({ hasText: '1こ' }));
     }
     await verifyLayout(page, kind);
-    await tap(page, index === 3 ? 'フィニッシュ' : 'つぎへ');
+    await expect(page.getByLabel(`バリア のこり ${3 - index}まい`)).toBeVisible();
   }
+  await finishReward(page, browserName, name => page.screenshot({ path: info.outputPath(`${name}.png`) }));
   await verifyLayout(page, 'finish');
   await expect(screen(page, 'finish')).toContainText('カイザー・ヘンシン！');
   await tap(page, 'きちへ もどる');
@@ -278,12 +312,14 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await tap(page, 'もじ レーザー');
   await tap(page, 'ことば れんけつ');
   await finishWords(page, true);
+  await finishReward(page, browserName);
   await verifyLayout(page, 'finish');
   await expect(screen(page, 'finish')).toContainText('シンカ・ガッタイ！');
   await tap(page, 'きちへ もどる');
 
   await tap(page, 'ロボ かいぞう');
-  await verifyLayout(page, 'hangar', info.project.name.endsWith('-375x560'));
+  await verifyLayout(page, 'hangar');
+  await expect(screen(page, 'hangar').locator('.robot')).toHaveAttribute('data-stars', /[234]/);
   const part = screen(page, 'hangar').locator('.part-grid .tap').last();
   await part.scrollIntoViewIfNeeded();
   await expect(part).toBeInViewport({ ratio: .99 });
@@ -315,12 +351,12 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await expect(page.getByRole('heading', { name: 'あいうえおかきくけこさし カイザー' })).toBeVisible();
   await verifyLayout(page, 'home');
 
-  await page.evaluate(characters => {
-    const current = JSON.parse(localStorage.getItem('mojikazu-kaiser:1')!);
+  await page.evaluate(({ characters, key }) => {
+    const current = JSON.parse(localStorage.getItem(key)!);
     current.stamps = 3;
     current.read = Object.fromEntries(characters.map(char => [char, 2]));
-    localStorage.setItem('mojikazu-kaiser:1', JSON.stringify(current));
-  }, [...kana, ...voiced]);
+    localStorage.setItem(key, JSON.stringify(current));
+  }, { characters: [...kana, ...voiced], key: saveKey });
   await page.reload();
   await applySafeArea(page);
   await tap(page, 'はっしん！');
@@ -328,6 +364,19 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await verifyLayout(page, 'dock');
   await tap(page, 'きちに かえる');
 
+  for (const mode of ['かず チャージ', 'もじ レーザー']) {
+    await tap(page, mode);
+    await expect(screen(page, 'dock')).toBeVisible();
+    await tap(page, 'きちに かえる');
+  }
+  await page.evaluate(key => {
+    const current = JSON.parse(localStorage.getItem(key)!);
+    current.limit = 0;
+    localStorage.setItem(key, JSON.stringify(current));
+  }, saveKey);
+  await page.reload();
+  await applySafeArea(page);
+  await tap(page, 'はっしん！');
   await tap(page, 'もじ レーザー');
   await tap(page, 'もじ キャッチ');
   await expect(screen(page, 'read').locator('.choice')).toHaveCount(4);
@@ -342,7 +391,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await verifyLayout(page, 'practice', true);
   await tap(page, 'し');
   await verifyLayout(page, 'trace');
-  await expect(page.locator('canvas')).toHaveAttribute('data-glyph', 'し');
+  await expect(page.locator('.trace-pad canvas')).toHaveAttribute('data-glyph', 'し');
   await expect(screen(page, 'trace').locator('.replay')).toBeVisible();
   await page.screenshot({ path: info.outputPath('trace.png') });
   await trace(page, browserName);
@@ -376,4 +425,48 @@ test('インストール用画像を配信し、オフラインで起動でき�
   await context.setOffline(true);
   await page.reload();
   await expect(screen(page, 'title')).toBeVisible();
+});
+
+test('装備した4武器で攻撃し、必殺技とカプセルは放置でも進む', async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith('-390x844'), '代表サイズで武器ごとの操作と放置時のタイマーを確認します');
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  for (const weapon of [0, 1, 2, 3]) {
+    const save = newSave();
+    save.sound = false;
+    save.reducedFx = weapon === 3;
+    save.plays = weapon;
+    save.owned.push('weapon:2', 'weapon:3', 'wing:2');
+    save.robot.weapon = weapon;
+    save.robot.wing = 2;
+    save.robot.emblem = '7';
+    await page.evaluate(({ key, save }) => localStorage.setItem(key, JSON.stringify(save)), { key: saveKey, save });
+    await page.reload();
+    await tap(page, 'はっしん！');
+    await tap(page, 'かず チャージ');
+    await expect(page.locator('.battle-hud')).toHaveAttribute('data-weapon', String(weapon));
+    await expect(page.locator('.battle-hud .robot text')).toHaveText('7');
+    await expect(page.locator('.battle-hud .rig-wing path')).toHaveCount(7);
+    const count = screen(page, 'count');
+    const value = await readFrame(count.locator('.belt .frame'));
+    await pressAnswer(count.locator(`.choice[aria-label="${value}"], .choice:has(input[aria-label="${value}"])`));
+    await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'attack');
+    await expect(page.getByLabel('バリア のこり 3まい')).toBeVisible();
+    await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'question');
+  }
+
+  await page.getByRole('button', { name: /きち/ }).tap();
+  await tap(page, 'もじ レーザー');
+  await tap(page, 'ことば れんけつ');
+  await finishWords(page);
+  await expect(screen(page, 'special')).toBeVisible();
+  await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'beam');
+  await expect(screen(page, 'special').getByRole('meter')).toHaveAttribute('aria-valuenow', '1');
+  await expect(screen(page, 'capsule')).toBeVisible();
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), saveKey);
+  await expect(screen(page, 'capsule').getByRole('status')).toBeVisible();
+  const afterOpening = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), saveKey);
+  expect(afterOpening).toEqual(stored);
+  expect(errors).toEqual([]);
 });

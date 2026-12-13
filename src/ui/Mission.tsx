@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { connectCar, frame, loadCore, numberFeedback, picture, type Question } from '../learning/curriculum';
 import { HapticButton } from './HapticButton';
 import { TracePad } from './TracePad';
-
-const taskNames = {
-  count: 'コアを みつけよう', pods: 'ポッドを えらぼう', load: 'コアを いれよう',
-  read: 'もじ キャッチ', word: 'ことば れんけつ', trace: 'レーザー なぞり',
-};
 
 function Frame({ value, hint = false, skin = 'belt' }: {
   value: number; hint?: boolean; skin?: 'belt' | 'bit' | 'train';
@@ -20,11 +16,14 @@ function Frame({ value, hint = false, skin = 'belt' }: {
 }
 
 type Props = {
-  question: Question; index: number; onSolve: (first: boolean) => void;
-  next: () => void; voiceAllowed: boolean;
+  question: Question;
+  onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
+  onMiss: () => void;
+  voiceAllowed: boolean;
+  reduced: boolean;
 };
 
-export function Mission({ question: q, index, onSolve, next, voiceAllowed }: Props) {
+export function Mission({ question: q, onSolve, onMiss, voiceAllowed, reduced }: Props) {
   const miss = useRef(false);
   const done = useRef(false);
   const value = useRef(0);
@@ -33,11 +32,12 @@ export function Mission({ question: q, index, onSolve, next, voiceAllowed }: Pro
   const [progress, setProgress] = useState(0);
   const [hint, setHint] = useState<string | null>(null);
   const [wrong, setWrong] = useState<string[]>([]);
-  const [bonus, setBonus] = useState(false);
+  const readyAt = useRef(Infinity);
+  const [bonus, setBonus] = useState(0);
   const [traceAttempt, setTraceAttempt] = useState(0);
 
   useEffect(() => {
-    const timer = setTimeout(() => setLocked(false), 400);
+    const timer = setTimeout(() => { readyAt.current = performance.now(); setLocked(false); }, 250);
     return () => clearTimeout(timer);
   }, []);
 
@@ -50,16 +50,18 @@ export function Mission({ question: q, index, onSolve, next, voiceAllowed }: Pro
   function solve() {
     if (done.current) return;
     done.current = true;
-    setBonus(!miss.current);
+    const first = !miss.current;
+    const energy = answerEnergy(q, first, performance.now() - readyAt.current, traceAttempt);
+    setBonus(energy);
     setAnswer(true);
     setHint(null);
-    sound.effect(q.kind === 'word' ? 'combine' : 'spark');
-    sound.say(`${feedback} ${miss.current ? 'やったね！' : 'イッパツ ボーナス！'}`);
-    onSolve(!miss.current);
+    if (energy === 4) sound.say('イッパツ・フルチャージ！');
+    onSolve(first, energy);
   }
 
   function retry(message: string, choice?: string) {
     miss.current = true;
+    onMiss();
     setHint(message);
     if (choice !== undefined) setWrong(previous => [...previous, choice]);
     sound.effect('hint');
@@ -107,11 +109,6 @@ export function Mission({ question: q, index, onSolve, next, voiceAllowed }: Pro
 
   const inactive = locked || answer;
   return <section className={`mission mission-${q.kind} ${answer ? 'is-solved' : ''}`} data-screen={q.kind}>
-    <div className="mission-heading">
-      <div className="eyeline">{taskNames[q.kind]}</div>
-      <div className="lamps" aria-label={`${index + 1} / 4`}>{Array.from({ length: 4 }, (_, i) =>
-        <i key={i} className={i < index || (answer && i === index) ? 'lit' : i === index ? 'current' : ''} />)}</div>
-    </div>
     <div className="mission-body">
       <div className="mission-main">
         <div className="question-bar"><span className="picot" aria-hidden="true">●</span><h1>{q.prompt}</h1></div>
@@ -131,7 +128,7 @@ export function Mission({ question: q, index, onSolve, next, voiceAllowed }: Pro
             {[...q.value].map((char, i) => <span className={i < progress ? 'car linked' : 'car'} key={i}>{i < progress ? char : '·'}</span>)}
           </div>
         </div>}
-        {q.kind === 'trace' && <TracePad key={traceAttempt} glyph={q.value} disabled={inactive} onComplete={solve}/>}
+        {q.kind === 'trace' && <TracePad key={traceAttempt} glyph={q.value} disabled={inactive} onComplete={solve} reducedFx={reduced}/>}
       </div>
       <div className="mission-controls">
         {q.kind === 'load' && <div className="choices two">
@@ -155,15 +152,14 @@ export function Mission({ question: q, index, onSolve, next, voiceAllowed }: Pro
           })}
         </div>}
         <div className="mission-feedback" role="status">
-          {answer ? <>{feedback}{bonus && <span className="bonus">⚡ イッパツ ボーナス ×2</span>}</>
+          {answer ? <>{feedback}{bonus > 1 && <span className="bonus">{bonus === 4 ? '⚡ イッパツ・フルチャージ！' : '⚡ イッパツ！'} ＋{bonus}</span>}</>
             : hint ?? (q.kind === 'trace' ? 'ひかる まるから スタート！' : '')}
         </div>
-        {answer && <HapticButton className="gold full" onClick={next}>{index === 3 ? '⚡ フィニッシュ！' : 'つぎへ ▶'}</HapticButton>}
       </div>
-      {!answer && <div className="mission-tools">
-        <HapticButton className="replay full" onClick={() => sound.say(hint ?? q.voice)}>🔊 もういっかい きく</HapticButton>
-        {q.kind === 'trace' && <HapticButton disabled={locked} onClick={() => setTraceAttempt(attempt => attempt + 1)}>↶ かきなおす</HapticButton>}
-      </div>}
+      <div className="mission-tools">
+        <HapticButton className="replay full" disabled={answer} onClick={() => sound.say(hint ?? q.voice)}>🔊 もういっかい きく</HapticButton>
+        {q.kind === 'trace' && <HapticButton disabled={inactive} onClick={() => setTraceAttempt(attempt => attempt + 1)}>↶ かきなおす</HapticButton>}
+      </div>
     </div>
   </section>;
 }

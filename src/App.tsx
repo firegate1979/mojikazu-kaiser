@@ -1,20 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
 import { createMission, ranks, type Mode, type Question } from './learning/curriculum';
-import { cards, completeMission, dayKey, emblems, owns, parts, persist, readSave, withToday, type Category, type Save } from './game/save';
+import { cards, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, persist, readSave, withToday, type Category, type Save } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
-import { Mission } from './ui/Mission';
-import { Robot, Train } from './ui/Robot';
+import { BattleMission } from './ui/BattleMission';
+import { Capsule } from './ui/Capsule';
+import { launchMotion } from './anim/moves';
+import type { CapsuleDrop } from './game/gacha';
+import { Train } from './ui/Robot';
+import { RobotRig } from './ui/RobotRig';
 import { Parent } from './ui/Parent';
 
-type Screen = 'title' | 'home' | 'letters' | 'mission' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'title' | 'home' | 'letters' | 'mission' | 'capsule' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const categoryNames = { head: 'あたま', wing: 'つばさ', weapon: 'みぎうで', shield: 'たて', color: 'いろ', emblem: 'むね' };
 const categoryIcons = { head: '♛', wing: '◭', weapon: '⚔', shield: '⬟', color: '◉', emblem: '★' };
 
-function Stage({ save, pose, onPose }: { save: Save; pose?: number; onPose?: () => void }) {
+function Stage({ save, pose, onPose, reduced }: { save: Save; pose?: number; onPose?: () => void; reduced: boolean }) {
   return <div className="robot-stage">
     <div className="stage-rings" aria-hidden="true" />
-    <div className={pose ? 'pose' : 'standby'} key={pose}><Robot loadout={save.robot}/></div>
+    <RobotRig key={pose} loadout={save.robot} stars={equippedStars(save)} reduced={reduced}
+      motion={pose ? launchMotion(save.robot.weapon) : undefined}/>
     {onPose && <button type="button" className="pose-trigger" aria-label="カイザーの きめポーズ" onClick={onPose}/>}
   </div>;
 }
@@ -27,10 +32,11 @@ export default function App() {
   const [pose, setPose] = useState(0);
   const [category, setCategory] = useState<Category | 'emblem'>('head');
   const [guide, setGuide] = useState('');
-  const [mission, setMission] = useState<{ mode: Mode; questions: Question[]; id: number }>();
+  const [mission, setMission] = useState<{ mode: Mode; questions: Question[]; id: number; variant: number }>();
   const [index, setIndex] = useState(0);
   const [result, setResult] = useState<Omit<ReturnType<typeof completeMission>, 'save'>>();
-  const [finishPhase, setFinishPhase] = useState(false);
+  const [capsuleIndex, setCapsuleIndex] = useState(0);
+  const [systemReduced, setSystemReduced] = useState(false);
   const energy = useRef(0);
   const serial = useRef(0);
   const completed = useRef(false);
@@ -48,13 +54,22 @@ export default function App() {
     sound.configure(save);
   }, [save.sound, save.voice, save.bgm, save.se]);
 
-  function speak(text: string) {
+  useEffect(() => {
+    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!preference) return;
+    const sync = () => setSystemReduced(preference.matches);
+    sync();
+    preference.addEventListener('change', sync);
+    return () => preference.removeEventListener('change', sync);
+  }, []);
+
+  function speak(text: string, enqueue = false) {
     setGuide(text);
-    sound.say(text);
+    sound.say(text, enqueue);
   }
 
   function go(destination: Screen, announcement = '') {
-    sound.stopVoice();
+    if (destination !== 'capsule') sound.stopVoice();
     sound.stopLaser();
     sound.music(destination === 'mission' || destination === 'finish' ? 'sortie' : 'base');
     setPose(0);
@@ -65,7 +80,7 @@ export default function App() {
 
   function start(mode: Mode, glyph?: string, replay = false) {
     const current = saveRef.current.day === dayKey() ? saveRef.current : update(withToday);
-    if ((replay || mode === 'patrol') && current.limit && current.stamps >= current.limit) {
+    if (dailyLimitReached(current)) {
       go('dock', replay ? 'きょうの パトロール まんたん！ おやすみドックで じゅうでん しよう！'
         : 'エネルギー まんたん！ きょうも ちきゅうを まもったぞ！');
       return;
@@ -77,7 +92,7 @@ export default function App() {
       if (existing >= 0) [questions[0], questions[existing]] = [questions[existing], questions[0]];
       else questions[0] = { kind: 'trace', value: glyph, prompt, voice: prompt };
     }
-    setMission({ mode, questions, id: ++serial.current });
+    setMission({ mode, questions, id: ++serial.current, variant: current.plays % 4 });
     setIndex(0);
     energy.current = 0;
     completed.current = false;
@@ -85,26 +100,22 @@ export default function App() {
     sound.effect(replay ? 'launch' : 'charge');
   }
 
-  function openRewardHangar() {
-    const newParts = result?.newParts ?? [];
-    if (!newParts.length) {
-      go('hangar', 'ロボの パーツを かえてみよう！');
-      return;
-    }
-    update(previous => {
-      const robot = { ...previous.robot };
-      for (const part of newParts) robot[part.category] = part.index;
-      return { ...previous, robot };
-    });
-    setCategory(newParts[0].category);
-    go('hangar', 'あたらしい パーツを そうび したぞ！');
-    sound.effect('equip');
+  function openLetters() {
+    if (dailyLimitReached(saveRef.current)) go('dock', 'エネルギー まんたん！ おやすみドックへ！');
+    else go('letters', 'もじレーザー！ すきな あそびを えらぼう！');
   }
 
-  function solve(first: boolean) {
+  function equipReward({ category, index }: CapsuleDrop) {
+    update(previous => ({ ...previous, robot: { ...previous.robot, [category]: index } }));
+    setCategory(category);
+    sound.effect('equip');
+    sound.say('パーツを そうび したぞ！');
+  }
+
+  function solve(first: boolean, charge: 1 | 2 | 4) {
     if (!mission) return;
     const question = mission.questions[index];
-    energy.current += first ? 2 : 1;
+    energy.current += charge;
     if (question.kind === 'word') return;
     const domain = question.kind === 'trace' ? 'trace' : typeof question.value === 'number' ? 'numbers' : 'read';
     const key = String(question.value);
@@ -115,33 +126,21 @@ export default function App() {
     });
   }
 
-  function advance() {
-    if (!mission) return;
-    if (index < 3) {
-      setIndex(index + 1);
-      speak(mission.questions[index + 1].voice);
-      return;
-    }
-    if (completed.current) return;
-    completed.current = true;
-    const { save: nextSave, ...reward } = completeMission(saveRef.current, energy.current, mission.mode === 'patrol');
-    update(() => nextSave);
-    setResult(reward);
-    setFinishPhase(false);
-    go('finish', mission.mode === 'numbers' ? 'カイザー、ヘンシン！！'
-      : mission.mode === 'patrol' ? 'カイザー、ヘンシン！ シンカ、ガッタイ！！' : 'れんけつ！ シンカ、ガッタイ！！');
-    sound.effect(mission.mode === 'numbers' ? 'transform' : 'combine');
+  function advance(afterCharge = false) {
+    if (!mission || index >= mission.questions.length - 1) return;
+    setIndex(index + 1);
+    speak(mission.questions[index + 1].voice, afterCharge);
   }
 
-  useEffect(() => {
-    if (screen !== 'finish') return;
-    const timer = setTimeout(() => {
-      setFinishPhase(true);
-      sound.effect('beam');
-      sound.say('カイザー・レイ！ キラキラ、じょうか！');
-    }, 1600);
-    return () => clearTimeout(timer);
-  }, [screen]);
+  function finishBattle() {
+    if (!mission || completed.current) return;
+    completed.current = true;
+    const { save: nextSave, ...reward } = completeMission(saveRef.current, energy.current);
+    update(() => nextSave);
+    setCapsuleIndex(0);
+    setResult(reward);
+    go('capsule');
+  }
 
   const doPose = () => {
     setPose(previous => previous + 1);
@@ -160,7 +159,9 @@ export default function App() {
   const currentStamps = save.day === dayKey() ? save.stamps : 0;
   const stampSlots = save.limit || Math.max(3, Math.min(currentStamps + 1, 5));
 
-  return <div className="app">
+  const reduced = save.reducedFx || systemReduced;
+
+  return <div className="app" data-reduced={reduced || undefined}>
     <header className="topbar">
       <div className="top-left">
         {screen === 'title' || screen === 'home'
@@ -173,7 +174,7 @@ export default function App() {
     <main ref={content} className={`content content-${screen}`}>
       {screen === 'title' && <section className="title-screen" data-screen="title">
         <div className="title-head"><p className="eyeline">へんしん ＆ シンカ合体！</p><h1>モジカズ<span>・</span><br/>カイザー</h1><p className="subtitle">もじかず ロボきち</p></div>
-        <Stage save={save}/>
+        <Stage save={save} reduced={reduced}/>
         <Tap className="gold launch full" onClick={() => { sound.unlock(); go('home', 'モジカズ・ベースへ ようこそ！'); }}>⚡ はっしん！ <span aria-hidden="true">›</span></Tap>
       </section>}
       {screen === 'home' && <section className="home-screen" data-screen="home">
@@ -181,8 +182,8 @@ export default function App() {
           <div className="home-heading">
             <h1>{save.name ? `${save.name} カイザー` : 'ロボきち'}</h1>
           </div>
-          <Stage save={save} pose={pose} onPose={doPose}/>
-          <div className="stamps" aria-label={`きょうの パトロール ${currentStamps}かい`}>
+          <Stage save={save} reduced={reduced} pose={pose} onPose={doPose}/>
+          <div className="stamps" aria-label={`きょうの ミッション ${currentStamps}かい`}>
             <span>きょうの スタンプ</span>
             {Array.from({ length: stampSlots }, (_, i) => <i className={i < currentStamps ? 'earned' : ''} key={i}>★</i>)}
             {currentStamps > stampSlots && <b>×{currentStamps}</b>}
@@ -192,7 +193,7 @@ export default function App() {
           <Tap className="gold patrol full" onClick={() => start('patrol')}><span className="action-icon">🌈</span>きょうの パトロール！</Tap>
           <div className="menu-grid">
             <Tap className="blue" onClick={() => start('numbers')}><span className="action-icon">⚡</span>かず チャージ</Tap>
-            <Tap className="purple" onClick={() => go('letters','もじレーザー！ すきな あそびを えらぼう！')}><span className="action-icon">✎</span>もじ レーザー</Tap>
+            <Tap className="purple" onClick={openLetters}><span className="action-icon">✎</span>もじ レーザー</Tap>
             <Tap onClick={() => go('hangar','ロボの パーツを かえてみよう！')}><span className="action-icon">⚙</span>ロボ かいぞう</Tap>
             <Tap onClick={() => go('book','あつめた なかまたちを みよう！')}><span className="action-icon">📖</span>ずかん</Tap>
           </div>
@@ -215,32 +216,33 @@ export default function App() {
           <div className="letter-grid">{rank.map(char => <Tap key={char} scrollable onClick={() => start('trace', char)}>{char}</Tap>)}</div>
         </div>)}
       </section>}
-      {screen === 'mission' && mission && <Mission key={`${mission.id}-${index}`} question={mission.questions[index]}
-        index={index} onSolve={solve} next={advance} voiceAllowed={save.sound && save.voice}/>}
-      {screen === 'finish' && mission && <section className={`finish stack ${finishPhase ? 'finish-fired' : ''}`} data-screen="finish">
+      {screen === 'mission' && mission && <BattleMission key={mission.id} question={mission.questions[index]}
+        index={index} variant={mission.variant} robot={save.robot} stars={equippedStars(save)}
+        onSolve={solve} next={advance} finish={finishBattle} voiceAllowed={save.sound && save.voice}
+        reduced={reduced}/>}
+      {screen === 'capsule' && result && <Capsule key={capsuleIndex} drop={result.drops[capsuleIndex]}
+        index={capsuleIndex} total={result.drops.length} equip={() => equipReward(result.drops[capsuleIndex])}
+        next={() => {
+          if (capsuleIndex + 1 < result.drops.length) setCapsuleIndex(capsuleIndex + 1);
+          else go('finish', 'ミッション クリア！');
+        }}/>}
+      {screen === 'finish' && mission && <section className="finish stack" data-screen="finish">
         <div><p className="eyeline">ミッション クリア！</p><h1>{mission.mode === 'numbers' ? 'カイザー・ヘンシン！' : 'シンカ・ガッタイ！'}</h1></div>
-        <div className="finish-stage">
-          {mission.mode !== 'numbers' && <Train className="combine-train"/>}
-          {mission.mode !== 'letters' && <div className="finish-turbine turbine" aria-hidden="true"><b>✦</b></div>}
-          <Stage save={save}/>
-          <div className="ray" aria-hidden="true"/>
-          <span className="monster" aria-hidden="true">👾</span>
-          <span className="purified" aria-hidden="true">✦</span>
-        </div>
+        <div className="finish-stage"><Stage save={save} reduced={reduced}/></div>
         <div className="rewards" role="status">
           <b>⚡ パーツエネルギー ＋{energy.current}</b>
-          {result?.newParts.map(part => <span key={`${part.category}:${part.index}`}>🔧 {part.name} ゲット！</span>)}
           {result?.card && <span>📖 {result.card} ゲット！</span>}
-          {mission.mode === 'patrol' && <span>★ きょうの スタンプ {currentStamps}こ</span>}
+          <span>メカカプセルゲージ {save.capsuleGauge} / 8</span>
+          <span>★ きょうの スタンプ {currentStamps}こ</span>
         </div>
         <div className="finish-actions">
-          <Tap className="gold finish-replay" disabled={!finishPhase} onClick={() => start(mission.mode, undefined, true)}>
+          <Tap className="gold finish-replay" onClick={() => start(mission.mode, undefined, true)}>
             <span className="finish-icon" aria-hidden="true">🚀</span>もういっかい！
           </Tap>
-          <Tap className={`blue${result?.newParts.length ? ' finish-new-part' : ''}`} disabled={!finishPhase} onClick={openRewardHangar}>
-            <span className="finish-icon" aria-hidden="true">🔧</span>{result?.newParts.length ? 'ロボに そうび！' : 'ロボ かいぞう'}
+          <Tap className="blue" onClick={() => go('hangar', 'ロボの パーツを かえてみよう！')}>
+            <span className="finish-icon" aria-hidden="true">🔧</span>ロボ かいぞう
           </Tap>
-          <Tap className="purple" disabled={!finishPhase} onClick={() => {
+          <Tap className="purple" onClick={() => {
             go('home', 'きちへ おかえり！');
             sound.effect('spark');
           }}>
@@ -249,13 +251,13 @@ export default function App() {
         </div>
       </section>}
       {screen === 'dock' && <section className="stack dock" data-screen="dock">
-        <h1>おやすみ じゅうでん</h1><Stage save={save}/>
+        <h1>おやすみ じゅうでん</h1><Stage save={save} reduced={reduced}/>
         <div className="panel"><h2>エネルギー まんたん！</h2><p>きょうも ちきゅうを まもったよ。<br/>また あした パトロール しよう！</p></div>
         <Tap className="gold full" onClick={() => go('home')}>きちに かえる ›</Tap>
       </section>}
       {screen === 'hangar' && <section className="hangar stack" data-screen="hangar">
         <div className="hangar-preview">
-          <h1>ロボ かいぞう</h1><Stage save={save} pose={pose} onPose={doPose}/>
+          <h1>ロボ かいぞう</h1><Stage save={save} reduced={reduced} pose={pose} onPose={doPose}/>
           <Tap className="gold full" onClick={doPose}>⚡ はっしん テスト</Tap>
         </div>
         <div className="hangar-controls">
@@ -266,6 +268,7 @@ export default function App() {
           <div className="part-grid">
             {(category === 'emblem' ? emblems(save.name) : parts[category]).map((name, partIndex) => {
               const unlocked = category === 'emblem' || owns(save, category, partIndex);
+              const stars = category === 'emblem' ? 1 : partStars(save, category, partIndex);
               const equipped = category === 'emblem' ? save.robot.emblem === name : save.robot[category] === partIndex;
               return <Tap key={name} scrollable selected={equipped} disabled={!unlocked}
                 onClick={() => {
@@ -274,7 +277,7 @@ export default function App() {
                   setPose(previous => previous + 1);
                   sound.effect('equip');
                   sound.say(`${name}、そうび！`);
-                }}>{unlocked ? name : `🔒 ${name}`}</Tap>;
+                }}>{unlocked ? name : `🔒 ${name}`}{unlocked && stars > 1 && <small className="part-stars">{'★'.repeat(stars)}</small>}</Tap>;
             })}
           </div>
         </div>
