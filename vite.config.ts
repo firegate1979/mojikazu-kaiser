@@ -24,5 +24,5 @@ export default defineConfig({
       globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
     },
   })],
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.{ts,tsx}'] },
 });

@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 const layouts = [
   { name: '390x844', viewport: { width: 390, height: 844 }, device: devices['iPhone 13'] },
   { name: '375x667', viewport: { width: 375, height: 667 }, device: devices['iPhone SE'] },
+  { name: '390x664', viewport: { width: 390, height: 664 }, device: devices['iPhone 13'] },
+  { name: '375x560', viewport: { width: 375, height: 560 }, device: devices['iPhone SE'] },
   { name: '1024x768', viewport: { width: 1024, height: 768 }, device: devices['iPad Mini landscape'] },
 ] as const;
 export default defineConfig({

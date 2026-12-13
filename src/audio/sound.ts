@@ -1,10 +1,11 @@
 import { Voice } from './voice';
 
 export type Music = 'base' | 'sortie';
-type Effect = 'charge' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark';
+type Effect = 'charge' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch';
 type Note = [number, number, number, OscillatorType?, number?];
 const effects: Record<Effect, Note[]> = {
   charge: [[280,0,.09,'square',120],[560,.045,.16,'triangle',930]],
+  launch: [[125,0,.32,'sawtooth',780],[523,.17,.14],[784,.25,.15],[1047,.33,.24]],
   pack: [[150,0,.12,'square',68],[390,.065,.16,'sawtooth',1260],[660,.17,.23],[880,.21,.28]],
   hint: [[392,0,.13],[523,.12,.22]],
   connect: [[160,0,.12,'square',76],[980,.09,.16],[1310,.18,.23]],

@@ -5,7 +5,7 @@ describe('ロボとセーブ', () => {
   it('イッパツ分を含むエネルギーでパーツを解放し、装備と名前を復元する', () => {
     const save = updateName(newSave(), 'ゆうAた');
     const first = completeMission(save, 8, true);
-    expect(first.newParts).toEqual(['ウルトラホーン']);
+    expect(first.newParts).toEqual([{ category: 'head', index: 2, name: 'ウルトラホーン' }]);
     expect(first.save.stamps).toBe(1);
     expect(owns(first.save, 'head', 2)).toBe(true);
     expect(emblems(first.save.name)).toContain('ゆ');

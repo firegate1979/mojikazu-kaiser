@@ -90,7 +90,62 @@ async function readFrame(locator: Locator) {
   return locator.locator('.core-row').evaluateAll(rows => rows.reduce((n, row) => n + Number(row.getAttribute('data-lit')), 0));
 }
 
+async function finishWords(page: Page, checkLayout = false) {
+  for (let i = 0; i < 4; i++) {
+    if (checkLayout) await verifyLayout(page, 'word');
+    const word = (await screen(page, 'word').locator('.word-display').getAttribute('aria-label'))!;
+    for (const char of word) {
+      await pressAnswer(screen(page, 'word').locator(`.choice[aria-label="${char}"], .choice:has(input[aria-label="${char}"])`));
+    }
+    await tap(page, i === 3 ? 'フィニッシュ' : 'つぎへ');
+  }
+}
+
+test('フィニッシュの3ボタンが収まり、続行・装備・帰還できる', async ({ page, browserName }) => {
+  await page.addInitScript(emulateIOS => {
+    if (emulateIOS) {
+      Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
+      Object.defineProperty(navigator, 'vibrate', { value: undefined });
+    }
+  }, browserName === 'webkit');
+  await page.goto('/');
+  await page.getByRole('button', { name: '🔊 おと ON' }).tap();
+  await tap(page, 'はっしん！');
+  const startWords = async () => {
+    await tap(page, 'もじ レーザー');
+    await tap(page, 'ことば れんけつ');
+  };
+  const checkFinish = async () => {
+    await verifyLayout(page, 'finish');
+    const finish = screen(page, 'finish');
+    if (browserName === 'webkit') await expect(finish.locator('.finish-actions input[switch]')).toHaveCount(3);
+    for (const element of await finish.locator('.finish-stage, .rewards, .finish-actions .tap').all()) {
+      await expect(element).toBeInViewport({ ratio: 1 });
+    }
+  };
+
+  await startWords();
+  await finishWords(page);
+  await checkFinish();
+  await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'もういっかい！' }));
+  await expect(screen(page, 'word').getByLabel('1 / 4')).toBeVisible();
+  await finishWords(page);
+  await checkFinish();
+  await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'ロボに そうび！' }));
+  await expect(screen(page, 'hangar')).toBeVisible();
+  await expect(screen(page, 'hangar').locator('.tap').filter({ hasText: '5＋2 ファンネル' }))
+    .toHaveAttribute(browserName === 'webkit' ? 'data-selected' : 'aria-pressed', 'true');
+  await page.getByRole('button', { name: /きち/ }).tap();
+  await startWords();
+  await finishWords(page);
+  await checkFinish();
+  await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'きちへ もどる' }));
+  await expect(screen(page, 'home')).toBeVisible();
+});
+
 test('全画面のレイアウト、解答、なぞり、保護者設定、ロボ換装', async ({ page, browserName }, info) => {
+  test.skip(info.project.name.endsWith('375x560'), '低いビューポートではフィニッシュ画面を検証する');
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(({ emulateIOS }) => {
@@ -143,7 +198,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   }
   await verifyLayout(page, 'finish');
   await expect(screen(page, 'finish')).toContainText('カイザー・ヘンシン！');
-  await tap(page, 'きちに かえる');
+  await tap(page, 'きちへ もどる');
 
   await tap(page, 'もじ レーザー');
   await verifyLayout(page, 'letters');
@@ -156,17 +211,10 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
 
   await tap(page, 'もじ レーザー');
   await tap(page, 'ことば れんけつ');
-  for (let i = 0; i < 4; i++) {
-    await verifyLayout(page, 'word');
-    const word = (await screen(page, 'word').locator('.word-display').getAttribute('aria-label'))!;
-    for (const char of word) {
-      await pressAnswer(screen(page, 'word').locator(`.choice[aria-label="${char}"], .choice:has(input[aria-label="${char}"])`));
-    }
-    await tap(page, i === 3 ? 'フィニッシュ' : 'つぎへ');
-  }
+  await finishWords(page, true);
   await verifyLayout(page, 'finish');
   await expect(screen(page, 'finish')).toContainText('シンカ・ガッタイ！');
-  await tap(page, 'きちに かえる');
+  await tap(page, 'きちへ もどる');
 
   await tap(page, 'ロボ かいぞう');
   await verifyLayout(page, 'hangar');

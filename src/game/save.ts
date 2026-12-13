@@ -89,8 +89,10 @@ export function completeMission(previous: Save, energy: number, patrol: boolean)
   const total = save.energy + energy;
   const owned = [...new Set([...save.owned, ...rewards.slice(0, Math.floor(total / 6))])];
   const newParts = owned.filter(key => !save.owned.includes(key)).map(key => {
-    const [category, index] = key.split(':');
-    return parts[category as Category][Number(index)];
+    const [slot, position] = key.split(':');
+    const category = slot as Category;
+    const index = Number(position);
+    return { category, index, name: parts[category][index] };
   });
   const cardCount = Math.min(cards.length, save.cardCount + 1);
   return {

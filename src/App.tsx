@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
 import { createMission, ranks, type Mode, type Question } from './learning/curriculum';
-import { cards, categories, completeMission, dayKey, emblems, owns, parts, persist, readSave, withToday, type Category, type Save } from './game/save';
+import { cards, completeMission, dayKey, emblems, owns, parts, persist, readSave, withToday, type Category, type Save } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { Mission } from './ui/Mission';
 import { Robot, Train } from './ui/Robot';
@@ -29,7 +29,7 @@ export default function App() {
   const [guide, setGuide] = useState('');
   const [mission, setMission] = useState<{ mode: Mode; questions: Question[]; id: number }>();
   const [index, setIndex] = useState(0);
-  const [result, setResult] = useState<{ newParts: string[]; card: string | null }>();
+  const [result, setResult] = useState<Omit<ReturnType<typeof completeMission>, 'save'>>();
   const [finishPhase, setFinishPhase] = useState(false);
   const energy = useRef(0);
   const serial = useRef(0);
@@ -63,10 +63,11 @@ export default function App() {
     else setGuide('');
   }
 
-  function start(mode: Mode, glyph?: string) {
+  function start(mode: Mode, glyph?: string, replay = false) {
     const current = saveRef.current.day === dayKey() ? saveRef.current : update(withToday);
-    if (mode === 'patrol' && current.limit && current.stamps >= current.limit) {
-      go('dock', 'エネルギー まんたん！ きょうも ちきゅうを まもったぞ！');
+    if ((replay || mode === 'patrol') && current.limit && current.stamps >= current.limit) {
+      go('dock', replay ? 'きょうの パトロール まんたん！ おやすみドックで じゅうでん しよう！'
+        : 'エネルギー まんたん！ きょうも ちきゅうを まもったぞ！');
       return;
     }
     const questions = createMission(mode, current, current.plays);
@@ -80,8 +81,24 @@ export default function App() {
     setIndex(0);
     energy.current = 0;
     completed.current = false;
-    go('mission', questions[0].voice);
-    sound.effect('charge');
+    go('mission', replay ? `よし！ つぎの パトロール、はっしん！ ${questions[0].voice}` : questions[0].voice);
+    sound.effect(replay ? 'launch' : 'charge');
+  }
+
+  function openRewardHangar() {
+    const newParts = result?.newParts ?? [];
+    if (!newParts.length) {
+      go('hangar', 'ロボの パーツを かえてみよう！');
+      return;
+    }
+    update(previous => {
+      const robot = { ...previous.robot };
+      for (const part of newParts) robot[part.category] = part.index;
+      return { ...previous, robot };
+    });
+    setCategory(newParts[0].category);
+    go('hangar', 'あたらしい パーツを そうび したぞ！');
+    sound.effect('equip');
   }
 
   function solve(first: boolean) {
@@ -107,8 +124,8 @@ export default function App() {
     }
     if (completed.current) return;
     completed.current = true;
-    const reward = completeMission(saveRef.current, energy.current, mission.mode === 'patrol');
-    update(() => reward.save);
+    const { save: nextSave, ...reward } = completeMission(saveRef.current, energy.current, mission.mode === 'patrol');
+    update(() => nextSave);
     setResult(reward);
     setFinishPhase(false);
     go('finish', mission.mode === 'numbers' ? 'カイザー、ヘンシン！！'
@@ -212,13 +229,24 @@ export default function App() {
         </div>
         <div className="rewards" role="status">
           <b>⚡ パーツエネルギー ＋{energy.current}</b>
-          {result?.newParts.map(part => <span key={part}>🔧 {part} ゲット！</span>)}
+          {result?.newParts.map(part => <span key={`${part.category}:${part.index}`}>🔧 {part.name} ゲット！</span>)}
           {result?.card && <span>📖 {result.card} ゲット！</span>}
           {mission.mode === 'patrol' && <span>★ きょうの スタンプ {currentStamps}こ</span>}
         </div>
-        <Tap className="gold full" disabled={!finishPhase} onClick={() =>
-          mission.mode === 'patrol' && save.limit && currentStamps >= save.limit
-            ? go('dock','エネルギー まんたん！ きょうも ちきゅうを まもったぞ！') : go('home')}>きちに かえる ›</Tap>
+        <div className="finish-actions">
+          <Tap className="gold finish-replay" disabled={!finishPhase} onClick={() => start(mission.mode, undefined, true)}>
+            <span className="finish-icon" aria-hidden="true">🚀</span>もういっかい！
+          </Tap>
+          <Tap className={`blue${result?.newParts.length ? ' finish-new-part' : ''}`} disabled={!finishPhase} onClick={openRewardHangar}>
+            <span className="finish-icon" aria-hidden="true">🔧</span>{result?.newParts.length ? 'ロボに そうび！' : 'ロボ かいぞう'}
+          </Tap>
+          <Tap className="purple" disabled={!finishPhase} onClick={() => {
+            go('home', 'きちへ おかえり！');
+            sound.effect('spark');
+          }}>
+            <span className="finish-icon" aria-hidden="true">🏠</span>きちへ もどる
+          </Tap>
+        </div>
       </section>}
       {screen === 'dock' && <section className="stack dock" data-screen="dock">
         <h1>おやすみ じゅうでん</h1><Stage save={save}/>
