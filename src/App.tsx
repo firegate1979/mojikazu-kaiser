@@ -186,7 +186,7 @@ export default function App() {
     }
   }
   const currentStamps = save.day === dayKey() ? save.stamps : 0;
-  const stampSlots = save.limit || Math.max(3, Math.min(currentStamps + 1, 5));
+  const todayRuns = save.day === dayKey() ? save.todayRuns : 0;
 
   const reduced = save.reducedFx || systemReduced;
   const awakened = awakenedSet(save.robot);
@@ -238,10 +238,9 @@ export default function App() {
             <h1>{save.name ? `${save.name} カイザー` : 'ロボきち'}</h1>
           </div>
           <Stage save={save} reduced={reduced} pose={pose} onPose={doPose}/>
-          <div className="stamps" aria-label={`きょうの ミッション ${currentStamps}かい`}>
-            <span>きょうの スタンプ</span>
-            {Array.from({ length: stampSlots }, (_, i) => <i className={i < currentStamps ? 'earned' : ''} key={i}>★</i>)}
-            {currentStamps > stampSlots && <b>×{currentStamps}</b>}
+          <div className="stamps">
+            <i className="earned" aria-hidden="true">★</i>
+            <span>きょうの パトロール <b>{todayRuns}かい クリア！</b></span>
           </div>
         </div>
         <div className="home-actions">
@@ -283,7 +282,6 @@ export default function App() {
         owned={[...result.ownedBefore, ...result.drops.slice(0, capsuleIndex).map(drop => drop.key)]} equip={() => equipReward(result.drops[capsuleIndex])}
         next={() => {
           if (capsuleIndex + 1 < result.drops.length) { setPose(0); setCapsuleIndex(capsuleIndex + 1); }
-          else if (dailyLimitReached(saveRef.current)) openDock();
           else go('finish', 'ミッション クリア！');
         }}/>}
       {screen === 'finish' && mission && <section className="finish stack" data-screen="finish">
@@ -298,8 +296,8 @@ export default function App() {
         </div>
         <div className="finish-actions">
           <Tap className="gold finish-replay" onClick={() => {
-            if (dailyLimitReached(saveRef.current)) openDock();
-            else if (save.eyeBreak) go('break', 'まどの そとの とおくを みて、5 かぞえよう！');
+            const current = saveRef.current;
+            if (current.limit !== 0 && current.eyeBreak && !dailyLimitReached(current)) go('break', 'まどの そとの とおくを みて、5 かぞえよう！');
             else start(mission.mode, undefined, true);
           }}>
             <span className="finish-icon" aria-hidden="true">🚀</span>もういっかい！

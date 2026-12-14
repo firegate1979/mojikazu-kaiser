@@ -378,8 +378,6 @@ test('フィニッシュの3ボタンが収まり、続行・装備・帰還で�
   await finishReward(page, browserName);
   await checkFinish();
   await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'もういっかい！' }));
-  await verifyLayout(page, 'break');
-  await page.getByRole('button', { name: /おうちのひと用/ }).tap();
   await expect(page.getByLabel('バリア のこり 4まい')).toBeVisible();
   await finishWords(page);
   await finishReward(page, browserName);
@@ -390,8 +388,8 @@ test('フィニッシュの3ボタンが収まり、続行・装備・帰還で�
   await startWords();
   await finishWords(page);
   await finishReward(page, browserName);
-  await verifyLayout(page, 'dock');
-  await tap(page, 'きちに かえる');
+  await checkFinish();
+  await tap(page, 'きちへ もどる');
   await expect(screen(page, 'home')).toBeVisible();
 });
 
@@ -500,6 +498,9 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await page.getByRole('textbox', { name: 'おなまえ（ひらがな）' }).fill('あいうえおかきくけこさし');
   await page.getByRole('textbox', { name: 'おなまえ（ひらがな）' }).press('Enter');
   await expect(page.locator('.level-map')).toHaveCount(3);
+  const dailyLimit = page.getByLabel('1日のミッション上限');
+  await expect(dailyLimit).toHaveValue('0');
+  await dailyLimit.selectOption('3');
   await page.getByRole('button', { name: /きち/ }).tap();
   await expect(page.getByRole('heading', { name: 'あいうえおかきくけこさし カイザー' })).toBeVisible();
   await verifyLayout(page, 'home');
@@ -639,6 +640,7 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   const save = newSave();
   save.sound = false;
   save.name = 'はる';
+  save.limit = 3;
   save.stampDays = 6;
   save.owned.push(...sets.flatMap(series => setParts(series).map(part => part.key)), 'color:3');
   save.robot = { head: 5, wing: 5, weapon: 4, shield: 5, color: 3, emblem: 'は' };
@@ -869,7 +871,11 @@ async function monitorGL(page: Page) {
 
 async function patrol4(page: Page) {
   await tap(page, 'きょうの パトロール');
-  for (const kind of ['count', 'pods', 'read', 'word']) {
+  await solvePatrol4(page);
+}
+
+async function solvePatrol4(page: Page, boss = false) {
+  for (const kind of boss ? ['count', 'pods', 'read', 'word', 'count'] : ['count', 'pods', 'read', 'word']) {
     const q = screen(page, kind);
     await verifyLayout(page, kind);
     if (kind === 'pods') {
@@ -878,7 +884,7 @@ async function patrol4(page: Page) {
         if (await readFrame(choice) === wanted) { await pressAnswer(choice); break; }
       }
     } else {
-      const value = kind === 'count' ? String(await readFrame(q)) : kind === 'read'
+      const value = kind === 'count' ? String(await q.locator('.filled, .star-pair i').count()) : kind === 'read'
         ? await q.locator('.letter-display strong').textContent() : await q.locator('.word-display').getAttribute('aria-label');
       for (const c of kind === 'word' ? [...value!] : [value!]) {
         await pressAnswer(q.locator('.choice[aria-label="' + c + '"], .choice:has(input[aria-label="' + c + '"])'));
@@ -888,6 +894,55 @@ async function patrol4(page: Page) {
   await page.locator('.beam-trigger').tap();
   await expect(screen(page, 'theater')).toBeVisible();
 }
+
+test('旧セーブの10回から基地・路線マップ・再出動で6回連続パトロールできる', async ({ page }) => {
+  test.setTimeout(180000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const { playSettingsVersion, ...legacy } = newSave();
+  const save = { ...legacy, limit: 5, stamps: 10, todayRuns: 10, sound: false, focus: 'read' };
+  await page.addInitScript(({ key, save }) => {
+    localStorage.setItem(key, JSON.stringify(save));
+    Math.random = () => .5;
+  }, { key: saveKey, save });
+
+  await page.goto('/');
+  await tap(page, 'はっしん！');
+  await expect(screen(page, 'home').locator('.stamps')).toContainText('10かい クリア！');
+  await tap(page, 'きょうの パトロール');
+
+  for (let run = 1; run <= 6; run++) {
+    await solvePatrol4(page, run === 6);
+    await tap(page, 'スキップ');
+    const pilot = screen(page, 'pilot');
+    await expect(pilot.locator('canvas.pilot-3d[data-memory]')).toBeVisible();
+    await tap(page, 'アタック！');
+    await expect(pilot).toHaveAttribute('data-action', 'attack');
+    await tap(page, 'カプセルへ');
+    const capsule = screen(page, 'capsule');
+    await expect(capsule).toBeVisible();
+    while (await capsule.count()) {
+      await tap(page, 'つぎへ');
+    }
+    const finish = screen(page, 'finish');
+    await expect(finish).toBeVisible();
+    await expect(finish.getByText('もういっかい！')).toBeVisible();
+    if (run <= 2) {
+      await tap(page, 'きちへ もどる');
+      await expect(screen(page, 'home').locator('.stamps')).toContainText(`${10 + run}かい クリア！`);
+      await tap(page, 'マップ');
+      const map = screen(page, 'map');
+      if (run === 1) await map.locator('.gold').tap();
+      else await map.locator('.stops .tap:enabled').first().tap();
+    } else if (run < 6) {
+      await tap(page, 'もういっかい！');
+    }
+  }
+
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), saveKey);
+  expect(stored).toMatchObject({ limit: 0, stamps: 16, todayRuns: 16 });
+  expect(errors).toEqual([]);
+});
 
 test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page }, info) => {
   test.setTimeout(150000);
@@ -1283,7 +1338,7 @@ test('視差軽減・浮動小数点描画なしでもタイトルとドック�
     WebGL2RenderingContext.prototype.getExtension = function(name: string) {
       return name === 'EXT_color_buffer_float' ? null : original.call(this,name);
     } as typeof original;
-  }, {key: saveKey, save:{...newSave(), sound:false, stamps:3}});
+  }, {key: saveKey, save:{...newSave(), sound:false, limit:3, stamps:3}});
   await page.goto('/');
   await applySafeArea(page);
   const ready = async (name:string) => {

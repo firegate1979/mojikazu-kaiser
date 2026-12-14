@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { newSave, persist, readSave } from './game/save';
+import { newSave, persist, readSave, saveKey } from './game/save';
 import * as curriculum from './learning/curriculum';
 
 vi.mock('./audio/sound', () => ({ sound: {
@@ -77,10 +77,7 @@ describe('カプセルとフィニッシュ', () => {
     finish();
     expect(readSave().stars['head:0']).toBe(3);
     click('もういっかい！');
-    expect(container.querySelector('[data-screen="break"]')).toBeTruthy();
-    act(() => vi.advanceTimersByTime(9999));
-    expect(container.querySelector('[data-screen="break"]')).toBeTruthy();
-    act(() => vi.advanceTimersByTime(1));
+    expect(container.querySelector('[data-screen="break"]')).toBeNull();
     expect(createMission.mock.calls.map(([mode, , play]) => [mode, play])).toEqual([['numbers', 0], ['numbers', 1]]);
     expect(container.textContent).toContain('テスト解答 1');
   });
@@ -111,9 +108,11 @@ describe('カプセルとフィニッシュ', () => {
   });
 
   it('目安に達するとかずでも再出撃できず、格納庫とずかんは開ける', () => {
-    persist({ ...newSave(), stamps: 2 });
+    persist({ ...newSave(), limit: 3, stamps: 2 });
     reachCapsules();
     finish();
+    expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
+    click('もういっかい！');
     expect(container.querySelector('[data-screen="dock"]')).toBeTruthy();
     click('きちに かえる');
     click('もじ レーザー');
@@ -127,12 +126,24 @@ describe('カプセルとフィニッシュ', () => {
   });
 
   it('むせいげんならスタンプが多くてもパトロールを続けられる', () => {
-    persist({ ...newSave(), limit: 0, stamps: 5, eyeBreak: false });
+    const { playSettingsVersion, ...legacy } = newSave();
+    localStorage.setItem(saveKey, JSON.stringify({ ...legacy, limit: 5, stamps: 50, todayRuns: 50 }));
     reachCapsules('きょうの パトロール');
     finish();
     click('もういっかい！');
     expect(container.textContent).toContain('テスト解答 1');
-    expect(readSave().stamps).toBe(6);
+    expect(readSave()).toMatchObject({ limit: 0, stamps: 51, todayRuns: 51 });
+  });
+
+  it('上限を有効にした場合は再出動前に10秒休憩する', () => {
+    persist({ ...newSave(), limit: 10 });
+    reachCapsules();
+    finish();
+    click('もういっかい！');
+    act(() => vi.advanceTimersByTime(9999));
+    expect(container.querySelector('[data-screen="break"]')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(container.textContent).toContain('テスト解答 1');
   });
 });
 
@@ -185,7 +196,7 @@ describe('そうじゅう', () => {
     expect(readSave()).toMatchObject({distance:1,stamps:1,plays:1});
   });
   it('テスト操縦は目安だけ消費し、スキップ後のタイマーを破棄する', ()=>{
-    persist({...newSave(),stamps:2});
+    persist({...newSave(),limit:3,stamps:2});
     startApp();
     click('ロボ かいぞう');
     click('テストそうじゅう');
@@ -222,7 +233,7 @@ describe('がったいシアター', () => {
   });
 
   it('上限後も格納庫でフル再生し、再鑑賞とスキップができる', () => {
-    persist({ ...newSave(), stamps: 3, stampDays: 1 });
+    persist({ ...newSave(), limit: 3, stamps: 3, stampDays: 1 });
     startApp();
     click('ロボ かいぞう');
     click('がったいムービー');

@@ -10,7 +10,8 @@ export type Save = Profile & {
   distance: number; collected: number[]; tests: number; totalTests: number;
   quick: Record<string, { seen: number; fast: number }>;
   sound: boolean; voice: boolean; bgm: number; se: number;
-  limit: 3 | 5 | 0; day: string; stamps: number; plays: number;
+  playSettingsVersion: 1;
+  limit: 0 | 3 | 5 | 10; day: string; stamps: number; todayRuns: number; plays: number;
   eyeBreak: boolean; featured?: Series['id']; stampDays: number; setPity: SetPity;
   energy: number; capsuleGauge: number; duplicateStreak: number;
   stars: Record<string, PartStars>; reducedFx: boolean; owned: string[]; robot: Robot; cardCount: number;
@@ -32,7 +33,7 @@ export function newSave(): Save {
   return {
     distance: 0, collected: [0], tests: 0, totalTests: 0, quick: {},
     name: '', known: [...starterKana], focus: 'patrol', numbers: {}, read: {}, trace: {},
-    sound: true, voice: true, bgm: 0.35, se: 0.7, limit: 3, day: dayKey(), stamps: 0,
+    sound: true, voice: true, bgm: 0.35, se: 0.7, playSettingsVersion: 1, limit: 0, day: dayKey(), stamps: 0, todayRuns: 0,
     eyeBreak: true, stampDays: 0, setPity: {}, plays: 0, energy: 0, capsuleGauge: 0, duplicateStreak: 0, stars: {}, reducedFx: false, owned: [...initialOwned], robot: { ...initialRobot }, cardCount: 1,
   };
 }
@@ -40,7 +41,7 @@ export function sanitizeName(name: string) {
   return [...name.normalize('NFC')].filter(char => /^[ぁ-ゖ]$/.test(char)).slice(0, 12).join('');
 }
 export function withToday(save: Save, day = dayKey()): Save {
-  return save.day === day ? save : { ...save, day, stamps: 0, tests: 0, featured: undefined };
+  return save.day === day ? save : { ...save, day, stamps: 0, todayRuns: 0, tests: 0, featured: undefined };
 }
 export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save {
   try {
@@ -59,8 +60,12 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save
       Array.from({ length: Math.min(8, value.cardCount ?? 1) }, (_, i) => i);
     const form = awakenedSet(robot);
     if (form && !collected.includes(28 + sets.indexOf(form))) collected.push(28 + sets.indexOf(form));
+    const { limit } = value;
     return withToday({
       ...defaults, ...value, name, robot, owned,
+      playSettingsVersion: 1,
+      limit: value.playSettingsVersion === 1 && (limit === 3 || limit === 5 || limit === 10) ? limit : 0,
+      todayRuns: nonnegativeInt(value.todayRuns),
       distance: nonnegativeInt(value.distance), quick: value.quick ?? {},
       collected, cardCount: collected.length,
       capsuleGauge: current ? nonnegativeInt(value.capsuleGauge) : nonnegativeInt(value.energy) % 8,
@@ -142,7 +147,8 @@ export function completeMission(previous: Save, energy: number, random = Math.ra
   inventory = collect(inventory, ...ids);
   return {
     save: { ...inventory, featured: featured.id, energy: save.energy + energy,
-      capsuleGauge: gauge - (bonus ? 8 : 0), distance: save.distance + Number(trip?.distance === save.distance), plays: save.plays + 1, stamps: save.stamps + 1, stampDays },
+      capsuleGauge: gauge - (bonus ? 8 : 0), distance: save.distance + Number(trip?.distance === save.distance),
+      plays: save.plays + 1, stamps: save.stamps + 1, todayRuns: save.todayRuns + Number(!!trip), stampDays },
     fullMovie, drops, ownedBefore: save.owned,
     card: fresh === undefined ? null : cards[fresh][1],
   };

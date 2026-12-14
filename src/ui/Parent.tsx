@@ -79,11 +79,13 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
         update(previous => ({ ...previous, se: Number(event.target.value) }))}/></label>
       <label className="toggle-row">エフェクトひかえめ<input type="checkbox" checked={save.reducedFx} onChange={event =>
         update(previous => ({ ...previous, reducedFx: event.target.checked }))}/></label>
-      <label className="toggle-row">目の休憩（10秒）<input type="checkbox" checked={save.eyeBreak} onChange={event =>
-        update(previous => ({ ...previous, eyeBreak: event.target.checked }))}/></label>
-      <label>1日のミッション目安<select value={save.limit} onChange={event =>
+      <label>1日のミッション上限<select value={save.limit} onChange={event =>
         update(previous => ({ ...previous, limit: Number(event.target.value) as Save['limit'] }))}>
-        <option value="3">3回</option><option value="5">5回</option><option value="0">むせいげん</option></select></label>
+        <option value="0">せいげんなし（なんどでも）</option><option value="3">3かい</option>
+        <option value="5">5かい</option><option value="10">10かい</option></select></label>
+      <label className="toggle-row">目の休憩（10秒）<input type="checkbox" disabled={save.limit === 0}
+        checked={save.limit !== 0 && save.eyeBreak} onChange={event =>
+        update(previous => ({ ...previous, eyeBreak: event.target.checked }))}/></label>
       <p>目安は、かず・もじ・パトロール・テスト操縦の合計です。ごほうび操縦の追加消費はありません。ボス初勝利はセット部品確定。スタンプ7日ごとにレジェンドが届きます。通常は銀65％、金28％、虹7％。初回の特急便は金70％、虹30％です。新しいパーツが4回続けて出なかったときは次の通常カプセルで未所持が出ます（通常排出の全パーツ所持後を除く）。セットが3/4のまま5個開けると、次は最後のパーツが優先されます。同時に複数のセットが対象になった場合は順番に届きます。</p>
     </div>
     <div className="panel">

@@ -11,7 +11,7 @@ describe('ロボとセーブ', () => {
   it('v1の所持品、装備、名前、学習履歴、設定、進捗を引き継ぐ', () => {
     const disk = storage();
     const current = updateName(newSave(), 'ゆうAた');
-    const { collected, capsuleGauge, duplicateStreak, reducedFx, stars, eyeBreak, stampDays, setPity, ...v1 } = current;
+    const { collected, capsuleGauge, duplicateStreak, reducedFx, stars, eyeBreak, stampDays, setPity, playSettingsVersion, ...v1 } = current;
     const old = { ...v1, known: ['ゆ', 'た'], numbers: { 7: 2 }, read: { ゆ: 2 }, trace: { た: 1 },
       energy: 91, stamps: 2, plays: 12, cardCount: 6, limit: 5, sound: false, voice: false, bgm: .2, se: .6,
       owned: [...v1.owned, 'head:2', 'wing:3', 'weapon:3', 'shield:3', 'color:5'],
@@ -19,7 +19,7 @@ describe('ロボとセーブ', () => {
     };
     disk.setItem(legacySaveKey, JSON.stringify(old));
     const migrated = readSave(disk);
-    expect(migrated).toMatchObject(old);
+    expect(migrated).toMatchObject({ ...old, limit: 0 });
     expect(migrated).toMatchObject({ capsuleGauge: 3, duplicateStreak: 0, reducedFx: false });
     expect(partStars(migrated, 'weapon', 3)).toBe(1);
     expect(emblems(migrated.name)).toContain('ゆ');
@@ -47,12 +47,25 @@ describe('ロボとセーブ', () => {
       expect(dailyLimitReached(save)).toBe(false);
       save = completeMission(save, 4, () => 0).save;
     }
-    expect(dailyLimitReached(save)).toBe(true);
-    expect(dailyLimitReached({ ...save, limit: 0 })).toBe(false);
+    expect(dailyLimitReached({ ...save, limit: 3 })).toBe(true);
+    expect(dailyLimitReached({ ...save, stamps: 50, todayRuns: 50 })).toBe(false);
     expect(dailyLimitReached({ ...save, limit: 5 })).toBe(false);
     expect(dailyLimitReached({ ...save, limit: 5, stamps: 5 })).toBe(true);
-    expect(dailyLimitReached(save, '2020-1-1')).toBe(false);
-    expect(withToday(save, '2020-1-1')).toMatchObject({ stamps: 0, energy: 12, capsuleGauge: 4 });
+    expect(dailyLimitReached({ ...save, limit: 10, stamps: 9, tests: 1 })).toBe(true);
+    expect(dailyLimitReached({ ...save, limit: 3 }, '2020-1-1')).toBe(false);
+    expect(withToday({ ...save, todayRuns: 2 }, '2020-1-1')).toMatchObject({ stamps: 0, todayRuns: 0, energy: 12, capsuleGauge: 4 });
+  });
+
+  it('旧v4の上限を解除し、改修後に選び直した上限は保持する', () => {
+    const disk = storage();
+    const { playSettingsVersion, todayRuns, ...legacy } = newSave();
+    disk.setItem(saveKey, JSON.stringify({ ...legacy, limit: 5, stamps: 50 }));
+    const migrated = readSave(disk);
+    expect(migrated).toMatchObject({ limit: 0, stamps: 50, todayRuns: 0 });
+    expect(dailyLimitReached(migrated)).toBe(false);
+    persist({ ...migrated, limit: 10 }, disk);
+    expect(readSave(disk).limit).toBe(10);
+    expect(dailyLimitReached(readSave(disk))).toBe(true);
   });
 
   it('不正な保存データから初期状態で起動できる', () => {
