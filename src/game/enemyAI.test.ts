@@ -18,9 +18,9 @@ const none = { guard: false, airborne: false },
   shield = { ...none, guard: true },
   jump = { ...none, airborne: true };
 const idle = (card = 19): Enemy => ({ ...spawn(card), act: 'idle' });
-it('all ten attacks can be blocked and ground effects jumped', () => {
+it('all 24 attacks can be blocked and ground effects jumped', () => {
   const moves = Object.keys(attacks) as Attack[];
-  expect(moves).toHaveLength(10);
+  expect(moves).toHaveLength(24);
   for (const id of moves) {
     expect(resolve(none, id)).toBe('push');
     expect(resolve(jump, id)).toBe(ground(id) ? 'dodge' : 'push');

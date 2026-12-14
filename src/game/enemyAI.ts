@@ -8,7 +8,7 @@ export function resolve(d: Defence, kind: Attack | 'special', late = 0): Outcome
   return d.airborne && late <= 0 && (kind === 'special' || ground(kind)) ? 'dodge' : 'push';
 }
 export const warningTime = (card: number, misses: number) => (misses >= 2 ? 3 : kaijuFor(card).special.charge);
-export const flightTime = (card: number) => (kaijuFor(card).special.form === 'orb' ? 0.85 : 0.22);
+export const flightTime = (card: number) => (card === 13 || kaijuFor(card).special.form === 'orb' ? 0.85 : 0.22);
 export const stunDuration = 3.8;
 type Act =
   | 'spawn'
@@ -28,6 +28,7 @@ type Act =
   | 'victory';
 export type Hit = Move | 'ram' | 'reflect' | 'counter' | 'beam';
 export type Enemy = {
+  awakened?: boolean;
   card: number;
   hp: number;
   max: number;
@@ -75,7 +76,7 @@ export function spawn(card: number, now = 0, previous?: Enemy): Enemy {
   };
 }
 export const age = (e: Enemy) => e.now - e.start;
-export const awake = (e: Enemy) => !!kaijuFor(e.card).form && e.hp <= e.max / 2;
+export const awake = (e: Enemy) => !!kaijuFor(e.card).form && (!!e.awakened || e.hp <= e.max / 2);
 export const warning = (e: Enemy) =>
   e.special && (e.act === 'charge' || e.act === 'fire' || (e.act === 'push' && age(e) <= 0.8));
 export const gauge = (e: Enemy) =>

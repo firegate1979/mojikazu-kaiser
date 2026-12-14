@@ -1,30 +1,72 @@
 import { cards, isBoss } from '../game/routes';
-const monsters = [
-  { name: 'モヤモン', body: '#a27be9', belly: '#dfbafb', crest: 'M24 53Q3 43 18 29Q25 9 47 26Q54 7 67 24Q92 11 98 38L103 56Z' },
-  { name: 'キラゴン', body: '#4fc8a4', belly: '#c1f7a5', crest: 'M21 54 15 27 36 33 42 11 60 27 76 11 83 33 106 26 100 55Z' },
-  { name: 'フワドラ', body: '#ed82a6', belly: '#ffe4a3', crest: 'M25 53Q6 38 16 14Q38 18 45 35H75Q90 10 106 17Q112 41 97 54Z' },
-  { name: 'ポコロック', body: '#efac55', belly: '#ffdc95', crest: 'M25 56 17 35 28 17 45 14 61 24 80 12 104 27 100 58Z' },
-] as const;
+import { EL, kaijuFor, type Rig } from '../game/kaiju';
 
-export function Enemy({ variant, miss, purified }: { variant: number; miss: number; purified: boolean }) {
-  const { body, belly, crest } = monsters[variant % monsters.length];
-  const name = cards[variant][1];
-  const boss = isBoss(variant);
-  return <svg className="enemy" viewBox="0 0 120 106" role="img" aria-label={name} data-purified={purified || undefined}>
-    <g style={{ filter: `hue-rotate(${Math.floor(variant/4)*49}deg)` }}>
-    <ellipse cx="60" cy="94" rx="47" ry="8" fill="#100d31" stroke="#b693ff55"/>
-    <g className={miss ? 'enemy-tease' : undefined} key={miss} stroke="#271747" strokeWidth="3" strokeLinejoin="round">
-      <path d={crest} fill={belly}/>
-      <path d="M28 88Q13 85 12 73Q11 64 23 61Q22 29 60 29Q98 29 97 61Q109 64 108 74Q107 86 92 88L93 94H72L69 91H50L46 94H26Z" fill={body}/>
-      <path d="M31 68Q61 96 90 68Q85 93 61 92Q36 91 31 68Z" fill={belly} stroke="none"/>
-      <ellipse cx="42" cy="54" rx="12" ry="14" fill="#fff5f9"/><ellipse cx="77" cy="54" rx="12" ry="14" fill="#fff5f9"/>
-      <ellipse cx="44" cy="55" rx="4" ry="6" fill="#271747"/><ellipse cx="75" cy="55" rx="4" ry="6" fill="#271747"/>
-      <path d="M48 70Q60 75 72 70Q65 85 57 81Q51 79 48 70Z" fill="#271747"/>
-      <path className="enemy-tongue" d="M56 76Q64 74 69 78V85Q64 94 58 87Z" fill="#ff759e" strokeWidth="2"/>
-      <path d="M30 66h5m50 0h5" stroke={belly} strokeWidth="4" strokeLinecap="round"/>
-    </g>
-    </g>
-    {boss && <path d="M39 27L32 6L50 15L60 2L70 15L88 6L81 27Z" fill="#ffd658" stroke="#682743" strokeWidth="3"/>}
-    <circle data-anchor="enemy" cx="60" cy="55" r="0"/>
-  </svg>;
+const outline: Record<Rig, string> = {
+  biped: 'M20 90Q6 77 27 61L24 24L43 32Q60 20 77 32L96 24L93 61Q114 77 100 90L82 82L84 97H64L60 88L56 97H36L38 82Z',
+  quad: 'M8 91Q4 58 25 49Q32 18 60 25Q88 18 95 49Q116 58 112 91H92L87 82H33L28 91Z',
+  wyvern:
+    'M42 50Q30 22 3 16L10 66L21 53L26 78L39 64L35 92L56 82L60 95L64 82L85 92L81 64L94 78L99 53L110 66L117 16Q90 22 78 50Z',
+  cosmic: 'M37 46Q60 12 83 46L93 59L104 46L111 70L94 83L79 72L60 97L41 72L26 83L9 70L16 46L27 59Z',
+  mecha: 'M9 44H38V26H82V44H111V69H104V83H86V69H80V97H65L60 81L55 97H40V69H34V83H16V69H9Z',
+};
+export function Enemy({ variant: id }: { variant: number }) {
+  const { rig, element } = kaijuFor(id);
+  const c = EL[element],
+    dark = id === 32;
+  return (
+    <svg className="enemy" viewBox="0 0 120 106" role="img" aria-label={cards[id][1]}>
+      <ellipse cx="60" cy="96" rx="46" ry="6" fill="#040b29" />
+      <g stroke="#1a1034" strokeWidth="3" strokeLinejoin="round" fill={dark ? '#12132c' : c.skin}>
+        {dark && <path d="M60 70L3 7L14 51L2 38L23 85H97L118 38L106 51L117 7Z" stroke="#ff1957" />}
+        <path d={outline[rig]} />
+        {rig === 'cosmic' && id !== 24 && (
+          <ellipse
+            cx="60"
+            cy="63"
+            rx="56"
+            ry="14"
+            fill="none"
+            stroke={c.horn}
+            strokeWidth="5"
+            transform="rotate(-16 60 63)"
+          />
+        )}
+        {rig === 'quad' &&
+          [0, 1, 2, 3, 4].map((i) => (
+            <circle key={i} cx={22 + i * 19} cy={39 + Math.abs(i - 2) * 6} r="13" fill={i % 2 ? c.plate : c.glow2} />
+          ))}
+        {id === 6 && [15, 30, 90, 105].map((x) => <circle key={x} cx={x} cy="39" r="13" fill={c.belly} />)}
+        {[4, 9, 14, 19, 20, 21, 25].includes(id) && (
+          <path d="M36 46L24 8L50 31L60 10L70 31L96 8L84 46Z" fill={c.glow} />
+        )}
+        {id === 24 && <path d="M60 3L69 19L90 22L76 35L79 53L60 44L41 53L44 35L30 22L51 19Z" fill={c.horn} />}
+        {rig === 'mecha' ? (
+          <>
+            <path d="M37 39H83L76 54H44Z" fill="#080820" />
+            {dark ? (
+              <path d="M40 42L60 47L80 42" stroke="#ff1654" strokeWidth="6" />
+            ) : (
+              <circle cx="60" cy="47" r="8" fill={c.eye} />
+            )}
+            {id === 15 && (
+              <path d="M11 88V74Q21 60 31 74V88M89 88V74Q99 60 109 74V88" fill="none" stroke={c.glow} strokeWidth="8" />
+            )}
+          </>
+        ) : (
+          <>
+            <ellipse cx="60" cy="59" rx="31" ry="25" />
+            {[47, 73].map((x) => (
+              <g key={x}>
+                <ellipse cx={x} cy="54" rx="9" ry="11" fill="white" />
+                <circle cx={x} cy="55" r="5" fill={c.eye} />
+              </g>
+            ))}
+            <path d="M50 68Q60 78 70 68" fill={c.belly} />
+          </>
+        )}
+        <path d="M60 71L69 79L60 88L51 79Z" fill={c.glow2} />
+        {isBoss(id) && !dark && <path d="M40 31L32 8L50 18L60 3L70 18L88 8L80 31Z" fill="#ffda55" />}
+      </g>
+    </svg>
+  );
 }

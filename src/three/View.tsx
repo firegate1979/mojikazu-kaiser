@@ -3,6 +3,7 @@ import { Recovery } from './Stage3D';
 
 // Keep all scenes in the initial build. A running PWA cannot lose a deferred
 // scene chunk when a newer service worker replaces its precache.
+export { default as Zukan3D } from './Zukan3D';
 export { default as Theater3D } from './Theater3D';
 export { default as HomeRobo3D } from './HomeRobo3D';
 export { default as Hangar3D } from './Hangar3D';

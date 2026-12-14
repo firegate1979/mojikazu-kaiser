@@ -38,11 +38,12 @@ export const cards: readonly (readonly [string,string,string])[] = [
   ['🌌','銀河大怪獣ギャラクシオン','ぎんがを つつむ おおきな てで ほしを まもるよ！'],
   ['🚀','ギャラクシーエクスプレス','にじの レールで ぎんがを ひとっとび！'],
   ...sets.map(s => [s.icon, awakenedName(s), 'よっつの パーツで かくせい！ ひっさつ、' + s.move] as const),
+  ['⚡','ダークカイザー','くろい つばさと むらさきの ひかり。きみの ライバルだ！'],
 ];
 
 export const roster = [[2,8,9],[4,13,14],[6,18,19],[23,24]];
 export const bossCard = (line: number, final: boolean) => 10 + line * 5 + Number(final);
-export const isBoss = (id: number) => id >= 10 && id < 28 && id % 5 < 2;
+export const isBoss = (id: number) => id === 32 || id >= 10 && id < 28 && id % 5 < 2;
 export function station(distance: number) {
   const line = Math.floor(distance / 10) % 4;
   const stop = distance % 10 + 1;
@@ -52,3 +53,7 @@ export function station(distance: number) {
     name: lines[line].stops.split(' ')[stop - 1], remaining: (5 - stop % 5) % 5 };
 }
 export type Station = ReturnType<typeof station>;
+
+export const rivalUnlocked = (save: { distance: number; rival?: boolean }) => save.distance >= 40 || save.rival === true;
+export const rivalStage: Station = { ...station(39), distance: -1, enemy: 32, name: 'ライバル決戦' };
+export const awakenedBoss = (trip?: Station) => !!trip && trip.lap >= 2 && trip.stop === 10 && trip.enemy !== 32;

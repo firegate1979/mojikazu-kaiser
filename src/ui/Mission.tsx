@@ -27,11 +27,12 @@ type Props = {
   question: Question;
   onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
   onMiss: () => void;
+  onLoadMiss?: () => void;
   voiceAllowed: boolean;
   reduced: boolean;
 };
 
-export function Mission({ question: q, onSolve, onMiss, voiceAllowed, reduced }: Props) {
+export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed, reduced }: Props) {
   const miss = useRef(false);
   const done = useRef(false);
   const value = useRef(0);
@@ -122,6 +123,7 @@ export function Mission({ question: q, onSolve, onMiss, voiceAllowed, reduced }:
       solve();
       return;
     }
+    onLoadMiss?.();
     miss.current = true;
     const message = lit === 0 ? 'コアを タップして ひからせよう！'
       : lit > q.value ? `いま ${lit}こ！ ひかる コアを さわると きえるよ！`

@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { createMission, digits, ranks, voiced } from '../learning/curriculum';
 import { collect, completeMission, newSave, persist, readSave, saveKey } from './save';
-import { cards, station, isBoss } from './routes';
+import { spawn, awake } from './enemyAI';
+import { cards, station, isBoss, rivalStage, rivalUnlocked, awakenedBoss } from './routes';
 import { setIndex, setParts, sets } from './sets';
 
 it.each([1,2,3])('v%i の名前・パーツ・★・スタンプ・履歴・ずかんをv4へ移す', v=>{
@@ -28,7 +29,7 @@ it('v3で覚醒したまま終了した場合も、最初の表示から覚醒�
   expect(save.cardCount).toBe(9);
 });
 
-it('全40駅、初回限定のボス報酬、周回、再挑戦、覚醒で全32種がそろう', ()=>{
+it('全40駅、初回限定のボス報酬、周回、再挑戦、覚醒で全33種がそろう', ()=>{
   let save = newSave();
   for (let i=0;i<80;i++) {
     const trip = station(save.distance);
@@ -50,7 +51,10 @@ it('全40駅、初回限定のボス報酬、周回、再挑戦、覚醒で全32
       weapon:setIndex(series,'weapon'),shield:setIndex(series,'shield') };
     save=collect({...save,robot});
   }
-  expect(cards).toHaveLength(32);
+  expect(cards).toHaveLength(33);
+  expect(save.collected).not.toContain(32);
+  save=completeMission(save,5,()=>0,save.day,rivalStage).save;
+  expect(save.distance).toBe(80);
   expect([...save.collected].sort((a,b)=>a-b)).toEqual(cards.map((_,i)=>i));
 });
 
@@ -84,4 +88,20 @@ it('あといくつと10＋バラの全解答に重複のない3択を出す', (
   }
   for (let n=11;n<=20;n++) expect(s.numbers[n]).toBe(2);
   for (let n=1;n<=9;n++) expect(s.numbers['to10-'+n]).toBe(2);
+});
+
+it('keeps legacy cards and station progress on rival replays', () => {
+  for (const version of [4,5]) {
+    const collected=Array.from({length:32},(_,i)=>i);
+    const save=readSave({getItem:key=>key==='mojikazu-kaiser:'+version ? JSON.stringify({...newSave(),distance:39,collected}) : null});
+    expect(save.collected).toEqual(collected);
+    expect(rivalUnlocked(save)).toBe(false);
+    expect(rivalUnlocked({...save,rival:true})).toBe(true);
+    expect(rivalUnlocked(completeMission(save,5,()=>0,save.day,station(39)).save)).toBe(true);
+    expect(completeMission(save,5,()=>0,save.day,rivalStage).save.distance).toBe(39);
+  }
+  for (let d=0;d<120;d++) {
+    const trip=station(d);
+    expect(awake({...spawn(trip.enemy),awakened:awakenedBoss(trip)})).toBe(d>=40 && d%10===9);
+  }
 });

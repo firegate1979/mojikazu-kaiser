@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react';
-import { cards, lines, station, type Station } from '../game/routes';
+import { rivalUnlocked, cards, lines, station, type Station } from '../game/routes';
 import type { Save } from '../game/save';
 import { HapticButton as Tap } from './HapticButton';
+import { Enemy } from './Enemy';
 import { Train } from './Train';
 
 export function RouteLabel({ trip }: { trip: Station }) {
@@ -15,6 +16,8 @@ export function RouteMap({ save, start }: { save: Save; start: (distance: number
   return <section data-screen="map" className="route-map">
     <h1>{here.lap === 1 ? 'にっぽん から うちゅうへ' : `★ ナイトパトロール ${here.lap}しゅうめ`}</h1>
     <Tap className="gold" onClick={() => start(save.distance)}>🚄 {here.name} へ はっしん！</Tap>
+    {rivalUnlocked(save) ? <Tap className="purple rival" onClick={() => start(-1)}>⚡ ライバル決戦！ ダークカイザー</Tap>
+      : <small>🔒 40えき クリアで ライバル決戦！</small>}
     <div className="line-grid">{lines.map((line, i) => {
       const base = (here.lap - 1) * 40 + i * 10;
       return <article key={line.name} style={{'--rail':line.color} as CSSProperties} data-current={here.line === i || undefined}>
@@ -31,7 +34,7 @@ export function RouteMap({ save, start }: { save: Save; start: (distance: number
             {name}
           </Tap>;
         })}</div>
-        <p>👑 {cards[station(base + 9).enemy][1]}</p>
+        <p><Enemy variant={station(base + 9).enemy}/> {cards[station(base + 9).enemy][1]}</p>
       </article>;
     })}</div>
   </section>;

@@ -1,8 +1,8 @@
 import { Mesh, RingGeometry, MeshBasicMaterial } from 'three';
 import { useLayoutEffect, useRef } from 'react';
 import type { Robot, Category } from '../game/parts';
-import { attackDuration, type Move } from '../anim/moves';
-import { buildBoss } from './City';
+import { attackDuration } from '../anim/moves';
+import { encounter, type Battle } from './Encounter';
 import { combat } from './Combat';
 import { trail } from './Effects';
 import { V } from './geometry';
@@ -10,7 +10,7 @@ import { mount, useSurface } from './Stage3D';
 import { Robot3D, P } from './Robot3D';
 import { frameHero, hero, showcase } from './Hero';
 
-type Props = { battle?: {phase: string; move: Move; variant: number; miss: number; purified: boolean}; reduced: boolean; focus?: Category; robot: Robot; stars: number; pose: number; };
+type Props = { battle?: Battle; reduced: boolean; focus?: Category; robot: Robot; stars: number; pose: number; };
 
 export default function HomeRobo3D({ robot, stars, pose, focus, reduced, battle }: Props) {
   const {canvas, host, id, recovery} = useSurface(battle ? 'robot battle-3d' : 'robot home-3d', robot, stars);
@@ -32,11 +32,7 @@ export default function HomeRobo3D({ robot, stars, pose, focus, reduced, battle 
     const target = V(0, 1.92, 0);
     rig.update(0, 1, P.idle);
     const ribbon = battle && trail(scene, '#ff9a35');
-    const enemy = battle && buildBoss(battle.variant);
-    if (enemy) {
-      enemy.barrier.visible = enemy.cage.visible = false;
-      scene.add(enemy.g);
-    }
+    const enemy = battle && encounter(scene, screen, battle, reduced);
     let phase = '';
     const salute = hero(robot.weapon);
     let last = 0, start = -10;
@@ -62,14 +58,11 @@ export default function HomeRobo3D({ robot, stars, pose, focus, reduced, battle 
         pad.position.x = offset;
         rig.root.rotation.y = .93;
         rig.root.position.set(offset - .85 * (strike?.advance ?? 0), .21 * (strike?.height ?? 0), 0);
-        enemy.g.position.set(-offset, .1, 0);
-        enemy.g.rotation.y = -.75;
-        enemy.g.scale.setScalar(.72 * (current.purified ? Math.max(0, 1 - (time - start - .29) * 2) : 1));
-        enemy.body.rotation.z = reduced ? 0 : Math.sin(time * (current.miss ? 11 : 2)) * (current.miss ? .16 : .06);
+        const guarding = enemy(current, time, dt, time-start, offset, camera.fov);
         const firing = phase === 'beam';
         const aiming = rig.kind === 'cannon' ? P.aim : P.beam;
-        rig.update(reduced ? 0 : time, dt, strike?.pose ?? (phase === 'charge' ? P.charge : firing ? aiming : P.idle),
-          strike || firing ? 1 : .18, 32);
+        rig.update(reduced ? 0 : time, dt, strike?.pose ?? (guarding ? P.guard : phase === 'charge' ? P.charge : firing ? aiming : P.idle),
+          strike || firing || guarding ? 1 : .18, 32);
         rig.fx.coreMat.emissiveIntensity = firing ? 8 : 2;
         const limb = armed ? rig.fx.tip : rig.J[strike!.joint];
         const point = limb.getWorldPosition(V());

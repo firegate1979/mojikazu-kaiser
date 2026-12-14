@@ -7,7 +7,7 @@ import { awakenedSet, recommendedSet, sets, type Series } from './sets';
 export { parts, type Category, type Robot } from './parts';
 
 export type Save = Profile & {
-  distance: number; collected: number[]; tests: number; totalTests: number;
+  rival?: boolean; distance: number; collected: number[]; tests: number; totalTests: number;
   quick: Record<string, { seen: number; fast: number }>;
   sound: boolean; voice: boolean; bgm: number; se: number;
   playSettingsVersion: 1;
@@ -45,7 +45,7 @@ export function withToday(save: Save, day = dayKey()): Save {
 }
 export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save {
   try {
-    const current = storage.getItem(saveKey) ?? storage.getItem(phase3SaveKey) ?? storage.getItem(phase2SaveKey);
+    const current = storage.getItem(saveKey) ?? storage.getItem('mojikazu-kaiser:5') ?? storage.getItem(phase3SaveKey) ?? storage.getItem(phase2SaveKey);
     const value = JSON.parse(current ?? storage.getItem(legacySaveKey) ?? 'null') as Partial<Save> | null;
     if (!value) return newSave();
     const defaults = newSave();
@@ -141,7 +141,7 @@ export function completeMission(previous: Save, energy: number, random = Math.ra
     inventory = { ...inventory, ...result.inventory };
     drops.push(result.drop);
   }
-  const ids = trip ? [trip.enemy, 1, 3, ...(trip.boss ? [12 + trip.line * 5] : []),
+  const ids = trip?.enemy === 32 ? [32] : trip ? [trip.enemy, 1, 3, ...(trip.boss ? [12 + trip.line * 5] : []),
     ...(trip.line === 1 ? [5] : []), ...(trip.line === 3 ? [7] : [])] : [1, 3];
   const fresh = ids.find(id => !save.collected.includes(id));
   inventory = collect(inventory, ...ids);

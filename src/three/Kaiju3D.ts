@@ -19,135 +19,7 @@ import {
 import type { Element, KaijuSpec, Rig } from '../game/kaiju';
 import { age, awake, downTime, warningTime, type Enemy } from '../game/enemyAI';
 
-type Palette = Record<'skin' | 'plate' | 'belly' | 'horn' | 'glow' | 'glow2' | 'eye' | 'beam' | 'beam2', string> & {
-  rough: number;
-  metal?: number;
-};
-const EL: Record<Element, Palette> = {
-  magma: {
-    skin: '#6a2c1c',
-    plate: '#2c1510',
-    belly: '#f0b878',
-    horn: '#fff0d0',
-    glow: '#ff5a1f',
-    glow2: '#ffc23a',
-    eye: '#ffe14d',
-    beam: '#ff6a1f',
-    beam2: '#ffd27a',
-    rough: 0.55,
-  },
-  thunder: {
-    skin: '#2a5ad0',
-    plate: '#ffd34d',
-    belly: '#d6efff',
-    horn: '#fff4b0',
-    glow: '#55e8ff',
-    glow2: '#fff35a',
-    eye: '#fff35a',
-    beam: '#4fe3ff',
-    beam2: '#ffffff',
-    rough: 0.4,
-  },
-  ice: {
-    skin: '#d9ecfb',
-    plate: '#5a88cc',
-    belly: '#ffffff',
-    horn: '#bff4ff',
-    glow: '#6fe6ff',
-    glow2: '#e6fbff',
-    eye: '#18c8ff',
-    beam: '#7fe8ff',
-    beam2: '#ffffff',
-    rough: 0.35,
-  },
-  dark: {
-    skin: '#3d3866',
-    plate: '#1a1828',
-    belly: '#d8b25a',
-    horn: '#ffd36b',
-    glow: '#d14bff',
-    glow2: '#ff4fa0',
-    eye: '#ff3b7a',
-    beam: '#c04bff',
-    beam2: '#ffb0f0',
-    rough: 0.3,
-    metal: 0.6,
-  },
-  cosmic: {
-    skin: '#2d1b66',
-    plate: '#5d3bb8',
-    belly: '#ffd36b',
-    horn: '#ffd36b',
-    glow: '#b98bff',
-    glow2: '#7af7ff',
-    eye: '#fff1a0',
-    beam: '#ffd36b',
-    beam2: '#c9a2ff',
-    rough: 0.4,
-  },
-
-  metal: {
-    skin: '#657889',
-    plate: '#293b50',
-    belly: '#ffc62e',
-    horn: '#cedeee',
-    glow: '#ff9629',
-    glow2: '#ffe55a',
-    eye: '#8affef',
-    beam: '#ff9515',
-    beam2: '#fff695',
-    rough: 0.34,
-    metal: 0.6,
-  },
-  mist: {
-    skin: '#ac86e3',
-    plate: '#634596',
-    belly: '#f5def9',
-    horn: '#fbe7ff',
-    glow: '#d482ff',
-    glow2: '#ffc1f4',
-    eye: '#ffe048',
-    beam: '#b662ff',
-    beam2: '#ffdafa',
-    rough: 0.68,
-  },
-  aqua: {
-    skin: '#29bde5',
-    plate: '#0876bb',
-    belly: '#defffb',
-    horn: '#adffff',
-    glow: '#68fff2',
-    glow2: '#6bdeff',
-    eye: '#ffdf55',
-    beam: '#00d5ff',
-    beam2: '#d5ffff',
-    rough: 0.26,
-  },
-  leaf: {
-    skin: '#7abf48',
-    plate: '#1e854e',
-    belly: '#f8ffa5',
-    horn: '#ff99ab',
-    glow: '#ff678a',
-    glow2: '#e2ff47',
-    eye: '#ffe700',
-    beam: '#a0fa35',
-    beam2: '#ffacc9',
-    rough: 0.56,
-  },
-  rock: {
-    skin: '#965643',
-    plate: '#543e41',
-    belly: '#ecc88d',
-    horn: '#ffe7b5',
-    glow: '#6fe6ff',
-    glow2: '#cdfaff',
-    eye: '#ffc65f',
-    beam: '#7fe8ff',
-    beam2: '#ffffff',
-    rough: 0.78,
-  },
-};
+import { EL } from '../game/kaiju';
 function starTexture() {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
@@ -185,7 +57,7 @@ function makeMats(el: Element) {
     horn: new THREE.MeshPhysicalMaterial({
       color: E.horn,
       roughness: 0.22,
-      metalness: el === 'dark' || el === 'cosmic' ? 1 : 0.25,
+      metalness: el === 'dark' || el === 'cosmic' ? 0.48 : 0.25,
       clearcoat: 1,
       emissive: '#000',
     }),
@@ -236,6 +108,7 @@ const M = mesh;
 type Group = THREE.Group;
 type Std = THREE.MeshStandardMaterial;
 type Model = {
+  card: number;
   type: Rig;
   el: Element;
   J: Record<string, Group>;
@@ -291,7 +164,14 @@ function buildBiped(k: Model) {
   // マグマの ひび（光る帯）
   for (const [s] of SIDES)
     for (let i = 0; i < 2; i++)
-      M(tor(0.5, 0.045), m.glow, chest, [s * 0.55, 0.45 - i * 0.55, 0.5 - i * 0.05], [0.2, s * 0.6, 0.4 * s], [0.5, 0.25, 1]);
+      M(
+        tor(0.5, 0.045),
+        m.glow,
+        chest,
+        [s * 0.55, 0.45 - i * 0.55, 0.5 - i * 0.05],
+        [0.2, s * 0.6, 0.4 * s],
+        [0.5, 0.25, 1],
+      );
   const neck = jt(k, chest, 'neck', [0, 1.0, 0.25], [0.15, 0, 0]);
   M(cap(0.42, 0.35), m.skin, neck, [0, 0.15, 0.02]);
   const head = jt(k, neck, 'head', [0, 0.52, 0.2], [-0.15, 0, 0]);
@@ -303,6 +183,7 @@ function buildBiped(k: Model) {
     pupil.castShadow = false;
     M(box(0.36, 0.08, 0.16), m.plate, head, [s * 0.36, 0.52, 0.52], [-0.2, 0, s * -0.32]);
     const hornG = grp(head, [s * 0.42, 0.55, -0.05], [-0.35, 0, s * -0.5]);
+    if (k.el === 'mist' || k.el === 'leaf') hornG.scale.y = 0.42;
     M(
       lathe(
         [
@@ -339,6 +220,11 @@ function buildBiped(k: Model) {
   // 背びれ（必殺技チャージで しっぽ → 頭 の順に光る）
   const fins: Std[] = [];
   const fin = (parent: Group, p: XYZ, tilt: number, size: number) => {
+    if (k.card === 4) {
+      M(oct(size), m.crystal, parent, p, [tilt, 0, 0], [0.45, 1.55, 0.52]);
+      return;
+    }
+    if (k.card !== 19) return;
     const mat = new THREE.MeshStandardMaterial({
       color: EL[k.el].plate,
       emissive: EL[k.el].glow,
@@ -436,7 +322,7 @@ function buildWyvern(k: Model) {
       0.05,
       0.015,
     );
-    M(bolt, m.glow2, head, [s * 0.22, 0.28, -0.12], [-1.15, s * 0.25, s * -0.2]);
+    if (k.card === 14) M(bolt, m.glow2, head, [s * 0.22, 0.28, -0.12], [-1.15, s * 0.25, s * -0.2]);
   }
   const jaw = jt(k, head, 'jaw', [0, -0.15, 0.1]);
   M(sph(0.32), m.skin, jaw, [0, -0.05, 0.34], [0, 0, 0], [0.72, 0.3, 1.15]);
@@ -508,25 +394,26 @@ function buildWyvern(k: Model) {
     parent = segG;
     pos = [0, 0, -r * 1.6];
   }
-  M(
-    ext(
-      [
-        [0, 0],
-        [0.18, 0.05],
-        [0.05, 0.3],
-        [0.28, 0.35],
-        [-0.05, 0.85],
-        [0.02, 0.45],
-        [-0.18, 0.4],
-      ],
-      0.06,
-      0.015,
-    ),
-    m.glow2,
-    parent,
-    [0, 0, -0.15],
-    [-PI / 2, 0, PI / 2],
-  );
+  if (k.card === 14)
+    M(
+      ext(
+        [
+          [0, 0],
+          [0.18, 0.05],
+          [0.05, 0.3],
+          [0.28, 0.35],
+          [-0.05, 0.85],
+          [0.02, 0.45],
+          [-0.18, 0.4],
+        ],
+        0.06,
+        0.015,
+      ),
+      m.glow2,
+      parent,
+      [0, 0, -0.15],
+      [-PI / 2, 0, PI / 2],
+    );
   k.anchors.src = k.anchors.mouth;
   k.fins = [];
   Object.assign(k, { hoverBase: 2.9, lieAxis: 'z', lift: 0.75 });
@@ -536,10 +423,24 @@ function buildQuad(k: Model) {
   const { m } = k;
   const hips = jt(k, k.hover, 'hips', [0, 1.55, -0.9]);
   M(sph(1.15), m.skin, hips, [0, 0, -0.1], [0, 0, 0], [1.08, 0.92, 1.15]);
-  M(new THREE.SphereGeometry(1.2, 24, 12, 0, TAU, 0, PI / 2.4), m.plate, hips, [0, 0.08, -0.1], [0, 0, 0], [1.1, 0.92, 1.15]);
+  M(
+    new THREE.SphereGeometry(1.2, 24, 12, 0, TAU, 0, PI / 2.4),
+    m.plate,
+    hips,
+    [0, 0.08, -0.1],
+    [0, 0, 0],
+    [1.1, 0.92, 1.15],
+  );
   const chest = jt(k, hips, 'chest', [0, 0.12, 1.55]);
   M(sph(1.15), m.skin, chest, [0, 0.05, 0.1], [0, 0, 0], [1.1, 0.98, 1.05]);
-  M(new THREE.SphereGeometry(1.2, 24, 12, 0, TAU, 0, PI / 2.4), m.plate, chest, [0, 0.12, 0.05], [0, 0, 0], [1.12, 0.95, 1.05]);
+  M(
+    new THREE.SphereGeometry(1.2, 24, 12, 0, TAU, 0, PI / 2.4),
+    m.plate,
+    chest,
+    [0, 0.12, 0.05],
+    [0, 0, 0],
+    [1.12, 0.95, 1.05],
+  );
   M(sph(1), m.belly, chest, [0, -0.48, 0.18], [0, 0, 0], [0.85, 0.48, 0.95]);
   const crystalMats = Array.from({ length: 7 }, () => m.crystal.clone());
   const spots: [Group, number, number, number, number, number][] = [
@@ -551,19 +452,28 @@ function buildQuad(k: Model) {
     [chest, 0, 1.15, 0.3, 0, 0.2],
     [hips, 0, 0.85, -0.85, 0, -0.5],
   ];
-  spots.forEach(([p, x, y, z, rz, rx], i) => {
-    M(oct(0.34), crystalMats[i], p, [x, y, z], [rx, i * 0.7, rz], [0.55, 1.9 - (i % 3) * 0.25, 0.55]);
-  });
+  if (k.card === 21)
+    spots.forEach(([p, x, y, z, rz, rx], i) => {
+      M(oct(0.34), crystalMats[i], p, [x, y, z], [rx, i * 0.7, rz], [0.55, 1.9 - (i % 3) * 0.25, 0.55]);
+    });
   k.fins = crystalMats;
   const neck = jt(k, chest, 'neck', [0, 0.3, 1.05], [0.1, 0, 0]);
   M(cap(0.5, 0.35), m.skin, neck, [0, 0, 0.2], [PI / 2, 0, 0]);
   const head = jt(k, neck, 'head', [0, 0.05, 0.7]);
   M(sph(0.62), m.skin, head, [0, 0.05, 0.15], [0, 0, 0], [1, 0.85, 1.2]);
-  M(new THREE.SphereGeometry(0.75, 20, 10, 0, TAU, 0, PI / 2.6), m.plate, head, [0, 0.12, -0.05], [-0.6, 0, 0], [1.25, 1, 1]);
+  M(
+    new THREE.SphereGeometry(0.75, 20, 10, 0, TAU, 0, PI / 2.6),
+    m.plate,
+    head,
+    [0, 0.12, -0.05],
+    [-0.6, 0, 0],
+    [1.25, 1, 1],
+  );
   const hornG = grp(head, [0, 0.25, 0.8], [1.05, 0, 0]);
-  M(cone(0.2, 0.95, 10), m.crystal, hornG, [0, 0.45, 0]);
-  k.anchors.src = grp(hornG, [0, 0.95, 0]);
+  if (k.card === 21) M(cone(0.2, 0.95, 10), m.crystal, hornG, [0, 0.45, 0]);
+  k.anchors.src = grp(hornG, [0, k.card === 21 ? 0.95 : 0, 0]);
   for (const [s] of SIDES) {
+    if (k.card === 8) continue;
     M(cone(0.12, 0.55, 8), m.crystal, head, [s * 0.52, 0.32, 0.0], [-0.6, 0, s * -0.9]);
     M(sph(0.15), m.white, head, [s * 0.38, 0.22, 0.6]);
     const pupil = M(sph(0.09), m.eye, head, [s * 0.4, 0.23, 0.71]);
@@ -648,7 +558,14 @@ function buildMecha(k: Model) {
   M(box(1.0, 0.9, 0.45), m.plate, chest, [0, 0.05, -0.7]);
   k.x.flames = SIDES.map(([s]) => {
     M(cyl(0.16, 0.22, 0.4), m.dark, chest, [s * 0.3, -0.4, -0.85]);
-    const f = M(cone(0.15, 0.9, 10), glowMat(EL[k.el].glow, 2.2, 0.85), chest, [s * 0.3, -1.05, -0.85], [PI, 0, 0], null);
+    const f = M(
+      cone(0.15, 0.9, 10),
+      glowMat(EL[k.el].glow, 2.2, 0.85),
+      chest,
+      [s * 0.3, -1.05, -0.85],
+      [PI, 0, 0],
+      null,
+    );
     f.castShadow = false;
     return f;
   });
@@ -764,21 +681,30 @@ function buildCosmic(k: Model) {
     [0, 0.62, 1.02, 0.2],
     [-0.45, 0.2, 0.92, 0.15],
     [0.45, 0.2, 0.92, 0.15],
-  ].map(([x, y, z, r], i) => {
-    const mat = new THREE.MeshStandardMaterial({
-      color: '#000',
-      emissive: ['#ffd36b', '#7af7ff', '#ff7bd5'][i],
-      emissiveIntensity: 3,
+  ]
+    .slice(0, k.card === 26 ? 3 : 1)
+    .map(([x, y, z, r], i) => {
+      const mat = new THREE.MeshStandardMaterial({
+        color: '#000',
+        emissive: ['#ffd36b', '#7af7ff', '#ff7bd5'][i],
+        emissiveIntensity: 3,
+      });
+      const c = M(oct(r), mat, chest, [x, y, z], [0, 0, 0], [1, 1.3, 0.6]);
+      c.castShadow = false;
+      return mat;
     });
-    const c = M(oct(r), mat, chest, [x, y, z], [0, 0, 0], [1, 1.3, 0.6]);
-    c.castShadow = false;
-    return mat;
-  });
   k.fins = k.x.cores;
   const neck = jt(k, chest, 'neck', [0, 1.3, 0.05]);
   const head = jt(k, neck, 'head', [0, 0.3, 0]);
   M(sph(0.66), m.skin, head, [0, 0.25, 0], [0, 0, 0], [1, 0.92, 1]);
-  M(new THREE.SphereGeometry(0.62, 22, 12, 0, PI, 0, PI), m.horn, head, [0, 0.12, 0.22], [0, -PI / 2, 0], [1, 0.62, 0.7]);
+  M(
+    new THREE.SphereGeometry(0.62, 22, 12, 0, PI, 0, PI),
+    m.horn,
+    head,
+    [0, 0.12, 0.22],
+    [0, -PI / 2, 0],
+    [1, 0.62, 0.7],
+  );
   for (const [s] of SIDES) {
     M(sph(0.15), m.white, head, [s * 0.25, 0.32, 0.5]);
     const pupil = M(sph(0.095), m.eye, head, [s * 0.26, 0.33, 0.6]);
@@ -806,6 +732,7 @@ function buildCosmic(k: Model) {
     );
     M(oct(0.06), m.glow2, sp, [0, 0.12, 0.08]);
   }
+  crown.visible = k.card === 26;
   k.x.crown = crown;
   for (const [s, L] of SIDES) {
     const sh = jt(k, chest, 'sh' + L, [s * 1.35, 0.7, 0], [0, 0, s * 0.45]);
@@ -815,7 +742,7 @@ function buildCosmic(k: Model) {
     M(cap(0.25, 0.5), m.skin, el, [0, -0.38, 0]);
     M(tor(0.27, 0.06), m.horn, el, [0, -0.62, 0], [PI / 2, 0, 0]);
     const hand = jt(k, el, 'hand' + L, [0, -0.85, 0]);
-    hand.scale.setScalar(1.35);
+    hand.scale.setScalar(k.card === 26 ? 1.55 : 0.86);
     M(sph(0.44), m.skin, hand, [0, -0.15, 0], [0, 0, 0], [1, 0.8, 0.62]);
     for (let f = 0; f < 4; f++) {
       const fx0 = (f - 1.5) * 0.2;
@@ -830,8 +757,11 @@ function buildCosmic(k: Model) {
     M(tor(2.35, 0.05), glowMat(EL[k.el].horn, 1.8, 0.85), k.hover, [0, 0.55, 0], [PI / 2 + 0.25, 0, 0]),
     M(tor(2.85, 0.035), glowMat(EL[k.el].glow, 2, 0.75), k.hover, [0, 0.55, 0], [PI / 2 - 0.35, 0.3, 0]),
   ];
+  k.x.rings[0].visible = k.card !== 24;
+  k.x.rings[1].visible = k.card === 26;
   const shards = new THREE.InstancedMesh(oct(0.14), new THREE.MeshBasicMaterial(), 8);
-  for (let i = 0; i < 8; i++) shards.setColorAt(i, new THREE.Color(i % 2 ? EL[k.el].glow2 : EL[k.el].horn).multiplyScalar(2));
+  for (let i = 0; i < 8; i++)
+    shards.setColorAt(i, new THREE.Color(i % 2 ? EL[k.el].glow2 : EL[k.el].horn).multiplyScalar(2));
   shards.frustumCulled = false;
   k.hover.add(shards);
   k.x.shards = shards;
@@ -856,7 +786,7 @@ function addBossForm(k: Model) {
   k.x.halo = grp(k.J.chest, [0, 1, -1]);
   M(tor(1.7, 0.08), k.m.glow2, k.x.halo);
   k.x.halo.visible = false;
-  const gold = new THREE.MeshPhysicalMaterial({ color: '#ffd36b', metalness: 1, roughness: 0.18, clearcoat: 1 });
+  const gold = new THREE.MeshPhysicalMaterial({ color: '#ffd36b', metalness: 0.48, roughness: 0.18, clearcoat: 1 });
   const crown = grp(k.J.head, [0, 0.62, 0]);
   for (let i = 0; i < 5; i++) {
     const a = (i - 2) * 0.4;
@@ -879,8 +809,14 @@ function addBossForm(k: Model) {
   if (k.J.chest) {
     const gem = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffd36b', emissiveIntensity: 3 });
     for (const [s] of SIDES)
-      M(oct(0.13), gem, k.J.chest, [s * 0.38, 0.35, k.type === 'mecha' ? 0.55 : 0.98], [0, 0, 0], [1, 1.3, 0.6]).castShadow =
-        false;
+      M(
+        oct(0.13),
+        gem,
+        k.J.chest,
+        [s * 0.38, 0.35, k.type === 'mecha' ? 0.55 : 0.98],
+        [0, 0, 0],
+        [1, 1.3, 0.6],
+      ).castShadow = false;
   }
 }
 
@@ -908,7 +844,8 @@ function life(k: Model, O: Pose, C: Motion, t: number, w: number) {
       a('sh' + L, 0.08 * Math.sin(t * 1.8 + s), 0, s * 0.05 * Math.sin(t * 1.3));
       a('el' + L, -0.1 * Math.sin(t * 1.8 + s), 0, 0);
     }
-    for (let i = 0; i < 6; i++) a('tail' + i, 0.04 * Math.sin(t * 1.6 - i * 0.6), 0.2 * Math.sin(t * 1.25 - i * 0.55), 0);
+    for (let i = 0; i < 6; i++)
+      a('tail' + i, 0.04 * Math.sin(t * 1.6 - i * 0.6), 0.2 * Math.sin(t * 1.25 - i * 0.55), 0);
   } else if (ty === 'wyvern') {
     const f = t * 5.2;
     for (const [s, L] of SIDES) {
@@ -926,7 +863,8 @@ function life(k: Model, O: Pose, C: Motion, t: number, w: number) {
     a('neck', 0.05 * Math.sin(t * 1.6 + 0.6), 0.2 * Math.sin(t * 0.55), 0);
     a('head', 0, 0.1 * Math.sin(t * 0.8), 0.06 * Math.sin(t * 0.6));
     a('jaw', 0.05 + 0.04 * Math.sin(t * 2.2), 0, 0);
-    for (let i = 0; i < 4; i++) a('tail' + i, 0.05 * Math.sin(t * 1.4 - i * 0.5), 0.25 * Math.sin(t * 1.1 - i * 0.6), 0);
+    for (let i = 0; i < 4; i++)
+      a('tail' + i, 0.05 * Math.sin(t * 1.4 - i * 0.5), 0.25 * Math.sin(t * 1.1 - i * 0.6), 0);
   } else if (ty === 'mecha') {
     a('chest', 0, 0.07 * Math.sin(t * 0.8), 0);
     a('head', 0, 0.28 * Math.sin(t * 0.6), 0);
@@ -1173,6 +1111,7 @@ export function Kaiju3D(spec: KaijuSpec) {
   g.name = 'kaiju';
   const base = spec.scale * (spec.form === 'final' ? 1.35 : spec.form === 'mid' ? 1.15 : 1);
   const k: Model = {
+    card: spec.card,
     type: spec.rig,
     el: spec.element,
     J: {},
@@ -1190,6 +1129,7 @@ export function Kaiju3D(spec: KaijuSpec) {
   };
   build[k.type](k);
   if (spec.form) addBossForm(k);
+  const animateParts = signature(k);
   k.anchors.head = k.J.head;
   k.anchors.chest = k.J.chest;
   if (spec.card === 21)
@@ -1209,6 +1149,7 @@ export function Kaiju3D(spec: KaijuSpec) {
   g.scale.setScalar(base);
   const palette = EL[k.el];
 
+  const plate = k.m.plate.color.clone();
   const shard = new THREE.Object3D();
   shard.scale.set(1, 1.6, 1);
   function update(time: number, dt: number, e: Enemy, home: THREE.Vector3, reduced: boolean) {
@@ -1232,29 +1173,46 @@ export function Kaiju3D(spec: KaijuSpec) {
     if (e.act === 'charge') chargePose(k, O, C, charge, t);
     if (e.act === 'fire' || (e.act === 'push' && e.special && t < 0.65)) firePose(k, O, C, t);
     if (twin) {
-      twin.visible = charge > 0 || attack === 'arm' || attack === 'missile';
-      twin.position.set(1.8 * rise(t, 0, 0.38), 0.08, -0.9);
+      twin.visible = e.act !== 'down';
+      twin.position.set(1.25 + 0.5 * Math.sin(time * 2), 0.1, -0.85);
       twin.rotation.y = -0.24;
     }
     if (k.x.core) k.x.core.scale.setScalar(1 + charge * 1.8);
-    k.x.pods?.forEach((p) => (p.lid.rotation.x = attack === 'missile' ? -1.6 * rise(t, 0, 0.35) * (1 - rise(t, 1, 1.8)) : 0));
+    k.x.pods?.forEach(
+      (p) => (p.lid.rotation.x = attack === 'missile' ? -1.6 * rise(t, 0, 0.35) * (1 - rise(t, 1, 1.8)) : 0),
+    );
     if (k.x.foreR)
       k.x.foreR.visible = !(
         (attack === 'arm' && t >= 0.45) ||
         (!e.special && e.attack === 'arm' && ['block', 'push'].includes(e.act) && t < 0.45)
       );
-    if (k.J.handR) k.J.handR.scale.setScalar(1.35 + (attack === 'gravity' ? bump(t, 0, 1.65) : 0));
+    if (k.J.handR)
+      k.J.handR.scale.setScalar((k.card === 26 ? 1.55 : 0.86) + (attack === 'gravity' ? bump(t, 0, 1.65) : 0));
     switch (attack) {
+      case 'rain':
+      case 'smoke':
+      case 'king':
+      case 'leaf':
+      case 'dango':
+      case 'rock':
+      case 'crystal':
+      case 'hoop':
+      case 'bubble':
       case 'fire':
         add(O, 'neck', -0.3 * rise(t, 0, 0.3));
         add(O, 'jaw', 0.55 + 0.3 * Math.cos(((t - 0.35) * TAU) / 0.28));
         break;
+      case 'flower':
+      case 'drum':
       case 'tail':
         g.position.addScaledVector(dir, 2 * rise(t, 0, 0.7) * (1 - rise(t, 1.1, 1.9)));
         for (const [s, L] of SIDES) add(O, 'hip' + L, 0.45 * s * Math.sin(t * 9) * bump(t, 0, 0.8));
         turn = 2.6 * bump(t, 0.35, 1.75);
         for (let i = 0; i < 6; i++) add(O, 'tail' + i, 0.2 * bump(t, 0.5, 1.1), -0.28 * bump(t, 0.4, 1.3));
         break;
+      case 'tornado':
+      case 'sound':
+      case 'comet':
       case 'ring':
         C.h += 1.2 * bump(t, 0, 1.5);
         add(O, 'jaw', 0.8 * bump(t, 0.4, 0.9));
@@ -1349,13 +1307,29 @@ export function Kaiju3D(spec: KaijuSpec) {
     );
     pivot.position.set(0, lie * k.lift + lift, 0);
     hover.position.y = k.hoverBase * (1 - (k.type === 'cosmic' ? 0.65 : 1) * lie) + C.h;
-    g.scale.set(base * scale * (1 - 0.85 * squash), base * scale * (1 + 1.2 * squash), base * scale * (1 - 0.85 * squash));
+    g.scale.set(
+      base * scale * (1 - 0.85 * squash),
+      base * scale * (1 + 1.2 * squash),
+      base * scale * (1 - 0.85 * squash),
+    );
     g.visible = scale > 0.01;
+    const rolling = spec.card === 13 && e.special;
+    const roll =
+      rolling && e.act === 'fire'
+        ? rise(t, 0, 0.85)
+        : rolling && ['push', 'block', 'dodge'].includes(e.act)
+          ? 1 - rise(t, 0, 0.48)
+          : 0;
+    if (roll) g.position.addScaledVector(dir, Math.max(0, dist - 4.6) * roll);
+    animateParts(time, attack === 'tackle' ? rise(t, 0.52, 1.15) : roll * 2);
+    if (active) k.m.plate.color.set('#fc6548');
+    else k.m.plate.color.copy(plate);
     const flash = reduced ? 0 : Math.max(white, 0.6 * (1 - seg(since, 0, 0.2)));
     for (const { mat, e: color } of k.m.flashable) mat.emissive.copy(color).lerp(WHITE, flash);
     const intensity = (active ? 1.65 : 1) * (reduced ? 0.65 : 1);
     k.m.eye.emissive.set(active ? '#ff602e' : palette.eye);
-    k.m.glow.emissiveIntensity = k.m.glow2.emissiveIntensity = (2.4 + charge * 3 + 0.4 * Math.sin(time * 5)) * intensity;
+    k.m.glow.emissiveIntensity = k.m.glow2.emissiveIntensity =
+      (2.4 + charge * 3 + 0.4 * Math.sin(time * 5)) * intensity;
     k.fins.forEach(
       (m, i) =>
         (m.emissiveIntensity =
@@ -1394,4 +1368,278 @@ export function Kaiju3D(spec: KaijuSpec) {
     }
   }
   return { ...k, palette, update, dispose: () => disposeTree(g) };
+}
+
+function signature(k: Model) {
+  const { card, m, J, anchors } = k;
+  const { head, chest, hips } = J;
+  const puff = (parent: Group, x: number, y: number, z: number, radius: number) =>
+    M(sph(radius, 10, 8), m.belly, parent, [x, y, z]);
+  const orbit = (n: number, draw: (x: number, y: number, a: number, i: number) => void) => {
+    for (let i = 0; i < n; i++) {
+      const a = (TAU * i) / n;
+      draw(Math.sin(a), Math.cos(a), a, i);
+    }
+  };
+  switch (card) {
+    case 2:
+      hips.scale.set(1.12, 0.78, 1);
+      head.scale.setScalar(1.32);
+      orbit(6, (x, y) => puff(J.tail5, x * 0.29, y * 0.29, -0.26, 0.32));
+      break;
+    case 4:
+      for (const [s] of SIDES)
+        M(oct(0.34), m.crystal, head, [s * 0.67, 0.28, -0.25], [0, 0, -s * 0.8], [0.52, 1.55, 0.65]);
+      break;
+    case 6:
+      m.membrane.color.set('#ffc5ef');
+      for (const [s, l] of SIDES)
+        for (let i = 0; i < 7; i++)
+          puff(J['wing' + l], s * (0.32 + i * 0.43), -0.18 + 0.15 * Math.cos(i * 2), 0, 0.46 + 0.12 * Math.sin(i));
+      for (let i = 0; i < 4; i++) puff(hips, 0, 0.59, -0.65 + i * 0.38, 0.44);
+      break;
+    case 8: {
+      hips.scale.set(1.1, 0.94, 0.74);
+      head.scale.set(1.55, 1.2, 1.12);
+      const soap = new THREE.MeshPhysicalMaterial({
+        color: '#7cffff',
+        iridescence: 1,
+        transparent: true,
+        opacity: 0.63,
+        roughness: 0.08,
+        clearcoat: 1,
+      });
+      for (const [s, l] of SIDES) {
+        J['hip' + l].scale.set(1.7, 1, 1.7);
+        M(sph(0.29), m.skin, head, [s * 0.42, 0.65, 0.28]);
+        M(sph(0.19), m.white, head, [s * 0.42, 0.7, 0.47]);
+        M(sph(0.12), m.dark, head, [s * 0.42, 0.7, 0.61]);
+        M(sph(0.04), m.white, head, [s * 0.42, 0.75, 0.71]);
+      }
+      orbit(8, (x, y, a, i) =>
+        M(sph(0.35 + (i % 3) * 0.11), soap, hips, [x * 0.79, 1.04 + 0.18 * Math.sin(3 * a), 0.6 + y * 1.1]),
+      );
+      M(sph(0.7), soap, hips, [0, 1.52, 0.5]);
+      break;
+    }
+    case 9:
+      J.tail0.userData.rest.y = 0.54;
+      orbit(7, (x, y, a) =>
+        M(sph(0.4), m.plate, head, [x * 0.52, 0.86, y * 0.48], [0.65 * y, 0, -0.65 * x], [0.55, 1.52, 0.38]),
+      );
+      orbit(6, (x, y, a) => M(sph(0.3), m.glow2, J.tail5, [0.45 * x, 0.45 * y, -0.49], [0, 0, -a], [0.7, 1.25, 0.5]));
+      M(sph(0.3), m.horn, J.tail5, [0, 0, -0.54]);
+      break;
+    case 10: {
+      const top = grp(hips);
+      M(cone(1.65, 1.85, 24), m.plate, top, [0, -0.42, 0], [PI, 0, 0]);
+      orbit(10, (x, y, a, i) => puff(top, x * 1.52, 0.34, y * 1.52, 0.32 + 0.09 * (i % 2)));
+      return (t: number) => {
+        top.rotation.y = t * 4;
+      };
+    }
+    case 11:
+      for (let i = 0; i < 5; i++)
+        for (let j = -2; j <= 2; j++)
+          puff(chest, j * (0.54 + i * 0.08), 0.73 - i * 0.57, -0.78 - i * 0.22 + 0.12 * j * j, 0.58);
+      break;
+    case 13:
+      for (let i = 0; i < 5; i++)
+        M(sph(1), i % 2 ? m.plate : m.horn, hips, [0, 0.57, -1 + i * 0.8], undefined, [1.45, 1.16, 0.51]);
+      return (_t: number, roll: number) => {
+        const a = TAU * roll;
+        k.pivot.rotation.x += a;
+        k.pivot.position.y += 1.55 * (1 - Math.cos(a));
+        k.pivot.position.z = -1.55 * Math.sin(a);
+      };
+    case 14:
+      for (const [s, l] of SIDES)
+        M(
+          ext(
+            [
+              [0, 0],
+              [1.8, 0.5],
+              [1.35, 0],
+              [3, 0.18],
+              [0.94, -0.65],
+              [1.22, -0.23],
+            ],
+            0.1,
+          ),
+          m.plate,
+          J['wing' + l],
+          [0, 0.1, 0.16],
+          undefined,
+          [s, 1, 1],
+        );
+      break;
+    case 15:
+      m.plate.color.set('#d9324d');
+      for (const [s, l] of SIDES) {
+        const hand = anchors['fist' + l];
+        hand.rotation.x = 0.9;
+        M(tor(0.44, 0.18, PI), m.horn, hand);
+        for (const [side] of SIDES) {
+          M(box(0.34, 0.62, 0.36), m.horn, hand, [side * 0.44, -0.31, 0]);
+          M(box(0.35, 0.22, 0.37), side === s ? m.glow : m.white, hand, [side * 0.44, -0.71, 0]);
+        }
+      }
+      break;
+    case 16:
+      M(tor(0.18, 0.036), m.glow, head, [0, 0.28, 0.38]);
+      break;
+    case 18:
+      for (const [s] of SIDES) {
+        M(new THREE.DodecahedronGeometry(0.86), m.plate, hips, [s * 0.71, 0.58, -0.43]);
+        M(cyl(0.67, 0.54, 0.8), m.skin, chest, [s * 0.68, 1.1, 0], [0, 0, -s * 0.34]);
+        M(cyl(0.71, 0.71, 0.15), m.belly, chest, [s * 0.82, 1.53, 0], [0, 0, -s * 0.34]);
+      }
+      break;
+    case 19:
+      for (let i = 0; i < 3; i++)
+        M(tor(1.16 - i * 0.04, 0.065), m.glow, chest, [0, 0.12 - i * 0.28, 0], [PI / 2, 0.12, 0]);
+      break;
+    case 20:
+      for (const [s, l] of SIDES) {
+        M(cone(0.43, 1.35, 5), m.plate, head, [s * 0.55, 0.67, -0.16], [0, 0, -s * 0.42]);
+        M(cone(0.25, 0.94, 4), m.glow2, head, [s * 0.55, 0.67, 0.04], [0, 0, -s * 0.42]);
+        M(
+          ext(
+            [
+              [-1.45, 0],
+              [0, 0.22],
+              [1.65, 0.24],
+              [1.24, -1],
+              [0.65, -0.48],
+              [0.37, -1.28],
+              [-0.42, -0.82],
+              [-1.28, -1.44],
+            ],
+            0.06,
+          ),
+          m.membrane,
+          J['wingT' + l],
+          undefined,
+          undefined,
+          [s, 1, 1],
+        );
+      }
+      break;
+    case 21: {
+      const drill = anchors.src.parent!;
+      for (let i = 0; i < 13; i++)
+        M(oct(0.062), m.glow, drill, [(0.22 - i * 0.014) * Math.cos(i), i * 0.066, (0.22 - i * 0.014) * Math.sin(i)]);
+      return (t: number) => {
+        drill.rotation.y = t * 9;
+      };
+    }
+    case 23:
+      M(tor(2.02, 0.16), m.horn, chest, [0, 0.22, 0], [1.08, 0, -0.24]);
+      M(sph(0.44), m.glow2, chest, [1.95, 0.22, 0]);
+      break;
+    case 24:
+      M(
+        ext(
+          Array.from({ length: 10 }, (_, i) => [
+            Math.sin((i * PI) / 5) * (i % 2 ? 0.4 : 0.9),
+            Math.cos((i * PI) / 5) * (i % 2 ? 0.4 : 0.9),
+          ]),
+          0.23,
+        ),
+        m.horn,
+        head,
+        [0, 1.23, 0],
+      );
+      M(oct(0.23), m.glow2, head, [0, 1.23, 0.16]);
+      break;
+    case 25:
+      J.tail0.userData.rest.y = 0.77;
+      M(sph(0.52), m.crystal, J.tail6);
+      for (let i = -2; i <= 2; i++)
+        M(
+          cone(0.19, 2.4 - Math.abs(i) * 0.38),
+          i % 2 ? m.glow2 : m.crystal,
+          J.tail6,
+          [0.22 * i, 0.32, -1],
+          [-1.23, 0, i * 0.25],
+        );
+      break;
+    case 26:
+      for (const [, l] of SIDES) M(oct(0.25), m.glow2, J['hand' + l], [0, -0.18, 0.24]);
+      break;
+    case 32: {
+      m.skin.color.set('#202141');
+      m.skin.metalness = 0.24;
+      m.plate.metalness = 0.25;
+      m.glow2.emissive.set('#ac52ff');
+      m.horn.color.set('#ec164e');
+      m.glow.emissive.set('#ff104e');
+      k.x.crown!.visible = false;
+      head.scale.setScalar(1.38);
+      const wing = [
+        [0.52, 0],
+        [2.97, 1.93],
+        [2.22, 0.21],
+        [2.86, 0.51],
+        [2, -0.8],
+        [2.52, -0.69],
+        [1.3, -1.84],
+      ];
+      for (const [s] of SIDES) {
+        M(ext(wing, 0.21), m.plate, chest, [0, 0, -0.68], undefined, [s, 1, 1]);
+        M(
+          ext(
+            [
+              [0.8, 0],
+              [2.78, 1.74],
+              [1.93, 0.36],
+            ],
+            0.08,
+          ),
+          m.glow,
+          chest,
+          [0, 0, -0.5],
+          undefined,
+          [s, 1, 1],
+        );
+        M(box(0.34, 0.076, 0.12), m.glow2, head, [s * 0.15, 0.28, 0.39], [0, 0, s * 0.23]);
+        M(cone(0.105, 0.78, 4), m.horn, head, [s * 0.36, 0.64, 0.1], [0, 0, -s * 0.63]);
+      }
+      const blade = anchors.fistR;
+      blade.rotation.z = 0.74;
+      blade.rotation.x = -0.52;
+      M(
+        ext(
+          [
+            [-0.17, 0],
+            [0.17, 0],
+            [0.14, 2.17],
+            [0, 2.76],
+            [-0.17, 2.1],
+          ],
+          0.15,
+        ),
+        m.plate,
+        blade,
+        [0, 0, 0.36],
+        [1.16, 0, 0],
+      );
+      M(box(0.085, 0.14, 2.48), m.glow, blade, [-0.15, 0.5, 1.5], [-0.41, 0, 0]);
+      M(box(0.89, 0.14, 0.18), m.horn, blade, [0, 0, 0.34]);
+      const aura = grp(hips);
+      const shadow = new THREE.MeshBasicMaterial({
+        color: '#130225',
+        transparent: false,
+        opacity: 0.6,
+        depthWrite: false,
+      });
+      orbit(9, (x, y, a) => M(cone(0.29, 1.6 + 0.65 * y, 5), shadow, aura, [1.82 * x, -1.32, 1.82 * y], [0, a, 0.28]));
+      mergeStatic(aura);
+      shadow.transparent = true;
+      return (t: number) => {
+        aura.rotation.y = t;
+      };
+    }
+  }
+  return () => {};
 }

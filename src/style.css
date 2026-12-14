@@ -570,18 +570,7 @@ input:not([type="checkbox"], [type="range"]), select {
 .battle-call, .enemy-call { position: absolute; white-space: nowrap; font-size: clamp(10px, 2.7vw, 14px); font-weight: 900; color: #ffe293; text-shadow: 0 1px 4px #050815; }
 .battle-call { top: calc(100% + 4px); }
 .enemy-call { top: 5px; right: 0; z-index: 1; animation: tease-call .72s both; }
-.enemy-tease { transform-origin: center; animation: tease .62s ease-out; }
-.enemy-tongue { opacity: 0; }
-.enemy-tease .enemy-tongue { animation: tongue .62s both; }
-@keyframes tease { 25% { transform: rotate(-6deg); } 62% { transform: rotate(5deg); } }
-@keyframes tongue { 10%, 82% { opacity: 1; } }
 @keyframes tease-call { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
-.enemy-barrier {
-  position: absolute; width: 95%; height: 88%; border: 1px solid #b78df26a;
-  background: radial-gradient(ellipse, transparent 57%, #9c73fa30 80%, transparent 94%); border-radius: 40% 44% 46% 44%; pointer-events: none;
-}
-.enemy[data-purified] { animation: enemy-clear .61s ease-in forwards; }
-@keyframes enemy-clear { to { transform: scale(.3) translateY(-15%); opacity: 0; } }
 .enemy-cleared { position: absolute; color: #fff3b0; font-size: 30px; text-shadow: 0 0 16px #9d80ff; }
 .battle-full { color: var(--gold); font-size: 14px; }
 

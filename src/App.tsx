@@ -1,8 +1,8 @@
-import { View, Hangar3D, HomeRobo3D } from './three/View';
+import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
 import { createMission, ranks, type Mode, type Question } from './learning/curriculum';
-import { cards, isBoss, roster, station, type Station } from './game/routes';
+import { awakenedBoss, rivalStage, rivalUnlocked, cards, isBoss, roster, station, type Station } from './game/routes';
 import { RouteLabel, RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
 import { Pilot } from './ui/Pilot';
@@ -37,6 +37,7 @@ export default function App() {
   const saveRef = useRef(save);
   const [screen, setScreen] = useState<Screen>('title');
   const content = useRef<HTMLElement>(null);
+  const [card, setCard] = useState<number>();
   const [pose, setPose] = useState(0);
   const [category, setCategory] = useState<Category | 'emblem'>('head');
   const [guide, setGuide] = useState('');
@@ -83,6 +84,7 @@ export default function App() {
     sound.stopLaser();
     sound.music(boss ? 'boss' : destination === 'pilot' || destination === 'test' || destination === 'mission' || destination === 'finish' || destination === 'theater' ? 'sortie' : 'base');
     setPose(0);
+    setCard(undefined);
     setScreen(destination);
     if (announcement) speak(announcement);
     else setGuide('');
@@ -104,7 +106,9 @@ export default function App() {
       openDock(current);
       return;
     }
-    const trip = mode === 'patrol' ? station(distance ?? current.distance) : undefined;
+    if (distance === rivalStage.distance && !rivalUnlocked(current)) return;
+    const trip = mode !== 'patrol' ? undefined
+      : distance === rivalStage.distance ? rivalStage : station(distance ?? current.distance);
     const line = trip?.line ?? station(current.distance).line;
     const questions = createMission(mode, current, current.plays, Math.random, line, trip?.boss);
     if (glyph) {
@@ -220,7 +224,7 @@ export default function App() {
     <header className="topbar">
       <div className="top-left">
         {screen === 'title' || screen === 'home'
-          ? <div className="brand"><span aria-hidden="true">✦</span><b>モジカズ・ベース<small>3D v4.0</small></b></div>
+          ? <div className="brand"><span aria-hidden="true">✦</span><b>モジカズ・ベース<small>3D v4.2</small></b></div>
           : <button className="utility back" onClick={() => go(screen === 'practice' ? 'letters' : 'home')}>‹ {screen === 'practice' ? 'もじ' : 'きち'}</button>}
       </div>
       {screen === 'home' && <button className="utility gear" aria-label="おうちのひと" onClick={() => go('parent')}>⚙</button>}
@@ -274,7 +278,7 @@ export default function App() {
         </div>)}
       </section>}
       {screen === 'mission' && mission && <BattleMission key={mission.id} question={mission.questions[index]}
-        index={index} variant={mission.variant} robot={save.robot} stars={equippedStars(save)}
+        awakenedBoss={awakenedBoss(mission.trip)} index={index} variant={mission.variant} robot={save.robot} stars={equippedStars(save)}
         onSolve={solve} next={advance} finish={finishBattle} voiceAllowed={save.sound && save.voice}
         reduced={reduced}/>}
       {screen === 'capsule' && result && <Capsule preview={<Stage save={save} reduced={reduced} pose={pose} focus={reward?.category}/>} key={capsuleIndex} drop={result.drops[capsuleIndex]}
@@ -298,7 +302,7 @@ export default function App() {
           <Tap className="gold finish-replay" onClick={() => {
             const current = saveRef.current;
             if (current.limit !== 0 && current.eyeBreak && !dailyLimitReached(current)) go('break', 'まどの そとの とおくを みて、5 かぞえよう！');
-            else start(mission.mode, undefined, true);
+            else start(mission.mode, undefined, true, mission.trip?.enemy === 32 ? -1 : undefined);
           }}>
             <span className="finish-icon" aria-hidden="true">🚀</span>もういっかい！
           </Tap>
@@ -313,7 +317,7 @@ export default function App() {
           </Tap>
         </div>
       </section>}
-      {screen === 'break' && mission && <EyeBreak next={() => start(mission.mode, undefined, true)}/>}
+      {screen === 'break' && mission && <EyeBreak next={() => start(mission.mode, undefined, true, mission.trip?.enemy === 32 ? -1 : undefined)}/>}
       {screen === 'dock' && <section className="stack dock" data-screen="dock">
         <div className="dock-charge">
           <h1>おやすみ ドック</h1>
@@ -371,13 +375,14 @@ export default function App() {
       {screen === 'book' && <section className="stack" data-screen="book">
         <h1>ロボきち ずかん　{save.collected.length} / {cards.length}</h1>
         <div className="book-grid">{cards.map(([icon, name, detail], i) =>
-          <Tap scrollable key={name} disabled={!save.collected.includes(i)} className={save.collected.includes(i) && isBoss(i) ? 'book-card medal' : 'book-card'} onClick={() => speak(`${name}。 ${detail}`)}>
+          <Tap scrollable key={name} className={save.collected.includes(i) && isBoss(i) ? 'book-card medal' : 'book-card'} onClick={() => { setCard(i); speak(save.collected.includes(i) ? `${name}。 ${detail}` : "ひみつだよ！"); }}>
             {save.collected.includes(i) && (isBoss(i) || roster.some(group => group.includes(i)))
-              ? <Enemy variant={i} miss={0} purified={false}/>
+              ? <Enemy variant={i}/>
               : <span aria-hidden="true">{save.collected.includes(i) ? icon : '◈'}</span>}
             {save.collected.includes(i) ? name : '？？？'}
           </Tap>)}</div>
-        {guide && <p className="panel" role="status">{guide}</p>}
+        {card !== undefined && <View><Zukan3D card={card} unlocked={save.collected.includes(card)} reduced={reduced}
+          close={() => { setCard(undefined); sound.stopVoice(); }}/></View>}
       </section>}
       {screen === 'parent' && <Parent save={save} update={update}/>}
     </main>

@@ -126,7 +126,7 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   await page.locator('.back').tap();
   await tap(page,'ずかん');
   await verifyLayout(page,'book',true);
-  await expect(page.locator('.book-card')).toHaveCount(32);
+  await expect(page.locator('.book-card')).toHaveCount(33);
   const lastCard = page.locator('.book-card').last();
   await lastCard.scrollIntoViewIfNeeded();
   await expect(lastCard).toBeInViewport({ratio:1});
@@ -135,6 +135,7 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   await expect(page.getByRole('status')).toContainText('ギャラクシオン');
   await expect(page.getByRole('status')).toBeInViewport({ratio:1});
   await shot('book');
+  await page.locator('.zukan-close').tap();
   await page.locator('.back').tap();
   await page.locator('.gear').tap();
   const [a,b]=(await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
@@ -426,7 +427,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
       await pressAnswer(wrong);
       await expect(mission.getByRole('status')).toContainText('おしい');
       await expect(page.getByLabel('バリア のこり 4まい')).toBeVisible();
-      await expect(page.getByText('べー！', { exact: true })).toBeVisible();
+      await expect(page.getByText('カキーン！', { exact: true })).toBeVisible();
     }
     if (kind === 'count') {
       const answer = await readFrame(mission.locator('.belt .frame'));
@@ -1153,7 +1154,7 @@ test('3D 全経路30周で描画資源を解放', async ({page}, info) => {
     // Accelerate question locks and scripted waits only. Keep real RAF and GPU uploads.
     const timer = window.setTimeout.bind(window);
     window.setTimeout = ((fn: TimerHandler, delay: number, ...args: any[]) =>
-      timer(fn, [250,780,1400,980].includes(delay) ? 70 : delay, ...args)) as typeof window.setTimeout;
+      timer(fn, [250,780,1400,980,2000].includes(delay) ? 70 : delay, ...args)) as typeof window.setTimeout;
     const samples: string[] = [];
     Object.assign(window,{samples});
     const get = HTMLCanvasElement.prototype.getContext;
@@ -1364,7 +1365,7 @@ test('視差軽減・浮動小数点描画なしでもタイトルとドック�
 
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-  test('v4.0 全画面3Dピクセル ' + reducedMotion, async ({page}, info) => {
+  test('v4.2 全画面3Dピクセル ' + reducedMotion, async ({page}, info) => {
     test.setTimeout(120000);
     const verify = await monitorGL(page);
     await page.emulateMedia({reducedMotion});
@@ -1408,7 +1409,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await page.screenshot({path: info.outputPath(name+'.png'),scale:'css'});
     };
     await page.goto(process.env.KAISER_URL || '/');
-    await expect(page.locator('.brand small')).toHaveText('3D v4.0');
+    await expect(page.locator('.brand small')).toHaveText('3D v4.2');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
     await check('home','.home-hero canvas');

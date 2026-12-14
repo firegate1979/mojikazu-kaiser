@@ -12,14 +12,14 @@ import { HapticButton as Tap } from './HapticButton';
 import { Mission } from './Mission';
 
 type Props = {
-  question: Question; index: number; variant: number;
+  awakenedBoss?: boolean; question: Question; index: number; variant: number;
   robot: Robot; stars: number; reduced: boolean; voiceAllowed: boolean;
   onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
   next: (afterCharge: boolean) => void; finish: () => void;
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
-export function BattleMission({ question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
+export function BattleMission({ awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
   const move = missionMoves[index];
   const awakened = awakenedSet(robot);
   const total = isBoss(variant) ? 5 : 4;
@@ -66,11 +66,13 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
     setEffect({ style: 'beam', duration: beamDuration, power: level, fromWeapon: isCannon(robot.weapon), series: awakened });
     sound.effect(awakened?.id === 'liner' ? 'slash' : 'beam');
     sound.say(awakened ? `${awakenedName(awakened)}、かくせい！ ${name}` : name);
-    after(290, () => {
-      setPurified(total !== 5);
+    after(630, () => sound.effect('thud'));
+    after(1130, () => sound.effect('boom'));
+    after(1390, () => {
+      setPurified(true);
       sound.effect('purify');
     });
-    after(beamDuration, finish);
+    after(2000, finish);
   }
 
   const idleFire = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -121,12 +123,18 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
     });
   }
 
+  function guard() {
+    setMiss(n => n + 1);
+    sound.effect('roar');
+    after(360, () => { if (phaseRef.current === 'question') sound.effect('shield'); });
+  }
+
   const special = phase === 'ready' || phase === 'charge' || phase === 'beam';
   return <div className="battle-mission">
     <div className="battle-hud" data-boss={total === 5 || undefined} data-phase={phase} data-weapon={robot.weapon}>
       <div className="battle-robot" data-move={move}>
         <View>
-          <HomeRobo3D robot={robot} stars={stars} pose={0} reduced={reduced} battle={{phase, move, variant, miss, purified}}/>
+          <HomeRobo3D robot={robot} stars={stars} pose={0} reduced={reduced} battle={{phase, move, variant, miss, barriers, total, power, awakenedBoss}}/>
         </View>
       </div>
       <div className="battle-center">
@@ -138,8 +146,7 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
         {caption && !special && <span className="battle-call">{caption}</span>}
       </div>
       <div className="battle-enemy" role="img" aria-label={cards[variant][1]}>
-        {miss > 0 && !special && <span className="enemy-call" key={miss}>べー！</span>}
-        {barriers > 0 && <span className="enemy-barrier" aria-hidden="true"/>}
+        {miss > 0 && !special && <span className="enemy-call" key={miss}>カキーン！</span>}
         {purified && <span className="enemy-cleared" aria-hidden="true">✦</span>}
       </div>
       <FxCanvas effect={effect} reduced={reduced}/>
@@ -154,7 +161,7 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
       <Tap className="gold full beam-trigger" disabled={phase === 'beam'} onClick={charge}>
         ⚡ ひっさつ ビーム！！<small>タップれんだ！</small>
       </Tap>
-    </section> : <Mission key={index} question={question} onSolve={attack} onMiss={() => setMiss(n => n + 1)}
+    </section> : <Mission key={index} question={question} onSolve={attack} onMiss={guard} onLoadMiss={guard}
       voiceAllowed={voiceAllowed} reduced={reduced}/>}
   </div>;
 }

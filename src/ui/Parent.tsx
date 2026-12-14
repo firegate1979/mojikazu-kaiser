@@ -36,6 +36,10 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
   </section>;
   return <section className="stack parent" data-screen="settings">
     <h1>おうちのひと</h1>
+    {save.distance < 40 && <button className="utility" aria-pressed={!!save.rival}
+      onClick={() => update(prev => ({ ...prev, rival: !prev.rival }))}>
+      ⚡ ダークカイザー決戦を解放　{save.rival ? 'ON' : 'OFF'}
+    </button>}
     <div className="panel settings">
       <h2>学習の記録</h2>
       <p>今日 {today.stamps}回（約{today.stamps * 2}分） ／ 累計 {save.plays}回（約{save.plays * 2}分）</p>

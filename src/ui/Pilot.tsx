@@ -3,7 +3,7 @@ import type { PickTarget } from '../three/Pilot3D';
 import { useEffect, useRef, useState } from 'react';
 import { attackDuration, attackFor, combos, beamDuration } from '../anim/moves';
 import { sound } from '../audio/sound';
-import { cards, isBoss, roster, type Station } from '../game/routes';
+import { awakenedBoss, cards, isBoss, roster, type Station } from '../game/routes';
 import { equippedStars, type Save } from '../game/save';
 import { awakenedSet } from '../game/sets';
 import { HapticButton as Tap } from './HapticButton';
@@ -72,7 +72,7 @@ export function Pilot({
   const weapon = attackFor(robot.weapon, move);
   const [action, setAction] = useState<Action>('idle');
   const [train, setTrain] = useState(false);
-  const [foe, setFoe] = useState(() => spawn(trip.enemy));
+  const [foe, setFoe] = useState<Enemy>(() => ({ ...spawn(trip.enemy), awakened: awakenedBoss(trip) }));
   const current = useRef(foe);
   const clock = useRef(0);
   const controls = useRef(action);

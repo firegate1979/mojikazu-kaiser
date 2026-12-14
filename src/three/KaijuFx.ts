@@ -55,8 +55,48 @@ export function KaijuFx(
       solid(cosmic ? color.horn : color.beam),
       root,
     );
+    if (k.card === 15)
+      for (let i = 0; i < 4; i++)
+        mesh(
+          new THREE.TorusGeometry(0.17, 0.04, 5, 10),
+          solid(color.glow),
+          m,
+          [0, 0.18 - i * 0.14, 0],
+          [PI / 2, 0.16, 0],
+        );
+    if (k.card === 23) {
+      m.geometry.dispose();
+      m.geometry = new THREE.TorusGeometry(0.64, 0.1, 6, 28);
+    } else if (k.card === 18 || k.card === 4) {
+      m.geometry.dispose();
+      m.geometry = new THREE.DodecahedronGeometry(k.card === 18 ? 0.88 : 0.45);
+      m.material.color.set(k.card === 18 ? color.skin : color.glow);
+    } else if (k.card === 9) {
+      m.geometry.dispose();
+      m.geometry = ext(
+        [
+          [0, -0.6],
+          [0.25, 0],
+          [0, 0.62],
+          [-0.25, 0],
+        ],
+        0.08,
+      );
+      m.material.color.set(color.plate);
+    } else if (k.card === 8) {
+      m.material.transparent = true;
+      m.material.opacity = 0.38;
+      m.scale.setScalar(2);
+      mesh(new THREE.SphereGeometry(0.08), solid('#fff'), m, [0.13, 0.14, 0.26]);
+    } else if (k.el === 'mist')
+      for (let i = 0; i < 5; i++)
+        mesh(new THREE.SphereGeometry(0.27, 8, 6), m.material, m, [
+          0.29 * Math.sin(i * 1.26),
+          0.29 * Math.cos(i * 1.26),
+          0,
+        ]);
     if (missile) mesh(new THREE.ConeGeometry(0.17, 0.32, 8), solid('#ff7143'), m, [0, 0.43, 0]);
-    else if (cosmic) m.scale.setScalar(0.48);
+    else if (cosmic && k.card !== 23) m.scale.setScalar(0.48);
     else mesh(new THREE.SphereGeometry(0.54, 12, 8), glowMat(color.glow, 1.6, 0.44), m);
     return m;
   });
@@ -64,6 +104,20 @@ export function KaijuFx(
   const fist = grp(root);
   mesh(new THREE.BoxGeometry(0.8, 0.8, 1.6), solid(color.skin), fist);
   mesh(new THREE.BoxGeometry(0.85, 0.85, 0.22), solid(color.glow), fist, [0, 0, 0.35]);
+  if (k.card === 15) {
+    mesh(new THREE.TorusGeometry(0.55, 0.21, 6, 20, PI), solid(color.glow), fist, [0, 0, 0.81], [PI / 2, 0, 0]);
+    for (const s of [-1, 1])
+      mesh(new THREE.BoxGeometry(0.42, 0.42, 0.67), solid(color.plate), fist, [0.55 * s, 0, 0.55]);
+  }
+  if (k.card === 32) mesh(new THREE.ConeGeometry(0.3, 2, 4), solid('#ff1850'), fist, [0, 0, 1.36], [PI / 2, 0, 0]);
+  if (k.card === 9)
+    for (let i = 0; i < 16; i++) {
+      const a = (i * TAU) / 16;
+      mesh(star(), solid(i % 2 ? '#fff590' : '#ff80ce'), ring, [Math.cos(a), Math.sin(a), 0], undefined, 0.12);
+    }
+  if (k.card === 10 || k.card === 20)
+    for (let i = 1; i < 4; i++)
+      mesh(new THREE.TorusGeometry(1 - i * 0.14, 0.024, 6, 40), solid(color.glow2), ring, [0, 0, -i * 0.13]);
   let last = '',
     spark = -1;
   function update(e: Enemy, time: number, center: Vector, contact: Vector, target: Vector) {
@@ -121,7 +175,10 @@ export function KaijuFx(
       const travel = e.act === 'fire' ? seg(t, 0, flightTime(e.card)) : 1;
       if ((e.airborne && !e.guard) || e.act === 'dodge')
         end.setY(1).addScaledVector(end.clone().sub(src).setY(0).normalize(), 3 * travel);
-      if (orb) {
+      if (k.card === 13) {
+        ball.visible = false;
+        fx.emit(foot, reduced ? 1 : 5, color.glow2, { up: 2, life: 0.4 });
+      } else if (orb) {
         ball.visible = !block && (e.act === 'fire' || t < 0.28);
         ball.scale.setScalar(1.7);
         ball.position.lerpVectors(src, end, travel);
@@ -182,6 +239,14 @@ export function KaijuFx(
           m.position.lerpVectors(world(origin), contact, u);
           const arc = Math.sin(PI * u);
           m.position.y += arc * (missile ? 3 : 1.3);
+          if (id === 'rain') {
+            m.position.copy(contact).addScaledVector(V((i - 2) * 2, 10, 2), 1 - u);
+            m.rotation.z = time * 6;
+          }
+          if (id === 'rock') {
+            m.position.y = 0.85;
+            m.rotation.x = time * 9;
+          }
           if (missile) {
             m.position.x += arc * (i % 2 ? -1 : 1) * (2 + i * 0.4);
             m.quaternion.setFromUnitVectors(V(0, 1, 0), contact.clone().sub(m.position).normalize());
@@ -218,7 +283,8 @@ export function KaijuFx(
         }
       }
       if (cue === 'explode') shake = 0.42 * (1 - seg(tl, 3.5, 4));
-      if (tl >= 3.8) fx.emit(foot, reduced ? 1 : 5, [light, '#ffe996', '#fff'], { jitter: 4, up: 4, speed: 1, life: 1.4 });
+      if (tl >= 3.8)
+        fx.emit(foot, reduced ? 1 : 5, [light, '#ffe996', '#fff'], { jitter: 4, up: 4, speed: 1, life: 1.4 });
     }
     return reduced ? 0 : shake;
   }
