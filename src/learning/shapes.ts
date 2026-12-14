@@ -5,7 +5,7 @@
 //   'L@90'        turned clockwise by 90 / 180 degrees
 //   'heart|L'     left / right half of a symmetric shape
 import { brainLines } from '../audio/lines';
-import type { Base, Lv } from './brainTypes';
+import type { Badge, Base, Lv } from './brainTypes';
 
 type Point = [number, number];
 const poly = (points: Point[]) => 'M' + points.map(([x, y]) => `${x} ${y}`).join(' L') + ' Z';
@@ -23,6 +23,11 @@ function gearPath() {
 }
 
 type ShapeDef = { d: string; corners: Point[] };
+// Even-odd holes make the eyes and windows.
+const ROBO_HEAD = 'M47 2 H53 V12 H66 V40 H34 V12 H47 Z M40 20 V29 H47 V20 Z M53 20 V29 H60 V20 Z';
+const ROBO_BODY = 'M22 44 H78 V68 H70 V92 H54 V74 H46 V92 H30 V68 H22 Z M40 52 V62 H60 V52 Z';
+const TRAIN_NOSE = 'M4 76 C6 52 24 34 50 32 V84 H8 Q4 84 4 76 Z M22 46 Q30 40 42 39 V50 H18 Z';
+const TRAIN_CAR = 'M50 32 H94 Q96 32 96 36 V84 H50 Z M58 42 V54 H70 V42 Z M76 42 V54 H88 V42 Z';
 const shape = (points: Point[]): ShapeDef => ({ d: poly(points), corners: points });
 export const shapeDefs = {
   star: shape([[50, 6], [61, 38], [95, 38], [67, 58], [78, 92], [50, 72], [22, 92], [33, 58], [5, 38], [39, 38]]),
@@ -48,6 +53,13 @@ export const shapeDefs = {
   semiB: { d: 'M10 50 A40 40 0 0 0 90 50 Z', corners: [] },
   sqL: shape([[6, 30], [50, 30], [50, 70], [6, 70]]),
   sqR: shape([[50, 30], [94, 30], [94, 70], [50, 70]]),
+  // Concrete combinations for the Lv2 entrance (v6.6): robot head + body, locomotive + car.
+  roboT: { d: ROBO_HEAD, corners: [] },
+  roboB: { d: ROBO_BODY, corners: [] },
+  robo: { d: ROBO_HEAD + ' ' + ROBO_BODY, corners: [] },
+  trainL: { d: TRAIN_NOSE, corners: [] },
+  trainR: { d: TRAIN_CAR, corners: [] },
+  train: { d: TRAIN_NOSE + ' ' + TRAIN_CAR, corners: [] },
 } satisfies Record<string, ShapeDef>;
 export type ShapeId = keyof typeof shapeDefs;
 
@@ -56,8 +68,10 @@ export type ShapeQuestion = Base & {
   kind: 'shape'; level: Lv; task: ShapeTask;
   /** What the socket shows (a silhouette, a rotated silhouette or a left half). */
   target: string;
-  /** compose: the two coloured pieces shown before the socket. */
+  /** compose: the two coloured pieces shown before the socket, and the way they slide together. */
   pieces?: [string, string];
+  axis?: 'x' | 'y' | 'xy';
+  badge: Badge;
   options: string[]; value: string;
   hint: string; win: string;
 };
@@ -85,11 +99,22 @@ const lookalike: Partial<Record<ShapeId, ShapeId[]>> = { sq: ['diamond', 'rect']
 export const chiral: ShapeId[] = ['L', 'flag', 'zig'];
 export const symmetric: ShapeId[] = ['heart', 'shield', 'star', 'tri'];
 export const recipes = [
-  { pieces: ['rtA', 'rtB'], value: 'sq', voice: brainLines.composeTriangle, wrong: ['circ', 'star', 'hex', 'heart'] },
-  { pieces: ['triUp', 'triDown'], value: 'diamond', voice: brainLines.composeTriangle, wrong: ['circ', 'heart', 'hex', 'star'] },
-  { pieces: ['semiT', 'semiB'], value: 'circ', voice: brainLines.composeHalf, wrong: ['sq', 'tri', 'star', 'heart'] },
-  { pieces: ['sqL', 'sqR'], value: 'rect', voice: brainLines.composeSquare, wrong: ['circ', 'tri', 'star', 'hex'] },
-] as const satisfies readonly { pieces: readonly [ShapeId, ShapeId]; value: ShapeId; voice: string; wrong: readonly ShapeId[] }[];
+  // Concrete first: a robot from its head and body, a shinkansen from its nose and car.
+  { pieces: ['roboT', 'roboB'], value: 'robo', voice: brainLines.composeRobo, wrong: ['train', 'star', 'heart', 'circ'], axis: 'y', concrete: true },
+  { pieces: ['trainL', 'trainR'], value: 'train', voice: brainLines.composeTrain, wrong: ['robo', 'star', 'heart', 'circ'], axis: 'x', concrete: true },
+  { pieces: ['rtA', 'rtB'], value: 'sq', voice: brainLines.composeTriangle, wrong: ['circ', 'star', 'hex', 'heart'], axis: 'xy', concrete: false },
+  { pieces: ['triUp', 'triDown'], value: 'diamond', voice: brainLines.composeTriangle, wrong: ['circ', 'heart', 'hex', 'star'], axis: 'y', concrete: false },
+  { pieces: ['semiT', 'semiB'], value: 'circ', voice: brainLines.composeHalf, wrong: ['sq', 'tri', 'star', 'heart'], axis: 'y', concrete: false },
+  { pieces: ['sqL', 'sqR'], value: 'rect', voice: brainLines.composeSquare, wrong: ['circ', 'tri', 'star', 'hex'], axis: 'x', concrete: false },
+] as const satisfies readonly { pieces: readonly [ShapeId, ShapeId]; value: ShapeId; voice: string; wrong: readonly ShapeId[]; axis: 'x' | 'y' | 'xy'; concrete: boolean }[];
+
+/** v6.6 question badges (pictogram + a few kana). */
+export const shapeBadge: Record<ShapeTask, Badge> = {
+  silhouette: { icon: '🧩', text: 'ぴったり' },
+  compose: { icon: '🧩', text: 'がったい' },
+  rotate: { icon: '🔄', text: 'まわすと？' },
+  mirror: { icon: '🦋', text: 'のこり はんぶん' },
+};
 
 function shuffle<T>(items: readonly T[], rng: () => number): T[] {
   const copy = [...items];
@@ -116,26 +141,29 @@ export function createShape(level: Lv, rng: () => number, avoid: ReadonlySet<str
       const turn = id === 'zig' || rng() < 0.5 ? 90 : 180;
       const other = pickOne(chiral.filter(c => c !== id), rng);
       const options = shuffle([id, `${id}~m`, other], rng);
-      return { kind: 'shape', level, task, target: `${id}@${turn}`, options, value: id,
+      return { kind: 'shape', level, task, badge: shapeBadge[task], target: `${id}@${turn}`, options, value: id,
         prompt: '🔷', voice: brainLines.rotate, hint: brainLines.spin, win };
     }
     const id = fresh(symmetric);
     const other = pickOne(symmetric.filter(c => c !== id), rng);
     const options = shuffle([`${id}|R`, `${id}|L`, `${other}|R`], rng);
-    return { kind: 'shape', level, task, target: `${id}|L`, options, value: `${id}|R`,
+    return { kind: 'shape', level, task, badge: shapeBadge[task], target: `${id}|L`, options, value: `${id}|R`,
       prompt: '🔷', voice: brainLines.mirror, hint: brainLines.flip, win };
   }
   if (level === 2) {
     const fit = recipes.filter(r => !avoid.has(r.value));
-    const recipe = pickOne(fit.length ? fit : recipes, rng);
+    const pool = fit.length ? fit : recipes;
+    // The Lv2 entrance is mostly concrete (robot, shinkansen); abstract halves come later in the mission.
+    const concrete = pool.filter(r => r.concrete);
+    const recipe = concrete.length && rng() < 0.6 ? pickOne(concrete, rng) : pickOne(pool, rng);
     const options = shuffle([recipe.value, ...shuffle(recipe.wrong, rng).slice(0, 2)], rng);
-    return { kind: 'shape', level, task: 'compose', target: recipe.value, pieces: [...recipe.pieces], options, value: recipe.value,
+    return { kind: 'shape', level, task: 'compose', badge: shapeBadge.compose, target: recipe.value, pieces: [...recipe.pieces], axis: recipe.axis, options, value: recipe.value,
       prompt: '🔷', voice: recipe.voice, hint: brainLines.join, win };
   }
   const id = fresh(silhouettePool);
   const others = shuffle(silhouettePool.filter(other => other !== id && !lookalike[id]?.includes(other)), rng);
   const second = others.find(other => !lookalike[others[0]]?.includes(other) && other !== others[0])!;
   const options = shuffle([id, others[0], second], rng);
-  return { kind: 'shape', level, task: 'silhouette', target: id, options, value: id,
+  return { kind: 'shape', level, task: 'silhouette', badge: shapeBadge.silhouette, target: id, options, value: id,
     prompt: '🔷', voice: brainLines.silhouette, hint: id === 'circ' ? brainLines.round : brainLines.corners, win };
 }

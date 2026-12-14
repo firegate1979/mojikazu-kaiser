@@ -1,6 +1,6 @@
 // 📡 スキャンレーダー views. The items on screen are the answer buttons: trains to
-// compare, towers, kaiju, the seesaw riders, cars counted from the ▶ nose, and the
-// four "which one is different" cards. No words, only pictures, motion and voice.
+// compare, towers, kaiju, the seesaw riders, cars counted from the locomotive, and the
+// four "which one is different" cards. The badge above says what to look for.
 import type { CSSProperties, ReactNode } from 'react';
 import type { ScanQuestion } from '../learning/scan';
 import { tileColor, tileMark } from '../learning/scan';
@@ -19,37 +19,38 @@ export function OddItem({ item }: { item: string }) {
   return <span className="scan-emoji">{item.slice(6)}</span>;
 }
 
-/** What the radar screen shows above the answers: the subject being scanned and, for counting, the cue. */
+/**
+ * The seesaw is the one comparison drawn as its own picture above the two riders' buttons.
+ * Everything else (v6.6) is the answer buttons themselves: no separate radar strip, the
+ * question is in the badge right above them.
+ */
 export function ScanStage({ q, hint, solved }: { q: ScanQuestion; hint: number; solved: boolean }) {
-  let cue: ReactNode = null;
-  if (q.kind === 'compare') {
-    if (q.subject === 'seesaw') {
-      const heavy = Number(q.value);
-      return <div className="brain-stage scan-stage seesaw-stage" data-heavy={heavy === 0 ? 'left' : 'right'} data-solved={solved || undefined}>
-        <span className="radar-sweep" aria-hidden="true"/>
-        <div className={'seesaw' + (hint ? ' bounce' : '')} key={hint} aria-hidden="true">
-          <div className="seesaw-beam">
-            {q.icons.map((icon, i) => <span key={i} className={'rider rider-' + i}>{icon}</span>)}
-          </div>
-          <span className="seesaw-pivot"/>
-          {hint > 0 && <b className={'seesaw-down down-' + (heavy === 0 ? 'left' : 'right')}>⬇</b>}
-        </div>
-        {solved && <span className="lock-on" aria-hidden="true">🎯</span>}
-      </div>;
-    }
-    cue = <span className="scan-subject">{{ train: '🚄', tower: '🏢', kaiju: q.icons[0] }[q.subject]}</span>;
-  } else if (q.kind === 'order') {
-    cue = q.from === 'front' ? <><b className="scan-arrow-cue">{q.facing === 'right' ? '▶' : '◀'}</b><b className="scan-nth">{q.nth}</b></>
-      : q.from === 'top' ? <><b className="scan-arrow-cue">⬆</b><b className="scan-nth">{q.nth}</b></>
-      : <span className="scan-subject">🤖</span>;
-  } else {
-    cue = <span className="scan-subject">🔍</span>;
-  }
-  return <div className="brain-stage scan-stage" data-solved={solved || undefined}>
-    <span className="radar-sweep" aria-hidden="true"/>
-    <div className="scan-cue" aria-hidden="true">{cue}</div>
-    {solved && <span className="lock-on" aria-hidden="true">🎯</span>}
+  if (q.kind !== 'compare' || q.subject !== 'seesaw') return null;
+  const heavy = Number(q.value);
+  return <div className="brain-stage scan-stage seesaw-stage" data-heavy={heavy === 0 ? 'left' : 'right'} data-solved={solved || undefined}>
+    <div className={'seesaw' + (hint ? ' bounce' : '')} key={hint} aria-hidden="true">
+      <div className="seesaw-beam">
+        {q.icons.map((icon, i) => <span key={i} className={'rider rider-' + i}>{icon}</span>)}
+      </div>
+      <span className="seesaw-pivot"/>
+      {hint > 0 && <b className={'seesaw-down down-' + (heavy === 0 ? 'left' : 'right')}>⬇</b>}
+    </div>
   </div>;
+}
+
+/** The real locomotive at the front, with its まえ flag: cars are counted from here. */
+function Locomotive({ facing }: { facing: 'right' | 'left' }) {
+  return <span className={'scan-loco facing-' + facing} aria-hidden="true">
+    <b className="loco-flag">まえ</b>
+    <svg viewBox="0 0 100 60" className="loco-art">
+      <path d="M4 50 V22 Q4 14 14 14 H52 C76 14 92 30 97 46 Q98 50 94 50 Z" className="loco-body"/>
+      <path d="M58 20 C72 21 82 29 87 38 H58 Z" className="loco-window"/>
+      <rect x="14" y="22" width="12" height="10" rx="2" className="loco-pane"/>
+      <rect x="32" y="22" width="12" height="10" rx="2" className="loco-pane"/>
+      <rect x="4" y="38" width="92" height="5" className="loco-stripe"/>
+      <circle cx="22" cy="54" r="5" className="loco-wheel"/><circle cx="70" cy="54" r="5" className="loco-wheel"/>
+    </svg>
+  </span>;
 }
 
 function Choice({ option, index, p, className = '', style, children, label }: {
@@ -69,7 +70,7 @@ export function ScanChoices(p: ChoiceProps) {
   if (q.kind === 'compare') {
     if (q.subject === 'train') {
       const aligned = hint > 0 || solved;
-      return <div className="choices scan-choices rows" data-layout="rows" data-aligned={aligned || undefined}>
+      return <div className="choices scan-choices rows" data-layout="rows" data-aligned={aligned || undefined} data-offset={q.offsets.some(o => o > 0) || undefined}>
         {q.options.map((option, i) => <Choice key={option} option={option} index={i} p={p}>
           <span className="scan-train" style={{ '--offset': aligned ? 0 : q.offsets[i] } as CSSProperties}>
             {Array.from({ length: q.sizes[i] }, (_, k) => <i key={k} className={k === 0 ? 'nose' : ''}/>)}
@@ -109,9 +110,11 @@ export function ScanChoices(p: ChoiceProps) {
         <span className="scan-crate">{q.items[i]}</span>{badge(i)}
       </Choice>)}
     </div>;
-    const front = q.from === 'front' ? (q.facing === 'right' ? q.items.length - 1 : 0) : -1;
+    // まえ: one train, the real locomotive in front and the cars coupled behind it.
+    const loco = q.from === 'front' ? <Locomotive key="loco" facing={q.facing}/> : null;
     return <div className={`choices scan-choices train facing-${q.facing}`} data-layout="train" data-from={q.from}
-      data-count={counting || undefined} style={{ '--cars': q.items.length } as CSSProperties}>
+      data-count={counting || undefined} style={{ '--cars': q.items.length + (loco ? 1 : 0) } as CSSProperties}>
+      {q.facing === 'left' && loco}
       {q.items.map((item, i) => item === 'kaiser'
         ? <span key="kaiser" className={'scan-kaiser' + (q.from === 'right' ? ' right-hand' : '') + (hint ? ' cue' : '')} aria-label="カイザー">
           <span className="kaiser-body">🤖</span>
@@ -119,12 +122,12 @@ export function ScanChoices(p: ChoiceProps) {
           {q.from === 'right' && hint > 0 && <span className="kaiser-point" aria-hidden="true">➡</span>}
         </span>
         : <Choice key={i} option={String(i)} index={i} p={p}
-          className={(i === front ? 'loco ' : '') + (counting && q.count.indexOf(i) < q.nth ? 'counted' : '')}
+          className={(loco ? 'coupled ' : '') + (counting && q.count.indexOf(i) < q.nth ? 'counted' : '')}
           style={{ '--step': q.count.indexOf(i) } as CSSProperties}>
           <span className="scan-car">{item}</span>
-          {i === front && <b className="nose-mark" aria-hidden="true">{q.facing === 'right' ? '▶' : '◀'}</b>}
           {badge(i)}
         </Choice>)}
+      {q.facing === 'right' && loco}
     </div>;
   }
   // なかまはずれ: on a hint the three of a kind hop together, the odd one stays put.

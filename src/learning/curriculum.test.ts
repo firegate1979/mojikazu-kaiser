@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { createMission, isBrain, type Question } from './curriculum';
-import { brainKinds, brainMaxLevel, brainMenu, brainVoices, patrolCycle, pickBrain } from './brain';
+import { brainKinds, brainMaxLevel, brainMenu, brainMenuIds, brainVoices, menuOf, patrolCycle, pickBrain, type BrainKind } from './brain';
 import { compareAxes, createCompare, createOdd, createOrder, familyOf, misleadingEnds } from './scan';
 import { createMemory, memoryTap } from './memory';
 import { recordBrain } from '../game/save';
@@ -288,16 +288,19 @@ describe('ひらめき in missions', () => {
       expect(voiceIds(scan.voice)).toBeTruthy();
     }
   });
-  it('rotates all six games through patrols, with メモリー about one patrol in four or five', () => {
+  it('rotates all seven games through patrols, with the slow メモリー and めいろ at a moderate share', () => {
     const save = newSave();
-    const kinds = Array.from({ length: 9 }, (_, plays) => brainOf(createMission('patrol', save, plays, () => 0.9))[0].kind);
+    const kinds = Array.from({ length: patrolCycle.length }, (_, plays) => brainOf(createMission('patrol', save, plays, () => 0.9))[0].kind);
     expect(kinds).toEqual(patrolCycle);
     expect(new Set(kinds)).toEqual(new Set(brainKinds));
     const many = Array.from({ length: 180 }, (_, plays) => brainOf(createMission('patrol', save, plays, seeded(plays)))[0].kind);
     const share = (pick: (kind: string) => boolean) => many.filter(pick).length / many.length;
     expect(share(kind => kind === 'memory')).toBeGreaterThan(0.12);
     expect(share(kind => kind === 'memory')).toBeLessThan(0.3);
-    expect(share(kind => scanKinds.includes(kind))).toBeGreaterThan(0.25);
+    expect(share(kind => kind === 'maze')).toBeGreaterThan(0.04);
+    expect(share(kind => kind === 'maze')).toBeLessThan(0.15);
+    expect(share(kind => kind === 'memory' || kind === 'maze')).toBeLessThan(0.33);
+    expect(share(kind => scanKinds.includes(kind))).toBeGreaterThan(0.2);
     expect(share(kind => kind === 'shape')).toBeGreaterThan(0.12);
     expect(share(kind => kind === 'pattern')).toBeGreaterThan(0.12);
   });
@@ -316,16 +319,16 @@ describe('ひらめき in missions', () => {
       expect(new Set(brainOf(boss).map(q => q.kind)).size).toBe(3);
     }
   });
-  it('ひらめき おまかせ plays the four games once each; 📡 スキャン mixes its three; single games stay single', () => {
+  it('ひらめき おまかせ plays four different menu games and every game comes round; 📡 スキャン mixes its three; single games stay single', () => {
     const save = newSave();
-    for (let plays = 0; plays < 8; plays++) {
+    const menus = new Set<string>();
+    for (let plays = 0; plays < 10; plays++) {
       const mix = createMission('brain', save, plays, seeded(plays));
       expect(mix.every(isBrain)).toBe(true);
-      const kinds = mix.map(q => q.kind);
-      expect(kinds.filter(kind => kind === 'shape')).toHaveLength(1);
-      expect(kinds.filter(kind => kind === 'pattern')).toHaveLength(1);
-      expect(kinds.filter(kind => kind === 'memory')).toHaveLength(1);
-      expect(kinds.filter(kind => scanKinds.includes(kind))).toHaveLength(1);
+      expect(mix).toHaveLength(4);
+      const games = mix.map(q => menuOf(q.kind as BrainKind));
+      expect(new Set(games).size).toBe(4);
+      games.forEach(game => menus.add(game));
       const scan = createMission('scan', save, plays, seeded(plays + 9));
       expect(scan).toHaveLength(4);
       expect(new Set(scan.map(q => q.kind))).toEqual(new Set(scanKinds));
@@ -333,10 +336,12 @@ describe('ひらめき in missions', () => {
         const only = createMission(kind, save, plays, seeded(plays + 50), 1);
         expect(only).toHaveLength(4);
         expect(only.every(q => q.kind === kind)).toBe(true);
+        if (kind === 'maze') expect(new Set(only.map(q => q.kind === 'maze' ? q.seed : 0)).size).toBe(4);
         if (kind === 'shape' || kind === 'pattern')
           expect(new Set(only.map(q => JSON.stringify([q.kind === 'shape' ? q.target : q.kind === 'pattern' ? q.sequence : '', (q as { options: string[] }).options]))).size).toBe(4);
       }
     }
+    expect(menus).toEqual(new Set(brainMenuIds));
   });
   it('unlocks levels by route and by mastery of the level below', () => {
     expect(brainMaxLevel('shape', {}, 0)).toBe(1);

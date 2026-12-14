@@ -41,18 +41,55 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx }: { glyph: st
       ctx.clearRect(0, 0, 100, 100);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
+      // v6.7: strokes still to come are dim, the one to write now is bright; finished ones are gold.
       paths.forEach(({ shape }, index) => {
         const done = index < state.stroke;
-        ctx.strokeStyle = done ? '#e9a62e' : '#223755';
+        const now = index === state.stroke;
+        ctx.strokeStyle = done ? '#e9a62e' : now ? '#2c5c92' : '#172640';
         ctx.lineWidth = done ? 9 : 18;
         ctx.stroke(shape);
-        ctx.strokeStyle = done ? '#fff3b4' : '#416387';
-        ctx.lineWidth = done ? 3.6 : 1.1;
+        ctx.strokeStyle = done ? '#fff3b4' : now ? '#9fe6ff' : '#2c4166';
+        ctx.lineWidth = done ? 3.6 : now ? 1.6 : 1;
         ctx.stroke(shape);
+      });
+      const label = ([x, y]: Point, radius: number, fill: string, text: string, color = '#14203a') => {
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, 2 * Math.PI);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.lineWidth = .9;
+        ctx.strokeStyle = '#0b1426';
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.font = `900 ${(radius * 1.3).toFixed(1)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x, y + .4);
+      };
+      // ② ③ … at the start of every stroke still to come.
+      paths.forEach(({ points }, index) => {
+        if (index > state.stroke) label(points[0], 4.2, '#5f7aa8', String(index + 1), '#e6efff');
       });
       const active = paths[state.stroke];
       if (active) {
         const { points } = active;
+        // Three chevrons along the stroke show which way to go.
+        for (const at of [.25, .5, .75]) {
+          const k = Math.min(points.length - 2, Math.floor((points.length - 1) * at));
+          if (k < 1 || k < state.next) continue;
+          const [x, y] = points[k], [nx, ny] = points[k + 1];
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(Math.atan2(ny - y, nx - x));
+          ctx.beginPath();
+          ctx.moveTo(-2.4, -3.2);
+          ctx.lineTo(1.8, 0);
+          ctx.lineTo(-2.4, 3.2);
+          ctx.lineWidth = 1.7;
+          ctx.strokeStyle = '#ffe9a0';
+          ctx.stroke();
+          ctx.restore();
+        }
         if (state.next > 0) {
           ctx.beginPath();
           for (const [x, y] of points.slice(0, state.next)) ctx.lineTo(x, y);
@@ -67,25 +104,34 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx }: { glyph: st
           ctx.strokeStyle = '#e7fdff';
           ctx.stroke();
         }
-        const mark = ([x, y]: Point, radius: number, fill: string, text?: string) => {
-          ctx.beginPath();
-          ctx.arc(x, y, radius, 0, 2 * Math.PI);
-          ctx.fillStyle = fill;
-          ctx.fill();
-          if (text) {
-            ctx.fillStyle = '#14203a';
-            ctx.font = '900 8px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(text, x, y + .3);
-          }
-        };
-        mark(points.at(-1)!, 4.1, '#75eaff');
+        // The goal: a flag in a ring at the end of the stroke.
+        const [gx, gy] = points.at(-1)!;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 6, 0, 2 * Math.PI);
+        ctx.fillStyle = '#0b1426';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#75eaff';
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(gx - 1.6, gy + 3.4);
+        ctx.lineTo(gx - 1.6, gy - 3.6);
+        ctx.lineTo(gx + 3.4, gy - 2);
+        ctx.lineTo(gx - 1.6, gy - .4);
+        ctx.fillStyle = '#ff7fa8';
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = .8;
+        ctx.fill();
+        ctx.stroke();
         if (state.pointer === undefined) {
           const start = Math.min(state.next, points.length - 1);
           const ghost = reduced ? start : start + Math.floor((time % 1550) / 1550 * (points.length - start));
-          mark(points[ghost], 3.2, '#e8faff');
-          mark(points[start], 6.6, '#ffd166', '★');
+          ctx.beginPath();
+          ctx.arc(points[ghost][0], points[ghost][1], 3.2, 0, 2 * Math.PI);
+          ctx.fillStyle = '#e8faff';
+          ctx.fill();
+          // ① on the start of the stroke to write now (★ for a one-stroke letter).
+          label(points[start], 6.6, '#ffd166', paths.length > 1 ? String(state.stroke + 1) : '★');
         }
       }
       state.sparks = state.sparks.filter(spark => time - spark.time < 350);
@@ -175,7 +221,7 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx }: { glyph: st
 
   return <div className={`trace-pad ${stroke === paths.length ? 'trace-complete' : ''}`}>
     <canvas ref={canvas} width="600" height="600" aria-label={`「${glyph}」の なぞりキャンバス`}
-      data-glyph={glyph} data-stroke={stroke} aria-disabled={disabled}
+      data-glyph={glyph} data-stroke={stroke} data-strokes={paths.length} aria-disabled={disabled}
       onPointerDown={start} onPointerMove={move} onPointerUp={event => end(event.pointerId)}
       onPointerCancel={event => end(event.pointerId)} onLostPointerCapture={event => end(event.pointerId)} />
   </div>;

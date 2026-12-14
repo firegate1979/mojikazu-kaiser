@@ -7,7 +7,7 @@ const focusOptions: Record<Profile['focus'], string> = {
   patrol: 'ぜんぶおまかせパトロール', numbers: 'かず中心', read: 'もじ読み中心', trace: 'もじ書き中心', brain: 'ひらめき中心',
 };
 const kindNames: Record<BrainKind, string> = {
-  shape: 'かたち', pattern: 'きそく（パターン）', compare: 'くらべる', order: 'なんばんめ', odd: 'なかまはずれ', memory: 'きおく（メモリー）',
+  shape: 'かたち', pattern: 'きそく（パターン）', compare: 'くらべる', order: 'なんばんめ', odd: 'なかまはずれ', memory: 'きおく（メモリー）', maze: 'めいろ',
 };
 
 type Area = { label: string; mastery: number; first?: number; seen: number };
@@ -30,7 +30,8 @@ export function balance(save: Save): Area[] {
     { label: 'かず', mastery: mean(levelsOf(save.numbers, numberKeys)), seen: quickSeen,
       first: quickSeen ? quick.reduce((sum, q) => sum + q.fast, 0) / quickSeen : undefined },
     { label: 'もじ', mastery: mean([...levelsOf(save.read, kana), ...levelsOf(save.trace, letterKeys.length ? letterKeys : kana)]), seen: 0 },
-    { label: 'かたち', mastery: mean(levelsOf(save.brain, brainKeys(['shape']))), ...stat(['shape']) },
+    // Space: shapes and the maze (planning a route) share one axis.
+    { label: 'かたち・めいろ', mastery: mean(levelsOf(save.brain, brainKeys(['shape', 'maze']))), ...stat(['shape', 'maze']) },
     { label: 'きそく', mastery: mean(levelsOf(save.brain, brainKeys(['pattern']))), ...stat(['pattern']) },
     { label: 'スキャン・きおく', mastery: mean(levelsOf(save.brain, brainKeys(['compare', 'order', 'odd', 'memory']))),
       ...stat(['compare', 'order', 'odd', 'memory']) },

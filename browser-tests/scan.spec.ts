@@ -85,10 +85,12 @@ test('v6.5 ひらめき lab and 📡 スキャン: every くらべる, なんば
   const { errors, recorded, checkVoice, shot } = await boot(page, info);
   await press(page.locator('.brain-link'));
   await verifyLayout(page, 'brain');
-  await expect(screen(page, 'brain').locator('.tap')).toHaveText(['🎲 おまかせ', '🔷かたち', '🚄パターン', '📡スキャン', '⚡メモリー']);
+  await expect(screen(page, 'brain').locator('.tap')).toHaveText(['🎲 おまかせ', '🔷かたち', '🚄パターン', '📡スキャン', '⚡メモリー', '🌀めいろ']);
+  // v6.7: five games — 2 + 2 + one full-width row in portrait, 3 + 2 in landscape (room for ⭐ and 🧩 later).
   const boxes = await screen(page, 'brain').locator('.brain-grid .tap').evaluateAll((taps) => taps.map((t) => t.getBoundingClientRect().toJSON() as DOMRect));
-  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(2);
-  expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(2);
+  const landscape = await page.evaluate(() => matchMedia('(orientation: landscape)').matches);
+  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(landscape ? 2 : 3);
+  expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(landscape ? 3 : 2);
   await recorded(brainLines.menu);
   await shot('lab');
 
@@ -119,6 +121,16 @@ test('v6.5 ひらめき lab and 📡 スキャン: every くらべる, なんば
           continue;
         }
         await verifyLayout(page, kind);
+        // v6.6: a picture badge says what to look for; long/short and big/small carry a mini bar.
+        const task0 = key.split(':')[2];
+        await expect(q.locator('.question-bar .q-badge .q-icon')).toBeVisible();
+        if (['long', 'short', 'tall', 'big', 'small'].includes(task0)) await expect(q.locator(`.q-bar[data-bar="${task0}"]`)).toBeVisible();
+        if (task0 === 'front') {
+          await expect(q.locator('.scan-loco .loco-flag')).toHaveText('まえ');
+          await expect(q.locator('.q-badge')).toContainText('まえから');
+        }
+        if (task0 === 'top') await expect(q.locator('.q-badge')).toContainText('うえから');
+        await expect(q.locator('.scan-radar, .radar-sweep')).toHaveCount(0);
         if (!shots.has(key)) { shots.add(key); await shot(key.replace(/:/g, '-')); }
         // First miss: the moving hint (and its voice), still fitting the screen.
         await press(q.locator('.choice:not(:has([data-correct]))').first());
@@ -138,7 +150,7 @@ test('v6.5 ひらめき lab and 📡 スキャン: every くらべる, なんば
         await expect(q.getByRole('status')).toHaveText('⭐ +1');
         if (task === 'front' || task === 'top') {
           // いち、に、さん！ The count runs from the front (or top) up to the answer.
-          const nth = Number(await q.locator('.scan-nth').textContent());
+          const nth = Number(await q.locator('.q-badge .q-n').textContent());
           await expect(q.locator('.count-badge')).toHaveCount(nth);
           await expect(q.locator('.choice:has([data-correct]) .count-badge')).toHaveText(String(nth));
         }
@@ -204,7 +216,14 @@ test('v6.5 ⚡ メモリー: flash, voice and order memory with input guard, slo
           });
           if (tappedWhileShowing) await expect(q.locator('.memory-panel.got')).toHaveCount(0);
         }
+        if (key === '2:heard' && fresh) {
+          // v6.6: after the voice the heard colours show as chips for a moment, then hide.
+          await expect(q.locator('.memory-chips .memory-chip').first()).toBeVisible({ timeout: 8000 });
+          await verifyLayout(page, 'memory');
+          await shot('memory-2-heard-chips');
+        }
         await expect(q).toHaveAttribute('data-phase', 'input', { timeout: 10000 });
+        await expect(q.locator('.memory-chips')).toHaveCount(0);
         await verifyLayout(page, 'memory');
         if (fresh) await shot(`memory-${key.replace(':', '-')}`);
         if (fresh) {
@@ -268,7 +287,7 @@ test('v6.5 parents: five-area pentagon radar, mastery and first-try bars, ひら
   const radar = panel.locator('svg.balance-radar');
   await expect(radar).toBeVisible();
   await expect(radar.locator('.radar-shape')).toHaveAttribute('points', /^(\S+ ){4}\S+$/);
-  await expect(radar).toHaveAttribute('aria-label', /^5分野のバランス：かず \d+%、もじ \d+%、かたち \d+%、きそく \d+%、スキャン・きおく \d+%$/);
+  await expect(radar).toHaveAttribute('aria-label', /^5分野のバランス：かず \d+%、もじ \d+%、かたち・めいろ \d+%、きそく \d+%、スキャン・きおく \d+%$/);
   // Every axis label sits inside the drawing and the drawing inside the panel.
   const fit = await radar.evaluate((svg) => {
     const box = svg.getBoundingClientRect();
@@ -284,7 +303,8 @@ test('v6.5 parents: five-area pentagon radar, mastery and first-try bars, ひら
   expect(fit.inPanel).toBe(true);
   expect(fit.labels).toBe(0);
   const bars = panel.locator('.balance-bar');
-  await expect(bars).toHaveCount(11);
+  await expect(bars).toHaveCount(12);
+  await expect(panel.locator('.balance-bar', { hasText: /^めいろ/ })).toContainText('0 / 0');
   await expect(bars.nth(2)).toContainText('かたち');
   await expect(panel.locator('.balance-bar', { hasText: 'くらべる' })).toContainText('100%');
   await expect(panel.locator('.balance-bar', { hasText: 'きおく（メモリー）' })).toContainText('60%');

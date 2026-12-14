@@ -42,6 +42,9 @@ export const lines = {
   counting: (n: number) => `${numberNames.slice(1, n + 1).join('、')}！`,
   nthWin: (n: number) => `${n}ばんめ！`,
   heard: (a: string, b: string) => `${a}と ${b}を おしてね！`,
+  // 🌀 めいろ (v6.7): numbered stops ①②③.
+  mazeFirst: (n: number) => `さきに ${n} だよ！`,
+  mazeCleared: (n: number) => `${n}、クリア！`,
 };
 
 // Fixed ひらめき sentences. Every value is recorded (see voiceLines.ts).
@@ -51,6 +54,9 @@ export const brainLines = {
   composeTriangle: 'さんかく ふたつで どれに なる？',
   composeHalf: 'まる はんぶん ふたつで どれに なる？',
   composeSquare: 'しかく ふたつで どれに なる？',
+  composeRobo: 'あたまと からだを がったい！ どれに なる？',
+  composeTrain: 'しゃりょうを れんけつ！ どれに なる？',
+  mirrored: 'おしい！ それは かがみに うつした かたち だよ！',
   rotate: 'くるっと まわすと ぴったり はまるのは どれ？',
   mirror: 'のこりの はんぶんは どれ？',
   corners: 'おしい！ かどの かずを みてみよう！',
@@ -92,6 +98,21 @@ export const brainLines = {
   again: 'おしい！ もういちど ひかるよ！',
   sayAgain: 'おしい！ もういちど いうよ！',
   memoryWin: 'バリア かいじょ！',
+  // 🌀 シンカレール・めいろ (v6.7).
+  maze: 'しんかんせんに ゆびを おいて、みちを なぞってね！',
+  mazeTraps: 'かいじゅうと こうじちゅうを よけて ゴールへ！',
+  mazeCore: 'コアを とってから ゴールへ いこう！',
+  mazeOrder: '1、2、3の じゅんばんに とおって ゴール！',
+  mazeDead: 'おっと いきどまり！ もどってみよう！',
+  mazeResume: 'ここから つづきを はしろう！',
+  mazeRing: 'わかれみちで とまるよ！ ひかる わっかを タップしてね！',
+  mazeIdle: 'ひかる わっかの ほうへ すすもう！',
+  mazeStar: 'スター ゲット！',
+  mazeCoreGot: 'コア ゲット！ ゲートが ひらいたよ！',
+  mazeLocked: 'さきに コアを とってこよう！',
+  mazeAllStops: 'ぜんぶ とおった！ ゴールへ いこう！',
+  mazeWin: 'ガッタイ・ゲート つうか！ しゅっぱつ しんこう！',
+  mazePerfect: 'イッパツ・ルート！',
   // Reward battle (Pilot).
   ready: 'いまだ！ ビームで とどめだ！',
   last: 'ラストチャンス！',

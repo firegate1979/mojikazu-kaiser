@@ -3,7 +3,9 @@ import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { lines } from '../audio/lines';
 import { connectCar, frame, numberFeedback, picture, type Question } from '../learning/curriculum';
+import { badgeOf } from '../learning/badges';
 import { HapticButton } from './HapticButton';
+import { QBadge } from './QBadge';
 import { TracePad } from './TracePad';
 
 function Frame({ value, hint = false, skin = 'belt' }: {
@@ -54,11 +56,6 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     const flash = setTimeout(() => setShowStars(true), 850);
     return () => { clearTimeout(timer); clearTimeout(flash); };
   }, []);
-
-  const prompt = q.kind === 'complement' ? 'あと いくつ？'
-    : q.kind === 'pods' || q.kind === 'read' ? 'どれ？'
-    : q.kind === 'trace' ? '✏️ ' + q.value
-    : q.kind === 'word' ? '🚄 ' + q.value : 'いくつ？';
 
   function solve() {
     if (done.current) return;
@@ -136,11 +133,16 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
   return <section className={`mission mission-${q.kind} ${answer ? 'is-solved' : ''}`} data-screen={q.kind}>
     <div className="mission-body">
       <div className="mission-main">
-        <div className="question-bar"><h1>{q.kind === 'load' ? <>⚡ × <strong>{q.value}</strong></> : prompt}</h1></div>
-        {(q.kind === 'complement' || q.kind === 'teens') && <div className="ten-panel">
-          {q.kind === 'teens' && <><div><b>10</b><Frame value={10}/></div><b>＋</b></>}
-          <div>{q.kind === 'teens' && <b>？</b>}
-            <Frame value={q.kind === 'teens' ? q.value - 10 : answer ? 10 : 10 - q.value} hint={!!hint}/></div>
+        <div className="question-bar"><QBadge badge={badgeOf(q)}/></div>
+        {q.kind === 'teens' && <div className="ten-panel teens-panel">
+          {/* 10 ＋ 6 ＝ ❓: the question mark is on the total, never on one frame (v6.6). */}
+          <div className="ten-part"><b>10</b><Frame value={10}/></div><b className="ten-op">＋</b>
+          <div className="ten-part"><b>{q.value - 10}</b><Frame value={q.value - 10} hint={!!hint}/></div>
+          <div className="ten-sum"><b className="ten-op">＝</b><strong className="sum-box" data-solved={answer || undefined}>{answer ? q.value : '❓'}</strong></div>
+        </div>}
+        {q.kind === 'complement' && <div className="ten-panel complement-panel">
+          <div className="ten-part"><Frame value={answer ? 10 : 10 - q.value} hint={!!hint}/></div>
+          <b className="ten-goal" aria-label="もくひょう 10">🎯<span>10</span></b>
         </div>}
         {q.kind === 'load' && <div className="belt charge-belt">
           <div className="charge-frame">
@@ -171,7 +173,8 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
         {q.kind === 'word' && <div className="word-display" aria-label={q.value}>
           <div className="word-icon">{q.icon}</div>
           <div className={`rail ${answer ? 'depart' : ''}`}>
-            {[...q.value].map((char, i) => <span className={i < progress ? 'car linked' : 'car'} key={i}>{i < progress ? char : '·'}</span>)}
+            {[...q.value].map((char, i) => <span className={i < progress ? 'car linked' : i === progress && !answer ? 'car next' : 'car'} key={i}>
+              {i < progress ? char : i === progress ? '？' : '·'}</span>)}
           </div>
         </div>}
         {q.kind === 'trace' && <TracePad key={traceAttempt} glyph={q.value} disabled={inactive} onComplete={solve} reducedFx={reduced}/>}
@@ -187,7 +190,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
               disabled={inactive || wrong.includes(String(option))} label={q.kind === 'pods' ? `ポッド ${i + 1}` : String(option)}
               onClick={() => choose(option)}>
               {q.kind === 'pods' ? <Frame value={Number(option)} hint={!!hint && selected}/> : <>
-                <b>{option}</b>{q.kind === 'read' && q.support && <span className="choice-icon" aria-hidden="true">{picture(String(option))[0]}</span>}
+                <b>{option}</b>
               </>}
             </HapticButton>;
           })}

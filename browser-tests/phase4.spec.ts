@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { newSave, saveKey } from '../src/game/save';
+import { solveMaze } from './layout';
 
 import { kaiju } from '../src/game/kaiju';
 
@@ -47,9 +48,10 @@ async function start(page: Page, distance: number) {
 
   await step(page, 100);
 }
-const brainKinds = ['shape', 'pattern', 'compare', 'order', 'odd', 'memory'];
+const brainKinds = ['shape', 'pattern', 'compare', 'order', 'odd', 'memory', 'maze'];
 // The right answer of a ひらめき question; ⚡ メモリー first plays its flash on the paused clock.
 async function solveBrain(page: Page, q: Locator) {
+  if (await q.getAttribute('data-screen') === 'maze') return solveMaze(q, ms => step(page, ms));
   if (await q.getAttribute('data-screen') === 'memory') {
     for (let t = 0; t < 15000 && await q.getAttribute('data-phase') !== 'input'; t += 500) await step(page, 500);
     for (const n of [1, 2, 3]) {
@@ -99,7 +101,7 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
     if (m.text().includes('3D renderer restart') || m.type() === 'error') errors.push(m.text());
   });
   await start(page, 49);
-  await expect(page.locator('.version')).toHaveText('3D v6.5');
+  await expect(page.locator('.version')).toHaveText('3D v6.7');
   const click = (selector: string) => press(page.locator(selector));
   await click('.map-link');
   await click('.route-map > .gold');

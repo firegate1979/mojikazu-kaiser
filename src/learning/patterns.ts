@@ -2,7 +2,7 @@
 // Token keys: 'red' (colour + its shape mark), 'blue/l' (sized car), 'arrow@90' (turned arrow car).
 // Colour is never the only cue: every colour carries its own mark, and red is never paired with green.
 import { brainLines, lines } from '../audio/lines';
-import type { Base, Lv } from './brainTypes';
+import type { Badge, Base, Lv } from './brainTypes';
 
 export const carColors = {
   red: { mark: '●', name: 'あか' },
@@ -22,8 +22,9 @@ export type PatternQuestion = Base & {
   /** Length of the repeating unit (highlighted by the hint). */
   unit: number;
   options: string[]; value: string;
-  hint: string; win: string;
+  hint: string; win: string; badge: Badge;
 };
+export const patternBadge = { next: { icon: '🚄', text: 'つぎは？' }, hole: { icon: '🚄', text: 'あいてる ところ' } } satisfies Record<string, Badge>;
 
 export type Car = { color: CarColor | 'white'; mark: string; size: 's' | 'm' | 'l'; turn?: number };
 export function parseCar(key: string): Car {
@@ -67,6 +68,7 @@ export function createPattern(level: Lv, rng: () => number, avoid: ReadonlySet<s
     const sequence = full.map((car, i) => (i === slot ? null : car));
     const options = shuffle([value, ...others.filter(o => o !== value).slice(0, 2)], rng);
     return { kind: 'pattern', level, rule, sequence, unit: unit.length, options, value, hint, win, prompt: '🚄',
+      badge: slot === length - 1 ? patternBadge.next : patternBadge.hole,
       voice: slot === length - 1 ? brainLines.next : brainLines.hole };
   };
   const rhythm = (unit: string[]) => `${brainLines.trace} ${lines.rhythm(unit.map(color => carColors[color as CarColor].name))}`;

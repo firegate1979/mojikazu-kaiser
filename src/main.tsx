@@ -6,6 +6,7 @@ import './journey.css';
 import './simple.css';
 import './brain.css';
 import './scan.css';
+import './clarity.css';
 
 createRoot(document.getElementById('root')!).render(<App/>);
 

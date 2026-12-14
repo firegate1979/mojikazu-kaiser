@@ -1,0 +1,256 @@
+/* 3D v6.6 わかりにくい問題の直感UI ＋ v6.7 🌀 シンカレール・めいろ. Loaded last. */
+
+/* ---------- お題バッジ ---------- */
+.question-bar:has(.q-badge) { justify-content:center; position:relative }
+.q-badge { display:flex; align-items:center; justify-content:center; gap:.32em; min-width:0; width:100%; white-space:nowrap;
+  font-size:clamp(17px,4.8vw,25px); line-height:1.2; letter-spacing:.03em }
+.brain-mission .question-bar h1.q-badge { letter-spacing:.03em }
+.q-icon { font-size:1.22em; line-height:1; flex:none; filter:drop-shadow(0 2px 3px #0008) }
+.q-text { min-width:0; color:#f4f8ff }
+.q-n { display:inline-grid; place-items:center; min-width:1.45em; height:1.45em; padding:0 .18em; border-radius:999px; vertical-align:middle;
+  background:#ffd54a; color:#0b1d42; font-size:1.12em; line-height:1; box-shadow:0 0 12px #ffd54a99 }
+.q-bar { width:clamp(34px,9vw,48px); height:auto; flex:none; margin-left:.15em }
+.q-badge .lock-on { position:static; translate:none; font-size:1.15em; flex:none }
+.mission-load .question-bar .q-n { color:#0b1d42; font-size:1.12em }
+@media (orientation:landscape) {
+  .q-badge { font-size:clamp(16px,2.3vw,24px) }
+  .q-bar { width:clamp(30px,4vw,46px) }
+}
+
+/* ---------- 🔷 ひらめき menu: おまかせ + any number of games ---------- */
+.tap.teal { background:linear-gradient(165deg,#0f8fa3,#123f6e); border-color:#7ff3ff; border-bottom-color:#0c4a5c }
+[data-screen=brain] .brain-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+/* An odd last game takes the whole row in portrait, so the grid never has a hole. */
+@media (orientation:portrait) {
+  [data-screen=brain] .brain-grid .tap:last-child:nth-child(odd) { grid-column:1 / -1 }
+  [data-screen=brain] .brain-grid:is([data-count="7"],[data-count="8"]) .tap { min-height:clamp(52px,11dvh,104px) }
+}
+@media (orientation:landscape) {
+  [data-screen=brain] .brain-grid:is([data-count="5"],[data-count="6"]) { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  [data-screen=brain] .brain-grid:is([data-count="7"],[data-count="8"]) { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}
+@media (orientation:landscape) and (max-height:500px) {
+  [data-screen=brain] .tap { min-height:clamp(52px,18dvh,72px); font-size:clamp(16px,4.6dvh,22px) }
+  [data-screen=brain] .brain-grid .tap span { font-size:clamp(24px,8dvh,36px) }
+}
+
+/* ---------- 🔷 かたち: bigger stage and moving cues from the start ---------- */
+.brain-socket { --size:clamp(92px,min(23dvh,40vw),190px) }
+.brain-choices .brain-option > svg { width:clamp(60px,12.5dvh,108px); height:clamp(60px,12.5dvh,108px) }
+.brain-choices .choice { min-height:clamp(80px,14dvh,128px) }
+.compose-preview { --size:clamp(80px,min(20dvh,34vw),170px); position:relative; width:var(--size); height:var(--size); flex:none }
+.compose-preview svg { position:absolute; inset:0; width:100%; height:100% }
+.compose-arrow { font:900 clamp(22px,6vmin,36px)/1 system-ui; color:#9ff3ff; flex:none }
+.shape-stage[data-task=compose] { gap:clamp(4px,1.6vmin,12px) }
+.shape-stage[data-task=compose] .socket-mark { font-size:clamp(40px,10vmin,72px) }
+/* Apart → together → apart, along the axis the two halves meet (still: together). Apart, the
+   pieces shrink so the whole movement stays inside the preview box. */
+.compose-preview .merge { --dx:0%; --dy:0% }
+.compose-preview[data-axis=x] .merge-0 { --dx:-15% } .compose-preview[data-axis=x] .merge-1 { --dx:15% }
+.compose-preview[data-axis=y] .merge-0 { --dy:-15% } .compose-preview[data-axis=y] .merge-1 { --dy:15% }
+.compose-preview[data-axis=xy] .merge-0 { --dx:-11%; --dy:-11% } .compose-preview[data-axis=xy] .merge-1 { --dx:11%; --dy:11% }
+.app:not([data-reduced]) .compose-preview .merge { animation:merge 2.6s ease-in-out infinite }
+@keyframes merge { 0%,12% { transform:translate(var(--dx),var(--dy)) scale(.7) } 45%,72% { transform:none } 100% { transform:translate(var(--dx),var(--dy)) scale(.7) } }
+/* まわす: a ghost of the upright part turns onto the shadow, again and again. */
+/* The ghost lands exactly on the shadow; the socket clips its corners while it turns (45° is ×1.41). */
+.brain-socket[data-task=rotate] { overflow:hidden }
+.brain-socket > .turn-ghost, .turn-ghost { position:absolute; inset:7%; width:86%; height:86%; transform:rotate(var(--turn)); opacity:.75 }
+.app:not([data-reduced]) .turn-ghost { animation:turn-ghost 2.8s ease-in-out infinite }
+@keyframes turn-ghost { 0%,18% { transform:none; opacity:.85 } 62%,84% { transform:rotate(var(--turn)); opacity:.75 } 100% { transform:rotate(var(--turn)); opacity:0 } }
+.turn-mark { position:absolute; top:3px; right:5px; width:1.1em; height:1.1em; display:grid; place-items:center; overflow:hidden; font:900 clamp(22px,5.5vmin,34px)/1 system-ui; color:#ffd54a; text-shadow:0 0 10px #ffb400; z-index:2 }
+.app:not([data-reduced]) .turn-mark { animation:turn-mark 2.8s linear infinite }
+@keyframes turn-mark { to { rotate:360deg } }
+/* かがみ: the half folds over the middle line once; the answers keep their side. */
+.fold-ghost { position:absolute; inset:7%; width:86%; height:86%; transform:scaleX(-1); opacity:.7 }
+.app:not([data-reduced]) .fold-ghost { animation:fold-ghost 1.8s ease-in-out .3s both }
+@keyframes fold-ghost { 0% { transform:none; opacity:.9 } 55% { transform:scaleX(-1); opacity:.9 } 100% { transform:scaleX(-1); opacity:.55 } }
+.mirror-axis { position:absolute; top:4%; bottom:4%; left:50%; border-left:3px dashed #ffffffb0; translate:-1.5px 0; z-index:1 }
+.half-frame { fill:none; stroke:#ffd54a99; stroke-width:3; stroke-dasharray:7 5 }
+
+/* ---------- 🚄 パターン: 1.3× cars, the small one never under 30 px; answers drawn at the same scale ---------- */
+.brain-track { gap:2px }
+.brain-car, .brain-choices .brain-car { --car:clamp(38px,min(12vw,9.5dvh),70px) }
+.brain-car.size-s, .brain-choices .brain-car.size-s { --car:clamp(30px,min(9vw,7.2dvh),52px) }
+.brain-car.size-l, .brain-choices .brain-car.size-l { --car:clamp(46px,min(14.5vw,11.5dvh),84px) }
+@media (orientation:landscape) {
+  .brain-car, .brain-choices .brain-car { --car:clamp(32px,min(6vw,14dvh),72px) }
+  .brain-car.size-s, .brain-choices .brain-car.size-s { --car:clamp(30px,min(4.4vw,10dvh),52px) }
+  .brain-car.size-l, .brain-choices .brain-car.size-l { --car:clamp(38px,min(7.2vw,17dvh),86px) }
+  .brain-socket { --size:clamp(76px,min(34dvh,18vw),190px) }
+  .compose-preview { --size:clamp(64px,min(28dvh,14vw),160px) }
+  .brain-choices .brain-option > svg { width:clamp(44px,18dvh,100px); height:clamp(44px,18dvh,100px) }
+}
+
+/* ---------- 📡 スキャン: the answers are the stage ---------- */
+.scan-choices .choice { min-height:clamp(60px,11dvh,116px) }
+.scan-train { --u:clamp(28px,min(12vw,8dvh),56px) }
+.scan-choices.rows .choice { min-height:clamp(50px,9.5dvh,92px) }
+/* The start line: ends lined up from the start (Lv1-2); gold once lined up on a hint (Lv3). */
+.scan-choices.rows .scan-option { box-shadow:inset 3px 0 0 #ffffff55 }
+.scan-choices.rows[data-offset]:not([data-aligned]) .scan-option { box-shadow:none }
+.scan-choices.rows[data-aligned] .scan-option { box-shadow:inset 4px 0 0 #ffd54a }
+.scan-choices.cols .choice { min-height:clamp(104px,22dvh,200px) }
+.scan-tower { --f:clamp(14px,min(4dvh,6vw),34px); width:56% }
+.scan-kaiju { font-size:calc(clamp(44px,min(13dvh,20vw),120px) * var(--scale)) }
+.scan-car { font-size:clamp(30px,min(7.6dvh,10.5vw),58px) }
+.scan-crate { font-size:clamp(28px,min(6.6dvh,10vw),50px) }
+.scan-choices.stack { width:min(100%,300px) }
+.scan-choices.stack .choice { min-height:clamp(48px,8.6dvh,80px) }
+.scan-emoji { font-size:clamp(38px,min(9dvh,14vw),72px) }
+.seesaw { --r:clamp(30px,min(8dvh,10vw),60px) }
+.seesaw-stage { padding-block:6px }
+/* まえ: one train — the real locomotive with its まえ flag, cars coupled behind it. */
+.scan-choices.train { gap:6px; padding-bottom:6px;
+  background:linear-gradient(#8aa0c8,#8aa0c8) 0 54%/100% 6px no-repeat, linear-gradient(#c9d6ee,#c9d6ee) 0 100%/100% 4px no-repeat }
+.scan-choices.train .choice { border-radius:12px; border-width:2px }
+.scan-loco { position:relative; display:grid; align-items:end; justify-items:center; min-width:0; align-self:stretch; padding-top:20px }
+.loco-art { width:100%; height:auto; max-height:clamp(40px,9dvh,90px); display:block }
+.scan-loco.facing-left .loco-art { transform:scaleX(-1) }
+.loco-body { fill:#f4f7ff; stroke:#9fb8e6; stroke-width:2 }
+.loco-window { fill:#1d4fa8 } .loco-pane { fill:#6fa3ff } .loco-stripe { fill:#2f6fe4 } .loco-wheel { fill:#1b1b26; stroke:#8aa0c8; stroke-width:2 }
+.loco-flag { position:absolute; top:0; left:50%; translate:-50% 0; padding:1px 7px; border-radius:7px; background:#e5484d; color:#fff;
+  font:900 clamp(12px,2.6dvh,16px)/1.25 system-ui; box-shadow:0 0 10px #ff5a5f99; white-space:nowrap }
+.scan-choices .nose-mark { display:none }
+/* となり / みぎ: Kaiser stands on the ground (not a button), the red hand beside him, never on his face. */
+.scan-kaiser { background:none; border:0; border-radius:0; align-self:end; padding-bottom:4px }
+.scan-kaiser::after { content:""; position:absolute; left:12%; right:12%; bottom:0; height:5px; border-radius:3px; background:#8aa0c8 }
+.kaiser-body { font-size:clamp(34px,min(8dvh,11vw),60px) }
+.kaiser-hand { right:auto; left:calc(50% + clamp(16px,min(4dvh,5.5vw),30px)); top:auto; bottom:4px; translate:0 0; font-size:clamp(16px,3.4dvh,24px) }
+.kaiser-point { right:0; bottom:auto; top:2px }
+@media (orientation:landscape) {
+  .scan-train { --u:clamp(22px,min(4.8vw,9.5dvh),54px) }
+  .scan-choices.cols .choice { min-height:clamp(92px,40dvh,240px) }
+  .scan-kaiju { font-size:calc(clamp(40px,min(24dvh,9.5vw),120px) * var(--scale)) }
+  .scan-car, .kaiser-body { font-size:clamp(26px,min(10dvh,5vw),58px) }
+  .loco-art { max-height:clamp(34px,14dvh,90px) }
+}
+
+/* Portrait battle: the HUD, then the question column; nothing else between. */
+/* Landscape: the battle grows on the left; the badge sits right above the answers on the right. */
+@media (orientation:landscape) {
+  .battle-mission:has(.scan-mission) { align-content:start; height:100%;
+    --battle-height:clamp(56px,calc(var(--play-height) - 156px),340px) }
+  .battle-mission:has(.scan-mission) > .battle-hud { position:absolute; left:0; top:0; width:calc((100% - var(--column-gap)) / 2) }
+  .scan-mission { height:100%; align-content:stretch }
+  .scan-mission .mission-body { grid-template-areas:"battle controls" "visual controls" "tools controls";
+    grid-template-rows:var(--battle-height) minmax(30px,1fr) auto; height:100%; align-items:stretch }
+  .scan-mission .mission-body::before { content:""; grid-area:battle }
+  .scan-mission .mission-controls { align-self:center; align-content:center }
+  .scan-mission .mission-tools { align-self:end }
+  .scan-mission .mission-tools .tap { min-height:48px }
+  /* The short feedback line (👀 / ⭐ +N) sits in the left column under the battle, never below the answers. */
+  .scan-mission:not(.mission-maze) .mission-body { position:relative }
+  .scan-mission:not(.mission-maze) .mission-feedback { position:absolute; left:0; top:calc(var(--battle-height) + 8px);
+    width:calc((100% - var(--column-gap)) / 2); text-align:center }
+  /* かたち / パターン: the stage on the left, the badge on top of the answers on the right. */
+  .brain-mission:not(.scan-mission) .mission-main, .brain-mission:not(.scan-mission) .mission-controls { display:contents }
+  .brain-mission:not(.scan-mission) .mission-body { grid-template-areas:"stage bar" "stage choices" "stage feedback" "tools feedback";
+    grid-template-rows:auto auto minmax(0,1fr) auto; align-content:center; align-items:center }
+  .brain-mission:not(.scan-mission) .question-bar { grid-area:bar }
+  .brain-mission:not(.scan-mission) .brain-stage { grid-area:stage; align-self:stretch }
+  .brain-mission:not(.scan-mission) .choices { grid-area:choices }
+  .brain-mission:not(.scan-mission) .mission-feedback { grid-area:feedback; align-self:start }
+  .brain-mission:not(.scan-mission) .mission-tools { grid-area:tools }
+}
+
+/* ---------- ⚡ メモリー: 3・2・1, the listening chips, big dots ---------- */
+.memory-count { display:grid; place-items:center; width:clamp(40px,8dvh,60px); aspect-ratio:1; border-radius:50%; background:#ffd54a; color:#0b1d42;
+  font:900 clamp(24px,5.4dvh,38px)/1 system-ui; box-shadow:0 0 16px #ffd54a }
+.app:not([data-reduced]) .memory-count { animation:memory-count .35s ease-out both }
+@keyframes memory-count { from { opacity:0; transform:scale(.4) } }
+.memory-chips { display:flex; gap:10px }
+.memory-chip { display:grid; place-items:center; width:clamp(40px,8dvh,60px); aspect-ratio:1; border-radius:12px; color:#fff; font:900 clamp(20px,4.4dvh,30px)/1 system-ui;
+  font-style:normal; box-shadow:inset 0 -4px 0 #0004, 0 0 14px #fff6; text-shadow:0 1px 2px #0007 }
+.memory-chip.c-red { background:#e5484d } .memory-chip.c-blue { background:#2f6fe4 }
+.memory-chip.c-yellow { background:#f0b400; color:#3a2a00; text-shadow:none } .memory-chip.c-purple { background:#8b4fe0 }
+.app:not([data-reduced]) .memory-chip { animation:memory-count .35s ease-out both }
+.memory-dots { gap:8px }
+.memory-dots i { width:clamp(18px,3.4dvh,26px); height:clamp(18px,3.4dvh,26px); border-width:3px }
+
+/* ---------- かず: 10 ＋ 6 ＝ ❓, 🎯10, bigger pods ---------- */
+.ten-panel { flex-wrap:wrap; row-gap:4px }
+.ten-panel .ten-op { color:#9ff3ff; font-size:24px; flex:none }
+.ten-part b { display:block; color:#ffdf96; font-size:20px; line-height:1.1 }
+.ten-sum { flex:1 0 100%; display:flex; align-items:center; justify-content:center; gap:10px }
+.sum-box { display:inline-grid; place-items:center; min-width:2.4em; padding:2px 12px; border-radius:14px; border:3px dashed #ffd54a;
+  color:#ffd54a; font:900 30px/1.15 system-ui; background:#0a1838 }
+.sum-box[data-solved] { border-style:solid; border-color:#4dffc3; color:#eafff6; background:#14695a; box-shadow:0 0 18px #4dffc3 }
+.app:not([data-reduced]) .sum-box:not([data-solved]) { animation:slot 1.1s ease-in-out infinite alternate }
+.complement-panel { flex-wrap:nowrap }
+.ten-goal { display:grid; place-items:center; flex:none; padding:4px 8px; border-radius:14px; background:#30251c; border:2px solid #eab652; color:#ffdf96;
+  font:900 22px/1.1 system-ui }
+.ten-goal span { font-size:26px }
+.choices.pods .frame { width:min(100%,300px) }
+@media (orientation:portrait) and (min-height:700px) {
+  .choices.pods { grid-template-columns:minmax(0,1fr); gap:6px }
+  .choices.pods .choice { min-height:0; padding-block:6px }
+  .choices.pods .frame { width:min(100%,280px,25dvh) }
+  .choices.pods .core-row { padding:4px; gap:4px }
+  .mission-pods .number-display { min-height:70px; font-size:56px }
+}
+@media (orientation:landscape) and (max-height:500px) {
+  .ten-panel .ten-op { font-size:20px }
+  .ten-part b { font-size:16px }
+  .sum-box { font-size:24px; padding:0 10px }
+  .ten-goal { font-size:16px; padding:2px 6px } .ten-goal span { font-size:20px }
+}
+
+/* ---------- 🚄 ことば: the next car glows gold and is big ---------- */
+.rail { gap:6px; flex-wrap:nowrap }
+.car { width:clamp(50px,14vw,66px); aspect-ratio:1; font-size:clamp(24px,7vw,32px) }
+.car.next { border:3px dashed #ffd54a; color:#ffd54a; box-shadow:0 0 14px #ffd54a88; min-width:56px; font-weight:900 }
+.app:not([data-reduced]) .car.next { animation:slot 1s ease-in-out infinite alternate }
+@media (orientation:landscape) { .car { width:clamp(56px,7.4vw,66px); font-size:clamp(22px,3.4vw,30px) } }
+
+/* ---------- 🌀 シンカレール・めいろ ---------- */
+.battle-mission:has(.mission-maze) { height:100%; min-height:0; grid-template-rows:auto minmax(0,1fr) }
+.mission-maze { height:100%; min-height:0; grid-template-rows:minmax(0,1fr); gap:0 }
+.mission-maze .mission-body { height:100%; min-height:0; grid-template-rows:minmax(0,1fr) auto; gap:6px }
+.mission-maze .mission-controls { height:100%; min-height:0; grid-template-rows:auto minmax(0,1fr) auto; gap:6px }
+.maze-wrap { min-height:0; min-width:0; display:grid; place-items:center; border-radius:18px; overflow:hidden;
+  background:radial-gradient(120% 90% at 50% 0%,#17306b,#0a1838 75%); border:2px solid #2c5a9b }
+.maze-board { display:block; width:100%; height:100%; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; cursor:pointer }
+.mission-maze[data-drag] .maze-board { cursor:grabbing }
+.maze-road { stroke:#24467f; stroke-linecap:round }
+.maze-centre { stroke:#7ea7ea; stroke-width:3; stroke-dasharray:4 10; opacity:.55 }
+.maze-shortcut { stroke:#2a3557; stroke-linecap:round }
+.maze-emoji { text-anchor:middle; pointer-events:none }
+.maze-label { text-anchor:middle; font:900 15px system-ui; fill:#9fb4dc; pointer-events:none }
+.maze-label.goal { fill:#ffd54a }
+.maze-num circle { fill:#ffd166; stroke:#fff; stroke-width:3 }
+.maze-num text { text-anchor:middle; font-weight:900; fill:#3b2400 }
+.maze-num[data-done] circle { fill:#2f9e5c } .maze-num[data-done] text { fill:#fff }
+.core-glow { fill:#ffd54a33; stroke:#ffd54a; stroke-width:3 }
+.gate-ring { fill:#4dffc322; stroke:#4dffc3; stroke-width:4 }
+.maze-gate.locked .gate-ring { fill:#8aa0c822; stroke:#8aa0c8; stroke-dasharray:8 6 }
+.maze-ring { fill:#ffd54a1a; stroke:#ffd54a; stroke-width:5; stroke-dasharray:12 8 }
+.maze-rings.soft .maze-ring { stroke-width:3; stroke-opacity:.5; fill:none }
+.maze-ring.hint, .maze-rings.soft .maze-ring.hint { stroke:#4dffc3; stroke-width:8; stroke-opacity:1; fill:#4dffc32a }
+.app:not([data-reduced]) .maze-ring { animation:maze-ring 1s ease-in-out infinite alternate; transform-box:fill-box; transform-origin:center }
+@keyframes maze-ring { to { transform:scale(1.12) } }
+.maze-rail-glow { fill:none; stroke:#47e3ff; stroke-width:26; stroke-linecap:round; stroke-linejoin:round; opacity:.55; pointer-events:none }
+.maze-rail { fill:none; stroke:#c9f8ff; stroke-width:9; stroke-linecap:round; stroke-linejoin:round; pointer-events:none }
+.maze-train { pointer-events:none; transition:transform .12s linear }
+.mission-maze[data-drag] .maze-train { transition:none }
+.train-halo { fill:#47e3ff29; stroke:#47e3ff99; stroke-width:3 }
+.app:not([data-reduced]) .maze-train[data-bump] text { animation:maze-bump .45s ease-out; transform-box:fill-box; transform-origin:center }
+@keyframes maze-bump { 20% { translate:-7px 0 } 40% { translate:6px 0 } 60% { translate:-4px 0 } 80% { translate:2px 0 } }
+.mission-maze.is-solved .maze-wrap { border-color:#4dffc3; box-shadow:0 0 18px #4dffc366 }
+.app:not([data-reduced]) .mission-maze.is-solved .gate-ring { animation:maze-gate .6s ease-out 2 }
+@keyframes maze-gate { 50% { stroke-width:14; stroke:#fff } }
+.maze-meter { display:flex; gap:6px; flex:none; font-size:.78em }
+.maze-meter span { display:inline-flex; align-items:baseline; gap:1px; padding:1px 6px; border-radius:999px; background:#0a1838; border:1px solid #2c5a9b; opacity:.75 }
+.maze-meter span[data-done] { opacity:1; border-color:#4dffc3; box-shadow:0 0 8px #4dffc388 }
+.maze-meter small { font-size:.7em }
+@media (orientation:landscape) {
+  .mission-maze .mission-controls { display:contents }
+  .mission-maze .mission-body { grid-template-areas:"battle board" "bar board" "feedback board" "tools board";
+    grid-template-rows:var(--battle-height) auto minmax(0,1fr) auto; height:100% }
+  .mission-maze .question-bar { grid-area:bar }
+  .mission-maze .maze-wrap { grid-area:board; height:100% }
+  .mission-maze .mission-feedback { grid-area:feedback; align-self:start }
+  .mission-maze .mission-tools { grid-area:tools }
+  .battle-mission:has(.mission-maze) { --battle-height:clamp(56px,calc(var(--play-height) - 170px),320px) }
+}
+/* v6.6: no radar strip — the seesaw is a plain picture. */
+.scan-stage::before { content:none }

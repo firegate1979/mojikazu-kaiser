@@ -7,9 +7,10 @@ import { createShape, type ShapeQuestion } from './shapes';
 import { createPattern, type PatternQuestion } from './patterns';
 import { createCompare, createOdd, createOrder, familyOf, type ScanQuestion } from './scan';
 import { createMemory, type MemoryQuestion } from './memory';
+import { createMaze, mazeVoices, type MazeQuestion } from './maze';
 import { brainLines } from '../audio/lines';
 
-export type BrainQuestion = ShapeQuestion | PatternQuestion | ScanQuestion | MemoryQuestion;
+export type BrainQuestion = ShapeQuestion | PatternQuestion | ScanQuestion | MemoryQuestion | MazeQuestion;
 export type BrainKind = BrainQuestion['kind'];
 
 type Game = {
@@ -24,17 +25,22 @@ export const brainGames: Record<BrainKind, Game> = {
   order: { create: createOrder, signature: q => q.kind === 'order' ? q.from : '' },
   odd: { create: createOdd, signature: q => q.kind === 'odd' ? (q.task === 'category' ? familyOf(q.items[q.value === '0' ? 1 : 0].slice(6)) ?? '' : q.task) : '' },
   memory: { create: createMemory, signature: q => q.kind === 'memory' ? q.task : '' },
+  maze: { create: createMaze, signature: q => q.kind === 'maze' ? `maze:${q.level}:${q.seed}` : '' },
 };
 export const brainKinds = Object.keys(brainGames) as BrainKind[];
 export const brainLabel = 'ひらめき';
 
-/** The ひらめき sub-menu: four games (📡 スキャン holds くらべる / なんばんめ / なかまはずれ). */
-export type BrainMenuId = 'shape' | 'pattern' | 'scan' | 'memory';
+/**
+ * The ひらめき sub-menu (📡 スキャン holds くらべる / なんばんめ / なかまはずれ). New games are one
+ * more entry here: the menu grid, おまかせ and the parents' page grow with it.
+ */
+export type BrainMenuId = 'shape' | 'pattern' | 'scan' | 'memory' | 'maze';
 export const brainMenu: Record<BrainMenuId, { icon: string; label: string; className: string; kinds: BrainKind[] }> = {
   shape: { icon: '🔷', label: 'かたち', className: 'blue', kinds: ['shape'] },
   pattern: { icon: '🚄', label: 'パターン', className: 'purple', kinds: ['pattern'] },
   scan: { icon: '📡', label: 'スキャン', className: 'green', kinds: ['compare', 'order', 'odd'] },
   memory: { icon: '⚡', label: 'メモリー', className: 'gold-lite', kinds: ['memory'] },
+  maze: { icon: '🌀', label: 'めいろ', className: 'teal', kinds: ['maze'] },
 };
 export const brainMenuIds = Object.keys(brainMenu) as BrainMenuId[];
 export const menuOf = (kind: BrainKind) => brainMenuIds.find(id => brainMenu[id].kinds.includes(kind))!;
@@ -45,7 +51,7 @@ export const brainKey = (q: BrainQuestion) => `${q.kind}:${q.level}`;
 
 /** Every line a question may say, for prefetching. */
 export const brainVoices = (q: BrainQuestion) =>
-  [q.voice, q.hint, q.win, brainLines.glow, ...(q.kind === 'memory' ? [q.go] : [])];
+  [q.voice, q.hint, q.win, brainLines.glow, ...(q.kind === 'memory' ? [q.go] : q.kind === 'maze' ? mazeVoices() : [])];
 
 /** Highest unlocked level: by route (ひかり=1, ごのせ=2, だくてん=2, うちゅう=3) or by mastery of the level below. */
 export function brainMaxLevel(kind: BrainKind, brain: LevelMap, line: number): Lv {
@@ -60,17 +66,19 @@ export function brainLevel(kind: BrainKind, brain: LevelMap, line: number, rng: 
 }
 
 /**
- * Patrol rotation: かたち and パターン twice, スキャン three times (one of each kind) and
- * メモリー twice in nine patrols, so the longer memory game comes about once in four or five.
+ * Patrol rotation (ten patrols): かたち and パターン twice, スキャン three times (one of each kind),
+ * and the slow games — メモリー twice and めいろ once — so a patrol stays short.
  */
-export const patrolCycle: BrainKind[] = ['shape', 'compare', 'memory', 'pattern', 'order', 'shape', 'memory', 'odd', 'pattern'];
+export const patrolCycle: BrainKind[] = ['shape', 'compare', 'memory', 'pattern', 'maze', 'order', 'shape', 'memory', 'odd', 'pattern'];
+/** Games that take 20–40 s: they keep their own share of the rotation and are never favoured. */
+export const slowKinds: readonly BrainKind[] = ['memory', 'maze'];
 /** The ひらめき game for a patrol slot: rotate through games, sometimes favouring the least practised. */
 export function pickBrain(brain: LevelMap, plays: number, rng: () => number, exclude: readonly BrainKind[] = []): BrainKind {
   const practice = (kind: BrainKind) => [1, 2, 3].reduce((sum, level) => sum + (brain[`${kind}:${level}`] ?? 0), 0);
   const roll = rng();
   if (roll < 0.3) {
-    // Never favour memory: it is the slow one and keeps its own share of the rotation.
-    const quick = brainKinds.filter(kind => kind !== 'memory' && !exclude.includes(kind));
+    // Never favour the slow games: they keep their own share of the rotation.
+    const quick = brainKinds.filter(kind => !slowKinds.includes(kind) && !exclude.includes(kind));
     if (quick.length) return [...quick].sort((a, b) => practice(a) - practice(b))[0];
   }
   for (let step = 0; step < patrolCycle.length; step++) {
@@ -79,11 +87,13 @@ export function pickBrain(brain: LevelMap, plays: number, rng: () => number, exc
   }
   return brainKinds[0];
 }
-/** おまかせ in the ひらめき lab: one of each of the four games, in a rotating order. */
+/**
+ * おまかせ in the ひらめき lab: four different menu games (a random スキャン kind for 📡),
+ * rotating through all of them so every game comes round.
+ */
 export function labMix(plays: number, rng: () => number): BrainKind[] {
-  const scan = brainMenu.scan.kinds[Math.floor(rng() * 3) % 3];
-  const four: BrainKind[] = ['shape', scan, 'pattern', 'memory'];
-  return Array.from({ length: 4 }, (_, i) => four[(plays + i) % 4]);
+  const games = brainMenuIds.map(id => brainMenu[id].kinds[Math.floor(rng() * brainMenu[id].kinds.length) % brainMenu[id].kinds.length]);
+  return Array.from({ length: 4 }, (_, i) => games[(plays + i) % games.length]);
 }
 /** 📡 スキャン mode: all three scan kinds, plus one more. */
 export function scanMix(plays: number, rng: () => number): BrainKind[] {

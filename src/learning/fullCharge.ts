@@ -15,6 +15,9 @@ export function answerEnergy(question: Question, first: boolean, elapsedMs: numb
     case 'memory':
       // `rewrites` counts 🔊 replays here: only a one-look clear is a full charge.
       return rewrites === 0 ? 4 : 2;
+    case 'maze':
+      // `rewrites` counts dead-end bumps and tap help: イッパツ・ルート! (traced, no bump) is a full charge.
+      return rewrites === 0 ? 4 : 2;
     default:
       return 4;
   }

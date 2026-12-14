@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { newSave, saveKey } from '../src/game/save';
+import { solveMaze } from './layout';
 
 import { stageIds } from '../src/game/stages';
 
@@ -47,9 +48,10 @@ async function start(page: Page, distance: number, reducedFx = false) {
 
   await step(page, 100);
 }
-const brainKinds = ['shape', 'pattern', 'compare', 'order', 'odd', 'memory'];
+const brainKinds = ['shape', 'pattern', 'compare', 'order', 'odd', 'memory', 'maze'];
 // The right answer of a ひらめき question; ⚡ メモリー first plays its flash on the paused clock.
 async function solveBrain(page: Page, q: Locator) {
+  if (await q.getAttribute('data-screen') === 'maze') return solveMaze(q, ms => step(page, ms));
   if (await q.getAttribute('data-screen') === 'memory') {
     for (let t = 0; t < 15000 && await q.getAttribute('data-phase') !== 'input'; t += 500) await step(page, 500);
     for (const n of [1, 2, 3]) {
@@ -105,7 +107,7 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
     await expect(canvas).toHaveAttribute('data-renderer',/webgl|bloom/);
   };
   const stats = () => page.evaluate(() => Reflect.get(window,'stats'));
-  await expect(page.locator('.version')).toHaveText('3D v6.5');
+  await expect(page.locator('.version')).toHaveText('3D v6.7');
   await page.screenshot({path:info.outputPath('home.png'),scale:'css'});
   await layout(page,'.stage-picker,.home-hero canvas,.home-actions .patrol,.home-actions .menu-grid .tap');
   const ids = [...stageIds,'dark-orbit'];
@@ -250,7 +252,7 @@ test('Published bundle and ocean patrol', async ({page},info) => {
   expect(js.status()).toBe(200);
   console.log(info.project.name, js.url(), js.status());
   await press(page.locator('.launch'));
-  await expect(page.locator('.version')).toHaveText('3D v6.5');
+  await expect(page.locator('.version')).toHaveText('3D v6.7');
   await page.locator('.stage-picker button').nth(2).tap();
   await press(page.locator('.patrol'));
   const canvas = page.locator('.battle-3d');

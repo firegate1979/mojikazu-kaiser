@@ -1,7 +1,7 @@
 import { StagePicker } from './ui/StagePicker';
 import { stageFor, places, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { sound } from './audio/sound';
 import { brainKey, createMission, isBrain, numberFeedback, ranks, type Mode, type Question } from './learning/curriculum';
 import { brainLabel, brainMenu, brainMenuIds, brainVoices, isBrainKind, menuOf } from './learning/brain';
@@ -312,7 +312,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v6.5</small>
+        <small className="version">3D v6.7</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
@@ -326,7 +326,7 @@ export default function App() {
       </section>}
       {screen === 'brain' && <section className="stack" data-screen="brain">
         <Tap className="gold full" onClick={() => start('brain')}>🎲 おまかせ</Tap>
-        <div className="menu-grid brain-grid">
+        <div className="menu-grid brain-grid" data-count={brainMenuIds.length} style={{ '--games': brainMenuIds.length } as CSSProperties}>
           {brainMenuIds.map(id => <Tap key={id} className={brainMenu[id].className} onClick={() => start(id === 'scan' ? 'scan' : brainMenu[id].kinds[0])}>
             <span>{brainMenu[id].icon}</span>{brainMenu[id].label}
           </Tap>)}

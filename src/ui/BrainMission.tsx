@@ -1,5 +1,5 @@
-// 🔷 ひらめき questions inside the battle: no words on screen, only big shapes,
-// coloured cars with marks, motion and the recorded voice. Same contract as Mission:
+// 🔷 ひらめき questions inside the battle: big shapes, coloured cars with marks, motion,
+// the recorded voice and (v6.6) a pictogram badge per task. Same contract as Mission:
 // onSolve(first, energy) drives the 3D combo and barrier, onMiss() the auto shield.
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { answerEnergy } from '../learning/fullCharge';
@@ -10,6 +10,8 @@ import { parsePart, partTransform, shapeDefs, type ShapeQuestion } from '../lear
 import { parseCar, type PatternQuestion } from '../learning/patterns';
 import { HapticButton } from './HapticButton';
 import { MemoryMission } from './MemoryMission';
+import { MazeMission } from './MazeMission';
+import { QBadge } from './QBadge';
 import { ScanChoices, ScanStage } from './ScanViews';
 
 type Props = {
@@ -21,14 +23,19 @@ type Props = {
 // Option tints: the shape is the cue, colour only tells the buttons apart.
 const tints = ['#ffd54a', '#4dc3ff', '#ff9d2e', '#b69cff', '#59e0a0', '#ff7fa8'];
 
-export function ShapeArt({ part, fill, ghost, shadow, centre, className, style }: {
-  part: string; fill?: string; ghost?: boolean; shadow?: boolean; centre?: boolean; className?: string; style?: CSSProperties;
+/**
+ * One part in a 100×100 box. `centre` slides a half to the middle; `frame` keeps a half where
+ * it belongs and draws the missing half as a dashed outline (かがみ answers).
+ */
+export function ShapeArt({ part, fill, ghost, shadow, centre, frame, className, style }: {
+  part: string; fill?: string; ghost?: boolean; shadow?: boolean; centre?: boolean; frame?: boolean; className?: string; style?: CSSProperties;
 }) {
   const clip = useId().replace(/:/g, '');
   const p = parsePart(part);
   const transform = partTransform(p, centre);
   return <svg viewBox="0 0 100 100" aria-hidden="true" className={className} style={style}>
     {p.half && <defs><clipPath id={clip}><rect x={p.half === 'L' ? 0 : 50} y="0" width="50" height="100"/></clipPath></defs>}
+    {frame && p.half && <rect className="half-frame" x={p.half === 'L' ? 52 : 4} y="5" width="44" height="90" rx="8"/>}
     <g transform={transform}>
       <path d={shapeDefs[p.shape].d} clipPath={p.half ? `url(#${clip})` : undefined} fillRule="evenodd"
         className={shadow ? 'shape-shadow' : ghost ? 'shape-ghost' : 'shape-solid'} fill={shadow || ghost ? undefined : fill}/>
@@ -46,37 +53,50 @@ export function CarArt({ car, slot, className, style }: { car?: string; slot?: b
   </span>;
 }
 
+/**
+ * The question itself, moving from the start (v6.6): がったい pieces slide together and apart,
+ * the まわす ghost turns 0° → 90° over the shadow, and the かがみ half folds over once.
+ * With reduced effects each stays as its last frame.
+ */
 function ShapeStage({ q, hint, tried, picked, solved }: {
   q: ShapeQuestion; hint: number; tried: string | undefined; picked: string | undefined; solved: boolean;
 }) {
   const tint = picked ? tints[q.options.indexOf(picked) % tints.length] : tints[0];
   const corners = q.task === 'silhouette' ? shapeDefs[parsePart(q.target).shape].corners : [];
+  const turn = { '--turn': parsePart(q.target).turn + 'deg' } as CSSProperties;
   const socket = <div className="brain-socket" data-filled={solved || undefined} data-task={q.task}>
     {q.task === 'compose'
       ? solved
         ? <>{q.pieces!.map((piece, i) => <ShapeArt key={piece} part={piece} fill={tints[i + 2]} className="snap"/>)}</>
         : hint > 0
           ? <>{q.pieces!.map((piece, i) => <ShapeArt key={piece + hint} part={piece} fill={tints[i + 2]} className={'join join-' + i}/>)}</>
-          : <b className="socket-mark">？</b>
+          : <b className="socket-mark">❓</b>
       : <>
         {q.task === 'mirror'
-          ? <><ShapeArt part={q.target} fill={tints[4]}/><span className="half-slot"/></>
+          ? <><ShapeArt part={q.target} fill={tints[4]}/><span className="half-slot"/>
+            {!solved && <ShapeArt key={'fold' + hint} part={q.target} ghost className={hint > 0 ? 'flip-ghost' : 'fold-ghost'}/>}
+            <span className="mirror-axis" aria-hidden="true"/></>
           : <ShapeArt part={q.target} shadow/>}
+        {q.task === 'rotate' && !solved && <>
+          <ShapeArt key={'turn' + hint} part={hint > 0 && tried ? tried : q.value} ghost className={hint > 0 ? 'spin-ghost' : 'turn-ghost'} style={turn}/>
+          <b className="turn-mark" aria-hidden="true">↻</b>
+        </>}
         {hint > 0 && q.task === 'silhouette' && <svg viewBox="0 0 100 100" className="corner-dots" aria-hidden="true" key={hint}>
           {corners.length ? corners.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="6" style={{ animationDelay: i * 0.28 + 's' }}/>)
             : <path d={shapeDefs[parsePart(q.target).shape].d} className="outline-glow"/>}
         </svg>}
-        {hint > 0 && q.task === 'rotate' && tried && <ShapeArt key={tried + hint} part={tried} ghost className="spin-ghost"
-          style={{ '--turn': parsePart(q.target).turn + 'deg' } as CSSProperties}/>}
-        {hint > 0 && q.task === 'mirror' && <ShapeArt key={hint} part={q.target} ghost className="flip-ghost"/>}
         {solved && picked && <ShapeArt part={q.task === 'rotate' ? q.target : picked} fill={tint} className="snap"/>}
       </>}
   </div>;
-  return <div className="brain-stage shape-stage">
+  return <div className="brain-stage shape-stage" data-task={q.task}>
     {q.task === 'compose'
-      ? <div className="brain-pieces">
-        <ShapeArt part={q.pieces![0]} fill={tints[2]}/><b>＋</b><ShapeArt part={q.pieces![1]} fill={tints[3]}/><b>＝</b>
-      </div>
+      ? <>
+        <div className="compose-preview" data-axis={q.axis} aria-hidden="true">
+          <ShapeArt part={q.pieces![0]} fill={tints[2]} className="merge merge-0"/>
+          <ShapeArt part={q.pieces![1]} fill={tints[3]} className="merge merge-1"/>
+        </div>
+        <b className="compose-arrow" aria-hidden="true">➡</b>
+      </>
       : <span className="socket-robo" aria-hidden="true">🤖</span>}
     {socket}
   </div>;
@@ -100,20 +120,22 @@ function PatternStage({ q, hint, picked, solved }: { q: PatternQuestion; hint: n
 }
 
 export function BrainMission(props: Props) {
-  return props.question.kind === 'memory'
-    ? <MemoryMission {...props} question={props.question}/>
-    : <ChoiceMission {...props} question={props.question}/>;
+  const q = props.question;
+  return q.kind === 'memory' ? <MemoryMission {...props} question={q}/>
+    : q.kind === 'maze' ? <MazeMission {...props} question={q}/>
+    : <ChoiceMission {...props} question={q}/>;
 }
 
-const heading = { shape: '🔷', pattern: '🚄', compare: '📡', order: '📡', odd: '📡' } as const;
 const winSound = { shape: 'bigclank', pattern: 'connect', compare: 'flash', order: 'flash', odd: 'flash' } as const;
-const taskOf = (q: Exclude<BrainQuestion, { kind: 'memory' }>) =>
+type ChoiceQuestion = Exclude<BrainQuestion, { kind: 'memory' | 'maze' }>;
+const taskOf = (q: ChoiceQuestion) =>
   q.kind === 'shape' ? q.task : q.kind === 'pattern' ? q.rule : q.kind === 'compare' ? q.axis : q.kind === 'order' ? q.from : q.task;
 
-function ChoiceMission({ question: q, onSolve, onMiss, reduced }: Props & { question: Exclude<BrainQuestion, { kind: 'memory' }> }) {
+function ChoiceMission({ question: q, onSolve, onMiss, reduced }: Props & { question: ChoiceQuestion }) {
   const miss = useRef(0);
   const done = useRef(false);
   const readyAt = useRef(Infinity);
+  const said = useRef(q.voice);
   const [locked, setLocked] = useState(true);
   const [wrong, setWrong] = useState<string[]>([]);
   const [picked, setPicked] = useState<string>();
@@ -144,28 +166,34 @@ function ChoiceMission({ question: q, onSolve, onMiss, reduced }: Props & { ques
     onMiss();
     setWrong(previous => [...previous, option]);
     sound.effect('hint');
-    // First miss: a moving hint and its voice. Second miss: the answer glows.
-    sound.say(miss.current >= 2 ? brainLines.glow : q.hint);
+    // First miss: a moving hint and its voice (the mirrored part has its own). Second miss: the answer glows.
+    const mirrored = q.kind === 'shape' && q.task === 'rotate' && option.endsWith('~m');
+    said.current = miss.current >= 2 ? brainLines.glow : mirrored ? brainLines.mirrored : q.hint;
+    sound.say(said.current);
   }
 
   const hint = Math.min(miss.current, 2);
   const glow = miss.current >= 2 && !solved;
   const tried = wrong.at(-1);
   const scan = q.kind !== 'shape' && q.kind !== 'pattern';
+  const badge = <div className="question-bar"><QBadge badge={q.badge}>
+    {solved && scan && <span className="lock-on" aria-hidden="true">🎯</span>}
+  </QBadge></div>;
+  const feedback = <div className="mission-feedback" role="status">{solved ? `⭐ +${bonus}` : hint ? '👀' : ''}</div>;
   return <section className={`mission brain-mission mission-${q.kind} ${scan ? 'scan-mission' : ''} ${solved ? 'is-solved' : ''}`} data-screen={q.kind}
     data-task={taskOf(q)} data-level={q.level} data-hint={hint || undefined} data-reduced={reduced || undefined}>
     <div className="mission-body">
-      <div className="mission-main">
-        <div className="question-bar"><h1>{heading[q.kind]} ？</h1></div>
+      {!scan && <div className="mission-main">
+        {badge}
         {q.kind === 'shape'
           ? <ShapeStage q={q} hint={hint} tried={tried} picked={picked} solved={solved}/>
-          : q.kind === 'pattern' ? <PatternStage q={q} hint={hint} picked={picked} solved={solved}/>
-          : <ScanStage q={q} hint={hint} solved={solved}/>}
-      </div>
+          : <PatternStage q={q} hint={hint} picked={picked} solved={solved}/>}
+      </div>}
       <div className="mission-controls">
-        {q.kind !== 'shape' && q.kind !== 'pattern'
-          ? <ScanChoices q={q} hint={hint} solved={solved} glow={glow} wrong={wrong} locked={locked} choose={choose}/>
-          : <div className="choices three brain-choices">
+        {scan
+          ? <>{badge}<ScanStage q={q} hint={hint} solved={solved}/>
+            <ScanChoices q={q} hint={hint} solved={solved} glow={glow} wrong={wrong} locked={locked} choose={choose}/></>
+          : <div className="choices three brain-choices" data-task={q.kind === 'shape' ? q.task : undefined}>
           {q.options.map((option, i) => {
             const correct = option === q.value;
             return <HapticButton key={option} label={`こたえ ${i + 1}`}
@@ -173,17 +201,17 @@ function ChoiceMission({ question: q, onSolve, onMiss, reduced }: Props & { ques
               disabled={locked || solved || wrong.includes(option)} onClick={() => choose(option)}>
               <span data-option={option} data-correct={correct || undefined} className="brain-option">
                 {q.kind === 'shape'
-                  ? <ShapeArt part={option} fill={tints[i % tints.length]} centre/>
+                  ? <ShapeArt part={option} fill={tints[i % tints.length]} centre={q.task !== 'mirror'} frame={q.task === 'mirror'}/>
                   : <CarArt car={option}/>}
               </span>
             </HapticButton>;
           })}
         </div>}
-        <div className="mission-feedback" role="status">{solved ? `⭐ +${bonus}` : hint ? '👀' : ''}</div>
+        {feedback}
       </div>
       <div className="mission-tools">
         <HapticButton className="replay full" label="きく" disabled={solved}
-          onClick={() => sound.say(miss.current ? (miss.current >= 2 ? brainLines.glow : q.hint) : q.voice)}>🔊</HapticButton>
+          onClick={() => sound.say(miss.current ? said.current : q.voice)}>🔊</HapticButton>
       </div>
     </div>
   </section>;

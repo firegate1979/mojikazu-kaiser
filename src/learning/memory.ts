@@ -3,7 +3,7 @@
 //   heard  Lv2 "あかと あおを おしてね！": two of four colour panels, from the voice alone
 //   order  Lv3 3×3, 3 panels one after another (0.7 s each), tapped in the same order
 import { brainLines, lines } from '../audio/lines';
-import type { Base, Lv } from './brainTypes';
+import type { Badge, Base, Lv } from './brainTypes';
 import { carColors, colorIds, type CarColor } from './patterns';
 
 export type MemoryTask = 'place' | 'heard' | 'order';
@@ -21,7 +21,13 @@ export type MemoryQuestion = Base & {
   options: string[]; value: string;
   /** Said when the panels can be tapped. */
   go: string;
-  hint: string; win: string;
+  hint: string; win: string; badge: Badge;
+};
+/** v6.6: 👀 look, 👂 listen and 1→2→3 order each have their own badge. */
+export const memoryBadge: Record<MemoryTask, Badge> = {
+  place: { icon: '👀', text: 'みて おぼえよう' },
+  heard: { icon: '👂', text: 'きいて おぼえよう' },
+  order: { icon: '👀', text: 'じゅんばん 1→2→3' },
 };
 
 function shuffle<T>(items: readonly T[], rng: () => number): T[] {
@@ -39,7 +45,7 @@ export const slowFactor = 1.3;
 export function createMemory(level: Lv, rng: () => number, avoid: ReadonlySet<string> = new Set()): MemoryQuestion {
   const task: MemoryTask = level === 1 ? 'place' : level === 3 ? 'order'
     : avoid.has('heard') ? 'place' : avoid.has('place') ? 'heard' : rng() < 0.5 ? 'heard' : 'place';
-  const base = { kind: 'memory' as const, level, task, prompt: '⚡', win: brainLines.memoryWin };
+  const base = { kind: 'memory' as const, level, task, prompt: '⚡', badge: memoryBadge[task], win: brainLines.memoryWin };
   if (task === 'heard') {
     const colors = shuffle(colorIds, rng) as CarColor[];
     const [a, b] = shuffle(panels(4), rng);

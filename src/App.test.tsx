@@ -354,12 +354,12 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v6.5');
+    expect(container.textContent).toContain('3D v6.7');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
     expect([...container.querySelectorAll('[data-screen="brain"] button')].map(b => b.textContent))
-      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー']);
+      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー','🌀めいろ']);
     click('かたち');
     for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
     const save = readSave();
@@ -420,10 +420,12 @@ describe('🔷 ひらめき', () => {
     expect(radar.querySelector('.radar-shape')!.getAttribute('points')!.split(' ')).toHaveLength(5);
     expect(radar.querySelectorAll('line')).toHaveLength(5);
     expect([...radar.querySelectorAll('text')].map(t => t.textContent!.replace(/\d+%/, '')))
-      .toEqual(['かず', 'もじ', 'かたち', 'きそく', 'スキャン・きおく']);
-    expect(radar.getAttribute('aria-label')).toBe('5分野のバランス：かず 23%、もじ 2%、かたち 33%、きそく 17%、スキャン・きおく 13%');
+      .toEqual(['かず', 'もじ', 'かたち・めいろ', 'きそく', 'スキャン・きおく']);
+    // かたち and 🌀 めいろ share the space axis (v6.7).
+    expect(radar.getAttribute('aria-label')).toBe('5分野のバランス：かず 23%、もじ 2%、かたち・めいろ 17%、きそく 17%、スキャン・きおく 13%');
     const bars = [...panel.querySelectorAll('.balance-bar')].map(bar => bar.textContent);
-    expect(bars.slice(0, 5)).toEqual(['かず23%', 'もじ2%', 'かたち33%', 'きそく17%', 'スキャン・きおく13%']);
+    expect(bars.slice(0, 5)).toEqual(['かず23%', 'もじ2%', 'かたち・めいろ17%', 'きそく17%', 'スキャン・きおく13%']);
+    expect(bars).toContain('めいろ—0 / 0');
     expect(bars).toContain('かたち75%3 / 4');
     expect(bars).toContain('きおく（メモリー）50%1 / 2');
     expect(bars).toContain('なかまはずれ—0 / 0');

@@ -83,7 +83,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await page.goto(process.env.KAISER_URL ?? '/');
   await q('.launch').tap();
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v6.5');
+  await expect(q('.version')).toHaveText('3D v6.7');
   await press(q('.menu-grid .tap').first());
   await hear('numbers: question');
   await answer('count');

@@ -74,6 +74,8 @@ export function spokenTexts(): string[] {
   for (const n of range(1, 4)) add(lines.counting(n), lines.nthWin(n));
   // ⚡ きいて おぼえる: every ordered pair of the four panel colours.
   for (const a of colorIds) for (const b of colorIds) if (a !== b) add(lines.heard(carColors[a].name, carColors[b].name));
+  // 🌀 めいろ: ①②③ stops.
+  for (const n of range(1, 3)) add(lines.mazeFirst(n), lines.mazeCleared(n));
   for (const unit of rhythmUnits()) add(lines.rhythm(unit));
   add(lines.rhythm(Object.values(sizeNames)));
   return out;

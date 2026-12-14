@@ -61,6 +61,9 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
     await expect(q).toBeVisible();
     await verifyLayout(page,kind);
     if (i<2) await shot(kind);
+    // v6.6: 10 ＋ 6 ＝ ❓ and the 🎯10 target.
+    if (kind==='teens') await expect(q.locator('.ten-sum .sum-box')).toHaveText('❓');
+    if (kind==='complement') await expect(q.locator('.ten-goal')).toContainText('10');
     if (isBrainKind(kind)) {
       await solveBrain(q);
       await expect(page.getByLabel('バリア のこり '+(4-i)+'まい')).toBeVisible();
@@ -221,7 +224,13 @@ async function readFrame(locator: Locator) {
 async function finishWords(page: Page, checkLayout = false) {
   for (let i = 0; i < 4; i++) {
     await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'question');
-    if (checkLayout) await verifyLayout(page, 'word');
+    if (checkLayout) {
+      await verifyLayout(page, 'word');
+      // v6.6: the next empty car glows gold and is at least 56 px.
+      const next = screen(page, 'word').locator('.car.next');
+      await expect(next).toHaveCount(1);
+      expect((await next.boundingBox())!.width).toBeGreaterThanOrEqual(55.5);
+    }
     const word = (await screen(page, 'word').locator('.word-display').getAttribute('aria-label'))!;
     for (const char of word) {
       await pressAnswer(screen(page, 'word').locator(`.choice[aria-label="${char}"], .choice:has(input[aria-label="${char}"])`));
@@ -349,6 +358,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
       await pressAnswer(mission.locator(`.choice[aria-label="${answer}"], .choice:has(input[aria-label="${answer}"])`));
     } else if (kind === 'pods') {
       const answer = Number(await mission.locator('.number-display').textContent());
+      await expect(mission.locator('.q-badge')).toContainText(new RegExp(String(answer) + '\\s*は どれ？'));
       const options = mission.locator('.choice');
       for (let i = 0; i < await options.count(); i++) {
         const option = options.nth(i);
@@ -371,6 +381,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await verifyLayout(page, 'letters');
   await tap(page, 'よむ');
   await verifyLayout(page, 'read');
+  await expect(screen(page, 'read').locator('.choice-icon')).toHaveCount(0);
   const glyph = await screen(page, 'read').locator('.letter-display strong').textContent();
   await pressAnswer(screen(page, 'read').locator(`.choice[aria-label="${glyph}"], .choice:has(input[aria-label="${glyph}"])`));
   await expect(screen(page, 'read').getByRole('status')).toContainText('⭐');
@@ -1112,10 +1123,35 @@ test('3D 全経路30周で描画資源を解放', async ({page}, info) => {
       for (let i = 0; i < 4; i++) {
         await wait('.battle-barriers[aria-label="バリア のこり ' + (4 - i) + 'まい"]');
         await wait('.battle-hud[data-phase="question"]');
-        await wait('.mission:not(.is-solved) .choice:enabled, .mission-memory:not(.is-solved)[data-phase="input"]');
+        await wait('.mission:not(.is-solved) .choice:enabled, .mission-memory:not(.is-solved)[data-phase="input"], .mission-maze:not(.is-solved) .maze-board');
         const q = document.querySelector<HTMLElement>('.mission:not(.is-solved)')!;
         const kind = q.dataset.screen!;
-        if (kind === 'memory') {
+        if (kind === 'maze') {
+          // 🌀 Tap the route cell by cell (start → ⚡ / ① ② ③ → goal), each tap one ride.
+          const svg = q.querySelector<SVGSVGElement>('svg.maze-board')!;
+          const adj = JSON.parse(svg.dataset.adj!) as number[][];
+          const items = Object.entries(JSON.parse(svg.dataset.items!) as Record<string, { t: string; n?: number }>);
+          const path = (from: number, to: number) => {
+            const prev = new Map([[from, -1]]), queue = [from];
+            while (queue.length) { const c = queue.shift()!; for (const v of adj[c]) if (!prev.has(v)) { prev.set(v, c); queue.push(v); } }
+            const out = [to];
+            while (out[0] !== from) out.unshift(prev.get(out[0])!);
+            return out;
+          };
+          const stops = [...items.filter(([, i]) => i.t === 'core').map(([c]) => +c),
+            ...items.filter(([, i]) => i.t === 'num').sort((a, b) => a[1].n! - b[1].n!).map(([c]) => +c), +svg.dataset.goal!];
+          let cur = Number(q.dataset.cell);
+          const route: number[] = [];
+          for (const stop of stops) { route.push(...path(cur, stop).slice(1)); cur = stop; }
+          const cols = Number(svg.dataset.cols);
+          for (const cell of route) {
+            while (q.dataset.busy) await new Promise(requestAnimationFrame);
+            const p = new DOMPoint((cell % cols) * 100 + 50, Math.floor(cell / cols) * 100 + 50).matrixTransform(svg.getScreenCTM()!);
+            for (const type of ['pointerdown', 'pointerup']) svg.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true,
+              clientX: p.x, clientY: p.y, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0 }));
+            await new Promise(requestAnimationFrame);
+          }
+        } else if (kind === 'memory') {
           const lit = Array.from(q.querySelectorAll<HTMLElement>('[data-order]')).sort((a, b) => Number(a.dataset.order) - Number(b.dataset.order));
           for (const face of lit) face.closest<HTMLElement>('.memory-panel')!.click();
         } else if (['shape', 'pattern', 'compare', 'order', 'odd'].includes(kind)) {
@@ -1339,7 +1375,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v6.5');
+    await expect(page.locator('.version')).toHaveText('3D v6.7');
     await check('home','.home-hero canvas');
     await tap(page,'しゅつどう');
     await check('battle','.battle-3d');
