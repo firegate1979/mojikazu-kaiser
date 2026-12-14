@@ -30,14 +30,14 @@ test('collection, all equipment, rival, complement and teens fit', async ({page}
     expect.soft(issues,selector).toEqual([]);
   };
   await click('.launch');
-  await click('.menu-grid .tap',4);
+  await click('.menu-grid .tap',5);
   await inspect('.book-card');
   await click('.book-card',5);
   await expect(page.locator('.zukan-3d')).toHaveAttribute('data-emblem','◆');
   await inspect('.zukan button');
   await click('.zukan-close');
   await click('.back');
-  await click('.menu-grid .tap',3);
+  await click('.menu-grid .tap',4);
   for (let i=0;i<6;i++) {
     await click('.category-grid .tap',i);
     await inspect('.part-grid .tap');

@@ -4,6 +4,7 @@ import App from './App';
 import './style.css';
 import './journey.css';
 import './simple.css';
+import './brain.css';
 
 createRoot(document.getElementById('root')!).render(<App/>);
 

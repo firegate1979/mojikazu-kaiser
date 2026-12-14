@@ -80,7 +80,7 @@ async function layout(page: Page, selector: string) {
   expect(bad).toEqual([]);
 }
 
-test('3D v6.2 全カード・対峙・ライバル決戦', async ({ page }, info) => {
+test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info) => {
   test.setTimeout(180000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -88,7 +88,7 @@ test('3D v6.2 全カード・対峙・ライバル決戦', async ({ page }, info
     if (m.text().includes('3D renderer restart') || m.type() === 'error') errors.push(m.text());
   });
   await start(page, 49);
-  await expect(page.locator('.version')).toHaveText('3D v6.2');
+  await expect(page.locator('.version')).toHaveText('3D v6.4');
   const click = (selector: string) => press(page.locator(selector));
   await click('.map-link');
   await click('.route-map > .gold');
@@ -108,11 +108,23 @@ test('3D v6.2 全カード・対峙・ライバル決戦', async ({ page }, info
   await click('.map-link');
   await click('.rival');
   const gl = page.locator('.battle-3d');
-  for (const [i, kind] of ['complement', 'teens', 'read', 'word', 'count'].entries()) {
+  const kinds: string[] = [];
+  for (let i = 0; i < 5; i++) {
     await step(page, 300);
     await expect(gl).toHaveAttribute('data-enemy', '32');
     await layout(page, '.choice,.replay');
+    const kind = (await page.locator('.battle-mission .mission[data-screen]').getAttribute('data-screen'))!;
+    kinds.push(kind);
     const q = page.locator('.mission-' + kind);
+    if (kind === 'shape' || kind === 'pattern') {
+      await press(q.locator('.choice:has([data-correct])'));
+      await step(page, 70);
+      await step(page, 460);
+      await expect(gl).toHaveAttribute('data-cue', 'flinch');
+      await expect(gl).toHaveAttribute('data-barriers', String(4 - i));
+      await step(page, 280);
+      continue;
+    }
     const n = await q
       .locator('.core-row')
       .evaluateAll((rows) => rows.reduce((s, r) => s + Number(r.getAttribute('data-lit')), 0));
@@ -144,32 +156,40 @@ test('3D v6.2 全カード・対峙・ライバル決戦', async ({ page }, info
     await expect(gl).toHaveAttribute('data-barriers', String(4 - i));
     await step(page, 280);
   }
+  // Line 3 numbers and letters, one ひらめき and the boss scan as the fifth.
+  expect(kinds.slice(0, 2)).toEqual(['complement', 'teens']);
+  expect(kinds.filter((k) => k === 'shape' || k === 'pattern')).toHaveLength(2);
+  expect(['shape', 'pattern']).toContain(kinds[4]);
   await layout(page, '.beam-trigger');
   for (let i = 0; i < 5; i++) await click('.beam-trigger');
   await step(page, 1450);
-  for (const [ms, cue] of [
-    [80, 'down'],
-    [480, 'thud'],
-    [480, 'explode'],
-    [280, 'purify'],
-  ] as const) {
-    await step(page, ms);
-    await expect(gl).toHaveAttribute('data-cue', cue);
+  // The short knockout scene: down → thud → sparks → explode → purify.
+  const cues: string[] = [];
+  for (let t = 0; t < 2600 && cues.at(-1) !== 'purify'; t += 100) {
+    await step(page, 60);
+    const cue = (await gl.getAttribute('data-cue'))!;
+    if (cues.at(-1) !== cue) cues.push(cue);
   }
-  await step(page, 600);
+  expect(cues.filter((c) => ['down', 'thud', 'sparks', 'explode', 'purify'].includes(c))).toEqual(
+    ['down', 'thud', 'sparks', 'explode', 'purify']);
+  for (let t = 0; t < 3000 && !(await page.locator('.movie-skip .tap').count()); t += 100) await step(page, 60);
   await click('.movie-skip .tap');
   await step(page, 850);
   await expect(page.locator('.pilot')).toHaveAttribute('data-card', '32');
   await layout(page, '.pilot-pad .tap,.pilot-top .tap');
-  await step(page, 1900);
+  await expect(page.locator('.pilot')).toHaveAttribute('data-limit', '35');
+  // The rival's finishing beam unlocks at 24 s at the latest.
+  await step(page, 24000);
+  await expect(page.locator('.pilot')).toHaveAttribute('data-ready', 'true');
   for (let i = 0; i < 3; i++) await click('.pilot-pad .gold');
   await step(page, 1570);
   await step(page, 380);
   await expect(page.locator('.pilot')).toHaveAttribute('data-hp', '0');
-  await step(page, 3700);
+  await step(page, 2600);
   await expect(page.locator('.pilot-3d')).toHaveAttribute('data-cue', 'explode');
-  await step(page, 750);
-  await click('.pilot-top .tap');
+  // One kaiju: the knockout scene ends the battle by itself.
+  await step(page, 2300);
+  await step(page, 1000);
   await expect(page.locator('[data-screen=capsule]')).toBeVisible();
   await click('.back');
   const save = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), saveKey);

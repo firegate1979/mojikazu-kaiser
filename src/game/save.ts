@@ -33,7 +33,7 @@ export { dayKey } from './stages';
 export function newSave(): Save {
   return {
     seenStages: [], distance: 0, collected: [0], tests: 0, totalTests: 0, quick: {},
-    name: '', known: [...starterKana], focus: 'patrol', numbers: {}, read: {}, trace: {},
+    name: '', known: [...starterKana], focus: 'patrol', numbers: {}, read: {}, trace: {}, brain: {},
     sound: true, voice: true, bgmOn: true, seOn: true, bgm: 0.6, se: 0.8, playSettingsVersion: 2, limit: 0, day: dayKey(), stamps: 0, todayRuns: 0,
     eyeBreak: true, stampDays: 0, setPity: {}, plays: 0, energy: 0, capsuleGauge: 0, duplicateStreak: 0, stars: {}, reducedFx: false, owned: [...initialOwned], robot: { ...initialRobot }, cardCount: 1,
   };
@@ -84,7 +84,7 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save
       duplicateStreak: Math.min(4, nonnegativeInt(value.duplicateStreak)),
       stars: Object.fromEntries(owned.map(key => [key, Math.max(1, Math.min(4, nonnegativeInt(value.stars?.[key]))) as PartStars])),
       known: Array.isArray(value.known) ? value.known.filter(char => kana.includes(char)) : defaults.known,
-      numbers: value.numbers ?? {}, read: value.read ?? {}, trace: value.trace ?? {},
+      numbers: value.numbers ?? {}, read: value.read ?? {}, trace: value.trace ?? {}, brain: value.brain ?? {},
     });
   } catch {
     return newSave();

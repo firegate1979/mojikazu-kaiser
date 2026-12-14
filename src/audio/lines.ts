@@ -32,4 +32,35 @@ export const lines = {
   counted: (n: number, prompt: string) => `${numberNames[n]}！ ${prompt}`,
   read: (char: string, clue: string) => `「${char}」！ ${clue}の「${char}」は どれかな？`,
   word: (word: string) => `「${word}」を れんけつ しよう！`,
+  // ひらめき (brain) questions.
+  rhythm: (names: readonly string[]) => `${names.join('、')}！`,
+  bossScan: (voice: string) => `ボス かいせき！ ${voice}`,
+  label: (label: string) => `${label}！`,
 };
+
+// Fixed ひらめき sentences. Every value is recorded (see voiceLines.ts).
+export const brainLines = {
+  menu: 'ひらめきラボ！ すきな あそびを えらぼう！',
+  silhouette: 'ぴったり あう パーツは どれ？',
+  composeTriangle: 'さんかく ふたつで どれに なる？',
+  composeHalf: 'まる はんぶん ふたつで どれに なる？',
+  composeSquare: 'しかく ふたつで どれに なる？',
+  rotate: 'くるっと まわすと ぴったり はまるのは どれ？',
+  mirror: 'のこりの はんぶんは どれ？',
+  corners: 'おしい！ かどの かずを みてみよう！',
+  round: 'おしい！ かどが ない まるだよ！',
+  join: 'おしい！ ふたつを くっつけて みるよ！',
+  spin: 'おしい！ くるっと まわして みるよ！',
+  flip: 'おしい！ ぱたんと うらがえして みるよ！',
+  shapeWin: 'ガシャン！ そうちゃく かんりょう！',
+  next: 'つぎに つながる しゃりょうは どれ？',
+  hole: 'あいている ところに はいるのは どれ？',
+  trace: 'おしい！ ゆびで なぞって いっしょに いおう！',
+  grow: 'おしい！ だんだん おおきく なるね！',
+  turn: 'おしい！ くるくる まわって いるよ！',
+  patternWin: 'ガチャン！ れんけつ かんりょう！ はっしゃ オーライ！',
+  glow: 'ひかっている ものを タッチ！',
+  // Reward battle (Pilot).
+  ready: 'いまだ！ ビームで とどめだ！',
+  last: 'ラストチャンス！',
+} as const;

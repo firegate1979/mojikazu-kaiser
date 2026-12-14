@@ -1,6 +1,10 @@
 import { strokes } from './strokes';
 import { lines, numberNames } from '../audio/lines';
+import type { Base, LevelMap } from './brainTypes';
+import { brainGames, brainKinds, brainLevel, isBrainKind, pickBrain, type BrainKind, type BrainQuestion } from './brain';
 export { numberNames };
+export { brainKey, brainKinds, isBrain, type BrainKind, type BrainQuestion } from './brain';
+export type { LevelMap } from './brainTypes';
 
 export const kana = [...'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん'];
 export const voiced = [...'がばだびずぱごど'];
@@ -35,10 +39,9 @@ const pictures: Record<string, [string, string]> = {
 };
 export const picture = (char: string) => pictures[char] ?? ['✨', char];
 
-export type LevelMap = Record<string, number>;
-export type Mode = 'patrol' | 'numbers' | 'letters' | 'read' | 'word' | 'trace';
-type Base = { prompt: string; voice: string };
+export type Mode = 'patrol' | 'numbers' | 'letters' | 'read' | 'word' | 'trace' | 'brain' | BrainKind;
 export type Question =
+  | BrainQuestion
   | (Base & { constellation?: boolean; kind: 'count' | 'pods' | 'load'; value: number; options: number[]; skin: 'belt' | 'bit' | 'train' })
   | (Base & { kind: 'complement' | 'teens'; value: number; options: number[] })
   | (Base & { kind: 'read'; value: string; options: string[]; support: boolean })
@@ -48,6 +51,8 @@ export type Question =
 export type Profile = {
   name: string; known: string[]; focus: 'patrol' | 'numbers' | 'read' | 'trace';
   numbers: LevelMap; read: LevelMap; trace: LevelMap;
+  /** ひらめき mastery, `${kind}:${level}` → 0..2. Kept apart from numbers/read. */
+  brain: LevelMap;
 };
 
 export const frame = (n: number): [number, number] => [Math.min(n, 5), Math.max(n - 5, 0)];
@@ -72,17 +77,24 @@ export function availableRank(trace: LevelMap) {
 }
 
 export function createMission(mode: Mode, profile: Profile, plays: number, rng = Math.random, line = 0, boss = false): Question[] {
-  const kinds: Question['kind'][] = {
-    patrol: profile.focus === 'numbers' ? ['count','load','read','trace']
-      : profile.focus === 'read' ? ['count','pods','read','word']
-      : profile.focus === 'trace' ? ['count','load','trace','trace']
-      : ['count', plays % 2 ? 'pods' : 'load', 'read', 'trace'],
+  const brain = profile.brain ?? {};
+  // Every patrol carries one ひらめき question in the last slot (and the boss scan as the fifth).
+  const spark: BrainKind = mode === 'patrol' ? pickBrain(brain, plays, rng) : 'shape';
+  const games = (first: number) => Array.from({ length: 4 }, (_, i) => brainKinds[(first + i) % brainKinds.length]);
+  const plans: Record<Mode, Question['kind'][]> = {
+    patrol: profile.focus === 'numbers' ? ['count','load','read',spark]
+      : profile.focus === 'read' ? ['count','read','word',spark]
+      : profile.focus === 'trace' ? ['count','trace','trace',spark]
+      : plays % 2 ? ['count', plays % 4 === 1 ? 'pods' : 'load', 'read', spark] : ['count', 'read', 'trace', spark],
     numbers: ['count','pods','load',plays % 2 ? 'pods' : 'count'],
     letters: ['read','word','trace',plays % 2 ? 'word' : 'read'],
     read: ['read','read','read','read'],
     word: ['word','word','word','word'],
     trace: ['trace','trace','trace','trace'],
-  }[mode] as Question['kind'][];
+    brain: games(plays),
+    ...Object.fromEntries(brainKinds.map(kind => [kind, [kind, kind, kind, kind]])) as Record<BrainKind, BrainKind[]>,
+  };
+  const kinds = [...plans[mode]];
   if (line === 2 && mode === 'patrol' && profile.focus === 'patrol') {
     kinds[1] = plays % 3 === 2 ? 'load' : 'word';
   }
@@ -91,7 +103,8 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     kinds[1] = 'teens';
     if (mode === 'patrol' && profile.focus === 'patrol') kinds[2] = plays % 3 ? 'word' : 'read';
   }
-  if (boss) kinds.push(line === 2 ? 'word' : 'count');
+  const bossScan = boss && mode === 'patrol';
+  if (boss) kinds.push(bossScan ? pickBrain(brain, plays + 1, rng, kinds.filter(isBrainKind)) : line === 2 ? 'word' : 'count');
   const used = new Set<string>();
   const nameKana = [...new Set(profile.name)];
   const known = new Set(profile.known);
@@ -103,7 +116,14 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     used.add(String(value));
     return value;
   };
+  const brainUsed = new Set<string>();
   return kinds.map((kind, index): Question => {
+    if (isBrainKind(kind)) {
+      const game = brainGames[kind];
+      const question = game.create(brainLevel(kind, brain, line, rng), rng, brainUsed);
+      brainUsed.add(game.signature(question));
+      return bossScan && index === 4 ? { ...question, voice: lines.bossScan(question.voice) } : question;
+    }
     if (kind === 'complement' || kind === 'teens') {
       const ten = kind === 'complement';
       const pool = Array.from({ length: ten ? 9 : 10 }, (_, i) => i + (ten ? 1 : 11));

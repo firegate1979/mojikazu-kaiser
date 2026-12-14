@@ -174,7 +174,7 @@ test('全35パーツと7色を同じ照明・ポーズで描き分ける', async
   }, {key:saveKey,save});
   await page.goto('/');
   await page.locator('.launch').tap();
-  await page.locator('.menu-grid .tap').nth(3).tap();
+  await page.locator('.menu-grid .tap').nth(4).tap();
   const canvas = page.locator('.hangar-3d canvas[data-memory]');
   await expect(canvas).toBeVisible();
   const differences = await canvas.evaluate(async (element, counts) => {
@@ -229,7 +229,7 @@ test('Bloomの描画例外は同じWebGLキャンバスで復旧する', async (
   });
   await page.goto('/');
   await page.locator('.launch').tap();
-  await page.locator('.menu-grid .tap').nth(3).tap();
+  await page.locator('.menu-grid .tap').nth(4).tap();
   const canvas = page.locator('.hangar-3d canvas[data-injected]');
   await expect(canvas).toHaveAttribute('data-renderer','webgl',{timeout:15000});
   expect(await canvas.evaluate(async (el) => {
@@ -245,7 +245,7 @@ test('0×0の格納庫は表示サイズ確定後に初期化し、操縦中のW
   await page.goto('/');
   const hidden = await page.addStyleTag({content: '.hangar-3d canvas { display: none !important }'});
   await page.locator('.launch').tap();
-  await page.locator('.menu-grid .tap').nth(3).tap();
+  await page.locator('.menu-grid .tap').nth(4).tap();
   const canvas = page.locator('.hangar-3d canvas');
   await expect(canvas).toBeAttached();
   await canvas.evaluate(async () => {

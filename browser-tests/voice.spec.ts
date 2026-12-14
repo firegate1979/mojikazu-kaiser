@@ -82,7 +82,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await page.goto(process.env.KAISER_URL ?? '/');
   await q('.launch').tap();
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v6.2');
+  await expect(q('.version')).toHaveText('3D v6.4');
   await press(q('.menu-grid .tap').first());
   await hear('numbers: question');
   await answer('count');
@@ -105,13 +105,18 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await press(q('.stops .tap').first());
   await hear('patrol: first question');
   await answer('count');
-  await expect(q('.mission-pods .choice').first()).toBeEnabled();
-  const count = Number(await q('.number-display').textContent());
-  for (const el of await q('.mission-pods .choice').all())
-    if ((await el.locator('.filled').count()) === count) await press(el);
   await answer('read');
   await hear('hiragana read');
   await answer('word');
+  // v6.4: one ひらめき question per patrol, with a neural-voice hint and win line.
+  const spark = q('.brain-mission:not(.is-solved)');
+  await expect(spark.locator('.choice').first()).toBeEnabled();
+  await hear('ひらめき question');
+  await press(spark.locator('.choice:not(:has([data-correct]))').first());
+  await hear('ひらめき hint');
+  await expect(spark.locator('.choice:has([data-correct])')).toBeEnabled();
+  await press(spark.locator('.choice:has([data-correct])'));
+  await hear('ひらめき win');
   await expect(q('.beam-trigger')).toBeVisible();
   await page.evaluate(() => {
     const observer = new MutationObserver(() => {
@@ -130,6 +135,8 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await hear('pilot start');
   await expect(q('.enemy-alert')).toBeVisible({ timeout: 25000 });
   await hear('enemy special warning');
+  await expect(q('.pilot')).toHaveAttribute('data-ready', 'true', { timeout: 22000 });
+  await hear('beam ready');
   await click('.pilot-top .tap');
   await expect(q('html')).toHaveAttribute('data-music', 'capsule', { timeout: 20000 });
   for (let i = 0; i < 4 && await q('.capsule-knock').count(); i++) await click('.capsule-knock');
@@ -137,7 +144,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   while (await q('.capsule-screen').count()) await click('.capsule-actions .gold:not(.capsule-knock)');
   await hear('mission clear');
   await press(q('.finish-actions .purple'));
-  await press(q('.menu-grid .tap').nth(3));
+  await press(q('.menu-grid .tap').nth(4));
   await hear('hangar');
   await press(q('.category-grid .tap').nth(4));
   await hear('hangar category');

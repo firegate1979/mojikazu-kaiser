@@ -141,7 +141,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v6.2');
+  await expect(q('.version')).toHaveText('3D v6.4');
   await check('.patrol,.menu-grid .tap,.stage-picker button');
   await press(q('.stage-picker button').nth(layoutIndex + 1));
   await expect(q('.home-3d')).toHaveAttribute('data-arena',stageIds[layoutIndex]);
@@ -192,14 +192,14 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await check('.stops .tap,.route-tabs .tap');
   await press(q('.stops .tap').first());
   await music('belt');
+  // v6.4 patrol (focus read): count, read, word and one ひらめき question.
   await answer('count');
-  await expect(q('.mission-pods .choice').first()).toBeVisible();
-  await expect(q('.mission-pods .choice').first()).toBeEnabled();
-  const count = Number(await q('.number-display').textContent());
-  for (const el of await q('.mission-pods .choice').all())
-    if ((await el.locator('.filled').count()) === count) await press(el);
   await answer('read');
   await answer('word');
+  const spark = q('.brain-mission:not(.is-solved)');
+  await expect(spark.locator('.choice').first()).toBeEnabled();
+  await check('.choice,.replay');
+  await press(spark.locator('.choice:has([data-correct])'));
   await expect(q('.beam-trigger')).toBeVisible();
   await check('.beam-trigger');
   // The participation window lasts 1.7s. React to its appearance inside the
@@ -225,9 +225,11 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await expect(q('.enemy-alert')).toBeVisible({ timeout: 21000 });
   await click('.defend .blue');
   await expect(q('.pilot')).toHaveAttribute('data-counters', '1', { timeout: 8000 });
-  await expect(q('.pilot')).toHaveAttribute('data-cue', 'purify', { timeout: 12000 });
+  // v6.3: the rainbow beam lights up by 20 s and finishes the only kaiju (30 s auto finish otherwise).
+  await expect(q('.pilot')).toHaveAttribute('data-ready', 'true', { timeout: 22000 });
+  await click('.pilot-pad .gold');
+  await expect(q('.pilot')).toHaveAttribute('data-cue', 'purify', { timeout: 15000 });
   await music('pilot');
-  await click('.pilot-top .tap');
   await music('capsule');
   await check('.capsule-knock');
   for (let i = 0; i < 3; i++) {
@@ -240,7 +242,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   }
   await check('.finish-actions .tap');
   await press(q('.finish-actions .purple'));
-  await press(q('.menu-grid .tap').nth(3));
+  await press(q('.menu-grid .tap').nth(4));
   await check('.category-grid .tap,.test-trigger,.theater-trigger');
   await press(q('.category-grid .tap').nth(4));
   await press(q('.part-grid .tap').first());

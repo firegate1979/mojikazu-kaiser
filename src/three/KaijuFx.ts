@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { age, downTime, flightTime, sceneCue, warningTime, type Enemy } from '../game/enemyAI';
+import { age, sceneTime, flightTime, sceneCue, warningTime, type Enemy } from '../game/enemyAI';
 import { attacks, ground, kaijuFor } from '../game/kaiju';
 import type { Kaiju3D } from './Kaiju3D';
 import type { particles } from './particles';
@@ -258,7 +258,7 @@ export function KaijuFx(
     }
     if (changed && e.act === 'push') fx.emit(center, reduced ? 6 : 28, color.glow2, { grav: 5 });
     if (e.act === 'down' || e.act === 'knock') {
-      const tl = e.act === 'down' ? downTime(e, reduced) : t + 1.3;
+      const tl = e.act === 'down' ? sceneTime(e, reduced) : t + 1.3;
       const chest = world(k.J.chest);
       if (changed && cue === 'thud') {
         fx.ring(foot, '#ffdfae', { r1: 6 });

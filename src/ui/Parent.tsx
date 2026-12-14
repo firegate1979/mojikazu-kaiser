@@ -42,8 +42,8 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
     </button>}
     <div className="panel settings">
       <h2>学習の記録</h2>
-      <p>今日 {today.stamps}回（約{today.stamps * 2}分） ／ 累計 {save.plays}回（約{save.plays * 2}分）</p>
-      <p>学習1回を2分として推定。テスト操縦は別に今日{today.tests}回、累計{save.totalTests}回。</p>
+      <p>今日 {today.stamps}回（約{today.stamps}分） ／ 累計 {save.plays}回（約{save.plays}分）</p>
+      <p>学習1回を約1分として推定。テスト操縦は別に今日{today.tests}回、累計{save.totalTests}回。</p>
       <h3>⚡ パッと見 フルチャージ率</h3>
       <p>数量と数字を選ぶ問題で、初回に正解した速さの目安です。1〜4は2.5秒以内、5〜10は3.5秒以内。集計開始後の成功数／解答数を表示します。</p>
       <div className="quick-grid">{digits.slice(1).map(n => {

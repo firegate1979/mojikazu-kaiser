@@ -3,7 +3,8 @@ import { stageFor, places, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
-import { createMission, numberFeedback, ranks, type Mode, type Question } from './learning/curriculum';
+import { brainKey, brainKinds, createMission, isBrain, numberFeedback, ranks, type Mode, type Question } from './learning/curriculum';
+import { brainGames, brainLabel } from './learning/brain';
 import { awakenedBoss, rivalStage, rivalUnlocked, cards, isBoss, roster, station, type Station } from './game/routes';
 import { RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
@@ -19,9 +20,9 @@ import { awakenedName, awakenedSet, recommendedSet } from './game/sets';
 import { EyeBreak } from './ui/Daily';
 import { Theater } from './ui/Theater';
 import { Parent } from './ui/Parent';
-import { lines } from './audio/lines';
+import { brainLines, lines } from './audio/lines';
 
-type Screen = 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const categoryIcons = { head: '🪖', wing: '🪽', weapon: '⚔️', shield: '🛡️', color: '🎨', emblem: '⭐' };
 
 function ParentLock({ open }: { open: () => void }) {
@@ -150,21 +151,30 @@ export default function App() {
       if (existing >= 0) [questions[0], questions[existing]] = [questions[existing], questions[0]];
       else questions[0] = { kind: 'trace', value: glyph, prompt, voice: prompt };
     }
+    // ひらめき answers are strings or shape keys: never prefetch number feedback for them.
     sound.prefetch([...questions.map(question => question.voice),
-      ...questions.map(question => typeof question.value === 'number' ? numberFeedback(question.value) : '')]);
+      ...questions.flatMap(question => isBrain(question) ? [question.hint, question.win, brainLines.glow]
+        : typeof question.value === 'number' ? [numberFeedback(question.value)] : [])]);
     const arena = stageFor(current, trip);
     update(previous => visit(previous, arena));
     setMission({ arena, mode, questions, id: ++serial.current, trip, variant: trip?.enemy ?? [2,4,6,8][current.plays % 4] });
     setIndex(0);
     energy.current = 0;
     completed.current = false;
-    go('mission', trip?.boss ? lines.boss(cards[trip.enemy][1], questions[0].voice) : replay ? lines.replay(questions[0].voice) : questions[0].voice, trip?.boss, arena);
+    const label = mode === 'brain' ? brainLabel : mode in brainGames ? brainGames[mode as keyof typeof brainGames].label : '';
+    const opening = label && !replay ? lines.label(label) + ' ' + questions[0].voice : questions[0].voice;
+    go('mission', trip?.boss ? lines.boss(cards[trip.enemy][1], questions[0].voice) : replay ? lines.replay(questions[0].voice) : opening, trip?.boss, arena);
     sound.effect(replay ? 'launch' : 'charge');
   }
 
   function openLetters() {
     if (dailyLimitReached(saveRef.current)) openDock();
     else go('letters', 'もじレーザー！ すきな あそびを えらぼう！');
+  }
+
+  function openBrain() {
+    if (dailyLimitReached(saveRef.current)) openDock();
+    else go('brain', brainLines.menu);
   }
 
   function equipReward({ category, index }: CapsuleDrop) {
@@ -180,6 +190,16 @@ export default function App() {
     if (!mission) return;
     const question = mission.questions[index];
     energy.current += charge;
+    // ひらめき first: its string/shape answers must never touch the numbers or read maps.
+    if (isBrain(question)) {
+      const key = brainKey(question);
+      update(previous => {
+        const brain = { ...previous.brain };
+        brain[key] = Math.min(2, (brain[key] ?? 0) + (first || !brain[key] ? 1 : 0));
+        return { ...withToday(previous), brain };
+      });
+      return;
+    }
     if (question.kind === 'word') return;
     const domain = question.kind === 'trace' ? 'trace' : typeof question.value === 'number' ? 'numbers' : 'read';
     const key = question.kind === 'complement' ? 'to10-' + question.value : String(question.value);
@@ -286,12 +306,13 @@ export default function App() {
           <div className="menu-grid">
             <Tap className="blue" onClick={() => start('numbers')}><span>🔢</span>かず</Tap>
             <Tap className="purple" onClick={openLetters}><span>✏️</span>もじ</Tap>
+            <Tap className="brain-link" onClick={openBrain}><span>🔷</span>{brainLabel}</Tap>
             <Tap className="map-link" onClick={() => go('map', 'えきを タップ！')}><span>🗺️</span>ろせん</Tap>
             <Tap onClick={() => go('hangar','パーツを えらぼう！')}><span>🔧</span>ロボ</Tap>
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v6.2</small>
+        <small className="version">3D v6.4</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
@@ -301,6 +322,14 @@ export default function App() {
           <Tap className="blue" onClick={() => start('word')}>🚄 ことば</Tap>
           <Tap className="purple" onClick={() => start('trace')}>✏️ なぞる</Tap>
           <Tap onClick={() => go('practice','もじを えらぼう！')}>🔎 えらぶ</Tap>
+        </div>
+      </section>}
+      {screen === 'brain' && <section className="stack" data-screen="brain">
+        <Tap className="gold full" onClick={() => start('brain')}>🎲 おまかせ</Tap>
+        <div className="menu-grid brain-grid">
+          {brainKinds.map(kind => <Tap key={kind} className={brainGames[kind].className} onClick={() => start(kind)}>
+            <span>{brainGames[kind].icon}</span>{brainGames[kind].label}
+          </Tap>)}
         </div>
       </section>}
       {screen === 'practice' && <section className="stack" data-screen="practice">

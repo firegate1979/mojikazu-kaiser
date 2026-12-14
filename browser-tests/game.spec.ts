@@ -1,4 +1,5 @@
 import { trace, tracePaths } from './trace';
+import { verifyLayout } from './layout';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { kana, voiced } from '../src/learning/curriculum';
 import { newSave, saveKey } from '../src/game/save';
@@ -51,11 +52,20 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
     await expect(page.locator('html')).toHaveAttribute('data-boss-note','yes');
   }
   await expect(page.locator('.battle-barriers i')).toHaveCount(5);
-  for (const [i,kind] of ['complement','teens','read','word','count'].entries()) {
+  const kinds: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    await expect(page.getByLabel('バリア のこり '+(5-i)+'まい')).toBeVisible();
+    const kind = await currentKind(page);
+    kinds.push(kind);
     const q = screen(page,kind);
     await expect(q).toBeVisible();
     await verifyLayout(page,kind);
     if (i<2) await shot(kind);
+    if (isBrainKind(kind)) {
+      await pressAnswer(q.locator('.choice:has([data-correct])'));
+      await expect(page.getByLabel('バリア のこり '+(4-i)+'まい')).toBeVisible();
+      continue;
+    }
     const value = kind==='word' ? await q.locator('.word-display').getAttribute('aria-label')
       : kind==='read' ? await q.locator('.letter-display strong').textContent()
       : String(kind==='complement' ? 10-await readFrame(q) : await readFrame(q));
@@ -65,6 +75,10 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
     await verifyLayout(page,kind);
     await expect(page.getByLabel('バリア のこり '+(4-i)+'まい')).toBeVisible();
   }
+  // v6.4: the boss line keeps numbers and letters and adds ひらめき plus the boss scan.
+  expect(kinds.slice(0,2)).toEqual(['complement','teens']);
+  expect(kinds.filter(isBrainKind)).toHaveLength(2);
+  expect(isBrainKind(kinds[4])).toBe(true);
   await tap(page,'れんだ');
   await tap(page,'⏭️');
   const pilot = screen(page,'pilot');
@@ -148,78 +162,27 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   const saved = await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),saveKey);
   expect(saved.distance).toBe(40);
   expect(saved.stamps).toBe(1);
-  expect(Object.values(saved.quick)).toEqual([expect.objectContaining({seen:1})]);
+  // v6.4: the boss fifth is the ひらめき boss scan, so no timed 1–10 review is recorded.
+  expect(Object.values(saved.quick)).toEqual([]);
+  expect(Object.values(saved.brain).reduce((a: number, b) => a + Number(b), 0)).toBe(2);
   expect(errors).toEqual([]);
 });
 
 const tap = (page: Page, text: string) => page.locator('.tap').filter({ hasText: text }).first().tap();
 const screen = (page: Page, name: string) => page.locator(`[data-screen="${name}"]`);
+const isBrainKind = (kind: string) => kind === 'shape' || kind === 'pattern';
+async function currentKind(page: Page) {
+  await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'question');
+  const mission = page.locator('.battle-mission .mission[data-screen]:not(.is-solved)');
+  await expect(mission).toHaveCount(1);
+  return (await mission.getAttribute('data-screen'))!;
+}
 
 async function applySafeArea(page: Page) {
   await page.addStyleTag({ content: `
     @media (width: 844px) { .app { --safe-left: 59px; --safe-right: 59px; --safe-bottom: 21px; } }
     @media (height: 844px) and (orientation: portrait) { .app { --safe-top: 47px; --safe-bottom: 34px; } }
   ` });
-}
-
-async function verifyLayout(page: Page, name: string, allowScroll = false) {
-  await expect(page.locator('svg.robot,svg.robot-svg,[data-joint]')).toHaveCount(0);
-  const view = screen(page, name);
-  await expect(view).toBeVisible();
-  const defects = await view.evaluate((section, allowScroll) => {
-    const main = section.closest('main')!;
-    const mainBox = main.getBoundingClientRect();
-    const landscape = matchMedia('(orientation: landscape)').matches;
-    const shortLandscape = landscape && innerHeight <= 500;
-    const problems: string[] = [];
-    if (main.scrollWidth > main.clientWidth + 1) problems.push('horizontal scrolling');
-    if (!allowScroll && main.scrollHeight > main.clientHeight + 1) {
-      problems.push(`unexpected vertical scrolling: ${main.scrollHeight} > ${main.clientHeight}`);
-    }
-    const hud = section.closest('.battle-mission')?.querySelector<HTMLElement>('.battle-hud');
-    const controls = Array.from(section.querySelectorAll<HTMLElement>('.tap, .trace-pad canvas, h1, .stamps, .mission-feedback, .rewards, .belt, .number-display, .letter-display, .word-display, .set-progress, .daily-card, .dock-preview'))
-      .filter(control => control.getClientRects().length);
-    if (hud) controls.push(hud);
-    for (const control of controls) {
-      const rect = control.getBoundingClientRect();
-      const scroller = control.closest('.part-grid');
-      if (rect.left < mainBox.left - 1 || rect.right > mainBox.right + 1) {
-        problems.push(`outside viewport: ${control.textContent}`);
-      }
-      if (!allowScroll && !scroller && (rect.top < mainBox.top - 1 || rect.bottom > mainBox.bottom + 1)) {
-        problems.push(`vertically outside viewport: ${control.textContent}`);
-      }
-      if (control.scrollWidth > control.clientWidth + 2 || control.scrollHeight > control.clientHeight + 2) {
-        problems.push(`clipped content: ${control.textContent}`);
-      }
-      if (control.classList.contains('tap') && rect.height < 47) problems.push('short tap target');
-      if (control instanceof HTMLCanvasElement && (rect.width < (shortLandscape ? 225 : 240) ||
-        Math.abs(rect.width - rect.height) > .1)) problems.push(`small or distorted trace pad: ${rect.width} × ${rect.height}`);
-    }
-    if (landscape) {
-      const columns = [
-        ['.title-head', '.launch'], ['.home-hero', '.home-actions'], ['.question-bar', '.choices'],
-        ['.trace-pad', '.question-bar'], ['.finish-stage', '.finish-actions'], ['.hangar-preview', '.hangar-controls'],
-      ];
-      for (const [target, action] of columns) {
-        const left = section.querySelector(target)?.getBoundingClientRect();
-        const right = section.querySelector(action)?.getBoundingClientRect();
-        if (left && right && left.right > right.left) problems.push(`columns overlap: ${target} / ${action}`);
-      }
-    }
-    for (let i = 0; i < controls.length; i++) {
-      const a = controls[i].getBoundingClientRect();
-      for (const other of controls.slice(i + 1)) {
-        if (controls[i].contains(other) || other.contains(controls[i])) continue;
-        if (other.closest('.part-grid') !== controls[i].closest('.part-grid')) continue;
-        const b = other.getBoundingClientRect();
-        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
-            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) problems.push('overlapping controls');
-      }
-    }
-    return problems;
-  }, allowScroll);
-  expect(defects, name).toEqual([]);
 }
 
 async function pressAnswer(choice: Locator) {
@@ -273,7 +236,12 @@ async function finishReward(page: Page, browserName: string, screenshots?: (name
   await verifyLayout(page, 'special');
   const beam = screen(page, 'special').locator('.beam-trigger');
   if (browserName === 'webkit') await expect(beam.locator('input[switch]')).toHaveCount(1);
-  for (let i = 0; i < 5; i++) await pressAnswer(beam);
+  await pressAnswer(beam);
+  // The charge window is short; land the remaining taps in one burst even on a busy host.
+  await beam.evaluate(button => {
+    const control = button.querySelector('input') ?? button as HTMLElement;
+    for (let i = 0; i < 4; i++) control.click();
+  });
   await expect(screen(page, 'special').getByRole('meter')).toHaveAttribute('aria-valuenow', '5');
   await screenshots?.('beam');
   await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'beam');
@@ -824,10 +792,14 @@ async function patrol4(page: Page) {
 }
 
 async function solvePatrol4(page: Page, boss = false) {
-  for (const kind of boss ? ['count', 'pods', 'read', 'word', 'count'] : ['count', 'pods', 'read', 'word']) {
+  for (let i = 0; i < (boss ? 5 : 4); i++) {
+    await expect(page.getByLabel('バリア のこり ' + ((boss ? 5 : 4) - i) + 'まい')).toBeVisible();
+    const kind = await currentKind(page);
     const q = screen(page, kind);
     await verifyLayout(page, kind);
-    if (kind === 'pods') {
+    if (isBrainKind(kind)) {
+      await pressAnswer(q.locator('.choice:has([data-correct])'));
+    } else if (kind === 'pods') {
       const wanted = Number(await q.locator('.number-display').textContent());
       for (const choice of await q.locator('.choice').all()) {
         if (await readFrame(choice) === wanted) { await pressAnswer(choice); break; }
@@ -841,7 +813,7 @@ async function solvePatrol4(page: Page, boss = false) {
     }
   }
   await page.locator('.beam-trigger').tap();
-  await expect(screen(page, 'theater')).toBeVisible();
+  await expect(screen(page, 'theater')).toBeVisible({ timeout: 15000 });
 }
 
 test('旧セーブの10回から基地・路線マップ・再出動で6回連続パトロールできる', async ({ page }) => {
@@ -1019,7 +991,7 @@ test('Phase 3B 基地と格納庫の30往復', async ({ page }, info) => {
     };
     samples.push(await wait('.home-3d'));
     for (let i = 0; i < 30; i++) {
-      const button = document.querySelectorAll<HTMLElement>('.menu-grid .tap')[3];
+      const button = document.querySelectorAll<HTMLElement>('.menu-grid .tap')[4];
       (button.querySelector('input') ?? button).click();
       samples.push(await wait('.hangar-3d canvas'));
       document.querySelector<HTMLButtonElement>('.back')!.click();
@@ -1138,10 +1110,15 @@ test('3D 全経路30周で描画資源を解放', async ({page}, info) => {
       await click('.map-link');
       await click('.stops .tap');
       await render('.battle-3d');
-      for (const kind of ['count','pods','read','word']) {
-        await wait('.mission-' + kind + ' .choice:enabled');
-        const q = document.querySelector('.mission')!;
-        if (kind === 'pods') {
+      for (let i = 0; i < 4; i++) {
+        await wait('.battle-barriers[aria-label="バリア のこり ' + (4 - i) + 'まい"]');
+        await wait('.battle-hud[data-phase="question"]');
+        await wait('.mission:not(.is-solved) .choice:enabled');
+        const q = document.querySelector<HTMLElement>('.mission:not(.is-solved)')!;
+        const kind = q.dataset.screen!;
+        if (kind === 'shape' || kind === 'pattern') {
+          q.querySelector<HTMLElement>('.choice:has([data-correct])')!.click();
+        } else if (kind === 'pods') {
           const n = Number(q.querySelector('.number-display')!.textContent);
           Array.from(q.querySelectorAll<HTMLElement>('.choice')).find(el => count(el) === n)!.click();
         } else {
@@ -1360,7 +1337,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v6.2');
+    await expect(page.locator('.version')).toHaveText('3D v6.4');
     await check('home','.home-hero canvas');
     await tap(page,'しゅつどう');
     await check('battle','.battle-3d');

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createMission, digits, ranks, voiced } from '../learning/curriculum';
+import { createMission, digits, ranks, voiced, isBrain } from '../learning/curriculum';
 import { collect, completeMission, newSave, persist, readSave, saveKey } from './save';
 import { spawn, awake } from './enemyAI';
 import { cards, station, isBoss, rivalStage, rivalUnlocked, awakenedBoss } from './routes';
@@ -70,7 +70,12 @@ it('路線ごとの新出テーマと復習・ボス5問', ()=>{
       expect(voiced).toContain(qs[2].value);
     }
     expect(String(createMission('word',s,1,()=>.8,i)[0].value)).toHaveLength(Math.max(2,i+1));
-    expect([...ranks[i], ...digits]).toContain(qs[3].value);
+    expect([...ranks[i], ...digits]).toContain(createMission('trace',s,1,()=>.8,i)[0].value);
+    // ひらめき in the fourth slot, and the boss scan as the fifth (a different game).
+    const [spark, scan] = [qs[3], qs[4]];
+    if (!isBrain(spark) || !isBrain(scan)) throw Error('ひらめき枠');
+    expect(scan.kind).not.toBe(spark.kind);
+    expect(scan.voice.startsWith('ボス かいせき！ ')).toBe(true);
   }
 });
 it('あといくつと10＋バラの全解答に重複のない3択を出す', ()=>{

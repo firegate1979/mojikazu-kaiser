@@ -1,10 +1,10 @@
 import { type Arena } from '../game/stages';
 import { View, Pilot3D } from '../three/View';
 import type { PickTarget } from '../three/Pilot3D';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { attackDuration, attackFor, combos, beamDuration } from '../anim/moves';
 import { sound } from '../audio/sound';
-import { awakenedBoss, cards, roster, type Station } from '../game/routes';
+import { awakenedBoss, cards, type Station } from '../game/routes';
 import { equippedStars, type Save } from '../game/save';
 import { awakenedSet } from '../game/sets';
 import { HapticButton as Tap } from './HapticButton';
@@ -12,10 +12,16 @@ import { HapticButton as Tap } from './HapticButton';
 import { ground, kaijuFor } from '../game/kaiju';
 import {
   advance,
+  autoFinish,
   awake as isAwake,
+  battleLength,
+  beamReady,
+  conclude,
   downTime,
+  exitTime,
   gauge,
   interrupt,
+  lastChance,
   sceneCue,
   spawn,
   strike,
@@ -35,7 +41,7 @@ const duration = {
   unfold: 700,
   charge: 1500,
   beam: beamDuration,
-  victory: 1250,
+  victory: 900,
 };
 const captions = {
   idle: '',
@@ -102,7 +108,6 @@ export function Pilot({
           : 'none';
   const [power, setPower] = useState(0);
   const [shield, setShield] = useState(3);
-  const round = useRef(0);
   const [counters, setCounters] = useState(0);
   const enemy = foe.card;
   const spec = kaijuFor(enemy);
@@ -113,6 +118,11 @@ export function Pilot({
   const tap = useRef([0, 0]);
   const highTap = useRef(false);
   const busy = falling || action === 'beam' || action === 'victory' || action === 'charge';
+  const over = falling || foe.act === 'victory';
+  const ready = !over && beamReady(foe);
+  const final = ready && lastChance(foe);
+  const limit = battleLength(foe.boss);
+  const auto = useRef(false);
   const awake = awakenedSet(robot);
   function leave() {
     if (finished.current) return;
@@ -125,7 +135,7 @@ export function Pilot({
     setFoe(next);
     if (old.impact !== next.impact) {
       if (next.hit === 'reflect' || next.hit === 'counter') setCounters((n) => n + 1);
-      setShield((n) => (next.hit === 'beam' ? 0 : Math.max(0, n - (awake ? 2 : 1))));
+      setShield((n) => (next.hit === 'beam' || beamReady(next) ? 0 : Math.max(1, n - (awake ? 2 : 1))));
       if (['reflect','counter','ram','beam'].includes(next.hit)) sound.effect('crack');
       if (next.act === 'down') {
         queued.current = 0;
@@ -170,7 +180,7 @@ export function Pilot({
         sound.effect('spark');
         break;
       case 'thud':
-        sound.effect('fallBoom', {delay: 1.6});
+        sound.effect('fallBoom', {delay: 1.1});
         break;
       case 'purify':
         sound.effect('purify');
@@ -181,46 +191,61 @@ export function Pilot({
     publish(strike(current.current, kind, index, awake ? 2 : 1));
   }
   function defend(which: 'guard' | 'jump') {
-    if (busy) return;
+    // A warned special may still be reflected while the beam is only charging.
+    if (busy && !(warn && action === 'charge')) return;
     setTrain(false);
     setAction(which);
     controls.current = which;
     const now = (performance.now() - clock.current) / 1000;
     publish(advance(current.current, now, { guard: which === 'guard', airborne: which === 'jump' }, false, which === 'guard'));
   }
+  // The finishing beam lights up (gold, rainbow) once the kaiju is weak or time runs late.
   useEffect(() => {
-    const bonus = setTimeout(() => setShield(0), 7500);
-    return () => clearTimeout(bonus);
-  }, [enemy]);
+    if (!ready) return;
+    setShield(0);
+    sound.say('いまだ！ ビームで とどめだ！');
+  }, [ready]);
+  useEffect(() => {
+    if (final) sound.say('ラストチャンス！');
+  }, [final]);
+  function finisher() {
+    // Time is up: Kaiser fires the rainbow beam by itself and always wins.
+    if (auto.current) return;
+    auto.current = true;
+    queued.current = 0;
+    setTrain(false);
+    setShield(0);
+    setPower(5);
+    controls.current = 'beam';
+    setAction('beam');
+  }
   useEffect(() => {
     clock.current = performance.now();
     const timer = setInterval(() => {
       const now = (performance.now() - clock.current) / 1000;
       const e = current.current,
         a = controls.current;
-      if (now < 60 && e.act === 'down' && downTime({ ...e, now }, reduced) >= 6.6) {
-        const team = roster[trip.line];
-        publish(spawn(team[(trip.stop + round.current++) % team.length], now, e));
-        setTrain(false);
-        setPower(0);
-        setShield(3);
+      // One kaiju per battle: after the short knockout scene, go straight to the capsule.
+      if (e.act === 'down') {
+        if (downTime({ ...e, now }, reduced) >= exitTime(e)) {
+          clearInterval(timer);
+          publish(conclude({ ...e, now }));
+          setTrain(false);
+          setPower(5);
+          controls.current = 'victory';
+          setAction('victory');
+        } else publish({ ...e, now });
         return;
       }
+      if (e.act === 'victory') return;
+      if (now >= e.limit - 0.45 && !auto.current) finisher();
+      // Safety net: a finisher that never connected still ends the battle at the limit.
+      if (now >= e.limit + 0.6) return publish(autoFinish({ ...e, now }));
       publish(
         advance(e, now, { guard: a === 'guard', airborne: a === 'jump' }, ['ram', 'charge', 'beam', 'attack'].includes(a)),
       );
     }, 40);
-    const end = setTimeout(() => {
-      clearInterval(timer);
-      publish(advance(current.current, 60, { guard: false, airborne: false }));
-      setTrain(false);
-      setPower(5);
-      setAction('victory');
-    }, 60000);
-    return () => {
-      clearInterval(timer);
-      clearTimeout(end);
-    };
+    return () => clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -268,9 +293,13 @@ export function Pilot({
     publish(interrupt(current.current));
     if (action !== 'charge') chargeTone.current = shield ? 3 - shield : 0;
     if (chargeTone.current < 5) sound.chargePower(++chargeTone.current);
-    if (shield > 0) {
-      setShield((n) => Math.max(0, n - 1));
-      if (shield > 1) return;
+    if (action !== 'charge') {
+      // Before it is ready the beam needs a little charging and only scratches the kaiju.
+      if (!ready && shield > 1) {
+        setShield((n) => Math.max(1, n - 1));
+        return;
+      }
+      if (ready) setShield(0);
     }
     setTrain(false);
     setAction('charge');
@@ -303,6 +332,8 @@ export function Pilot({
       case 'attack': return ground(foe.attack) ? '🦘 ジャンプ！' : 'ドカン！';
     }
     if (action === 'attack') return combo + ' コンボ！';
+    if (!captions[action] && final) return '⏰ ラストチャンス！';
+    if (!captions[action] && ready) return '🌈 いまだ！ ビームで とどめだ！';
     return captions[action];
   }
   const caption = describeAction();
@@ -324,10 +355,14 @@ export function Pilot({
       data-action={action}
       data-form={train ? 'train' : 'robot'}
       data-ball={ball}
+      data-ready={ready || undefined}
+      data-last={final || undefined}
+      data-boss={foe.boss || undefined}
+      data-limit={limit}
     >
       <div className="pilot-top">
         <div>
-          <div className="fuel">
+          <div className="fuel" style={{ '--battle': limit + 's' } as CSSProperties}>
             <i />
           </div>
         </div>
@@ -399,7 +434,7 @@ export function Pilot({
           </div>
         )}
       </div>
-      <div className="pilot-pad">
+      <div className="pilot-pad" data-warn={warn || undefined}>
         <Tap className="red" onClick={attack}>
           <span>⚔️</span>アタック
         </Tap>
@@ -423,7 +458,7 @@ export function Pilot({
         >
           <span>{train ? '🤖' : '🚄'}</span>{train ? 'ロボ' : 'トレイン'}
         </Tap>
-        <Tap className={'gold' + (shield === 0 ? ' charged' : '')} onClick={special}>
+        <Tap className={'gold' + (ready ? ' charged' : '') + (final ? ' last' : '')} onClick={special}>
           <span>🌈</span>ビーム
         </Tap>
       </div>

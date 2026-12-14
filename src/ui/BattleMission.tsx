@@ -9,7 +9,8 @@ import { attackDuration, missionMoves, attackFor, isCannon, autoFireDelay, beamD
 import { View, HomeRobo3D } from '../three/View';
 import { FxCanvas, type Effect } from '../fx/FxCanvas';
 import type { Robot } from '../game/parts';
-import type { Question } from '../learning/curriculum';
+import { isBrain, type Question } from '../learning/curriculum';
+import { BrainMission } from './BrainMission';
 import { cardName } from './labels';
 import { isBoss } from '../game/routes';
 import { HapticButton as Tap } from './HapticButton';
@@ -163,7 +164,9 @@ export function BattleMission({ arena, awakenedBoss, question, index, variant, r
       <Tap className="gold full beam-trigger" disabled={phase === 'beam'} onClick={charge}>
         {phase === 'beam' ? '🌈 ビーム！' : '👆 れんだ！！'}
       </Tap>
-    </section> : <Mission key={index} question={question} onSolve={attack} onMiss={guard} onLoadMiss={guard}
-      voiceAllowed={voiceAllowed} reduced={reduced}/>}
+    </section> : isBrain(question)
+      ? <BrainMission key={index} question={question} onSolve={attack} onMiss={guard} reduced={reduced}/>
+      : <Mission key={index} question={question} onSolve={attack} onMiss={guard} onLoadMiss={guard}
+        voiceAllowed={voiceAllowed} reduced={reduced}/>}
   </div>;
 }

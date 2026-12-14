@@ -94,7 +94,7 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
     await expect(canvas).toHaveAttribute('data-renderer',/webgl|bloom/);
   };
   const stats = () => page.evaluate(() => Reflect.get(window,'stats'));
-  await expect(page.locator('.version')).toHaveText('3D v6.2');
+  await expect(page.locator('.version')).toHaveText('3D v6.4');
   await page.screenshot({path:info.outputPath('home.png'),scale:'css'});
   await layout(page,'.stage-picker,.home-hero canvas,.home-actions .patrol,.home-actions .menu-grid .tap');
   const ids = [...stageIds,'dark-orbit'];
@@ -114,9 +114,15 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
     await layout(page,'.battle-hud,.choice,.replay');
     await layout(page,'.boss-badge,.battle-barriers');
     if (index === 1) await page.screenshot({path:info.outputPath('quiz.png'),scale:'css'});
-    for (const kind of ['complement','teens','read','word','count']) {
+    for (let i = 0; i < 5; i++) {
       await step(page,300);
+      const kind = (await page.locator('.battle-mission .mission[data-screen]').getAttribute('data-screen'))!;
       const q = page.locator('.mission-'+kind);
+      if (kind === 'shape' || kind === 'pattern') {
+        await press(q.locator('.choice:has([data-correct])'));
+        await step(page,810);
+        continue;
+      }
       const n = await q.locator('.core-row').evaluateAll(rows => rows.reduce((s,r)=>s+Number(r.getAttribute('data-lit')),0));
       const value = kind === 'word' ? await q.locator('.word-display').getAttribute('aria-label')
         : kind === 'read' ? await q.locator('.letter-display strong').textContent() : String(kind==='complement' ? 10-n : n);
@@ -233,7 +239,7 @@ test('Published bundle and ocean patrol', async ({page},info) => {
   expect(js.status()).toBe(200);
   console.log(info.project.name, js.url(), js.status());
   await press(page.locator('.launch'));
-  await expect(page.locator('.version')).toHaveText('3D v6.2');
+  await expect(page.locator('.version')).toHaveText('3D v6.4');
   await page.locator('.stage-picker button').nth(2).tap();
   await press(page.locator('.patrol'));
   const canvas = page.locator('.battle-3d');

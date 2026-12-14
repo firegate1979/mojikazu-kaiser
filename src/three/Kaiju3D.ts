@@ -17,7 +17,7 @@ import {
   type XYZ,
 } from './geometry';
 import type { Element, KaijuSpec, Rig } from '../game/kaiju';
-import { age, awake, downTime, warningTime, type Enemy } from '../game/enemyAI';
+import { age, awake, sceneTime, warningTime, type Enemy } from '../game/enemyAI';
 
 import { EL } from '../game/kaiju';
 function starTexture() {
@@ -1274,7 +1274,7 @@ export function Kaiju3D(spec: KaijuSpec) {
     if (e.act === 'stun') lie = 1;
     if (e.act === 'getup') lie = 1 - rise(t, 0, 0.9);
     if (e.act === 'down') {
-      const tl = downTime(e, reduced);
+      const tl = sceneTime(e, reduced);
       lie = seg(tl, 1.3, 1.9) ** 2;
       lift = 0.3 * bump(tl, 1.9, 2.2);
       g.position.addScaledVector(dir, -1.6 * easeOut(seg(tl, 0, 0.5)));

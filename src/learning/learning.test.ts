@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableRank, connectCar, createMission, digits, frame, kana, ranks, voiced } from './curriculum';
+import { availableRank, connectCar, createMission, digits, frame, kana, ranks, voiced, isBrain } from './curriculum';
 import { newSave } from '../game/save';
 import { followCheckpoint, samplePointerSegment, strokes, type Point } from './strokes';
 
@@ -41,10 +41,14 @@ describe('もじカリキュラム', () => {
     expect(createMission('trace', profile, 0, () => .3)[0].value).toBe('よ');
     expect(voiced).toEqual(expect.arrayContaining(['が','ば','だ','び','ず']));
   });
-  it('得意モードを変えてもパトロールを数2問ともじ2問にする', () => {
-    for (const focus of ['patrol', 'numbers', 'read', 'trace'] as const) {
-      const questions = createMission('patrol', { ...newSave(), focus }, 1);
-      expect(questions.filter(q => ['count', 'pods', 'load'].includes(q.kind))).toHaveLength(2);
+  it('得意モードを変えてもパトロールは かず・もじ を残し、ひらめきを毎回1問まぜる', () => {
+    for (const focus of ['patrol', 'numbers', 'read', 'trace'] as const) for (const plays of [0, 1, 2, 3]) {
+      const questions = createMission('patrol', { ...newSave(), focus }, plays);
+      expect(questions).toHaveLength(4);
+      expect(questions.filter(q => ['count', 'pods', 'load'].includes(q.kind)).length).toBeGreaterThanOrEqual(1);
+      expect(questions.filter(q => ['read', 'word', 'trace'].includes(q.kind)).length).toBeGreaterThanOrEqual(1);
+      expect(questions.filter(isBrain)).toHaveLength(1);
+      expect(isBrain(questions[3])).toBe(true);
     }
   });
   it('順番どおりに車両をつなぐ', () => {

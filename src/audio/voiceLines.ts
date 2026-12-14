@@ -1,6 +1,6 @@
 // Enumerates every sentence the app can speak. Used by the voice pack generator
 // and by tests that prove each one has a recorded clip.
-import { lines } from './lines';
+import { brainLines, lines } from './lines';
 import { splitSpeech } from './voiceText';
 import { createMission, digits, kana, picture, ranks, voiced, vocabulary } from '../learning/curriculum';
 import { strokes } from '../learning/strokes';
@@ -10,6 +10,8 @@ import { sets, awakenedName } from '../game/sets';
 import { places } from '../game/stages';
 import { categoryNames } from '../ui/labels';
 import { specialName } from '../anim/moves';
+import { brainGames, brainKinds, brainLabel } from '../learning/brain';
+import { rhythmUnits, sizeNames } from '../learning/patterns';
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 // Any hiragana a parent can type into the name field may appear in read questions and emblems.
@@ -27,6 +29,7 @@ export const fixedLines = [
   'れんだ！', 'イッパツ・フルチャージ！', 'あいている ところを かぞえよう！', 'きんの 10 に あおを たそう！',
   'おしい！ ひかる コアを もういちど みよう！', 'シールドで はねかえせ！', 'キラーン！', 'だいしょうり！',
   'ちょうとっきゅう カイザーライナー、しゅつげき！', 'シンカ・ガッタイ！', 'ナイス ガッタイ！', 'ひかる コアは いくつ？', '10 と バラで いくつ？',
+  'いまだ！ ビームで とどめだ！', 'ラストチャンス！',
 ];
 
 export function spokenTexts(): string[] {
@@ -60,6 +63,11 @@ export function spokenTexts(): string[] {
     add(lines.capsule(part, message, true, true));
   for (const color of parts.color) add(lines.arrive(color));
   add(lines.replay('ひかる コアは いくつ？'));
+  // ひらめき: questions, hints, mecha shouts, menu labels and every rhythm a hint can read.
+  add(...Object.values(brainLines), lines.label(brainLabel), lines.bossScan(brainLines.next));
+  for (const kind of brainKinds) add(lines.label(brainGames[kind].label));
+  for (const unit of rhythmUnits()) add(lines.rhythm(unit));
+  add(lines.rhythm(Object.values(sizeNames)));
   return out;
 }
 

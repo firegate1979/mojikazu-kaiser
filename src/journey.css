@@ -51,9 +51,19 @@
 .pilot-top > div { flex:1; font-size:13px }
 .pilot-top .tap { font-size:13px; padding:6px 11px; min-height:48px }
 .fuel { margin-top:4px; padding:2px; background:#050e25; border:1px solid #5c8cae; border-radius:12px }
-.fuel i { display:block; height:10px; background:linear-gradient(90deg,#ff9b5a,#ffef8e,#43ffd1); border-radius:9px; transform-origin:left; animation:drain 60s linear forwards }
+.fuel i { display:block; height:10px; background:linear-gradient(90deg,#ff9b5a,#ffef8e,#43ffd1); border-radius:9px; transform-origin:left; animation:drain var(--battle,30s) linear forwards }
 @keyframes drain { to { transform:scaleX(0) } }
-.app[data-reduced] .pilot .fuel i { animation-duration:60s!important }
+.app[data-reduced] .pilot .fuel i { animation-duration:var(--battle,30s)!important }
+/* Defeat stops the battle clock. */
+.pilot:is([data-enemy=down],[data-enemy=victory]) .fuel i { animation-play-state:paused!important }
+/* Special warning: dim the attack buttons and make the shield the obvious answer. */
+.pilot-pad[data-warn] :is(.red,.purple,.gold) { opacity:.42; filter:saturate(.5) }
+.pilot-pad[data-warn] .defend .tap { transform:scale(1.04); box-shadow:0 0 0 4px #ffe454,0 0 26px #ffe454 }
+.app:not([data-reduced]) .pilot-pad[data-warn] .defend .tap { animation:guardcall .42s ease-in-out infinite alternate }
+@keyframes guardcall { to { transform:scale(1.1); box-shadow:0 0 0 7px #fff7a8,0 0 36px #ffd400 } }
+.pilot[data-ready] .pilot-call strong { color:#fff6b0; text-shadow:0 0 8px #ff9adf,0 2px 3px #070f2a }
+.app:not([data-reduced]) .pilot-pad .gold.last { animation:signal .3s alternate infinite }
+.pilot-pad .gold.last { outline:4px solid #fff; outline-offset:-4px }
 .pilot-stage { position:relative; isolation:isolate; overflow:hidden; border:2px solid #4379aa; border-radius:20px;
   background:radial-gradient(circle at 72% 34%,#fffbe4 0 3%,#f0aaf751 3.3%,transparent 24%),
   radial-gradient(#ffffff88 1px,transparent 1.5px) 0 0 / 47px 53px,linear-gradient(#091333,#22407b 57%,#bb79ae 82%,#234690 82%,#081029) }
