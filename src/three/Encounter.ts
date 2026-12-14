@@ -19,12 +19,12 @@ export type Battle = {
   awakenedBoss?: boolean;
 };
 
-export function encounter(scene: Scene, screen: HTMLCanvasElement, initial: Battle, reduced: boolean) {
+export function encounter(scene: Scene, screen: HTMLCanvasElement, initial: Battle, reduced: boolean, sky = false, floorY = 0) {
   const k = Kaiju3D(kaijuFor(initial.variant));
   const e = spawn(initial.variant);
   e.awakened = initial.awakenedBoss;
   const fx = particles(scene);
-  const effects = KaijuFx(scene, k, fx, '#77edff', reduced);
+  const effects = KaijuFx(scene, k, fx, '#77edff', reduced, floorY);
   scene.add(k.g);
   const shell = mesh(new SphereGeometry(1, 36, 24), hexShader(k.palette.glow, [18, 9]), scene);
   const shield = mesh(new SphereGeometry(1, 32, 20), hexShader('#58edff', [16, 8]), scene);
@@ -47,7 +47,7 @@ export function encounter(scene: Scene, screen: HTMLCanvasElement, initial: Batt
     missAt = -10,
     deflected = false;
   screen.dataset.enemy = String(e.card);
-  return (battle: Battle, time: number, dt: number, elapsed: number, offset: number, fov: number) => {
+  return (battle: Battle, time: number, dt: number, elapsed: number, offset: number, fov: number, alt: number) => {
     const { phase, barriers, total, power } = battle;
     const down = phase === 'beam';
     const hit = barriers < previous.barriers;
@@ -58,8 +58,8 @@ export function encounter(scene: Scene, screen: HTMLCanvasElement, initial: Batt
     previous = battle;
     const age = time - missAt;
     const guard = phase === 'question' && age < 0.78;
-    const center = V(-offset, 1.98, 0);
-    const contact = V(offset - 1.65, 2, 0);
+    const center = V(-offset, alt+1.98, 0);
+    const contact = V(offset - 1.65, alt+2, 0);
     e.now = time;
     e.hp = barriers;
     e.max = total;
@@ -73,8 +73,8 @@ export function encounter(scene: Scene, screen: HTMLCanvasElement, initial: Batt
       fx.ring(center, k.palette.glow, { rot: [0, 0, 0], r1: 2.1, dur: 0.32 });
     }
     const flinch = !down && time - e.hitAt < 0.46;
-    k.g.position.set(-offset, 0.12, 0);
-    k.update(time, dt, e, V(offset, 0, -1.4 * offset), reduced);
+    k.g.position.set(-offset, alt+0.12, 0);
+    k.update(time, dt, e, V(offset, 0, -1.4 * offset), reduced, sky);
     // Keep the full-size pilot knockback within this smaller stage.
     k.g.position.x = -offset + (k.g.position.x + offset) * 0.18;
     k.g.position.z = 0;
@@ -89,7 +89,7 @@ export function encounter(scene: Scene, screen: HTMLCanvasElement, initial: Batt
     shell.scale.setScalar(1.87 + 0.08 * barriers);
     cracks.forEach((c, i) => (c.visible = i < total - barriers));
     shield.visible = guard;
-    shield.position.set(offset, 2, 0);
+    shield.position.set(offset, alt+2, 0);
     shield.scale.set(1.65, 2.1, 1.8);
     shot.visible = guard && age < 0.36;
     shot.position.lerpVectors(k.anchors.mouth.getWorldPosition(V()), contact, seg(age, 0, 0.36));

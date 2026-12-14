@@ -1,6 +1,7 @@
+import { type Arena } from '../game/stages';
 import { View, Pilot3D } from '../three/View';
 import type { PickTarget } from '../three/Pilot3D';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { attackDuration, attackFor, combos, beamDuration } from '../anim/moves';
 import { sound } from '../audio/sound';
 import { awakenedBoss, cards, isBoss, roster, type Station } from '../game/routes';
@@ -51,6 +52,7 @@ const captions = {
 };
 
 export function Pilot({
+  arena,
   save,
   trip,
   test,
@@ -58,6 +60,7 @@ export function Pilot({
   register,
   exit,
 }: {
+  arena: Arena;
   save: Save;
   trip: Station;
   test: boolean;
@@ -66,6 +69,16 @@ export function Pilot({
   exit: () => void;
 }) {
   const robot = save.robot;
+  const [impactWord,setImpactWord] = useState('');
+  const expiry = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(expiry.current), []);
+  const onImpact = useCallback((word: string) => {
+    sound.effect(({sky:'whoosh',ocean:'splash',city:'thud',volcano:'rumble',glacier:'shatter',
+      canyon:'sand',galaxy:'orbit','dark-orbit':'orbit'} as const)[arena]);
+    setImpactWord(word);
+    clearTimeout(expiry.current);
+    expiry.current = setTimeout(() => setImpactWord(''),650);
+  }, [arena]);
   const [combo, setCombo] = useState(0);
   const queued = useRef(0);
   const move = combos[(combo + combos.length - 1) % combos.length];
@@ -155,9 +168,6 @@ export function Pilot({
         break;
       case 'stun':
         sound.effect('piyo');
-        break;
-      case 'thud':
-        sound.effect('thud');
         break;
       case 'sparks':
         sound.effect('spark');
@@ -352,7 +362,7 @@ export function Pilot({
           <span aria-hidden="true" />
         </Tap>
         <View>
-          <Pilot3D
+          <Pilot3D onImpact={onImpact} arena={arena}
             reduced={reduced}
             pick={pick}
             robot={robot}
@@ -388,7 +398,7 @@ export function Pilot({
             </div>
           ) : (
             <strong key={combo}>
-              {caption} {action === 'charge' && '★'.repeat(power)}
+              {impactWord || caption} {action === 'charge' && '★'.repeat(power)}
             </strong>
           )}
         </div>

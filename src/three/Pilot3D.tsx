@@ -1,3 +1,5 @@
+import { type Arena } from '../game/stages';
+import { buildStage } from './stages';
 import * as THREE from 'three';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Robot } from '../game/parts';
@@ -10,9 +12,9 @@ import { combat } from './Combat';
 import type { Move } from '../anim/moves';
 import { mount, useSurface } from './Stage3D';
 import { Robot3D, P, morph, buildTrain, animateFlames } from './Robot3D';
-import { city, hexShader } from './City';
+import { hexShader } from './City';
 import { particles } from './particles';
-import { rails, trail, laserBeam } from './Effects';
+import { trail, laserBeam } from './Effects';
 import { PI, TAU, V, grp, mesh, clamp, damp, ease, lerp, seg, disposeTree, glowMat } from './geometry';
 
 export type PickTarget = ((x: number, y: number) => 'attack' | 'jump' | 'dash') | null;
@@ -27,10 +29,10 @@ type Snapshot = {
   power: number;
   duration: number;
 };
-type Props = { reduced: boolean; robot: Robot; stars: number; state: Snapshot; pick: RefObject<PickTarget> };
+type Props = { arena: Arena; onImpact: (word: string) => void; reduced: boolean; robot: Robot; stars: number; state: Snapshot; pick: RefObject<PickTarget> };
 const world = (o: THREE.Object3D) => o.getWorldPosition(V());
 
-export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
+export default function Pilot3D({ onImpact, arena, robot, reduced, stars, state, pick }: Props) {
   const { canvas, host, id, recovery } = useSurface('pilot-3d', robot, stars);
   const latest = useRef(state);
   useLayoutEffect(() => {
@@ -41,10 +43,15 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
       mount(
         canvas.current!,
         recovery,
-        ({ scene, camera, key, pink, cleanup }) => {
+        ({ scene, camera, pink, cleanup }) => {
           const screen = canvas.current!;
-          const lane = city(scene),
-            fx = particles(scene);
+          const fx = particles(scene);
+          const stage = buildStage(arena,scene,'full',reduced,fx);
+          let fallen = false;
+          function hitStage(at: THREE.Vector3, kind: 'land'|'ram'|'fall') {
+            screen.dataset.impact = kind;
+            onImpact(stage.impact(at,kind === 'fall' ? 2 : kind === 'ram' ? 1.3 : 1,kind === 'fall' ? 'fall' : 'land'));
+          }
           const unit = grp(scene),
             rig = Robot3D(robot, stars),
             train = buildTrain(rig.loadout);
@@ -59,10 +66,10 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
             from = home.clone();
           let enemy = latest.current.foe.card,
             boss = Kaiju3D(kaijuFor(enemy)),
-            effects = KaijuFx(scene, boss, fx, light, reduced);
+            effects = KaijuFx(scene, boss, fx, light, reduced, stage.floorY);
           const shell = mesh(new THREE.SphereGeometry(1, 32, 20), hexShader('#cc73ff'), scene);
           scene.add(boss.g);
-          let track: ReturnType<typeof rails> | undefined;
+          let track: ReturnType<typeof stage.rail> | undefined;
           let action: Action | undefined,
             combo = -1,
             impact = 0,
@@ -73,7 +80,7 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
             volley = 0,
             wasTrain = false;
           const ray = new THREE.Raycaster(),
-            groundPlane = new THREE.Plane(V(0, 1, 0), 0);
+            groundPlane = new THREE.Plane(V(0, 1, 0), -stage.floorY);
           pick.current = (x, y) => {
             const box = screen.getBoundingClientRect();
             ray.setFromCamera(
@@ -100,7 +107,7 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
               boss.dispose();
               enemy = s.foe.card;
               boss = Kaiju3D(kaijuFor(enemy));
-              effects = KaijuFx(scene, boss, fx, light, reduced);
+              effects = KaijuFx(scene, boss, fx, light, reduced, stage.floorY);
               scene.add(boss.g);
             }
             // Interpolate visual time between AI ticks without advancing gameplay.
@@ -109,8 +116,8 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
             const dodging =
               e.act === 'dodge' || (e.airborne && !e.guard && (warning(e) || (e.act === 'attack' && ground(e.attack))));
             const pushing = e.act === 'push';
-            boss.g.position.set(1.6 * Math.sin(now * 0.55), 0, -12 + Math.cos(now * 0.4));
-            boss.update(now, dt, e, home, reduced);
+            boss.g.position.set(1.6 * Math.sin(now * 0.55), stage.altitude(now + 1), -12 + Math.cos(now * 0.4));
+            boss.update(now, dt, e, home, reduced, arena === 'sky');
             const target = world(boss.J.chest);
             if (!boss.g.visible) target.copy(boss.g.position).add(V(0, 2, 0));
             const direction = target.clone().sub(home).setY(0).normalize();
@@ -127,13 +134,13 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
               from.copy(home);
               wasTrain = train.group.visible && !first;
               if (action === 'ram')
-                track = rails(scene, home.clone(), target.clone().addScaledVector(direction, -4.2).setY(0), light);
+                track = stage.rail(home.clone(), target.clone().addScaledVector(direction, -4.2));
             }
             const elapsed = now - started,
               u = seg(elapsed * 1000, 0, s.duration || 1),
               arc = Math.sin(PI * u);
             let pose: Record<string, number[]> = P.idle,
-              thrust = 0.26,
+              thrust = arena === 'sky' ? 1.1 : .26,
               bank = 0,
               fov = 53;
             let fold = s.train ? 1 : 0;
@@ -176,7 +183,9 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
                 back = ease(seg(u, 0.65, 1));
               track.curve.getPointAt(run, pos);
               pos.lerp(home, back);
-              pos.y = Math.sin(fold * PI) + Math.sin(back * PI);
+              pos.y += Math.sin(fold * PI) + Math.sin(back * PI) + back * stage.altitude(now);
+              track.set(now,seg(u,0,.32));
+              if (run > 0 && back === 0) stage.wake(pos);
               const tangent = track.curve.getTangentAt(run);
               yaw += Math.sin(PI * run) * (Math.atan2(-tangent.x, -tangent.z) - yaw + 0.32);
               fx.emit(pos, 5, [light, '#ffcf47'], { life: 0.35, up: 1 });
@@ -200,6 +209,7 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
               );
               thrust = 1.8;
             }
+            if (action !== 'ram') pos.y += stage.altitude(now);
             unit.rotation.y = yaw;
             morph(rig, train, fold);
             rig.update(now, dt, pose, thrust, action === 'attack' ? 32 : 14);
@@ -212,11 +222,16 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
             fireTrail(striking, limb.clone().lerp(center, 0.24), limb);
             if (striking) {
               fx.emit(limb, s.move === 'dive' ? 12 : 4, ['#ff4921', '#ffc132', '#fff'], { speed: 1.6, life: 0.18 });
-              if (u >= 0.7 && !exploded && (s.move === 'dive' || s.move === 'axe')) {
-                exploded = true;
-                fx.ring(pos.clone().setY(0.1), '#ffbb38', { r1: 4, dur: 0.32 });
-              }
             }
+            if (!exploded && ((strike && ['high','axe','dive','spin'].includes(s.move) && u >= .73) ||
+                (action === 'ram' && u >= .53) || (action === 'jump' && u >= .9))) {
+              exploded = true;
+              hitStage(pos, action === 'ram' ? 'ram' : 'land');
+            }
+            const fall = e.act === 'down' ? sceneCue(e,reduced) === 'thud' :
+              e.act === 'knock' && age(e) >= .5 || e.act === 'stun';
+            if (fall && !fallen) hitStage(boss.g.position, 'fall');
+            fallen = fall;
             ribbon(armed && melee && u > 0.22 && u < 0.85, world(rig.fx.bladeBase), tip);
             if (action === 'attack' && u > 0.16 && u < 0.85) {
               if (armed && rig.fx.spin) fx.emit(tip, 7, ['#fff', '#ffb733'], { speed: 6, life: 0.3 });
@@ -338,7 +353,7 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
               const horizontal = Math.atan(Math.tan(half) * camera.aspect);
               let back = 0;
               for (const [point, radius] of [
-                [center, fold ? 3.15 : barrier.visible ? 2.5 : 2.07],
+                [center, fold ? 3.15 : barrier.visible ? 2.5 : 2.42],
                 [fold ? pos : limb, 0.22],
                 [target, boss.base * (boss.type === 'wyvern' ? 4.8 : 3.65)],
               ] as const) {
@@ -353,10 +368,9 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
               camera.position.y += shake * Math.sin(now * 63);
               camera.position.x += shake * Math.cos(now * 35);
             }
-            key.target.position.copy(center);
-            key.position.copy(pos).add(V(7, 14, 9));
+
             pink.position.copy(target).add(V(0, 1, 3));
-            lane.offset.y -= dt * (action === 'ram' ? 3 : 0.25);
+            stage.update(now,dt,screen.height,camera.fov,pos,boss.g.position);
             fx.update(dt, screen.height, camera.fov);
             if (strike && screen.dataset.move !== s.move) screen.dataset.move = s.move;
             if (screen.dataset.action !== action) screen.dataset.action = action;
@@ -365,9 +379,9 @@ export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
           };
         },
         'stage',
-        reduced,
+        reduced, arena,
       ),
-    [id, stars, pick, recovery, reduced],
+    [id, stars, pick, recovery, reduced, arena, onImpact],
   );
   return <div ref={host} style={{ display: 'contents' }} />;
 }

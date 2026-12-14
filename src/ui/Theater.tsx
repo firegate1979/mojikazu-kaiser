@@ -1,3 +1,4 @@
+import { type Arena } from '../game/stages';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { View, Theater3D } from '../three/View';
 import { sound } from '../audio/sound';
@@ -11,11 +12,12 @@ const assembly = [3420, 3750, 4070, 4390, 4760, 5250].map((at, i) => ({
 
 type Phase = 'train' | 'join' | 'assemble' | 'eyes' | 'final' | 'end';
 type Props = {
+  arena: Arena;
   robot: Robot; stars: number; reduced: boolean; full: boolean; gallery: boolean;
   onExit: () => void; onReplay: () => void;
 };
 
-export function Theater({ robot, stars, reduced, full, gallery, onExit, onReplay }: Props) {
+export function Theater({ arena, robot, stars, reduced, full, gallery, onExit, onReplay }: Props) {
   const [phase, setPhase] = useState<Phase>('train');
   const [joined, setJoined] = useState(false);
   const [impact, setImpact] = useState(-1);
@@ -66,7 +68,7 @@ export function Theater({ robot, stars, reduced, full, gallery, onExit, onReplay
     <div className="movie-skip"><Tap onClick={() => { sound.stopVoice(); onExit(); }}>{phase === 'end' ? 'かくのうこへ ›' : 'スキップ ›'}</Tap></div>
     <div className="movie-view">
       <View>
-        <Theater3D reduced={reduced} robot={robot} stars={stars} speed={speed} clock={clock} cues={assembly}/>
+        <Theater3D arena={arena} reduced={reduced} robot={robot} stars={stars} speed={speed} clock={clock} cues={assembly}/>
       </View>
       {phase === 'assemble' && impact >= 0 && <span className="movie-impact" key={impact}>{assembly[impact].word}</span>}
     </div>

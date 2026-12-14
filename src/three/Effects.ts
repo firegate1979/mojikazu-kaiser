@@ -1,41 +1,5 @@
 import * as THREE from 'three';
-import { V, grp, mesh, cyl, glowMat, hdr, PI, disposeTree } from './geometry';
-
-export function rails(scene: THREE.Scene, from: THREE.Vector3, to: THREE.Vector3, light: string) {
-  const mid1 = from
-      .clone()
-      .lerp(to, 0.33)
-      .add(V(from.x > 0 ? -3.5 : 3.5, 0, 0)),
-    mid2 = from
-      .clone()
-      .lerp(to, 0.66)
-      .add(V(from.x > 0 ? 3 : -3, 0, 0));
-  const curve = new THREE.CatmullRomCurve3([from, mid1, mid2, to]);
-  const track = new THREE.Group();
-  const lat = curve.getSpacedPoints(80);
-  for (const off of [-0.55, 0.55, 0]) {
-    const pts = lat.map((p, i) => {
-      const tn = curve.getTangentAt(i / 80);
-      return p
-        .clone()
-        .add(V(-tn.z, 0, tn.x).multiplyScalar(off))
-        .setY(off === 0 ? 0.03 : 0.08);
-    });
-    const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, off === 0 ? 0.2 : 0.05, 6);
-    mesh(
-      geo,
-      glowMat(off === 0 ? '#7ff3ff' : light, off === 0 ? 0.8 : 3, off === 0 ? 0.35 : 1),
-      track,
-      [0, 0, 0],
-      [0, 0, 0],
-      [1, off === 0 ? 0.15 : 1, 1],
-      false,
-    );
-  }
-  scene.add(track);
-
-  return { curve, dispose: () => disposeTree(track) };
-}
+import { V, grp, mesh, cyl, glowMat, hdr, PI } from './geometry';
 
 export function trail(scene: THREE.Scene, light: string) {
   const n = 24,

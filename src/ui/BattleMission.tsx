@@ -1,3 +1,4 @@
+import { places, type Arena } from '../game/stages';
 import { awakenedName, awakenedSet } from '../game/sets';
 import { useEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
@@ -12,6 +13,7 @@ import { HapticButton as Tap } from './HapticButton';
 import { Mission } from './Mission';
 
 type Props = {
+  arena: Arena; picked: boolean;
   awakenedBoss?: boolean; question: Question; index: number; variant: number;
   robot: Robot; stars: number; reduced: boolean; voiceAllowed: boolean;
   onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
@@ -19,7 +21,7 @@ type Props = {
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
-export function BattleMission({ awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
+export function BattleMission({ arena, picked, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
   const move = missionMoves[index];
   const awakened = awakenedSet(robot);
   const total = isBoss(variant) ? 5 : 4;
@@ -134,14 +136,14 @@ export function BattleMission({ awakenedBoss, question, index, variant, robot, s
     <div className="battle-hud" data-boss={total === 5 || undefined} data-phase={phase} data-weapon={robot.weapon}>
       <div className="battle-robot" data-move={move}>
         <View>
-          <HomeRobo3D robot={robot} stars={stars} pose={0} reduced={reduced} battle={{phase, move, variant, miss, barriers, total, power, awakenedBoss}}/>
+          <HomeRobo3D arena={arena} robot={robot} stars={stars} pose={0} reduced={reduced} battle={{phase, move, variant, miss, barriers, total, power, awakenedBoss}}/>
         </View>
       </div>
       <div className="battle-center">
         <div className="battle-barriers" role="img" aria-label={`バリア のこり ${barriers}まい`}>
           {Array.from({ length: total }, (_, i) => <i key={i} data-broken={i >= barriers || undefined}/>)}
         </div>
-        {total === 5 && phase === 'question' && <b className="boss-badge">👑 ボス {index+1}/5</b>}
+        {total === 5 && phase === 'question' && <b className="boss-badge">👑 {picked ? 'えらんだ ばしょ' : 'ボスの すみか'}<br/>{places[arena][0]}{places[arena][2]}！</b>}
         {special && <b className="battle-full">⚡ 100%</b>}
         {caption && !special && <span className="battle-call">{caption}</span>}
       </div>

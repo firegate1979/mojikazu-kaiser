@@ -1,3 +1,5 @@
+import type { Arena } from '../game/stages';
+import { themes } from './stages/themes.js';
 import { software3D } from './Software3D';
 import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import { loadoutKey, type Robot } from '../game/parts';
@@ -56,10 +58,12 @@ export type Stage = {
   pink: THREE.PointLight;
   cleanup: (fn: () => void) => void;
 };
-export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typeof Recovery>, setup: (stage: Stage) => Frame, mode: 'stage' | 'movie' | 'home' = 'stage', reduced = false) {
+export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typeof Recovery>, setup: (stage: Stage) => Frame, mode: 'stage' | 'movie' | 'home' = 'stage', reduced = false, arena?: Arena) {
   active?.();
   active = dispose;
   dirty.add(canvas);
+  const theme = arena && themes[arena];
+  if (arena) canvas.dataset.arena = arena;
   const light = mode === 'home';
   let frame = 0,
     stopped = false;
@@ -144,7 +148,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
     }
     const scene = new THREE.Scene();
     cleanup(() => disposeTree(scene));
-    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, theme ? 2400 : 600);
     camera.position.set(2, 4, 12);
     const ambient = new THREE.HemisphereLight('#9fc6ff', '#2a1440', 2.2);
     scene.add(ambient);
@@ -159,10 +163,37 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
     rim.position.set(-8, 6, -14);
     scene.add(rim);
     const pink = new THREE.PointLight('#ff4fd8', 30, 30, 2);
-    if (!light) scene.add(pink);
+    if (!light || theme) scene.add(pink);
     cleanup(() => key.shadow.dispose());
     key.position.set(5, 9, -5);
     pink.position.set(-6, 4, 4);
+    function lighting(bloom: boolean) {
+      if (!theme) {
+        ambient.intensity = bloom ? .55 : 2.2;
+        scene.fog = bloom ? new THREE.FogExp2('#0a1233',.011) : null;
+        return;
+      }
+      const sun = new THREE.Vector3().fromArray(theme.sky.sun).normalize();
+      if (mode !== 'stage') { sun.x *= -1; sun.z *= -1; }
+      ambient.color.set(theme.hemi[0]);
+      ambient.groundColor.set(theme.hemi[1]);
+      ambient.intensity = Number(theme.hemi[2]) * (bloom ? 1 : 1.5);
+      key.color.set(theme.key[0]);
+      key.intensity = Number(theme.key[1]);
+      key.position.copy(sun).multiplyScalar(40).add(new THREE.Vector3(0,6,-2.5));
+      key.target.position.set(0,0,-2.5);
+      key.shadow.camera.far = 90;
+      key.shadow.camera.updateProjectionMatrix();
+      rim.color.set(theme.rim[0]);
+      rim.intensity = Number(theme.rim[1]);
+      rim.position.set(-sun.x*25,9,-sun.z*25+6);
+      pink.color.set(theme.accent[0]);
+      pink.intensity = Number(theme.accent[1]);
+      scene.environmentIntensity = theme.env;
+      scene.fog = theme.fog[1] ? new THREE.FogExp2(theme.fog[0],Number(theme.fog[1])) : null;
+      if (renderer) renderer.toneMappingExposure = theme.exposure;
+    }
+    lighting(false);
     const draw = setup({ scene, camera, key, pink, cleanup });
     let quality = 3,
       frames = 0,
@@ -189,8 +220,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       renderer.autoClear = true;
       renderer.setClearColor(0, 0);
       renderer.shadowMap.enabled = key.castShadow = false;
-      ambient.intensity = 2.2;
-      scene.fog = null;
+      lighting(false);
     }
     function enableEffects(gl: THREE.WebGLRenderer) {
       if (!context?.getExtension('EXT_color_buffer_float')) {
@@ -208,9 +238,8 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
         pmrem.dispose();
       }
       scene.environmentIntensity = 0.55;
-      scene.fog = new THREE.FogExp2('#0a1233', 0.011);
-      ambient.intensity = 0.55;
-      gl.shadowMap.enabled = key.castShadow = mode === 'stage';
+      lighting(true);
+      gl.shadowMap.enabled = key.castShadow = mode === 'stage' && (theme?.shadow ?? true);
       const chain = new EffectComposer(gl);
       optional.push(() => {
         chain.passes.forEach(p => p.dispose());
@@ -218,6 +247,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       });
       chain.addPass(new RenderPass(scene, camera));
       const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.28, 1.85);
+      if (theme) [bloom.strength,bloom.radius,bloom.threshold] = theme.bloom;
       optional.push(() => bloom.materialHighPassFilter.dispose());
       chain.addPass(bloom);
       chain.addPass(new OutputPass());

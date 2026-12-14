@@ -1152,7 +1152,7 @@ export function Kaiju3D(spec: KaijuSpec) {
   const plate = k.m.plate.color.clone();
   const shard = new THREE.Object3D();
   shard.scale.set(1, 1.6, 1);
-  function update(time: number, dt: number, e: Enemy, home: THREE.Vector3, reduced: boolean) {
+  function update(time: number, dt: number, e: Enemy, home: THREE.Vector3, reduced: boolean, sky = false) {
     const O: Pose = {},
       C = { h: 0, lean: 0 },
       t = age(e),
@@ -1296,7 +1296,7 @@ export function Kaiju3D(spec: KaijuSpec) {
       white = rise(tl, 3.25, 3.55) * (1 - rise(tl, 3.55, 3.8));
       scale = 1 - rise(tl, 3.55, 4.1);
     }
-    liePose(k, O, C, lie, time);
+    if (!sky) liePose(k, O, C, lie, time);
     life(k, O, C, time, e.act === 'idle' ? 1 : lie || charge ? 0.12 : 0.4);
     applyKaijuPose(k, O, 16, dt);
     g.rotation.y = Math.atan2(dir.x, dir.z) + turn;
@@ -1306,6 +1306,12 @@ export function Kaiju3D(spec: KaijuSpec) {
       k.lieAxis === 'z' ? (lie * PI) / 2 + (k.type === 'quad' ? 0.32 * bump(lie, 0.25, 1) : 0) : 0,
     );
     pivot.position.set(0, lie * k.lift + lift, 0);
+    if (sky && lie) {
+      const drift = reduced ? 0 : Math.sin(time * 2);
+      pivot.rotation.set(.35 * lie, lie * (reduced ? .4 : TAU + .5 * drift), lie * (.55 + .14 * drift));
+      pivot.position.y = 0;
+      g.position.y -= lie * (e.act === 'down' ? 3.2 : 1.8);
+    }
     hover.position.y = k.hoverBase * (1 - (k.type === 'cosmic' ? 0.65 : 1) * lie) + C.h;
     g.scale.set(
       base * scale * (1 - 0.85 * squash),

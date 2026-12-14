@@ -1,3 +1,5 @@
+import { type Arena } from '../game/stages';
+import { buildStage } from './stages';
 import * as THREE from 'three';
 import { useLayoutEffect } from 'react';
 import type { Robot } from '../game/parts';
@@ -5,11 +7,10 @@ import { mount, useSurface } from './Stage3D';
 import { Robot3D, P, buildTrain, morph, animateFlames } from './Robot3D';
 import { hero, frameHero } from './Hero';
 import { particles } from './particles';
-import { rails } from './Effects';
-import { city } from './City';
+
 import { ease, seg, lerp, V, PI, grp, glowMat, mesh, type XYZ } from './geometry';
 
-type Props = {
+type Props = { arena: Arena;
   robot: Robot; reduced: boolean; stars: number; speed: number;
   clock: { start: number; tapped: boolean }; cues: { at: number }[];
 };
@@ -25,17 +26,18 @@ const flights: [string[], XYZ, number][] = [
 ];
 const contacts: XYZ[] = [[0,.1,0], [0,2,-.2], [.62,2.55,0], [-.62,2.55,0], [0,2.62,.55], [0,2.94,0]];
 
-export default function Theater3D({ robot, reduced, stars, speed, clock, cues }: Props) {
+export default function Theater3D({ arena, robot, reduced, stars, speed, clock, cues }: Props) {
   const {canvas, host, id, recovery} = useSurface('movie-3d', robot, stars);
-  useLayoutEffect(() => mount(canvas.current!, recovery, ({ scene, camera, key, pink }) => {
+  useLayoutEffect(() => mount(canvas.current!, recovery, ({ scene, camera, pink }) => {
     const screen = canvas.current!;
     const rig = Robot3D(robot, stars);
     const { light, awake } = rig.loadout;
     const train = buildTrain(rig.loadout);
-    const lane = city(scene);
-    const track = rails(scene, V(0, 0, 86), V(0, 0, -14), light);
+
     scene.add(train.group, rig.root);
     const fx = particles(scene);
+    const stage = buildStage(arena,scene,'movie',reduced,fx);
+    const track = stage.rail(V(0,0,30),V(0,0,-5));
     const salute = hero(robot.weapon);
     const docks = flights.map(([names, offset, turn], index) => {
       const joints = names.map(name => {
@@ -57,6 +59,7 @@ export default function Theater3D({ robot, reduced, stars, speed, clock, cues }:
     }
     const target = V();
     const origin = track.curve.getPointAt(.86);
+    const railHeight = origin.y;
     rig.root.position.copy(origin);
     aura.position.copy(origin);
     let joined = false, previous = -1;
@@ -75,14 +78,16 @@ export default function Theater3D({ robot, reduced, stars, speed, clock, cues }:
         train.group.rotation.y = Math.atan2(-tangent.x, -tangent.z);
         rig.root.visible = false;
         animateFlames(train.fx.flames, now, 1.2);
-        target.copy(train.group.position).y = .98;
+        target.copy(train.group.position).y += .98;
         angle = 1.48 - progress(0, 2120) * 1.12 + train.group.rotation.y * -1;
-        radius = Math.max(6.6, (2.9 + Math.sin(angle) * 6.4) / camera.aspect + 2.4);
-        height = .52 + progress(1150, 2800) * 1.64;
-        lane.offset.y -= dt * 2;
+        radius = Math.max(7.4, (3.9 + Math.abs(Math.sin(angle + train.group.rotation.y)) * 6.8) / camera.aspect + 2.4);
+        height = 2.2 + progress(1150, 2800) * 1.64;
+        stage.wake(train.group.position);
         fx.emit(train.group.position, 9, [light, '#ffdd91'], { speed: 9, life: .42, dir: V(0,.2,1), spread: .65 });
       } else {
         const fold = 1 - seg(t, 3100, 3340);
+        origin.y = lerp(railHeight,stage.altitude(now),progress(3100,4200));
+        aura.position.copy(origin);
         morph(rig, train, fold);
         rig.root.position.add(origin);
         train.group.position.copy(origin);
@@ -119,7 +124,7 @@ export default function Theater3D({ robot, reduced, stars, speed, clock, cues }:
         aura.rotation.y = .16 * Math.sin(now * 2);
         aura.children.forEach((o, i) => { o.scale.y = finish * (4.2 + Math.sin(now * 4 + i * 3)); });
         target.copy(origin);
-        target.y = lerp(1.22 + .81 * progress(3370, 4090), 2.91, close) + shake * .09 * Math.sin(t * .11);
+        target.y += lerp(1.22 + .81 * progress(3370, 4090), 2.91, close) + shake * .09 * Math.sin(t * .11);
         target.z -= close * .3;
         angle = lerp(1.1 - 1.9 * progress(3100, 4560) + .92 * progress(4560, 5420), -.25, finish);
         radius = lerp(Math.max(6.2 + finish * .6, 5.3 / camera.aspect), Math.max(2.32, 1.15 / camera.aspect), close);
@@ -131,17 +136,21 @@ export default function Theater3D({ robot, reduced, stars, speed, clock, cues }:
         fx.ring(target, light, { rot: [0,0,0], r1: 5 });
         fx.emit(target, 96, [light, '#fff'], { speed: 10 });
       }
+      const at = t < 3100 ? train.group.position : origin;
+      track.set(now,1);
+      track.mesh.visible = t < 3400;
+      stage.update(now,dt,screen.height,camera.fov,at);
+      height += at.y;
       camera.position.set(target.x + Math.sin(angle) * radius, height, target.z - Math.cos(angle) * radius);
       camera.lookAt(target);
       if (t >= 6420) frameHero(camera, rig.fx.tip, target, 2.35);
       camera.updateProjectionMatrix();
-      key.position.copy(target).add(V(5, 8, -6));
-      key.target.position.copy(target);
+
       pink.position.copy(target).add(V(-4, 2, 3));
-      pink.color.set(light);
+
       fx.update(dt, screen.height, camera.fov);
       previous = t;
     };
-  }, 'movie', reduced), [id, reduced, stars, clock, speed, cues, recovery]);
+  }, 'movie', reduced, arena), [arena,id, reduced, stars, clock, speed, cues, recovery]);
   return <div ref={host} style={{display:"contents"}}/>;
 }

@@ -1409,7 +1409,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await page.screenshot({path: info.outputPath(name+'.png'),scale:'css'});
     };
     await page.goto(process.env.KAISER_URL || '/');
-    await expect(page.locator('.brand small')).toHaveText('3D v4.2');
+    await expect(page.locator('.brand small')).toHaveText('3D v5.0');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
     await check('home','.home-hero canvas');

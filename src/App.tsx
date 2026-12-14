@@ -1,3 +1,5 @@
+import { StagePicker } from './ui/StagePicker';
+import { stageFor, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
@@ -41,7 +43,7 @@ export default function App() {
   const [pose, setPose] = useState(0);
   const [category, setCategory] = useState<Category | 'emblem'>('head');
   const [guide, setGuide] = useState('');
-  const [mission, setMission] = useState<{ mode: Mode; questions: Question[]; id: number; variant: number; trip?: Station }>();
+  const [mission, setMission] = useState<{ arena: Arena; picked: boolean; mode: Mode; questions: Question[]; id: number; variant: number; trip?: Station }>();
   const [index, setIndex] = useState(0);
   const [result, setResult] = useState<Omit<ReturnType<typeof completeMission>, 'save'>>();
   const [movie, setMovie] = useState({ gallery: false, run: 0 });
@@ -79,10 +81,12 @@ export default function App() {
     sound.say(text, enqueue);
   }
 
-  function go(destination: Screen, announcement = '', boss = false) {
+  function go(destination: Screen, announcement = '', boss = false, arena = mission?.arena) {
     if (destination !== 'capsule') sound.stopVoice();
     sound.stopLaser();
-    sound.music(boss ? 'boss' : destination === 'pilot' || destination === 'test' || destination === 'mission' || destination === 'finish' || destination === 'theater' ? 'sortie' : 'base');
+    const track = boss ? 'boss' : destination === 'pilot' || destination === 'test' || destination === 'mission' || destination === 'finish' || destination === 'theater' ? 'sortie' : 'base';
+    sound.music(track, track === 'base' || !arena ? 0 :
+      {sky:3, ocean:2, city:0, volcano:-3, glacier:5, canyon:-1, galaxy:4, 'dark-orbit':-5}[arena]);
     setPose(0);
     setCard(undefined);
     setScreen(destination);
@@ -97,7 +101,7 @@ export default function App() {
 
   function openTheater(gallery: boolean) {
     setMovie(previous => ({ gallery, run: previous.run + 1 }));
-    go('theater', '', !gallery && !!mission?.trip?.boss);
+    go('theater', '', !gallery && !!mission?.trip?.boss, gallery ? stageFor(saveRef.current) : mission?.arena);
   }
 
   function start(mode: Mode, glyph?: string, replay = false, distance?: number) {
@@ -117,11 +121,13 @@ export default function App() {
       if (existing >= 0) [questions[0], questions[existing]] = [questions[existing], questions[0]];
       else questions[0] = { kind: 'trace', value: glyph, prompt, voice: prompt };
     }
-    setMission({ mode, questions, id: ++serial.current, trip, variant: trip?.enemy ?? [2,4,6,8][current.plays % 4] });
+    const arena = stageFor(current, trip);
+    update(previous => visit(previous, arena));
+    setMission({ arena, picked: !!current.stagePick && trip?.enemy !== 32, mode, questions, id: ++serial.current, trip, variant: trip?.enemy ?? [2,4,6,8][current.plays % 4] });
     setIndex(0);
     energy.current = 0;
     completed.current = false;
-    go('mission', trip?.boss ? `ボス！ ${cards[trip.enemy][1]}！ ${questions[0].voice}` : replay ? `よし！ つぎの パトロール、はっしん！ ${questions[0].voice}` : questions[0].voice, trip?.boss);
+    go('mission', trip?.boss ? `ボス！ ${cards[trip.enemy][1]}！ ${questions[0].voice}` : replay ? `よし！ つぎの パトロール、はっしん！ ${questions[0].voice}` : questions[0].voice, trip?.boss, arena);
     sound.effect(replay ? 'launch' : 'charge');
   }
 
@@ -198,10 +204,13 @@ export default function App() {
   const reward = result?.drops[capsuleIndex];
   const canEquip = reward && save.robot[reward.category] !== reward.index;
   const here = station(save.distance);
+  const picker = <StagePicker save={save} pick={id => update(previous => ({
+    ...withToday(previous), stagePick: id ? {id,day: dayKey()} : undefined
+  }))}/>;
   if (screen === 'pilot' || screen === 'test') {
     const test = screen === 'test';
     return <div className="app" data-reduced={reduced || undefined}>
-      <Pilot save={save} reduced={reduced} test={test} trip={test ? here : mission!.trip!}
+      <Pilot arena={test ? stageFor(save,here) : mission!.arena} save={save} reduced={reduced} test={test} trip={test ? here : mission!.trip!}
         register={id => { if (!test) update(previous => collect(previous, id)); }}
         exit={() => {
           if (!test) go('capsule');
@@ -211,7 +220,7 @@ export default function App() {
     </div>;
   }
   if (screen === 'theater') return <div className="app theater-app" data-reduced={reduced || undefined}>
-    <Theater key={movie.run} robot={save.robot} stars={equippedStars(save)} reduced={reduced}
+    <Theater arena={movie.gallery ? stageFor(save) : mission!.arena} key={movie.run} robot={save.robot} stars={equippedStars(save)} reduced={reduced}
       full={movie.gallery || Boolean(result?.fullMovie)} gallery={movie.gallery}
       onExit={() => {
         if (movie.gallery) go('hangar');
@@ -224,7 +233,7 @@ export default function App() {
     <header className="topbar">
       <div className="top-left">
         {screen === 'title' || screen === 'home'
-          ? <div className="brand"><span aria-hidden="true">✦</span><b>モジカズ・ベース<small>3D v4.2</small></b></div>
+          ? <div className="brand"><span aria-hidden="true">✦</span><b>モジカズ・ベース<small>3D v5.0</small></b></div>
           : <button className="utility back" onClick={() => go(screen === 'practice' ? 'letters' : 'home')}>‹ {screen === 'practice' ? 'もじ' : 'きち'}</button>}
       </div>
       {screen === 'home' && <button className="utility gear" aria-label="おうちのひと" onClick={() => go('parent')}>⚙</button>}
@@ -242,6 +251,7 @@ export default function App() {
             <h1>{save.name ? `${save.name} カイザー` : 'ロボきち'}</h1>
           </div>
           <Stage save={save} reduced={reduced} pose={pose} onPose={doPose}/>
+          {picker}
           <div className="stamps">
             <i className="earned" aria-hidden="true">★</i>
             <span>きょうの パトロール <b>{todayRuns}かい クリア！</b></span>
@@ -259,7 +269,7 @@ export default function App() {
           </div>
         </div>
       </section>}
-      {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
+      {screen === 'map' && <RouteMap picker={picker} save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
         <h1>もじ レーザー</h1><Train/>
         <Tap className="gold full" onClick={() => start('letters')}>✦ ぜんぶ おまかせ</Tap>
@@ -277,7 +287,7 @@ export default function App() {
           <div className="letter-grid">{rank.map(char => <Tap key={char} scrollable onClick={() => start('trace', char)}>{char}</Tap>)}</div>
         </div>)}
       </section>}
-      {screen === 'mission' && mission && <BattleMission key={mission.id} question={mission.questions[index]}
+      {screen === 'mission' && mission && <BattleMission arena={mission.arena} picked={mission.picked} key={mission.id} question={mission.questions[index]}
         awakenedBoss={awakenedBoss(mission.trip)} index={index} variant={mission.variant} robot={save.robot} stars={equippedStars(save)}
         onSolve={solve} next={advance} finish={finishBattle} voiceAllowed={save.sound && save.voice}
         reduced={reduced}/>}
@@ -340,7 +350,7 @@ export default function App() {
               const today = withToday(previous);
               return { ...today, tests: today.tests + 1, totalTests: today.totalTests + 1 };
             });
-            go('test', 'テスト そうじゅう！');
+            go('test', 'テスト そうじゅう！', false, stageFor(save,here));
           }}>{dailyLimitReached(save) ? 'あした パトロールで そうじゅう しよう！' : '🕹️ テストそうじゅう'}</Tap>
           <View>
             <Hangar3D reduced={reduced} robot={save.robot} stars={equippedStars(save)} pose={pose} onPose={doPose}/>

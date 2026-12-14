@@ -1,0 +1,34 @@
+import type { Station } from './routes';
+import type { Save } from './save';
+
+export const stageIds = ['sky','ocean','city','volcano','glacier','canyon','galaxy'] as const;
+export type StageId = typeof stageIds[number];
+export type Arena = StageId | 'dark-orbit';
+export const isStage = (id: unknown): id is StageId => stageIds.some(stage => stage === id);
+const week: StageId[] = ['sky','city','volcano','ocean','glacier','galaxy','canyon'];
+export const todayStage = (now = new Date()) => week[now.getDay()];
+export const bossHome: Partial<Record<number,StageId>> = {
+  10:'ocean', 11:'sky', 15:'canyon', 16:'city', 20:'volcano', 21:'glacier', 25:'galaxy', 26:'galaxy', 32:'galaxy',
+};
+export function dayKey(now = new Date()) {
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].join('-');
+}
+export function stageFor(save: Pick<Save,'stagePick'>, trip?: Station, now = new Date()): Arena {
+  if (trip?.enemy === 32) return 'dark-orbit';
+  if (save.stagePick?.day === dayKey(now) && isStage(save.stagePick.id)) return save.stagePick.id;
+  return (trip?.boss && bossHome[trip.enemy]) || todayStage(now);
+}
+export function visit(save: Save, arena: Arena): Save {
+  const id = arena === 'dark-orbit' ? 'galaxy' : arena;
+  return save.seenStages.includes(id) ? save : {...save, seenStages: [...save.seenStages,id]};
+}
+export const places = {
+  sky: ['🌤️','そら','あおぞら くうちゅうせん','#2276c8','#b6eaff'],
+  ocean: ['🌊','うみ','きらきら おおうなばら','#017ba9','#42ffe7'],
+  city: ['🌃','よるのまち','よるの ビルがい','#241559','#f272dd'],
+  volcano: ['🌋','かざん','しゃくねつ かざん','#6c1928','#ffa437'],
+  glacier: ['❄️','こおり','オーロラひょうげん','#184392','#67ffd2'],
+  canyon: ['🏜️','ゆうやけ','ゆうやけの ダム','#703776','#ffae50'],
+  galaxy: ['🌌','うちゅう','ちきゅう きどう','#161040','#9875ff'],
+  'dark-orbit': ['🌑','やみ','ダーク・オービット','#13051e','#ed1852'],
+};

@@ -100,12 +100,20 @@ export function mergeStatic(root: THREE.Object3D) {
 
 export function disposeTree(root: THREE.Object3D) {
   const resources = new Set<{ dispose(): void }>();
+  const visited = new WeakSet<object>();
+  function uniformTextures(value: unknown) {
+    if (!value || typeof value !== 'object' || visited.has(value)) return;
+    visited.add(value);
+    if (value instanceof THREE.Texture) resources.add(value);
+    else if (!ArrayBuffer.isView(value)) Object.values(value).forEach(uniformTextures);
+  }
   root.traverse((o) => {
     if (o instanceof THREE.InstancedMesh) resources.add(o);
     if (o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points) {
       resources.add(o.geometry);
       for (const m of [o.material].flat()) {
         for (const value of Object.values(m)) if (value instanceof THREE.Texture) resources.add(value);
+        if (m instanceof THREE.ShaderMaterial) uniformTextures(m.uniforms);
         resources.add(m);
       }
     }

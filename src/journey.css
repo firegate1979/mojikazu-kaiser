@@ -179,3 +179,26 @@
   .zukan-info {gap:6px;padding:8px}
 }
 .line-grid p .enemy {width:30px;height:26px;vertical-align:middle}
+
+/* A single scrollable strip keeps the launch controls in reach on short screens. */
+.home-hero,.route-map { grid-template-columns:minmax(0,1fr) }
+.stage-picker { min-width:0; border-radius:14px; padding:4px; box-shadow:inset 0 0 0 1px #a8e5ff80 }
+.stage-picker b { display:block; font-size:clamp(10px,2.8vw,13px); line-height:1.6; text-align:center; text-shadow:0 1px 3px #000; color:white }
+.stage-picker > div { position:relative; display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x proximity; padding:2px }
+.stage-picker button { flex:none; scroll-snap-align:center; border-radius:30px; background:#091936ed; border:1px solid #8ebde4; font:inherit; color:white; padding:0 10px; font-size:13px; min-height:40px; cursor:pointer }
+.stage-picker button[aria-pressed=true] { background:#ffde70; color:#202040; border-color:#fff6c9; font-weight:bold }
+.stage-picker small { font-size:9px; margin-left:4px; font-weight:bold; color:#ffdc59 }
+.stage-picker button[aria-pressed=true] small { color:#962f17 }
+.battle-robot { overflow:hidden; border-radius:inherit }
+.battle-center { padding:3px 5px; border-radius:10px; background:#06132acf; text-align:center }
+.boss-badge { white-space:nowrap; font-size:clamp(10px,2.5vw,12px); line-height:1.3 }
+@media (orientation:landscape) and (max-height:500px) {
+  .home-hero .robot { max-height:calc(var(--play-height) - 151px) }
+  .home-hero { gap:2px }
+  .home-hero .stage-picker b { font-size:11px }
+}
+@media (orientation:portrait) and (max-height:700px) {
+  .home-hero { gap:2px }
+  .home-hero .robot { max-height:clamp(80px,calc(100dvh - 480px),145px) }
+  .home-hero .stage-picker button { min-height:36px }
+}

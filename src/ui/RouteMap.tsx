@@ -11,11 +11,13 @@ export function RouteLabel({ trip }: { trip: Station }) {
     <small>つぎの えき：{trip.name} ／ {trip.boss ? 'ボスせん！' : `ボスまで あと${trip.remaining}えき！`}</small></span>;
 }
 
-export function RouteMap({ save, start }: { save: Save; start: (distance: number) => void }) {
+export function RouteMap({ save, start, picker }: { picker: React.ReactNode; save: Save; start: (distance: number) => void }) {
   const here = station(save.distance);
   return <section data-screen="map" className="route-map">
     <h1>{here.lap === 1 ? 'にっぽん から うちゅうへ' : `★ ナイトパトロール ${here.lap}しゅうめ`}</h1>
-    <Tap className="gold" onClick={() => start(save.distance)}>🚄 {here.name} へ はっしん！</Tap>
+    {picker}
+    <small>📅 おまかせは ボスの すみかへ。えらぶと ボスも そこに くるよ！ ライバルは ダーク・オービット！</small>
+    <Tap className="gold"  onClick={() => start(save.distance)}>🚄 {here.name} へ はっしん！</Tap>
     {rivalUnlocked(save) ? <Tap className="purple rival" onClick={() => start(-1)}>⚡ ライバル決戦！ ダークカイザー</Tap>
       : <small>🔒 40えき クリアで ライバル決戦！</small>}
     <div className="line-grid">{lines.map((line, i) => {

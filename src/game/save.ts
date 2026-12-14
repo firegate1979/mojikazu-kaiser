@@ -1,3 +1,4 @@
+import { dayKey, isStage, type StageId } from './stages';
 import { kana, starterKana, type Profile } from '../learning/curriculum';
 import { cards, type Station } from './routes';
 export { cards } from './routes';
@@ -7,6 +8,8 @@ import { awakenedSet, recommendedSet, sets, type Series } from './sets';
 export { parts, type Category, type Robot } from './parts';
 
 export type Save = Profile & {
+  stagePick?: {id: StageId; day: string};
+  seenStages: StageId[];
   rival?: boolean; distance: number; collected: number[]; tests: number; totalTests: number;
   quick: Record<string, { seen: number; fast: number }>;
   sound: boolean; voice: boolean; bgm: number; se: number;
@@ -26,12 +29,10 @@ const validParts = new Set(partCatalog.map(part => part.key));
 
 const nonnegativeInt = (n?: number) => Number.isFinite(n) ? Math.max(0, Math.floor(n!)) : 0;
 
-export function dayKey(now = new Date()) {
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].join('-');
-}
+export { dayKey } from './stages';
 export function newSave(): Save {
   return {
-    distance: 0, collected: [0], tests: 0, totalTests: 0, quick: {},
+    seenStages: [], distance: 0, collected: [0], tests: 0, totalTests: 0, quick: {},
     name: '', known: [...starterKana], focus: 'patrol', numbers: {}, read: {}, trace: {},
     sound: true, voice: true, bgm: 0.35, se: 0.7, playSettingsVersion: 1, limit: 0, day: dayKey(), stamps: 0, todayRuns: 0,
     eyeBreak: true, stampDays: 0, setPity: {}, plays: 0, energy: 0, capsuleGauge: 0, duplicateStreak: 0, stars: {}, reducedFx: false, owned: [...initialOwned], robot: { ...initialRobot }, cardCount: 1,
@@ -41,7 +42,7 @@ export function sanitizeName(name: string) {
   return [...name.normalize('NFC')].filter(char => /^[ぁ-ゖ]$/.test(char)).slice(0, 12).join('');
 }
 export function withToday(save: Save, day = dayKey()): Save {
-  return save.day === day ? save : { ...save, day, stamps: 0, todayRuns: 0, tests: 0, featured: undefined };
+  return save.day === day ? save : { ...save, day, stagePick: undefined, stamps: 0, todayRuns: 0, tests: 0, featured: undefined };
 }
 export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save {
   try {
@@ -63,6 +64,9 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save
     const { limit } = value;
     return withToday({
       ...defaults, ...value, name, robot, owned,
+      stagePick: value.stagePick?.day === dayKey() && isStage(value.stagePick.id)
+        ? {day: value.stagePick.day, id: value.stagePick.id} : undefined,
+      seenStages: Array.isArray(value.seenStages) ? [...new Set(value.seenStages.filter(isStage))] : [],
       playSettingsVersion: 1,
       limit: value.playSettingsVersion === 1 && (limit === 3 || limit === 5 || limit === 10) ? limit : 0,
       todayRuns: nonnegativeInt(value.todayRuns),

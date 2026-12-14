@@ -25,6 +25,7 @@ export function KaijuFx(
   fx: ReturnType<typeof particles>,
   light: string,
   reduced: boolean,
+  floorY = 0,
 ) {
   const root = grp(scene),
     color = k.palette;
@@ -126,14 +127,14 @@ export function KaijuFx(
       changed = last !== cue;
     last = cue;
     const src = world(k.anchors.src),
-      foot = k.g.position.clone().setY(0.12);
+      foot = k.g.position.clone().setY((floorY > 1 ? k.g.position.y : floorY) + 0.12);
     const end = contact.clone();
     const charge = e.act === 'charge' ? seg(t, 0, warningTime(e.card, e.misses)) : 0;
     const block = e.act === 'block',
       orb = kaijuFor(e.card).special.form === 'orb';
     let shake = 0;
     pillar.visible = e.act === 'spawn' || (e.act === 'roar' && t < 0.55);
-    pillar.position.copy(foot).setY(6);
+    pillar.position.copy(foot).setY(floorY + 6);
     pillar.material.opacity = (reduced ? 0.12 : 0.38) * (e.act === 'spawn' ? 1 : 1 - seg(t, 0, 0.55));
     if (changed && e.act === 'roar') {
       fx.ring(world(k.anchors.mouth), color.glow2, { rot: [0, 0, 0], r1: 4 });
@@ -174,7 +175,7 @@ export function KaijuFx(
     if (e.special && (e.act === 'fire' || e.act === 'dodge' || e.act === 'push' || block)) {
       const travel = e.act === 'fire' ? seg(t, 0, flightTime(e.card)) : 1;
       if ((e.airborne && !e.guard) || e.act === 'dodge')
-        end.setY(1).addScaledVector(end.clone().sub(src).setY(0).normalize(), 3 * travel);
+        end.setY(floorY + 1).addScaledVector(end.clone().sub(src).setY(0).normalize(), 3 * travel);
       if (k.card === 13) {
         ball.visible = false;
         fx.emit(foot, reduced ? 1 : 5, color.glow2, { up: 2, life: 0.4 });
@@ -210,7 +211,7 @@ export function KaijuFx(
         spikes.forEach((m, i) => {
           const v = seg(t, 0.55 + i * 0.12, 0.74 + i * 0.12);
           m.visible = v > 0;
-          m.position.lerpVectors(foot, center, (i + 1) / 9).setY(1.4 * v);
+          m.position.lerpVectors(foot, center, (i + 1) / 9).setY(floorY + 1.4 * v);
           m.scale.y = v;
         });
       } else if (ground(id)) {
@@ -218,7 +219,7 @@ export function KaijuFx(
         ring.visible = u > 0;
         ring.material.color.set(color.beam);
         ring.scale.setScalar(0.2 + foot.distanceTo(center) * u);
-        ring.position.y = 0.42;
+        ring.position.y = floorY + 0.42;
       } else if (id === 'arm') {
         fist.visible = t > 0.45;
         fist.position.lerpVectors(world(k.anchors.fistR), contact, seg(t, 0.45, 1.1));
@@ -244,7 +245,7 @@ export function KaijuFx(
             m.rotation.z = time * 6;
           }
           if (id === 'rock') {
-            m.position.y = 0.85;
+            m.position.y = floorY + 0.85;
             m.rotation.x = time * 9;
           }
           if (missile) {

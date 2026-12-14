@@ -1,11 +1,17 @@
 import { Voice } from './voice';
 
 export type Music = 'base' | 'sortie' | 'boss';
-type Effect = 'roar'|'siren'|'gather'|'blaster'|'reflect'|'piyo'|'thud'|'boom' | 'shield' | 'goo' | 'charge' | 'release' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch'
+type Effect = 'splash'|'shatter'|'whoosh'|'rumble'|'orbit'|'sand'| 'roar'|'siren'|'gather'|'blaster'|'reflect'|'piyo'|'thud'|'boom' | 'shield' | 'goo' | 'charge' | 'release' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch'
   | 'horn' | 'rail' | 'clank' | 'bigclank' | 'boost' | 'kiran'
   | 'kick' | 'punch' | 'spin' | 'slash' | 'thrust' | 'drill' | 'cannon' | 'funnel' | 'crack' | 'purify' | 'capsuleTap' | 'capsuleOpen';
 type Note = [number, number, number, OscillatorType?, number?];
 const effects: Record<Effect, Note[]> = {
+  splash: [[340,0,.17,'sine',85],[720,.1,.26,'sine',1450]],
+  shatter: [[1910,0,.16,'sine',2500],[2650,.06,.22,'sine',1720],[3260,.12,.18]],
+  whoosh: [[145,0,.32,'triangle',630]],
+  rumble: [[108,0,.39,'sawtooth',34],[76,.12,.36,'triangle',40]],
+  orbit: [[260,0,.38,'sine',1420],[770,.1,.3,'triangle',170]],
+  sand: [[112,0,.25,'triangle',42]],
   roar: [[92,0,.52,'sawtooth',215],[160,.28,.73,'triangle',54],[86,.38,.55,'sawtooth',42]],
   siren: [[540,0,.28,'sine',840],[840,.32,.28,'sine',540],[540,.64,.28,'sine',840],[840,.96,.28,'sine',540]],
   gather: [[165,0,1.8,'triangle',1450],[360,.68,1.14,'sine',1750]],
@@ -47,6 +53,8 @@ const effects: Record<Effect, Note[]> = {
   capsuleOpen: [[175,0,.17,'square',66],[660,.08,.16],[880,.17,.2],[1320,.26,.36]],
 };
 const noiseEffects: Partial<Record<Effect, readonly [number, number, number]>> = {
+  splash:[.39,500,5200], shatter:[.15,6800,2400], whoosh:[.32,2400,280],
+  rumble:[.39,370,80], sand:[.35,1300,150],
   roar:[.38,420,120], blaster:[.38,2400,510], reflect:[.18,4300,1700], thud:[.31,370,84], boom:[.4,2100,150],
   release: [.075, 2100, 470], rail: [.2, 420, 210], clank: [.12, 2100, 920], bigclank: [.27, 1100, 280], boost: [.29, 540, 1990],
   kick: [.29, 3200, 240], punch: [.12, 930, 150], spin: [.44, 320, 3300],
@@ -114,8 +122,10 @@ export class Sound {
     if (!this.musicTimer) this.startTrack();
   }
 
-  music(track: Music) {
-    if (this.currentTrack === track) return;
+  private transpose = 0;
+  music(track: Music, transpose = 0) {
+    if (this.currentTrack === track && transpose === this.transpose) return;
+    this.transpose = transpose;
     this.currentTrack = track;
     if (typeof document !== 'undefined') document.documentElement.dataset.music = track;
     this.stopTrack();
@@ -236,11 +246,11 @@ export class Sound {
         const note = track.melody[step % track.melody.length];
         const bass = track.bass[Math.floor(step / 4) % 4];
         if (note) {
-          this.tone(bus, this.musicNodes, frequency(note), nextBeat, track.beat * .94, .16,
+          this.tone(bus, this.musicNodes, frequency(note + this.transpose), nextBeat, track.beat * .94, .16,
             this.currentTrack === 'base' ? 'triangle' : 'sawtooth');
-          if (step % 2 === 0) this.tone(bus, this.musicNodes, frequency(note - 7), nextBeat, track.beat * .7, .045);
+          if (step % 2 === 0) this.tone(bus, this.musicNodes, frequency(note + this.transpose - 7), nextBeat, track.beat * .7, .045);
         }
-        if (step % 2 === 0) this.tone(bus, this.musicNodes, frequency(bass), nextBeat, track.beat * 1.6, .18, 'triangle');
+        if (step % 2 === 0) this.tone(bus, this.musicNodes, frequency(bass + this.transpose), nextBeat, track.beat * 1.6, .18, 'triangle');
         this.tone(bus, this.musicNodes, step % 2 ? 195 : 93, nextBeat, .075, .15, 'sine', 42);
         nextBeat += track.beat;
         step++;
