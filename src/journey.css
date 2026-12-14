@@ -124,3 +124,34 @@
 .pilot[data-action=attack] .pilot-call strong { font-size: clamp(15px,4.2vmin,23px); }
 .pilot[data-action=attack] .pilot-call strong { animation: call-in .2s ease-out; }
 @keyframes call-in { from { opacity: .2; transform: translateX(-12px); } }
+
+/* Keep the warning and meters outside the camera viewport, including small landscape phones. */
+.pilot-stage { --hud:78px }
+.pilot-stage .pilot-3d { top:var(--hud); height:calc(100% - var(--hud)) }
+.pilot-stage .pilot-call { top:0; height:var(--hud); padding:4px 7px; background:linear-gradient(#0b1536ed,#122653cc); line-height:1.25 }
+.enemy-status,.enemy-bars span { display:flex; align-items:center; gap:5px }
+.enemy-status small { flex:1; font-size:clamp(11px,2.8vmin,16px); text-align:left }
+.enemy-bars { width:32%; max-width:235px; font-size:10px; line-height:13px }
+.enemy-bars span { justify-content:space-between }
+.enemy-bars i { width:calc(100% - 19px); height:7px; background:#040c25; border-radius:6px; overflow:hidden }
+.enemy-bars b { display:block; height:100%; background:linear-gradient(90deg,#ffd65a,#62ffb8) }
+.enemy-bars span+span b { background:linear-gradient(90deg,#806aff,#ff87eb) }
+.enemy-alert { border-radius:9px; background:linear-gradient(100deg,#a52746,#7d153a); font-size:clamp(12px,3vmin,16px); padding:3px 0; color:#fff7b8 }
+.pilot .defend { display:grid; grid-template-columns:minmax(0,1fr) 48px; gap:4px }
+.pilot .defend .tap { padding:1px; font-size:clamp(12px,3.2vw,16px); min-width:0 }
+.pilot .defend .jump { background:linear-gradient(#0fa78c,#116582); border-color:#77ffe9; font-size:22px }
+.pilot .pulse .tap { border-color:#fff568; box-shadow:inset 0 0 9px #fff380; animation:guard-light .45s alternate infinite }
+@keyframes guard-light { to { box-shadow:inset 0 0 14px #fff380, 0 0 9px #fff670; filter:brightness(1.45) } }
+.kaiju-card { position:absolute; pointer-events:none; left:50%; top:calc(50% + var(--hud)/2); transform:translate(-50%,-50%); animation:purify-card 1.3s ease-out; background:radial-gradient(#6536bd,#142555); color:#fff8ac; border:3px solid #ffeaa4; border-radius:18px; box-shadow:0 0 24px #ffde8088; text-align:center; font-weight:900; padding:10px; font-size:14px }
+.kaiju-card span { display:block; font-size:clamp(38px,12vmin,76px) }
+@keyframes purify-card { from { opacity:.1; transform:translate(-50%,0) rotateY(-360deg) scale(.55) } }
+@media (orientation:landscape) and (max-height:500px) {
+  .pilot-stage { --hud:64px }
+  .pilot-stage .pilot-call { padding:1px 6px }
+  .enemy-alert { padding:1px 0; font-size:12px }
+}
+@media (max-width:399px) {
+  .pilot .pilot-stage .pilot-call strong { font-size:15px }
+  .enemy-alert { font-size:11px }
+}
+.app[data-reduced] .pilot .pulse .tap,.app[data-reduced] .kaiju-card { animation:none }

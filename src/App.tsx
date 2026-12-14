@@ -220,7 +220,7 @@ export default function App() {
     <header className="topbar">
       <div className="top-left">
         {screen === 'title' || screen === 'home'
-          ? <div className="brand"><span aria-hidden="true">✦</span><b>モジカズ・ベース<small>3D v3.2</small></b></div>
+          ? <div className="brand"><span aria-hidden="true">✦</span><b>モジカズ・ベース<small>3D v4.0</small></b></div>
           : <button className="utility back" onClick={() => go(screen === 'practice' ? 'letters' : 'home')}>‹ {screen === 'practice' ? 'もじ' : 'きち'}</button>}
       </div>
       {screen === 'home' && <button className="utility gear" aria-label="おうちのひと" onClick={() => go('parent')}>⚙</button>}

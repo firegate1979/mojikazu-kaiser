@@ -81,15 +81,15 @@ export function trail(scene: THREE.Scene, light: string) {
   };
 }
 
-export function laserBeam(scene: THREE.Scene, light: string) {
+export function laserBeam(scene: THREE.Object3D, light: string, reduced=false) {
   const beam = grp(scene);
   const layers = [0.45, 1, 1.9].map((ratio, i) => {
     const geometry = cyl(ratio, ratio, 1, 28);
     geometry.translate(0, 0.5, 0);
-    return mesh(geometry, glowMat(i ? light : '#fff', [3, 2, 0.8][i], [1, 0.65, 0.23][i]), beam, undefined, undefined, null, false);
+    return mesh(geometry, i===0 ? new THREE.MeshBasicMaterial({color:reduced?light:'#fff'}) : glowMat(light, reduced?.65:[3, 2, 0.8][i], [1, 0.65, 0.23][i]), beam, undefined, undefined, null, false);
   });
   const rings = Array.from({ length: 7 }, () =>
-    mesh(new THREE.TorusGeometry(1, 0.08, 8, 32), glowMat('#fff', 1.4, 0.5), beam, [0, 0, 0], [PI / 2, 0, 0], null, false),
+    mesh(new THREE.TorusGeometry(1, 0.08, 8, 32), glowMat('#fff', reduced?.6:1.4, reduced?.18:.5), beam, [0, 0, 0], [PI / 2, 0, 0], null, false),
   );
   return (from: THREE.Vector3, to: THREE.Vector3, power: number, u: number) => {
     beam.visible = u > 0 && u < 0.9;

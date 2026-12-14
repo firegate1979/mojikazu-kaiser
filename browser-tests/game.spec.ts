@@ -1364,7 +1364,7 @@ test('視差軽減・浮動小数点描画なしでもタイトルとドック�
 
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-  test('v3.2 全画面3Dピクセル ' + reducedMotion, async ({page}, info) => {
+  test('v4.0 全画面3Dピクセル ' + reducedMotion, async ({page}, info) => {
     test.setTimeout(120000);
     const verify = await monitorGL(page);
     await page.emulateMedia({reducedMotion});
@@ -1408,7 +1408,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await page.screenshot({path: info.outputPath(name+'.png'),scale:'css'});
     };
     await page.goto(process.env.KAISER_URL || '/');
-    await expect(page.locator('.brand small')).toHaveText('3D v3.2');
+    await expect(page.locator('.brand small')).toHaveText('3D v4.0');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
     await check('home','.home-hero canvas');

@@ -1,11 +1,19 @@
 import { Voice } from './voice';
 
 export type Music = 'base' | 'sortie' | 'boss';
-type Effect = 'shield' | 'goo' | 'charge' | 'release' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch'
+type Effect = 'roar'|'siren'|'gather'|'blaster'|'reflect'|'piyo'|'thud'|'boom' | 'shield' | 'goo' | 'charge' | 'release' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch'
   | 'horn' | 'rail' | 'clank' | 'bigclank' | 'boost' | 'kiran'
   | 'kick' | 'punch' | 'spin' | 'slash' | 'thrust' | 'drill' | 'cannon' | 'funnel' | 'crack' | 'purify' | 'capsuleTap' | 'capsuleOpen';
 type Note = [number, number, number, OscillatorType?, number?];
 const effects: Record<Effect, Note[]> = {
+  roar: [[92,0,.52,'sawtooth',215],[160,.28,.73,'triangle',54],[86,.38,.55,'sawtooth',42]],
+  siren: [[540,0,.28,'sine',840],[840,.32,.28,'sine',540],[540,.64,.28,'sine',840],[840,.96,.28,'sine',540]],
+  gather: [[165,0,1.8,'triangle',1450],[360,.68,1.14,'sine',1750]],
+  blaster: [[960,0,.65,'sawtooth',90],[460,.05,.76,'triangle',48]],
+  reflect: [[210,0,.16,'square',75],[1661,.03,.52],[2093,.055,.66],[2489,.09,.66]],
+  piyo: [[1100,0,.14,'sine',2140],[1397,.2,.17,'sine',2637],[1100,.42,.14,'sine',2140]],
+  thud: [[132,0,.45,'sine',32],[84,.04,.63,'triangle',38]],
+  boom: [[210,0,.5,'sawtooth',48],[105,.12,.82,'triangle',32],[77,.22,.9,'sine',23]],
   shield: [[1319,0,.21,'triangle',2100],[2093,.045,.27],[2637,.08,.32]],
   goo: [[420,0,.18,'triangle',65],[102,.09,.17,'square',54]],
   horn: [[220,0,.48,'triangle'],[330,0,.42,'triangle'],[440,.06,.35,'sine']],
@@ -39,6 +47,7 @@ const effects: Record<Effect, Note[]> = {
   capsuleOpen: [[175,0,.17,'square',66],[660,.08,.16],[880,.17,.2],[1320,.26,.36]],
 };
 const noiseEffects: Partial<Record<Effect, readonly [number, number, number]>> = {
+  roar:[.38,420,120], blaster:[.38,2400,510], reflect:[.18,4300,1700], thud:[.31,370,84], boom:[.4,2100,150],
   release: [.075, 2100, 470], rail: [.2, 420, 210], clank: [.12, 2100, 920], bigclank: [.27, 1100, 280], boost: [.29, 540, 1990],
   kick: [.29, 3200, 240], punch: [.12, 930, 150], spin: [.44, 320, 3300],
   slash: [.19, 3750, 720], thrust: [.22, 620, 2800], drill: [.32, 1320, 2450],
