@@ -178,9 +178,9 @@ describe('そうじゅう', () => {
     click('ロボに');
     expect(pilot.getAttribute('data-form')).toBe('robot');
     click('バリア');
-    expect(pilot.querySelector('.hex')).toBeTruthy();
+    expect(pilot.getAttribute('data-action')).toBe('guard');
     tick(900);
-    expect(pilot.querySelector('.orb.return')).toBeTruthy();
+    expect(pilot.getAttribute('data-ball')).toBe('return');
     tick(500);
     click('ひっさつ チャージ');
     click('ひっさつ チャージ');
@@ -246,19 +246,19 @@ describe('がったいシアター', () => {
     expect(readSave().stampDays).toBe(1);
   });
 });
-describe('基地とシアターの起動リング', () => {
+describe('基地とシアターの描画機能が使えないとき', () => {
   for (const reducedFx of [false, true]) it('jsdomで進行を維持 reducedFx=' + reducedFx, () => {
     persist({ ...newSave(), reducedFx });
     startApp();
-    expect(container.querySelector('.home-hero .startup')).toBeTruthy();
+    expect(container.querySelector('.home-hero .render-retry')).toBeTruthy();
     act(() => container.querySelector<HTMLButtonElement>('.pose-trigger')!.click());
     click('きょうの パトロール');
     for (let i = 1; i <= 4; i++) click('テスト解答 ' + i);
-    expect(container.querySelector('.movie-view .startup')).toBeTruthy();
+    expect(container.querySelector('.movie-view .render-retry')).toBeTruthy();
     act(() => vi.advanceTimersByTime(3100));
-    expect(container.querySelector('.movie-view .startup')).toBeTruthy();
+    expect(container.querySelector('.movie-view .render-retry')).toBeTruthy();
     act(() => vi.advanceTimersByTime(4950));
-    expect(container.querySelector('.pilot .startup')).toBeTruthy();
+    expect(container.querySelector('.pilot .render-retry')).toBeTruthy();
     expect(container.querySelector('.home-3d,.movie-3d,.pilot-3d')).toBeNull();
     click('カプセルへ');
     expect(readSave().stamps).toBe(1);

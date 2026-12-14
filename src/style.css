@@ -555,11 +555,11 @@ input:not([type="checkbox"], [type="range"]), select {
   background: linear-gradient(100deg, #19437380, transparent 43% 57%, #491e6c83),
     repeating-linear-gradient(0deg, transparent 0 11px, #94c6f019 12px 13px), #0b192f;
 }
-.battle-robot, .battle-enemy { position: relative; display: grid; place-items: center; min-width: 0; height: 100%; }
-.battle-robot .robot, .battle-enemy .enemy { width: auto; height: calc(var(--battle-height) - 6px); max-width: 100%; overflow: visible; }
-.battle-robot .robot { transform: scale(1.04); }
+.battle-enemy { position: relative; display: grid; place-items: center; width: 100%; height: 100%; grid-column: 3; }
+.battle-robot { position: absolute; inset: 0; }
+.battle-3d { display: block; width: 100%; height: 100%; }
 .battle-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
-.battle-center { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; z-index: 3; }
+.battle-center { grid-column: 2; position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; z-index: 3; }
 .battle-barriers { display: flex; gap: 5px; }
 .battle-barriers i {
   display: block; width: 15px; height: 16px; clip-path: polygon(50% 0,100% 27%,89% 74%,50% 100%,11% 74%,0 27%);
@@ -694,7 +694,7 @@ input:not([type="checkbox"], [type="range"]), select {
 .capsule-screen .set-progress { max-width: 430px; }
 .capsule-screen .mecha-capsule { height: clamp(84px, 22dvh, 190px); }
 .capsule-screen .capsule-actions .tap { min-height: 48px; }
-.capsule-visual { position: relative; }
+.capsule-visual { position: relative; width: min(100%, 390px); }
 .capsule-visual h1 { font-size: clamp(16px, 4vw, 25px); }
 .capsule-screen[data-kind="express"] .capsule-visual { --capsule-light: #ffe59b; --capsule-metal: #bd8738; }
 .capsule-screen[data-kind="express"][data-open] .capsule-visual[data-rarity="rainbow"] {
@@ -900,9 +900,6 @@ input:not([type="checkbox"], [type="range"]), select {
   .mission-load .charge-launch, .mission-load .mission-tools .tap { min-height: 48px; }
 }
 
-.startup { aspect-ratio: 360 / 332; width: 100%; background: radial-gradient(closest-side, #53deff22 46%, #9cffff 48%, #318bff55 50%, transparent 62%, #5affff77 64%, transparent 66%); }
-.battle-robot { width: 100%; }
-.battle-robot .robot { width: 100%; transform: none; }
 .dock-badge { font-size: 36px; }
 .capsule-screen .capsule-visual .reward-preview { position: relative; width: 100%; transform: none; filter: none; }
 .reward-preview .robot-stage { position: absolute; inset: 0; }
@@ -917,4 +914,9 @@ input:not([type="checkbox"], [type="range"]), select {
   .finish:has(.reward-equip) .finish-stage .robot { max-height: 24dvh; }
   .finish .reward-equip { order: 1; }
 }
-.movie-view .startup { position: absolute; inset: 0; height: 100%; }
+
+.brand small { display: block; color: #9ac9ef; font-size: 10px; letter-spacing: .06em; }
+.capsule-screen:not([data-open]) .reward-preview { grid-area: 2 / 1; justify-self: start; max-width: 48%; }
+.capsule-screen:not([data-open]) svg.mecha-capsule { grid-area: 2 / 1; justify-self: end; max-width: 52%; }
+.capsule-screen:not([data-open]) .express-crate { left: 74%; translate: -50% 0; max-width: 50%; }
+.render-retry { position: relative; z-index: 5; padding: 12px; border-radius: 12px; }

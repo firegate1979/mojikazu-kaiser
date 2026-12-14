@@ -40,7 +40,8 @@ export function Capsule({ preview, drop, index, total, owned, equip, next }: {
   return <section className="capsule-screen" data-screen="capsule" data-open={open || undefined} data-kind={drop.kind}>
     <div className="capsule-visual" data-rarity={rarity}>
       <h1>{drop.kind === 'boss' ? '👑 ボスきねんカプセル' : drop.kind === 'express' ? '🚄 スペシャルとっきゅうびん' : drop.kind === 'legend' ? '🌈 レジェンドカプセル' : 'メカカプセル'} <small>{index + 1} / {total}</small></h1>
-      {open ? <div className="mecha-capsule reward-preview">{preview}</div> : <>
+      <div className="mecha-capsule reward-preview">{preview}</div>
+      {!open && <>
       {drop.kind === 'express' && <svg className="express-crate" viewBox="0 0 220 90" aria-hidden="true">
         <path d="M14 20 28 7h164l14 13v56l-14 10H28L14 76Z" fill="#79521e" stroke="#ffe5a5" strokeWidth="3"/>
         <rect x="24" y="24" width="172" height="49" rx="7" fill="#75471f" stroke="#ffca5a" strokeWidth="3"/>

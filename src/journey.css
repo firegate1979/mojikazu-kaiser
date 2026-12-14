@@ -57,16 +57,7 @@
 .pilot-stage { position:relative; isolation:isolate; overflow:hidden; border:2px solid #4379aa; border-radius:20px;
   background:radial-gradient(circle at 72% 34%,#fffbe4 0 3%,#f0aaf751 3.3%,transparent 24%),
   radial-gradient(#ffffff88 1px,transparent 1.5px) 0 0 / 47px 53px,linear-gradient(#091333,#22407b 57%,#bb79ae 82%,#234690 82%,#081029) }
-.pilot-scene { position:absolute; inset:18% 0 0; pointer-events:none; container-type:size }
-.skyline { position:absolute; inset:48% 0 15%; background:repeating-linear-gradient(90deg,#19366a 0 12px,transparent 12px 16px),repeating-linear-gradient(#192a58 0 7px,#ffa 7px 10px);
-  clip-path:polygon(0 30%,10% 30%,10% 50%,17% 50%,17% 12%,26% 12%,26% 55%,45% 55%,45% 25%,50% 25%,50% 67%,72% 67%,72% 38%,87% 38%,87% 0,94% 0,94% 47%,100% 47%,100% 100%,0 100%) }
-.pilot-scene::before { content:''; position:absolute; inset:85% 0 0; background:repeating-linear-gradient(110deg,#142646 0 17px,#38629a 18px 20px); border-top:4px solid var(--rail); box-shadow:0 0 12px var(--rail) }
-.pilot-stage .flight-zone,.pilot-stage .target-tap { position:absolute; inset:0; padding:0; border:0; background:transparent; box-shadow:none; transform:none }
-.pilot-stage .target-tap { inset:49% 0 0 65%; z-index:3 }
-.pilot-unit,.pilot-target { position:absolute; left:var(--x); bottom:11%; width:min(38cqw,63cqh); translate:-50% 0; transition:left .38s ease-out }
-.pilot-target { left:82%; width:min(29cqw,47cqh); bottom:14% }
-.pilot-target[data-boss] { width:min(36cqw,69cqh); filter:drop-shadow(0 0 8px #ff895c) }
-.pilot-scene :is(.robot,.enemy,.train) { width:100%; height:auto; max-height:none; display:block; overflow:visible }
+.pilot-stage .flight-zone { position:absolute; inset:0; padding:0; border:0; background:transparent; box-shadow:none; transform:none }
 .pilot-call { pointer-events:none; position:absolute; top:4%; width:100%; text-align:center; text-shadow:0 2px 3px #070f2a; font-weight:900 }
 .pilot-call strong { display:block; margin-top:3px; color:var(--gold); font-size:clamp(17px,4.5vmin,26px) }
 .pilot-pad { display:grid; grid-template-columns:1fr 1fr; gap:9px }
@@ -74,35 +65,12 @@
 .pilot-pad .red { background:linear-gradient(#f45f61,#a02346); border-color:#ffa79c }
 .pilot-pad .charged { animation:signal .58s alternate infinite }
 @keyframes signal { to { box-shadow:0 0 17px #ffef64,inset 0 0 12px white } }
-.pilot[data-action=jump] .pilot-unit,.pilot[data-action=unfold] .pilot-unit { animation:hop .7s ease-in-out }
-@keyframes hop { 40%,60% { transform:translateY(-24cqh) rotate(5deg) } }
-.pilot[data-action=ram] .pilot-unit { animation:ram .95s ease-in-out }
-@keyframes ram { 18% { transform:scale(.65); filter:brightness(3) } 54% { left:69%; transform:scale(1.3,1); filter:drop-shadow(-21px 0 6px #95fcff) } }
-.pilot[data-action=attack]:not([data-weapon=cannon]) .pilot-unit { animation:lunge .78s }
-@keyframes lunge { 40%,65% { left:52% } }
-.pilot-unit .train { transform:scale(-1.16,1.16); transform-origin:center bottom }
-.pilot-unit .train text { transform:translateX(410px) scaleX(-1) }
-.pilot[data-action=dash] .pilot-unit::after {
-  content:''; position:absolute; bottom:4%; left:4%; width:15%; aspect-ratio:1; border-radius:50%;
-  background:#c9e0ff; box-shadow:-20px -6px 5px #eef8ff,-9px -16px 8px #96bbdf;
-  animation:dust .48s ease-out forwards;
-}
-@keyframes dust { to { transform:translate(-160%,-40%) scale(2); opacity:0 } }
-.pilot:is([data-action=dash],[data-action=ram],[data-action=jump]) .pilot-unit::before { content:''; position:absolute; bottom:12%; left:-18%; width:55%; height:21%; border-radius:100%; background:linear-gradient(90deg,transparent,#46dfff,white); box-shadow:-12px 9px 7px #aacbed99; animation:jet .09s alternate infinite }
-@keyframes jet { to { transform:scaleX(1.4) } }
-.hex { position:absolute; inset:0 -20% 0 auto; width:66%; height:100%; filter:drop-shadow(0 0 6px cyan) }
-.orb { position:absolute; left:76%; bottom:35%; width:6%; aspect-ratio:1; border-radius:50%; background:radial-gradient(at 33% 28%,white,#befa56 30%,#318d4c); box-shadow:0 0 14px #90ff43; animation:lob .9s ease-in forwards }
-.orb.return { animation:lob .48s reverse forwards }
-@keyframes lob { 50% { bottom:52% } to { left:calc(var(--x) + 10%); bottom:33% } }
-.impact,.pilot-unit[data-splat] .robot { animation:bump .32s }
-@keyframes bump { 30% { transform:rotate(9deg) scale(.92); filter:brightness(1.7) } 65% { transform:rotate(-6deg) } }
 @media (orientation:landscape) {
   .line-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .pilot { grid-template-columns:minmax(0,1fr) 24%; grid-template-rows:auto minmax(0,1fr); gap:6px; padding:5px }
   .pilot-top { grid-area:1/1/2/2 }
   .pilot-pad { grid-area:1/2/3/3; grid-template-columns:1fr; grid-template-rows:repeat(4,1fr); gap:5px }
   .pilot-pad .tap { min-height:48px; font-size:clamp(13px,1.93vw,19px) }
-  .pilot-stage .target-tap { top:31% }
   .pilot-call { top:2%; font-size:13px }
   .ten-panel { padding:6px }
   .ten-panel > div { max-width:180px }

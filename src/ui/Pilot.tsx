@@ -1,15 +1,12 @@
-import {View,Pilot3D,Startup} from '../three/View';
+import {View,Pilot3D} from '../three/View';
 import type {PickTarget} from '../three/Pilot3D';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { attackDuration, attackFor, combos, beamDuration, isCannon } from '../anim/moves';
+import { useEffect, useRef, useState } from 'react';
+import { attackDuration, attackFor, combos, beamDuration } from '../anim/moves';
 import { sound } from '../audio/sound';
-import { FxCanvas, type Effect } from '../fx/FxCanvas';
-import { cards, isBoss, lines, roster, type Station } from '../game/routes';
+import { cards, isBoss, roster, type Station } from '../game/routes';
 import { equippedStars, type Save } from '../game/save';
 import { awakenedSet } from '../game/sets';
-import { Enemy } from './Enemy';
 import { HapticButton as Tap } from './HapticButton';
-import { Train } from './Train';
 
 export type Action = 'idle' | 'dash' | 'jump' | 'attack' | 'guard' | 'ram' | 'unfold' | 'charge' | 'beam' | 'victory';
 export type Ball = 'none' | 'incoming' | 'return' | 'splat';
@@ -28,7 +25,6 @@ export function Pilot({ save, trip, test, reduced, register, exit }: {
   const weapon = attackFor(robot.weapon, move);
   const [action, setAction] = useState<Action>('idle');
   const [train, setTrain] = useState(false);
-  const [x, setX] = useState(23);
   const [ball, setBall] = useState<Ball>('none');
   const [power, setPower] = useState(0);
   const [shield, setShield] = useState(test || !trip.boss ? 3 : 0);
@@ -43,15 +39,9 @@ export function Pilot({ save, trip, test, reduced, register, exit }: {
   callbacks.current = { register, exit };
   const pick=useRef<PickTarget>(null);
   const tap=useRef([0,0]);
-  const point = useRef({ x: 23, high: false });
+  const highTap = useRef(false);
   const busy = action === 'beam' || action === 'victory' || action === 'charge';
   const awake = awakenedSet(robot);
-  const effect = useMemo<Effect | undefined>(() => {
-    if (action === 'attack') return { style: weapon.sound, duration: attackDuration, hit: weapon.hit, critical: !!awake, funnels: robot.wing === 2 };
-    if (action === 'charge') return { style:'charge', duration:1500 };
-    if (action === 'beam' || action === 'victory') return { style:'beam', power, fromWeapon:isCannon(robot.weapon), duration:duration[action] };
-  }, [action, weapon, awake, robot, power]);
-
   function leave() {
     if (finished.current) return;
     finished.current = true;
@@ -162,8 +152,7 @@ export function Pilot({ save, trip, test, reduced, register, exit }: {
   }
   const caption = busy ? captions[action] : ball === 'return' ? 'カキィーン！' : ball === 'splat' ? 'べちょっ！'
     : action === 'attack' ? combo + ' コンボ　' + weapon.label : train && action === 'idle' ? 'タップで はしろう！' : captions[action];
-  return <section className="pilot" data-screen="pilot" data-weapon={attackFor(robot.weapon).sound} data-combo={combo} data-move={move} data-counters={counters} data-action={action} data-form={train ? 'train' : 'robot'}
-    style={{ '--rail': lines[trip.line].color, '--x': x + '%' } as CSSProperties}>
+  return <section className="pilot" data-screen="pilot" data-weapon={attackFor(robot.weapon).sound} data-combo={combo} data-move={move} data-counters={counters} data-action={action} data-form={train ? 'train' : 'robot'} data-ball={ball}>
     <div className="pilot-top"><div><b>{test ? 'テストそうじゅう' : boss ? '👑 ボスけっせん' : 'ごほうび そうじゅう'}</b>
       <div className="fuel"><i/></div></div>
       <Tap onClick={leave}>{test ? 'おわる ›' : 'カプセルへ すすむ ›'}</Tap>
@@ -171,37 +160,17 @@ export function Pilot({ save, trip, test, reduced, register, exit }: {
     <div className="pilot-stage" onPointerDownCapture={e => {
       const rect = e.currentTarget.getBoundingClientRect();
       tap.current=[e.clientX,e.clientY];
-      point.current = { x: Math.min(48, Math.max(23, 100 * (e.clientX-rect.left)/rect.width)), high: e.clientY < rect.top + rect.height / 2 };
+      highTap.current = e.clientY < rect.top + rect.height / 2;
     }}>
       <Tap className="flight-zone" label="いどう ジャンプ アタック" onClick={() => {
         if (busy) return;
-        const {x, high} = point.current;
-        setX(x);
         const target=pick.current?.(tap.current[0],tap.current[1]);
         if(target==='attack')return attack();
-        setAction((target?target==='jump':high) && !train ? 'jump' : 'dash');
+        setAction((target?target==='jump':highTap.current) && !train ? 'jump' : 'dash');
       }}><span aria-hidden="true"/></Tap>
-      <View fallback={<>
-      <div className="pilot-scene">
-        <div className="skyline"/>
-        <div className="pilot-unit" data-splat={ball === 'splat' || undefined}>
-          {train ? <Train loadout={robot}/> : <Startup robot={robot} stars={equippedStars(save)}/>}
-          {action === 'guard' && <svg className="hex" viewBox="0 0 100 120">
-            <defs><pattern id="honey" width="30" height="17.32" patternUnits="userSpaceOnUse">
-              <path d="M5 0H-5L-10 8.66L-5 17.32H5L10 8.66ZM20 -8.66H10L5 0L10 8.66H20L25 0ZM20 8.66H10L5 17.32L10 26H20L25 17.32Z" fill="#44dbff66" stroke="#d3ffff"/>
-            </pattern></defs><ellipse cx="50" cy="60" rx="48" ry="57" fill="url(#honey)" stroke="#83ffff" strokeWidth="3"/>
-          </svg>}
-        </div>
-        <div className="pilot-target" data-boss={boss || undefined}>
-          <div key={impact} className={impact ? 'impact' : ''}><Enemy variant={enemy} miss={Number(ball === 'incoming')} purified={action === 'beam' || action === 'victory'}/></div>
-        </div>
-        {(ball === 'incoming' || ball === 'return') && <i key={ball} className={'orb ' + ball}/>}
-        <FxCanvas effect={effect} reduced={reduced}/>
-      </div>
-      <Tap className="target-tap" label="かいじゅう アタック" onClick={attack}><span/></Tap>
-      </>}>
-        {fail=><Pilot3D reduced={reduced} fail={fail} pick={pick} robot={robot} stars={equippedStars(save)}
-          state={{action,move,combo,train,ball,impact,power,enemy,shield,duration:duration[action]}}/>}
+      <View>
+        <Pilot3D reduced={reduced} pick={pick} robot={robot} stars={equippedStars(save)}
+          state={{action,move,combo,train,ball,impact,power,enemy,shield,duration:duration[action]}}/>
       </View>
       <div className="pilot-call"><small>{cards[enemy][1]}　{'⬢'.repeat(shield)}</small>
         <strong key={combo}>{caption} {action === 'charge' && '★'.repeat(power)}</strong></div>

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react';
+import { software3D } from './Software3D';
+import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import { loadoutKey, type Robot } from '../game/parts';
 import { awakenedSet } from '../game/sets';
 import * as THREE from 'three';
@@ -15,11 +16,15 @@ let rendererCache: THREE.WebGLRenderer | undefined;
 let surface: HTMLCanvasElement | undefined;
 let active: (() => void) | undefined;
 const dirty = new WeakSet<HTMLCanvasElement>();
+const softwareSurfaces = new WeakSet<HTMLCanvasElement>();
+
+export const Recovery = createContext({ attempt: 0, retry: () => {} });
 
 export function useSurface(className: string, robot: Robot, stars: number) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const id = loadoutKey(robot);
+  const recovery = useContext(Recovery);
   useLayoutEffect(() => {
     const element = surface ??= document.createElement('canvas');
     for (const name of Object.keys(element.dataset)) delete element.dataset[name];
@@ -28,7 +33,8 @@ export function useSurface(className: string, robot: Robot, stars: number) {
     element.setAttribute('aria-label', 'カスタムしたカイザーロボ');
     host.current!.appendChild(element);
     canvas.current = element;
-    return () => { element.remove(); };
+    const owner = host.current;
+    return () => { if (element.parentNode === owner) element.remove(); };
   }, [className]);
   useLayoutEffect(() => {
     const el = canvas.current!;
@@ -39,7 +45,7 @@ export function useSurface(className: string, robot: Robot, stars: number) {
     else delete el.dataset.awakened;
     dirty.add(el);
   }, [id, stars]);
-  return { host, canvas, id };
+  return { host, canvas, id, recovery };
 }
 
 type Frame = (time: number, dt: number) => void;
@@ -50,7 +56,7 @@ export type Stage = {
   pink: THREE.PointLight;
   cleanup: (fn: () => void) => void;
 };
-export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage: Stage) => Frame, mode: 'stage' | 'movie' | 'home' = 'stage', reduced = false) {
+export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typeof Recovery>, setup: (stage: Stage) => Frame, mode: 'stage' | 'movie' | 'home' = 'stage', reduced = false) {
   active?.();
   active = dispose;
   dirty.add(canvas);
@@ -75,74 +81,75 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
       }
     }
   }
-  function lost() {
+  function retry(error?: unknown) {
+    if (stopped) return;
+    if (error) console.warn('3D renderer restart', error);
     dispose();
-    if (rendererCache?.getContext().isContextLost()) {
-      rendererCache.dispose();
+    if (surface === canvas) {
+      const previous = rendererCache;
       rendererCache = undefined;
       surface = undefined;
+      try { previous?.dispose(); } catch { /* lost GPU */ }
     }
-    fail();
+    recovery.retry();
+  }
+  function lost(event: Event) {
+    event.preventDefault();
+    retry();
   }
   canvas.addEventListener('webglcontextlost', lost);
   try {
-    const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' });
-    if (!context || context.isContextLost()) {
-      lost();
+    const { attempt } = recovery;
+    function acquire() {
+      if (attempt >= 2 || softwareSurfaces.has(canvas)) return null;
+      if (rendererCache) return rendererCache.getContext() as WebGL2RenderingContext;
+      if (!attempt) {
+        const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' });
+        if (gl) return gl;
+      }
+      return canvas.getContext('webgl2', { alpha: true, antialias: false });
+    }
+    const context = acquire();
+    if (context?.isContextLost()) {
+      retry();
       return dispose;
     }
-    const basic = light || reduced || !context.getExtension('EXT_color_buffer_float');
-    const renderer = rendererCache ??= new THREE.WebGLRenderer({ canvas, context, alpha: true });
-    cleanup(() => {
-      renderer.renderLists.dispose();
-      renderer.setRenderTarget(null);
-      renderer.setClearColor(0, 0);
-      renderer.setSize(1, 1, false);
-      canvas.dataset.released = Object.values(renderer.info.memory).join(',');
-    });
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, reduced ? 1 : light ? 1.5 : mode === 'movie' ? 1.25 : 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.95;
-    renderer.info.autoReset = false;
-    renderer.shadowMap.enabled = !basic && mode === 'stage';
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const renderer = context ? rendererCache ??= new THREE.WebGLRenderer({ canvas, context, alpha: true }) : null;
+    const output = renderer ? null : canvas.getContext('2d');
+    const software = output && software3D(output);
+    if (!renderer && !software) {
+      retry();
+      return dispose;
+    }
+    if (software) {
+      softwareSurfaces.add(canvas);
+      surface = undefined; // Try WebGL again on the next screen.
+    }
+    let shaderError = false;
+    if (renderer) {
+      renderer.debug.onShaderError = () => { shaderError = true; };
+      cleanup(() => {
+        renderer.renderLists.dispose();
+        renderer.setRenderTarget(null);
+        renderer.setClearColor(0, 0);
+        renderer.setSize(1, 1, false);
+        canvas.dataset.released = Object.values(renderer.info.memory).join(',');
+      });
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, reduced || attempt ? 1 : light ? 1.5 : mode === 'movie' ? 1.25 : 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.95;
+      renderer.info.autoReset = false;
+      renderer.shadowMap.enabled = false;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
     const scene = new THREE.Scene();
     cleanup(() => disposeTree(scene));
-    if (!basic) {
-      scene.fog = new THREE.FogExp2('#0a1233', 0.011);
-      const pmrem = new THREE.PMREMGenerator(renderer);
-
-      const room = new RoomEnvironment();
-      const env = (() => {
-        try {
-          return pmrem.fromScene(room, 0.04);
-        } finally {
-          room.dispose();
-          pmrem.dispose();
-        }
-      })();
-      scene.environment = env.texture;
-      cleanup(() => env.dispose());
-      scene.environmentIntensity = 0.55;
-    }
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
     camera.position.set(2, 4, 12);
-    const composer = basic ? null : new EffectComposer(renderer);
-    if (composer) {
-      cleanup(() => {
-        composer.passes.forEach((p) => p.dispose());
-        composer.dispose();
-      });
-      composer.addPass(new RenderPass(scene, camera));
-      const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.28, 1.85);
-      cleanup(() => bloom.materialHighPassFilter.dispose());
-      composer.addPass(bloom);
-      composer.addPass(new OutputPass());
-    }
-    // ライト
-    scene.add(new THREE.HemisphereLight('#9fc6ff', '#2a1440', basic ? 2.2 : 0.55));
+    const ambient = new THREE.HemisphereLight('#9fc6ff', '#2a1440', 2.2);
+    scene.add(ambient);
     const key = new THREE.DirectionalLight('#fff4e6', 2.2);
-    key.castShadow = renderer.shadowMap.enabled;
+    key.castShadow = false;
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.02;
@@ -160,21 +167,95 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
     let quality = 3,
       frames = 0,
       slow = 0;
+    let composer: EffectComposer | undefined;
+    let effects = !!renderer && !attempt && !light && !reduced;
+    let sized = false, checkGL = true;
+    const optional: (() => void)[] = [];
+    function releaseEffects() {
+      composer = undefined;
+      scene.environment = null;
+      for (const fn of optional.splice(0)) {
+        try { fn(); } catch { /* context already gone */ }
+      }
+    }
+    cleanup(releaseEffects);
+    function standard(error?: unknown) {
+      if (!renderer) return;
+      if (error) console.warn('Disabling 3D post-processing', error);
+      effects = false;
+      releaseEffects();
+      renderer.resetState();
+      renderer.setRenderTarget(null);
+      renderer.autoClear = true;
+      renderer.setClearColor(0, 0);
+      renderer.shadowMap.enabled = key.castShadow = false;
+      ambient.intensity = 2.2;
+      scene.fog = null;
+    }
+    function enableEffects(gl: THREE.WebGLRenderer) {
+      if (!context?.getExtension('EXT_color_buffer_float')) {
+        effects = false;
+        return;
+      }
+      const pmrem = new THREE.PMREMGenerator(gl);
+      const room = new RoomEnvironment();
+      try {
+        const env = pmrem.fromScene(room, 0.04);
+        optional.push(() => env.dispose());
+        scene.environment = env.texture;
+      } finally {
+        room.dispose();
+        pmrem.dispose();
+      }
+      scene.environmentIntensity = 0.55;
+      scene.fog = new THREE.FogExp2('#0a1233', 0.011);
+      ambient.intensity = 0.55;
+      gl.shadowMap.enabled = key.castShadow = mode === 'stage';
+      const chain = new EffectComposer(gl);
+      optional.push(() => {
+        chain.passes.forEach(p => p.dispose());
+        chain.dispose();
+      });
+      chain.addPass(new RenderPass(scene, camera));
+      const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.28, 1.85);
+      optional.push(() => bloom.materialHighPassFilter.dispose());
+      chain.addPass(bloom);
+      chain.addPass(new OutputPass());
+      composer = chain;
+    }
+    let nextRatio = renderer?.getPixelRatio() ?? 1;
     function resize() {
       if (stopped) return;
-      const w = Math.max(1, canvas.clientWidth),
-        h = Math.max(1, canvas.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      dirty.add(canvas);
-      renderer.setSize(w, h, false);
-      composer?.setPixelRatio(renderer.getPixelRatio());
-      composer?.setSize(w, h);
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      sized = w > 0 && h > 0;
+      if (!sized) return;
+      try {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        dirty.add(canvas);
+        software?.resize(w, h);
+        if (renderer && renderer.getPixelRatio() !== nextRatio) renderer.setPixelRatio(nextRatio);
+        renderer?.setSize(w, h, false);
+        checkGL = true;
+        if (effects && renderer) {
+          try {
+            if (Math.min(w,h) < 32) standard();
+            else if (!composer) enableEffects(renderer);
+            else {
+              composer.setPixelRatio(renderer.getPixelRatio());
+              composer.setSize(w, h);
+            }
+          } catch (error) { standard(error); }
+        }
+      } catch (error) { retry(error); }
     }
-    const observer = new ResizeObserver(resize);
+    // Resizing clears the drawing buffer, even if the size did not change.
+    // ResizeObserver fires after RAF in WebKit. Defer the mutation until we
+    // can also paint the replacement frame, never between draw and display.
+    let pendingResize = true;
+    const observer = new ResizeObserver(() => { pendingResize = true; });
     observer.observe(canvas);
     cleanup(() => observer.disconnect());
-    resize();
     let visible = true;
     if (light && typeof IntersectionObserver !== 'undefined') {
       const visibility = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
@@ -185,7 +266,13 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
       sample = prev;
     function tick(now: number) {
       if (stopped) return;
-      if (!dirty.has(canvas) && (document.hidden || (light && (!visible || now - prev < 1000 / 30 - 0.5)))) {
+      if (pendingResize) {
+        pendingResize = false;
+        resize();
+        if (stopped) return;
+      }
+      if (!sized || (!dirty.has(canvas) && (document.hidden || !visible ||
+          now - prev < (software ? 65 : light ? 1000 / 30 - .5 : 0)))) {
         frame = requestAnimationFrame(tick);
         return;
       }
@@ -194,16 +281,32 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
         prev = now;
         dirty.delete(canvas);
         draw(now / 1000, dt);
-        renderer.info.reset();
-        if (composer && quality > 0) composer.render();
-        else renderer.render(scene, camera);
+        if (renderer) {
+          if (context?.isContextLost()) return retry();
+          renderer.info.reset();
+          if (composer) {
+            try {
+              composer.render();
+              // Some drivers report incomplete half-float targets without throwing.
+              if (shaderError || (checkGL && context?.getError() !== 0)) throw Error('WebGL post-processing failed');
+              checkGL = false;
+            } catch (error) {
+              shaderError = false;
+              standard(error);
+              renderer.render(scene, camera);
+            }
+          } else renderer.render(scene, camera);
+          if (shaderError) throw Error('3D shader compilation failed');
+        } else software!.render(scene, camera);
+        const path = software ? 'cpu' : composer ? 'bloom' : 'webgl';
+        if (canvas.dataset.renderer !== path) canvas.dataset.renderer = path;
         const rig = scene.getObjectByName('robot');
         if (rig && canvas.dataset.loadout !== rig.userData.loadout) canvas.dataset.loadout = rig.userData.loadout;
-        const { geometries, textures } = renderer.info.memory;
+        const { geometries, textures } = renderer?.info.memory ?? { geometries: 0, textures: 0 };
         const memory = geometries + ',' + textures;
         if (canvas.dataset.memory !== memory) canvas.dataset.memory = memory;
         frames++;
-        if (!light && now - sample > 1000) {
+        if (renderer && !light && now - sample > 1000) {
           const fps = (frames * 1000) / (now - sample);
           sample = now;
           frames = 0;
@@ -212,27 +315,28 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
             slow = 0;
             quality--;
             if (quality === 2) {
-              renderer.setPixelRatio(Math.min(1, renderer.getPixelRatio() * 0.75));
-              resize();
+              nextRatio = Math.min(1, renderer.getPixelRatio() * 0.75);
+              pendingResize = true;
             }
             if (quality === 1) {
               renderer.shadowMap.enabled = false;
               key.castShadow = false;
             }
             if (!quality) {
-              renderer.setPixelRatio(0.8);
-              resize();
+              standard();
+              nextRatio = 0.8;
+              pendingResize = true;
             }
           }
         }
         frame = requestAnimationFrame(tick);
-      } catch {
-        lost();
+      } catch (error) {
+        retry(error);
       }
     }
     frame = requestAnimationFrame(tick);
-  } catch {
-    lost();
+  } catch (error) {
+    retry(error);
   }
   return dispose;
 }

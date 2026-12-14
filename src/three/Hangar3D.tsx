@@ -12,16 +12,14 @@ export default function Hangar3D({
   robot, reduced,
   stars,
   pose,
-  fail,
   onPose,
 }: {
   robot: Robot; reduced: boolean;
   stars: number;
   pose: number;
-  fail: () => void;
   onPose: () => void;
 }) {
-  const {canvas, host, id} = useSurface('robot', robot, stars);
+  const {canvas, host, id, recovery} = useSurface('robot', robot, stars);
   const front = useRef(() => {});
   const next = useRef({ robot: {...robot}, stars, pose, id });
   useLayoutEffect(() => {
@@ -29,7 +27,7 @@ export default function Hangar3D({
   }, [id, stars, pose]);
   useLayoutEffect(
     () =>
-      mount(canvas.current!, fail, ({ camera, scene, cleanup, key }) => {
+      mount(canvas.current!, recovery, ({ camera, scene, cleanup, key }) => {
         scene.background = new THREE.Color('#0b1833');
         const hangar = new THREE.Group();
         scene.add(hangar);
@@ -125,7 +123,7 @@ export default function Hangar3D({
           if (canvas.current!.dataset.pose !== String(current.pose)) canvas.current!.dataset.pose = String(current.pose);
         };
       }, 'stage', reduced),
-    [fail, reduced],
+    [recovery, reduced],
   );
   const down = useRef([0, 0]);
   return (

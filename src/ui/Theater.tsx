@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { View, Theater3D, Startup } from '../three/View';
+import { View, Theater3D } from '../three/View';
 import { sound } from '../audio/sound';
 import { parts, type Robot } from '../game/parts';
 import { awakenedName, awakenedSet } from '../game/sets';
@@ -65,8 +65,8 @@ export function Theater({ robot, stars, reduced, full, gallery, onExit, onReplay
     style={{ '--movie-speed': speed, '--movie-aura': awakened?.color ?? '#65e6ff' } as CSSProperties}>
     <div className="movie-skip"><Tap onClick={() => { sound.stopVoice(); onExit(); }}>{phase === 'end' ? 'かくのうこへ ›' : 'スキップ ›'}</Tap></div>
     <div className="movie-view">
-      <View fallback={<Startup robot={robot} stars={stars}/>}>
-        {fail => <Theater3D reduced={reduced} robot={robot} stars={stars} speed={speed} clock={clock} cues={assembly} fail={fail}/>}
+      <View>
+        <Theater3D reduced={reduced} robot={robot} stars={stars} speed={speed} clock={clock} cues={assembly}/>
       </View>
       {phase === 'assemble' && impact >= 0 && <span className="movie-impact" key={impact}>{assembly[impact].word}</span>}
     </div>

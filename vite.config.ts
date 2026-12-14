@@ -6,6 +6,7 @@ export default defineConfig({
   base: './',
   plugins: [react(), VitePWA({
     registerType: 'autoUpdate',
+    injectRegister: false,
     includeAssets: ['icons/kaiser.svg', 'icons/apple-touch-icon.png'],
     manifest: {
       name: 'モジカズ・カイザー ～へんしん＆シンカ合体！もじかずロボ基地～',
@@ -20,6 +21,8 @@ export default defineConfig({
       ],
     },
     workbox: {
+      importScripts: ['./upgrade.js'],
+      skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true,
       maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       navigateFallback: './index.html',
       globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],

@@ -1,46 +1,26 @@
-import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
-import { loadoutKey, type Robot } from '../game/parts';
-import { awakenedSet } from '../game/sets';
+import { Component, useMemo, useState, type ReactNode } from 'react';
+import { Recovery } from './Stage3D';
 
-// The actual surface checks getContext. Never allocate a second context to probe support.
-export function supports3D() {
-  return typeof document !== 'undefined' && typeof WebGL2RenderingContext !== 'undefined';
-}
+// Keep all scenes in the initial build. A running PWA cannot lose a deferred
+// scene chunk when a newer service worker replaces its precache.
+export { default as Theater3D } from './Theater3D';
+export { default as HomeRobo3D } from './HomeRobo3D';
+export { default as Hangar3D } from './Hangar3D';
+export { default as Pilot3D } from './Pilot3D';
 
-export function Startup({robot, stars}: {robot: Robot; stars: number}) {
-  return <div className="robot startup" data-testid="robot-placeholder" data-loadout={loadoutKey(robot)}
-    data-stars={stars} data-emblem={robot.emblem} data-awakened={awakenedSet(robot)?.id}
-    role="img" aria-label="カイザー エネルギーリング"/>;
-}
-
-export const Theater3D = lazy(() => import('./Theater3D'));
-export const HomeRobo3D = lazy(() => import('./HomeRobo3D'));
-export const Hangar3D = lazy(() => import('./Hangar3D'));
-export const Pilot3D = lazy(() => import('./Pilot3D'));
-
-class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }> {
+class Boundary extends Component<{ retry: () => void; children: ReactNode }> {
   state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.retry(); }
+  render() { return this.state.failed ? null : this.props.children; }
 }
 
-export function View({
-  fallback,
-  children,
-}: {
-  fallback: ReactNode;
-  children: (fail: () => void) => ReactNode;
-}) {
-  const [available, set] = useState(() => supports3D());
-  const [fail] = useState(() => () => set(false));
-  if (!available) return fallback;
-  return (
-    <Boundary fallback={fallback}>
-      <Suspense fallback={fallback}>{children(fail)}</Suspense>
-    </Boundary>
-  );
+// Only remount the renderer, never the movie clock, game state or controls.
+export function View({ children }: { children: ReactNode }) {
+  const [attempt, setAttempt] = useState(0);
+  const recovery = useMemo(() => ({ attempt, retry: () => setAttempt(attempt + 1) }), [attempt]);
+  if (attempt > 2) return <button className="render-retry" onClick={() => setAttempt(0)}>3Dを もういちど ひらく</button>;
+  return <Recovery.Provider key={attempt} value={recovery}>
+    <Boundary retry={recovery.retry}>{children}</Boundary>
+  </Recovery.Provider>;
 }

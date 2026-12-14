@@ -134,7 +134,8 @@ function emblemTexture(ch: string, glow: string) {
   if (typeof document === 'undefined') return new THREE.Texture();
   const c = document.createElement('canvas');
   c.width = c.height = 256;
-  const x = c.getContext('2d')!;
+  const x = c.getContext('2d');
+  if (!x) return new THREE.Texture();
   const gr = x.createRadialGradient(128, 128, 10, 128, 128, 128);
   gr.addColorStop(0, '#1d3767');
   gr.addColorStop(1, '#060d1e');

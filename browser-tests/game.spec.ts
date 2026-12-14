@@ -586,7 +586,7 @@ test('インストール用画像を配信し、オフラインで起動でき�
   const canvas=page.locator('.pilot-3d[data-memory]');
   await expect(canvas).toBeVisible({timeout:15000});
   await canvas.evaluate(c=>c.dispatchEvent(new Event('webglcontextlost')));
-  await expect(page.locator('.pilot .startup')).toBeVisible();
+  await expect(page.locator('.pilot canvas[data-renderer=webgl]:not([data-lost])')).toBeVisible();
 });
 
 test('装備した4武器で攻撃し、必殺技とカプセルは放置でも進む', async ({ page }, info) => {
@@ -669,7 +669,7 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await expect(hangar.locator('.robot')).toHaveAttribute('data-awakened', 'liner');
 
   await page.emulateMedia({reducedMotion:'reduce'});
-  await expect(hangar.locator('.startup')).toBeVisible();
+  await expect(hangar.locator('canvas[data-renderer=cpu]')).toBeVisible();
   await expect(hangar.locator('.series-badge strong')).toHaveText(['4/4', '4/4', '4/4', '4/4']);
   for (const [tab, slot] of [['あたま', 'head'], ['つばさ', 'wing'], ['みぎうで', 'weapon'], ['たて', 'shield']] as const) {
     await tap(page, tab);
@@ -684,7 +684,7 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await tap(page, 'がったいムービー');
   const theater = screen(page, 'theater');
   await expect(theater).toHaveAttribute('data-full', 'true');
-  await expect(theater.locator('.startup')).toHaveAttribute('data-emblem','は');
+  await expect(theater.locator('canvas[data-renderer=cpu]')).toHaveAttribute('data-emblem','は');
   const join = theater.locator('.tap').filter({ hasText: '👆 ガッタイ！' });
   await expect(join).toBeVisible();
   if (browserName === 'webkit') await expect(join.locator('input[switch]')).toHaveCount(1);
@@ -693,14 +693,14 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await page.screenshot({ path: info.outputPath('movie-join.png') });
   await join.tap();
   await expect(theater).toHaveAttribute('data-participated', 'true');
-  await expect(theater.locator('.robot')).toHaveAttribute('data-awakened', 'liner');
-  await expect(theater.locator('.robot')).toHaveAttribute('data-stars', '4');
-  await expect(theater.locator('.startup')).toHaveAttribute('data-emblem','は');
+  await expect(theater.locator('canvas.movie-3d')).toHaveAttribute('data-awakened', 'liner');
+  await expect(theater.locator('canvas.movie-3d')).toHaveAttribute('data-stars', '4');
+  await expect(theater.locator('canvas[data-renderer=cpu]')).toHaveAttribute('data-emblem','は');
   await expect(theater).toHaveAttribute('data-phase', 'final');
   await expect(theater.getByRole('heading')).toContainText('かくせい');
   await expect(theater.locator('[data-joint][opacity]')).toHaveCount(0);
   await expect(theater.locator('.movie-copy')).toBeInViewport({ ratio: 1 });
-  await expect(theater.locator('.startup')).toBeInViewport({ ratio: 1 });
+  await expect(theater.locator('canvas[data-renderer=cpu]')).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('movie-awakened.png') });
   await theater.locator('.movie-skip .tap').tap();
   await expect(hangar).toBeVisible();
@@ -837,7 +837,7 @@ async function monitorGL(page: Page) {
     const stats = { peak: 0, created: 0, unexpected: 0, svg: 0 };
     new MutationObserver(records => {
       for (const record of records) for (const node of record.addedNodes) {
-        const selector = 'svg.robot,svg.robot-svg,[data-joint]';
+        const selector = 'svg.robot,svg.robot-svg,[data-joint],.pilot-scene,.startup,.render-retry';
         if (node instanceof Element && (node.matches(selector) || node.querySelector(selector))) stats.svg++;
       }
     }).observe(document, {childList:true, subtree:true});
@@ -1087,7 +1087,7 @@ test('Phase 3B 基地と格納庫の30往復', async ({ page }, info) => {
   await verify(1);
 });
 
-for (const reducedFx of [false,true]) test('Phase 3B fallback reducedFx=' + reducedFx, async ({ page }, info) => {
+for (const reducedFx of [false,true]) test('CPU 3D reducedFx=' + reducedFx, async ({ page }, info) => {
   test.skip(!info.project.name.endsWith('390x844'));
   const errors:string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -1105,17 +1105,17 @@ for (const reducedFx of [false,true]) test('Phase 3B fallback reducedFx=' + redu
   }, {save,key:saveKey});
   await page.goto('/');
   await tap(page,'はっしん');
-  await expect(page.locator('.home-hero .startup')).toBeVisible();
+  await expect(page.locator('.home-hero canvas[data-renderer=cpu]')).toBeVisible();
   await patrol4(page);
-  await expect(page.locator('.movie-view .startup')).toBeVisible();
+  await expect(page.locator('.movie-view canvas[data-renderer=cpu]')).toBeVisible();
   await tap(page,'👆 ガッタイ');
-  await expect(page.locator('.movie-view .startup')).toBeVisible();
+  await expect(page.locator('.movie-view canvas[data-renderer=cpu]')).toBeVisible();
   await tap(page,'スキップ');
-  await expect(page.locator('.pilot .startup')).toBeVisible();
+  await expect(page.locator('.pilot canvas[data-renderer=cpu]')).toBeVisible();
   await tap(page,'カプセルへ');
   await page.locator('.back').tap();
   await tap(page,'ロボ かいぞう');
-  await expect(page.locator('.hangar .startup')).toBeVisible();
+  await expect(page.locator('.hangar canvas[data-renderer=cpu]')).toBeVisible();
   expect(await page.locator('html').getAttribute('data-probe')).toBe('true');
   expect(errors).toEqual([]);
 });
@@ -1127,15 +1127,16 @@ test('Phase 3B WebGL喪失後も同じ再生時刻で続行', async ({ page }, i
   await page.goto('/');
   await tap(page, 'はっしん');
   const lose = (selector: string) => page.locator(selector + '[data-memory]').evaluate(canvas => {
+    canvas.setAttribute('data-lost', 'true');
     (canvas as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
   });
   await lose('.home-3d');
-  await expect(page.locator('.home-hero .startup')).toBeVisible();
+  await expect(page.locator('.home-hero canvas[data-renderer=webgl]:not([data-lost])')).toBeVisible();
   await tap(page, 'ロボ かいぞう');
   await tap(page, 'がったいムービー');
   await page.waitForSelector('.theater[data-phase="final"]');
   await lose('.movie-3d');
-  await expect(page.locator('.movie-view .startup')).toBeVisible();
+  await expect(page.locator('.movie-view canvas[data-renderer=webgl]:not([data-lost])')).toBeVisible();
   await expect(page.locator('.movie-view svg.robot')).toHaveCount(0);
   await tap(page, 'かくのうこへ');
   await expect(screen(page, 'hangar')).toBeVisible();
@@ -1360,3 +1361,73 @@ test('視差軽減・浮動小数点描画なしでもタイトルとドック�
   await expect(page.locator('.movie-3d[data-memory]')).toBeVisible();
   await verify(1);
 });
+
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test('v3.2 全画面3Dピクセル ' + reducedMotion, async ({page}, info) => {
+    test.setTimeout(120000);
+    const verify = await monitorGL(page);
+    await page.emulateMedia({reducedMotion});
+    await page.addInitScript(({key,save}) => {
+      localStorage.setItem(key,JSON.stringify(save));
+      const raf = requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = callback => raf(t => {
+        callback(t);
+        (window as any).inspectFrame?.();
+      });
+    }, {key:saveKey, save:{...newSave(), sound:false, focus:'read'}});
+    const check = async (name: string, selector: string) => {
+      const canvas = page.locator(selector + '[data-loadout]');
+      await expect(canvas).toBeInViewport({ratio:.95, timeout:15000});
+      await expect(canvas).toHaveAttribute('data-renderer', reducedMotion === 'reduce' ? 'webgl' : /^(webgl|bloom)$/);
+      const stats = await canvas.evaluate(async element => {
+        const el = element as HTMLCanvasElement;
+        const gl = el.getContext('webgl2')!;
+        // Read on the same animation frame, before WebKit discards the back buffer.
+        return new Promise((resolve,reject) => {
+          const timeout = setTimeout(() => reject(Error('Empty WebGL frame: ' + el.outerHTML)), 4000);
+          (window as any).inspectFrame = () => {
+            const {width,height} = el;
+            const pixels = new Uint8Array(width*height*4);
+            gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+            let lit = 0;
+            const colors = new Set<number>();
+            for (let j=0;j<pixels.length;j+=4) {
+              if (!pixels[j+3] || Math.max(pixels[j],pixels[j+1],pixels[j+2]) < 85) continue;
+              lit++;
+              colors.add((pixels[j]>>4)*256+(pixels[j+1]>>4)*16+(pixels[j+2]>>4));
+            }
+            if (lit <= 100 || colors.size <= 12) return;
+            clearTimeout(timeout);
+            delete (window as any).inspectFrame;
+            resolve({width,height,lit,colors:colors.size,renderer:el.dataset.renderer});
+          };
+        });
+      });
+      console.log(info.project.name, reducedMotion, name, JSON.stringify(stats));
+      await page.screenshot({path: info.outputPath(name+'.png'),scale:'css'});
+    };
+    await page.goto(process.env.KAISER_URL || '/');
+    await expect(page.locator('.brand small')).toHaveText('3D v3.2');
+    await check('title','.title-screen canvas');
+    await tap(page,'はっしん');
+    await check('home','.home-hero canvas');
+    await tap(page,'きょうの パトロール');
+    await check('battle','.battle-3d');
+    await solvePatrol4(page);
+    await page.waitForSelector('.theater[data-phase=final]');
+    await check('theater','.movie-3d');
+    await check('pilot','.pilot-3d');
+    await tap(page,'カプセルへ');
+    await check('capsule','.capsule-visual canvas');
+    while (await page.locator('.capsule-screen').count()) {
+      await page.locator('.capsule-screen[data-open]').waitFor();
+      await check('reward','.reward-preview canvas');
+      await tap(page,'つぎへ');
+    }
+    await check('finish','.finish-stage canvas');
+    await tap(page,'ロボ かいぞう');
+    await check('hangar','.hangar-3d canvas');
+    await verify(1);
+  });
+}

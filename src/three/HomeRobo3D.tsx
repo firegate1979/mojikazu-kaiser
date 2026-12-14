@@ -1,6 +1,8 @@
+import { Mesh, RingGeometry, MeshBasicMaterial } from 'three';
 import { useLayoutEffect, useRef } from 'react';
 import type { Robot, Category } from '../game/parts';
 import { attackDuration, type Move } from '../anim/moves';
+import { buildBoss } from './City';
 import { combat } from './Combat';
 import { trail } from './Effects';
 import { V } from './geometry';
@@ -8,18 +10,20 @@ import { mount, useSurface } from './Stage3D';
 import { Robot3D, P } from './Robot3D';
 import { frameHero, hero, showcase } from './Hero';
 
-type Props = { battle?: {phase: string; move: Move}; reduced: boolean; focus?: Category; robot: Robot; stars: number; pose: number; fail: () => void };
+type Props = { battle?: {phase: string; move: Move; variant: number; miss: number; purified: boolean}; reduced: boolean; focus?: Category; robot: Robot; stars: number; pose: number; };
 
-export default function HomeRobo3D({ robot, stars, pose, fail, focus, reduced, battle }: Props) {
-  const {canvas, host, id} = useSurface(battle ? 'robot battle-3d' : 'robot home-3d', robot, stars);
+export default function HomeRobo3D({ robot, stars, pose, focus, reduced, battle }: Props) {
+  const {canvas, host, id, recovery} = useSurface(battle ? 'robot battle-3d' : 'robot home-3d', robot, stars);
   const hud = useRef(battle);
   useLayoutEffect(() => { hud.current = battle; }, [battle]);
   const signal = useRef(pose);
   useLayoutEffect(() => { signal.current = pose; }, [pose]);
-  useLayoutEffect(() => mount(canvas.current!, fail, ({ scene, camera, key }) => {
+  useLayoutEffect(() => mount(canvas.current!, recovery, ({ scene, camera, key }) => {
     const screen = canvas.current!;
     const rig = Robot3D(robot, stars);
-    scene.add(rig.root);
+    const pad = new Mesh(new RingGeometry(1.27, 1.32, 48), new MeshBasicMaterial({color: '#52caff'}));
+    pad.rotation.x = -Math.PI / 2;
+    scene.add(rig.root, pad);
     // Keep metallic trim legible without generating environment textures.
     rig.M.gold.metalness = .46;
     rig.M.steel.metalness = .55;
@@ -28,11 +32,16 @@ export default function HomeRobo3D({ robot, stars, pose, fail, focus, reduced, b
     const target = V(0, 1.92, 0);
     rig.update(0, 1, P.idle);
     const ribbon = battle && trail(scene, '#ff9a35');
+    const enemy = battle && buildBoss(battle.variant);
+    if (enemy) {
+      enemy.barrier.visible = enemy.cage.visible = false;
+      scene.add(enemy.g);
+    }
     let phase = '';
     const salute = hero(robot.weapon);
     let last = 0, start = -10;
     return (time, dt) => {
-      if (hud.current) {
+      if (hud.current && enemy) {
         const current = hud.current;
         if (current.phase !== phase) {
           phase = current.phase;
@@ -45,8 +54,18 @@ export default function HomeRobo3D({ robot, stars, pose, fail, focus, reduced, b
         const armed = !strike || current.move === 'weapon';
         rig.J.weapon.visible = armed;
         rig.hover.rotation.set(strike?.pitch ?? 0, strike?.yaw ?? 0, strike?.roll ?? 0);
-        rig.root.rotation.y = 1.02;
-        rig.root.position.set(-.58 * (strike?.advance ?? 0), .21 * (strike?.height ?? 0), 0);
+        // Place both actors in the same perspective view, beside the centre HUD.
+        const halfHeight = Math.max(2.55, 5.8 / camera.aspect);
+        const offset = halfHeight * camera.aspect * .61;
+        const distance = Math.max(15, offset * 3);
+        camera.fov = 2 * Math.atan(halfHeight / distance) * 180 / Math.PI;
+        pad.position.x = offset;
+        rig.root.rotation.y = .93;
+        rig.root.position.set(offset - .85 * (strike?.advance ?? 0), .21 * (strike?.height ?? 0), 0);
+        enemy.g.position.set(-offset, .1, 0);
+        enemy.g.rotation.y = -.75;
+        enemy.g.scale.setScalar(.72 * (current.purified ? Math.max(0, 1 - (time - start - .29) * 2) : 1));
+        enemy.body.rotation.z = reduced ? 0 : Math.sin(time * (current.miss ? 11 : 2)) * (current.miss ? .16 : .06);
         const firing = phase === 'beam';
         const aiming = rig.kind === 'cannon' ? P.aim : P.beam;
         rig.update(reduced ? 0 : time, dt, strike?.pose ?? (phase === 'charge' ? P.charge : firing ? aiming : P.idle),
@@ -55,9 +74,8 @@ export default function HomeRobo3D({ robot, stars, pose, fail, focus, reduced, b
         const limb = armed ? rig.fx.tip : rig.J[strike!.joint];
         const point = limb.getWorldPosition(V());
         ribbon?.(!!strike && !reduced && u > .16 && u < .8, point.clone().lerp(target, .28), point);
-        camera.position.set(0, 1.8, -6.6);
+        camera.position.set(0, 2.6, -distance);
         camera.lookAt(target);
-        frameHero(camera, limb, target, 2.2);
         camera.updateProjectionMatrix();
         return;
       }
@@ -71,7 +89,7 @@ export default function HomeRobo3D({ robot, stars, pose, fail, focus, reduced, b
       const clock = reduced ? 0 : time;
       rig.update(clock, dt, show ? show.pose : posing ? age < .16 ? P.land : salute : P.idle, posing ? .78 : .2, posing ? 16 : 6);
       key.intensity = 2.2 + (show?.flash ?? 0) * 5;
-      rig.root.rotation.y = show?.yaw ?? (.14 * Math.sin(clock * .65) + .12);
+      rig.root.rotation.y = show?.yaw ?? (.27 * Math.sin(clock * .65) + .33);
       rig.root.position.y = .045 * Math.sin(clock * 1.6);
       rig.J.neck.rotation.y = posing ? 0 : .16 * Math.sin(clock * 1.1);
       rig.J.neck.rotation.x = .045 * Math.sin(clock * 1.8);
@@ -87,6 +105,6 @@ export default function HomeRobo3D({ robot, stars, pose, fail, focus, reduced, b
       const state = posing ? 'salute' : 'idle';
       if (screen.dataset.pose !== state) screen.dataset.pose = state;
     };
-  }, 'home', reduced), [id, stars, fail, reduced, focus, !!battle]);
+  }, 'home', reduced), [id, stars, recovery, reduced, focus, battle?.variant]);
   return <div ref={host} style={{display:"contents"}}/>;
 }

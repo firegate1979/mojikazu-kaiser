@@ -1,16 +1,18 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from 'vitest';
-import { supports3D } from './View';
+import { mount } from './Stage3D';
 
-test('機能検査はWebGLコンテキストを余分に作らない', () => {
-  const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
+test('コンテキスト取得は実際の描画面だけで再試行し、描画不可を通知する', () => {
+  const canvas = document.createElement('canvas');
+  const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  const retry = vi.fn();
   try {
-    expect(supports3D()).toBe(false);
-    vi.stubGlobal('WebGL2RenderingContext', class {});
-    expect(supports3D()).toBe(true);
-    expect(get).not.toHaveBeenCalled();
+    const dispose = mount(canvas, {attempt:0, retry}, () => () => {});
+    expect(get.mock.contexts.every(element => element === canvas)).toBe(true);
+    expect(get.mock.calls.map(call => call[0])).toEqual(['webgl2','webgl2','2d']);
+    expect(retry).toHaveBeenCalledOnce();
+    dispose();
   } finally {
-    vi.unstubAllGlobals();
     get.mockRestore();
   }
 });

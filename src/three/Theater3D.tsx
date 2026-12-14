@@ -10,7 +10,7 @@ import { city } from './City';
 import { ease, seg, lerp, V, PI, grp, glowMat, mesh, type XYZ } from './geometry';
 
 type Props = {
-  robot: Robot; reduced: boolean; stars: number; speed: number; fail: () => void;
+  robot: Robot; reduced: boolean; stars: number; speed: number;
   clock: { start: number; tapped: boolean }; cues: { at: number }[];
 };
 
@@ -25,9 +25,9 @@ const flights: [string[], XYZ, number][] = [
 ];
 const contacts: XYZ[] = [[0,.1,0], [0,2,-.2], [.62,2.55,0], [-.62,2.55,0], [0,2.62,.55], [0,2.94,0]];
 
-export default function Theater3D({ robot, reduced, stars, speed, clock, cues, fail }: Props) {
-  const {canvas, host, id} = useSurface('movie-3d', robot, stars);
-  useLayoutEffect(() => mount(canvas.current!, fail, ({ scene, camera, key, pink }) => {
+export default function Theater3D({ robot, reduced, stars, speed, clock, cues }: Props) {
+  const {canvas, host, id, recovery} = useSurface('movie-3d', robot, stars);
+  useLayoutEffect(() => mount(canvas.current!, recovery, ({ scene, camera, key, pink }) => {
     const screen = canvas.current!;
     const rig = Robot3D(robot, stars);
     const { light, awake } = rig.loadout;
@@ -142,6 +142,6 @@ export default function Theater3D({ robot, reduced, stars, speed, clock, cues, f
       fx.update(dt, screen.height, camera.fov);
       previous = t;
     };
-  }, 'movie', reduced), [id, reduced, stars, clock, speed, cues, fail]);
+  }, 'movie', reduced), [id, reduced, stars, clock, speed, cues, recovery]);
   return <div ref={host} style={{display:"contents"}}/>;
 }

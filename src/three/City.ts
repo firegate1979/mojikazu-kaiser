@@ -242,7 +242,9 @@ export function city(scene: THREE.Scene) {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
-    draw(c.getContext('2d')!, w, h);
+    const output = c.getContext('2d');
+    if (!output) return new THREE.Texture();
+    draw(output, w, h);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     if (rep) {

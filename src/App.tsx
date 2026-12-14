@@ -1,4 +1,4 @@
-import { View, Startup, Hangar3D, HomeRobo3D } from './three/View';
+import { View, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
 import { createMission, ranks, type Mode, type Question } from './learning/curriculum';
@@ -25,8 +25,8 @@ function Stage({ save, pose, onPose, reduced, focus }: { focus?: Category; save:
   const stars = equippedStars(save);
   return <div className="robot-stage">
     <div className="stage-rings" aria-hidden="true" />
-    <View fallback={<Startup robot={save.robot} stars={stars}/>}>
-      {fail => <HomeRobo3D focus={focus} reduced={reduced} robot={save.robot} stars={stars} pose={pose ?? 0} fail={fail}/>}
+    <View>
+      <HomeRobo3D focus={focus} reduced={reduced} robot={save.robot} stars={stars} pose={pose ?? 0}/>
     </View>
     {onPose && <button type="button" className="pose-trigger" aria-label="カイザーの きめポーズ" onClick={onPose}/>}
   </div>;
@@ -220,7 +220,7 @@ export default function App() {
     <header className="topbar">
       <div className="top-left">
         {screen === 'title' || screen === 'home'
-          ? <div className="brand"><span aria-hidden="true">✦</span><b>モジカズ・ベース</b></div>
+          ? <div className="brand"><span aria-hidden="true">✦</span><b>モジカズ・ベース<small>3D v3.2</small></b></div>
           : <button className="utility back" onClick={() => go(screen === 'practice' ? 'letters' : 'home')}>‹ {screen === 'practice' ? 'もじ' : 'きち'}</button>}
       </div>
       {screen === 'home' && <button className="utility gear" aria-label="おうちのひと" onClick={() => go('parent')}>⚙</button>}
@@ -338,9 +338,8 @@ export default function App() {
             });
             go('test', 'テスト そうじゅう！');
           }}>{dailyLimitReached(save) ? 'あした パトロールで そうじゅう しよう！' : '🕹️ テストそうじゅう'}</Tap>
-          <View fallback={<div className="robot-stage"><Startup robot={save.robot} stars={equippedStars(save)}/>
-            <button className="pose-trigger" aria-label="カイザーの きめポーズ" onClick={doPose}/></div>}>
-            {fail=><Hangar3D reduced={reduced} fail={fail} robot={save.robot} stars={equippedStars(save)} pose={pose} onPose={doPose}/>}
+          <View>
+            <Hangar3D reduced={reduced} robot={save.robot} stars={equippedStars(save)} pose={pose} onPose={doPose}/>
           </View>
           <Tap className="gold full theater-trigger" onClick={() => openTheater(true)}>🎬 がったいムービー</Tap>
           {awakened && <p className="awakening-label">✨ {awakenedName(awakened)} かくせい！！</p>}

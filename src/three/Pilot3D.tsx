@@ -22,18 +22,18 @@ type Snapshot = {
   power: number;
   duration: number;
 };
-type Props = { reduced: boolean; robot: Robot; stars: number; state: Snapshot; pick: RefObject<PickTarget>; fail: () => void };
+type Props = { reduced: boolean; robot: Robot; stars: number; state: Snapshot; pick: RefObject<PickTarget>; };
 const world = (o: THREE.Object3D) => o.getWorldPosition(V());
 
-export default function Pilot3D({ robot, reduced, stars, state, pick, fail }: Props) {
-  const { canvas, host, id } = useSurface('pilot-3d', robot, stars);
+export default function Pilot3D({ robot, reduced, stars, state, pick }: Props) {
+  const { canvas, host, id, recovery } = useSurface('pilot-3d', robot, stars);
   const latest = useRef(state);
   useLayoutEffect(() => {
     latest.current = state;
   }, [state]);
   useLayoutEffect(
     () =>
-      mount(canvas.current!, fail, ({ scene, camera, key, pink, cleanup }) => {
+      mount(canvas.current!, recovery, ({ scene, camera, key, pink, cleanup }) => {
         const screen = canvas.current!;
         const lane = city(scene),
           fx = particles(scene);
@@ -371,7 +371,7 @@ export default function Pilot3D({ robot, reduced, stars, state, pick, fail }: Pr
           if (screen.dataset.ball !== ball) screen.dataset.ball = ball;
         };
       }, 'stage', reduced),
-    [id, stars, pick, fail, reduced],
+    [id, stars, pick, recovery, reduced],
   );
   return <div ref={host} style={{display:"contents"}}/>;
 }

@@ -3,12 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
 import { attackDuration, missionMoves, attackFor, isCannon, autoFireDelay, beamDuration, chargeDuration,
   specialName } from '../anim/moves';
-import { View, Startup, HomeRobo3D } from '../three/View';
+import { View, HomeRobo3D } from '../three/View';
 import { FxCanvas, type Effect } from '../fx/FxCanvas';
 import type { Robot } from '../game/parts';
 import type { Question } from '../learning/curriculum';
-import { isBoss } from '../game/routes';
-import { Enemy } from './Enemy';
+import { cards, isBoss } from '../game/routes';
 import { HapticButton as Tap } from './HapticButton';
 import { Mission } from './Mission';
 
@@ -126,8 +125,8 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
   return <div className="battle-mission">
     <div className="battle-hud" data-boss={total === 5 || undefined} data-phase={phase} data-weapon={robot.weapon}>
       <div className="battle-robot" data-move={move}>
-        <View fallback={<Startup robot={robot} stars={stars}/>}>
-          {fail => <HomeRobo3D robot={robot} stars={stars} pose={0} fail={fail} reduced={reduced} battle={{phase,move}}/>}
+        <View>
+          <HomeRobo3D robot={robot} stars={stars} pose={0} reduced={reduced} battle={{phase, move, variant, miss, purified}}/>
         </View>
       </div>
       <div className="battle-center">
@@ -138,8 +137,7 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
         {special && <b className="battle-full">⚡ 100%</b>}
         {caption && !special && <span className="battle-call">{caption}</span>}
       </div>
-      <div className="battle-enemy">
-        <Enemy variant={variant} miss={miss} purified={purified}/>
+      <div className="battle-enemy" role="img" aria-label={cards[variant][1]}>
         {miss > 0 && !special && <span className="enemy-call" key={miss}>べー！</span>}
         {barriers > 0 && <span className="enemy-barrier" aria-hidden="true"/>}
         {purified && <span className="enemy-cleared" aria-hidden="true">✦</span>}
