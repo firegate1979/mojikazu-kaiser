@@ -1,3 +1,4 @@
+import {View,Hangar3D} from './three/View';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
 import { createMission, ranks, type Mode, type Question } from './learning/curriculum';
@@ -336,7 +337,10 @@ export default function App() {
               return { ...today, tests: today.tests + 1, totalTests: today.totalTests + 1 };
             });
             go('test', 'テスト そうじゅう！');
-          }}>{dailyLimitReached(save) ? 'あした パトロールで そうじゅう しよう！' : '🕹️ テストそうじゅう'}</Tap><Stage save={save} reduced={reduced} pose={pose} onPose={doPose}/>
+          }}>{dailyLimitReached(save) ? 'あした パトロールで そうじゅう しよう！' : '🕹️ テストそうじゅう'}</Tap>
+          <View reduced={reduced} fallback={<Stage save={save} reduced={reduced} pose={pose} onPose={doPose}/>}>
+            {fail=><Hangar3D fail={fail} robot={save.robot} stars={equippedStars(save)} pose={pose} onPose={doPose}/>}
+          </View>
           <Tap className="gold full theater-trigger" onClick={() => openTheater(true)}>🎬 がったいムービー</Tap>
           {awakened && <p className="awakening-label">✨ {awakenedName(awakened)} かくせい！！</p>}
         </div>

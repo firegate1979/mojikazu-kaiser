@@ -134,3 +134,22 @@
   .home-hero .robot { max-height:18dvh }
   .home-actions .tap { min-height:49px }
 }
+
+.hangar-3d { align-self:stretch; position:relative; grid-column:1/-1; min-height:0; overflow:hidden; border-radius:16px; border:1px solid #3073b5; }
+.hangar-3d .front { position:absolute; right:4px; top:4px; border:1px solid #4595d3; border-radius:16px; color:#dbfcff; background:#102c56; min-height:44px; padding:6px 10px; font-size:13px; }
+.hangar-3d canvas.robot,.pilot-3d { display:block; position:absolute; inset:0; width:100%; height:100%; max-height:none; touch-action:none }
+.pilot-3d { pointer-events:none; }
+.hangar-preview:has(.hangar-3d) { align-self:stretch; grid-template-rows:auto minmax(0,1fr) auto; min-height:0; gap:6px; }
+.hangar-preview:has(.hangar-3d) .awakening-label { grid-column:1/-1; margin:0; font-size:12px; }
+@media (orientation: portrait){
+  .hangar:has(.hangar-3d) {grid-template-rows:48% minmax(0,1fr)}
+}
+@media (orientation: landscape){
+  .hangar-preview:has(.hangar-3d) {grid-template-columns:1fr 1.1fr}
+  .hangar-preview:has(.hangar-3d) .tap {grid-row:1;grid-column:auto;font-size:12px;padding-inline:2px}
+}
+
+@media (orientation:portrait) and (max-height:600px) {
+  .hangar:has(.hangar-3d){grid-template-rows:44% minmax(0,1fr)}
+  .hangar .part-grid .tap { min-height:48px; font-size:13px; padding-block:4px }
+}

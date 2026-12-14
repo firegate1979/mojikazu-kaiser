@@ -4,12 +4,14 @@ import { newSave, saveKey } from '../src/game/save';
 import { setParts, sets } from '../src/game/sets';
 import { strokes } from '../src/learning/strokes';
 
-test('Phase 2C 路線とボス5問・操縦・図鑑・成長', async ({ page, browserName }, info) => {
+for (const three of [false,true]) test((three?'Phase 3A':'Phase 2C')+' 路線とボス5問・操縦・図鑑・成長', async ({ page, browserName }, info) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
   const data = newSave();
   data.distance = 39;
+  data.reducedFx = !three;
+  test.setTimeout(110000);
   data.numbers = { 0: 2 }; // The last review question should exercise the timed 1–10 metric.
   data.focus = 'read';
   data.voice = false;
@@ -72,29 +74,54 @@ test('Phase 2C 路線とボス5問・操縦・図鑑・成長', async ({ page, b
     }
   };
   await checkPilot();
-  await expect(pilot.locator('.robot text')).toHaveText('7');
+  const gl=pilot.locator('canvas.pilot-3d');
+  if(three)await expect(gl).toHaveAttribute('data-memory',/\d+,\d+/,{timeout:15000});
+  else await expect(pilot.locator('.robot text')).toHaveText('7');
   const field = pilot.locator('.flight-zone');
   const box = (await field.boundingBox())!;
   await field.tap({position:{x:box.width*.42,y:box.height*.8}});
   await expect(pilot).toHaveAttribute('data-action','dash');
+  if(three)await expect(gl).toHaveAttribute('data-action','dash');
   await pilot.locator('.flight-zone').tap({position:{x:60,y:24}});
   await expect(pilot).toHaveAttribute('data-action','jump');
-  await pilot.locator('.target-tap').tap();
+  if(three){
+    await expect(gl).toHaveAttribute('data-action','jump');
+    await expect(gl).toHaveAttribute('data-action','idle');
+    await shot('city');
+    await pilot.locator('.pilot-pad .red').tap();
+    await expect(gl).toHaveAttribute('data-action','attack');
+  }else await pilot.locator('.target-tap').tap();
   await expect(pilot).toHaveAttribute('data-action','attack');
-  await pilot.locator('.pilot-pad .tap').first().tap();
+  if(three)await expect(gl).toHaveAttribute('data-action','idle');
+  else await pilot.locator('.pilot-pad .tap').first().tap();
   await tap(page,'バリア');
-  await expect(pilot.locator('.hex')).toBeVisible();
+  if(three)await expect(gl).toHaveAttribute('data-action','guard');
+  else await expect(pilot.locator('.hex')).toBeVisible();
   await shot('barrier');
   await expect(pilot).toHaveAttribute('data-counters','1');
   await tap(page,'へんけい');
-  await expect(pilot.locator('.train text')).toHaveText('7');
+  if(three)await expect(gl).toHaveAttribute('data-action','ram');
+  else await expect(pilot.locator('.train text')).toHaveText('7');
   await expect(pilot).toHaveAttribute('data-action','idle');
-  await expect(pilot.locator('.train')).toBeInViewport({ratio:.99});
+  await expect(three?gl:pilot.locator('.train')).toBeInViewport({ratio:.99});
   await shot('train');
   await tap(page,'ロボに');
   await expect(pilot).toHaveAttribute('data-form','robot');
-  for (let n=0;n<3;n++) await tap(page,'ひっさつ こうせん');
+  if(three){
+    await expect(gl).toHaveAttribute('data-action','unfold');
+    await expect(gl).toHaveAttribute('data-action','idle');
+  }
+  if(three){
+    await tap(page,'ひっさつ こうせん');
+    // Repeated taps must arrive within the 1.5 second charge window even on software GPUs.
+    await pilot.locator('.gold').evaluate(button=>{
+      const control=button.querySelector('input')??button;
+      for(let i=0;i<4;i++)control.click();
+    });
+    await expect(pilot.locator('.pilot-call')).toContainText('★★★★★');
+  }else for (let n=0;n<3;n++) await tap(page,'ひっさつ こうせん');
   await expect(pilot).toHaveAttribute('data-action','beam');
+  if(three)await expect(gl).toHaveAttribute('data-action','beam');
   await shot('pilot');
   await expect(pilot).toHaveAttribute('data-action','idle');
   await tap(page,'カプセルへ');
@@ -553,6 +580,14 @@ test('インストール用画像を配信し、オフラインで起動でき�
   await context.setOffline(true);
   await page.reload();
   await expect(screen(page, 'title')).toBeVisible();
+  await tap(page,'はっしん');
+  await tap(page,'ロボ かいぞう');
+  await expect(page.locator('.hangar-3d canvas[data-memory]')).toBeVisible({timeout:15000});
+  await page.locator('.test-trigger').tap();
+  const canvas=page.locator('.pilot-3d[data-memory]');
+  await expect(canvas).toBeVisible({timeout:15000});
+  await canvas.evaluate(c=>c.dispatchEvent(new Event('webglcontextlost')));
+  await expect(page.locator('.pilot svg.robot')).toBeVisible();
 });
 
 test('装備した4武器で攻撃し、必殺技とカプセルは放置でも進む', async ({ page }, info) => {
@@ -627,6 +662,9 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await verifyLayout(page, 'hangar');
   const hangar = screen(page, 'hangar');
   await expect(hangar.locator('.robot')).toHaveAttribute('data-awakened', 'liner');
+  // Keep exercising all SVG variants even when this browser also supports 3D.
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(hangar.locator('svg.robot')).toBeVisible();
   await expect(hangar.locator('.series-badge strong')).toHaveText(['4/4', '4/4', '4/4', '4/4']);
   for (const [tab, slot] of [['あたま', 'head'], ['つばさ', 'wing'], ['みぎうで', 'weapon'], ['たて', 'shield']] as const) {
     await tap(page, tab);
@@ -637,6 +675,7 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
       await expect(hangar.locator(`[data-series-part="${slot}"][data-variant="${variant}"]`)).toHaveCount(slot === 'wing' ? 2 : 1);
     }
   }
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await tap(page, 'がったいムービー');
   const theater = screen(page, 'theater');
   await expect(theater).toHaveAttribute('data-full', 'true');

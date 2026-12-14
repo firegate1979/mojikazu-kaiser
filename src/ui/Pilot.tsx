@@ -1,3 +1,5 @@
+import {View,Pilot3D} from '../three/View';
+import type {PickTarget} from '../three/Pilot3D';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { attackDuration, attackFor, attackMotion, beamDuration, isCannon, specialMotion } from '../anim/moves';
 import { poses } from '../anim/poses';
@@ -12,8 +14,8 @@ import { HapticButton as Tap } from './HapticButton';
 import { Train } from './Robot';
 import { RobotRig } from './RobotRig';
 
-type Action = 'idle' | 'dash' | 'jump' | 'attack' | 'guard' | 'ram' | 'unfold' | 'charge' | 'beam' | 'victory';
-type Ball = 'none' | 'incoming' | 'return' | 'splat';
+export type Action = 'idle' | 'dash' | 'jump' | 'attack' | 'guard' | 'ram' | 'unfold' | 'charge' | 'beam' | 'victory';
+export type Ball = 'none' | 'incoming' | 'return' | 'splat';
 const duration = { idle: 0, dash: 480, jump: 850, attack: attackDuration, guard: 1600, ram: 950,
   unfold: 700, charge: 1500, beam: beamDuration, victory: 1250 };
 const captions = { idle:'そらを タップで ジャンプ！', dash:'シュゴォッ！', jump:'ジャンプ！', attack:'',
@@ -54,6 +56,8 @@ export function Pilot({ save, trip, test, reduced, register, exit }: {
   const finished = useRef(false);
   const callbacks = useRef({ register, exit });
   callbacks.current = { register, exit };
+  const pick=useRef<PickTarget>(null);
+  const tap=useRef([0,0]);
   const point = useRef({ x: 23, high: false });
   const busy = action === 'beam' || action === 'victory' || action === 'charge';
   const awake = awakenedSet(robot);
@@ -171,14 +175,18 @@ export function Pilot({ save, trip, test, reduced, register, exit }: {
     </div>
     <div className="pilot-stage" onPointerDownCapture={e => {
       const rect = e.currentTarget.getBoundingClientRect();
+      tap.current=[e.clientX,e.clientY];
       point.current = { x: Math.min(48, Math.max(23, 100 * (e.clientX-rect.left)/rect.width)), high: e.clientY < rect.top + rect.height / 2 };
     }}>
       <Tap className="flight-zone" label="いどう ジャンプ アタック" onClick={() => {
         if (busy) return;
         const {x, high} = point.current;
         setX(x);
-        setAction(high && !train ? 'jump' : 'dash');
+        const target=pick.current?.(tap.current[0],tap.current[1]);
+        if(target==='attack')return attack();
+        setAction((target?target==='jump':high) && !train ? 'jump' : 'dash');
       }}><span aria-hidden="true"/></Tap>
+      <View reduced={reduced} fallback={<>
       <div className="pilot-scene">
         <div className="skyline"/>
         <div className="pilot-unit" data-splat={ball === 'splat' || undefined}>
@@ -196,6 +204,10 @@ export function Pilot({ save, trip, test, reduced, register, exit }: {
         <FxCanvas effect={effect} reduced={reduced}/>
       </div>
       <Tap className="target-tap" label="かいじゅう アタック" onClick={attack}><span/></Tap>
+      </>}>
+        {fail=><Pilot3D fail={fail} pick={pick} robot={robot} stars={equippedStars(save)}
+          state={{action,train,ball,impact,power,enemy,shield,duration:duration[action]}}/>}
+      </View>
       <div className="pilot-call"><small>{cards[enemy][1]}　{'⬢'.repeat(shield)}</small>
         <strong>{caption} {action === 'charge' && '★'.repeat(power)}</strong></div>
     </div>

@@ -20,6 +20,7 @@ export default defineConfig({
       ],
     },
     workbox: {
+      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       navigateFallback: './index.html',
       globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
     },
