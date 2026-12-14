@@ -1126,7 +1126,9 @@ function buildHead(L: Loadout, M: Materials, head: THREE.Group, J: Joints) {
     mesh(new THREE.TorusGeometry(0.09, 0.012, 6, 12), M.eye, ant, [0, 0.18, -0.04], [0, 0, 0], [0.8, 1.5, 1]);
   } else {
     // 超特急ノーズヘッド
-    const nose = grp(head, [0, 0.2, -0.08], [-PI / 2, 0, 0]);
+    const nose = grp(head, [0, 0.36, -0.08], [-PI / 2, 0, 0]);
+    // Keep the visor below the train crest visible in the cinema close-up.
+    nose.scale.set(1, .85, .62);
     mesh(
       lathe(
         [

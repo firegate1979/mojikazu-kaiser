@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { View, Theater3D } from '../three/View';
 import { heroPose } from '../anim/moves';
 import type { JointName, Pose } from '../anim/poses';
 import type { Motion } from '../anim/tween';
@@ -46,16 +47,15 @@ export function Theater({ robot, stars, reduced, full, gallery, onExit, onReplay
   const [phase, setPhase] = useState<Phase>('train');
   const [joined, setJoined] = useState(false);
   const [impact, setImpact] = useState(-1);
-  const camera = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const [clock] = useState(() => ({ start: performance.now(), tapped: false }));
   const exit = useRef(onExit);
   exit.current = onExit;
   const speed = full ? 1 : .54;
-  const motion = useMemo(() => assemblyMotion(robot.weapon, speed), [robot.weapon, speed]);
   const awakened = awakenedSet(robot);
   const title = awakened ? `${awakenedName(awakened)} かくせい！！` : 'モジカズ・カイザー さんじょう！';
 
   useEffect(() => {
+    clock.start = performance.now();
     const timers: ReturnType<typeof setTimeout>[] = [];
     const cue = (time: number, callback: () => void) => timers.push(setTimeout(callback, time * speed));
     sound.effect('horn');
@@ -83,10 +83,47 @@ export function Theater({ robot, stars, reduced, full, gallery, onExit, onReplay
       timers.forEach(clearTimeout);
       if (!playedToEnd) sound.stopVoice();
     };
-  }, [awakened, gallery, robot.color, speed, title]);
+  }, [clock, awakened, gallery, robot.color, speed, title]);
 
+  const caption = phase === 'train' ? 'ちょうとっきゅう モード！'
+    : phase === 'join' ? 'シンカ・ガッタイ！！'
+    : phase === 'eyes' ? 'キラーン！！' : phase === 'final' || phase === 'end' ? title : '';
+  return <section data-screen="theater" data-phase={phase} data-full={full} data-participated={joined || undefined}
+    className="theater" aria-label="シンカ がったいムービー"
+    style={{ '--movie-speed': speed, '--movie-aura': awakened?.color ?? '#65e6ff' } as CSSProperties}>
+    <div className="movie-skip"><Tap onClick={() => { sound.stopVoice(); onExit(); }}>{phase === 'end' ? 'かくのうこへ ›' : 'スキップ ›'}</Tap></div>
+    <div className="movie-view">
+      <View reduced={reduced} fallback={<Movie2D robot={robot} stars={stars} reduced={reduced} phase={phase}
+        impact={impact} speed={speed} clock={clock}/>}>
+        {fail => <Theater3D robot={robot} stars={stars} speed={speed} clock={clock} cues={assembly} fail={fail}/>}
+      </View>
+      {phase === 'assemble' && impact >= 0 && <span className="movie-impact" key={impact}>{assembly[impact].word}</span>}
+    </div>
+    <div className="movie-copy">
+      {caption && <h1>{awakened && (phase === 'final' || phase === 'end')
+        ? <><span>{awakenedName(awakened)}</span> <span>かくせい！！</span></> : caption}</h1>}
+      {(phase === 'final' || phase === 'end') && <p>{parts.weapon[robot.weapon]}{awakened && ` · ${awakened.move}`}</p>}
+      {phase === 'join' && <Tap className="gold" disabled={joined} onClick={() => {
+        if (joined) return;
+        clock.tapped = true;
+        setJoined(true);
+        sound.effect('spark');
+        sound.say('ナイス ガッタイ！');
+      }}>{joined ? 'ナイス ガッタイ！' : '👆 ガッタイ！'}</Tap>}
+      {phase === 'end' && <Tap className="gold" onClick={onReplay}>🔁 もういちど みる</Tap>}
+    </div>
+  </section>;
+}
+
+function Movie2D({ robot, stars, reduced, phase, impact, speed, clock }: Pick<Props, 'robot' | 'stars' | 'reduced'> & {
+  phase: Phase; impact: number; speed: number; clock: { start: number };
+}) {
+  const camera = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const motion = useMemo(() => assemblyMotion(robot.weapon, speed), [robot.weapon, speed]);
+  const awakened = awakenedSet(robot);
   useEffect(() => {
-    if (impact >= 0 && !reduced) camera.current?.animate([
+    if (impact >= 0 && !reduced) camera.current?.animate?.([
       { translate: '4px -2px' }, { translate: '-3px 1px' }, { translate: '0 0' },
     ], { duration: 160 * speed });
   }, [impact, reduced, speed]);
@@ -97,7 +134,7 @@ export function Theater({ robot, stars, reduced, full, gallery, onExit, onReplay
     const ctx = element?.getContext('2d');
     if (!element || !ctx) return;
     const color = paint[robot.color] ?? paint[0];
-    const began = performance.now();
+    const began = clock.start;
     let frame: number;
     function draw(now: number) {
       const t = (now - began) / speed;
@@ -119,35 +156,14 @@ export function Theater({ robot, stars, reduced, full, gallery, onExit, onReplay
       cancelAnimationFrame(frame);
       ctx.clearRect(0, 0, element.clientWidth, element.clientHeight);
     };
-  }, [awakened, reduced, robot.color, speed]);
+  }, [clock, awakened, reduced, robot.color, speed]);
 
   const showTrain = phase === 'train' || phase === 'join';
-  const caption = phase === 'train' ? 'ちょうとっきゅう モード！'
-    : phase === 'join' ? 'シンカ・ガッタイ！！'
-    : phase === 'eyes' ? 'キラーン！！' : phase === 'final' || phase === 'end' ? title : '';
-  return <section data-screen="theater" data-phase={phase} data-full={full} data-participated={joined || undefined}
-    className="theater" aria-label="シンカ がったいムービー"
-    style={{ '--movie-speed': speed, '--movie-aura': awakened?.color ?? '#65e6ff' } as CSSProperties}>
-    <div className="movie-skip"><Tap onClick={() => { sound.stopVoice(); onExit(); }}>{phase === 'end' ? 'かくのうこへ ›' : 'スキップ ›'}</Tap></div>
-    <div className="movie-view">
+  return <>
       {showTrain ? <><div className="movie-rails" aria-hidden="true"/><Train loadout={robot} className="movie-train"/></>
-        : <div ref={camera} className="movie-camera"><RobotRig loadout={robot} stars={stars} motion={motion} reduced={reduced} movie/></div>}
+        : <div ref={camera} className="movie-camera"><RobotRig loadout={robot} stars={stars} motion={motion} motionStart={clock.start + 3100 * speed} reduced={reduced} movie/></div>}
       <canvas ref={canvas} className="movie-fx" aria-hidden="true"/>
-      {phase === 'assemble' && impact >= 0 && <span className="movie-impact" key={impact}>{assembly[impact].word}</span>}
-    </div>
-    <div className="movie-copy">
-      {caption && <h1>{awakened && (phase === 'final' || phase === 'end')
-        ? <><span>{awakenedName(awakened)}</span> <span>かくせい！！</span></> : caption}</h1>}
-      {(phase === 'final' || phase === 'end') && <p>{parts.weapon[robot.weapon]}{awakened && ` · ${awakened.move}`}</p>}
-      {phase === 'join' && <Tap className="gold" disabled={joined} onClick={() => {
-        if (joined) return;
-        setJoined(true);
-        sound.effect('spark');
-        sound.say('ナイス ガッタイ！');
-      }}>{joined ? 'ナイス ガッタイ！' : '👆 ガッタイ！'}</Tap>}
-      {phase === 'end' && <Tap className="gold" onClick={onReplay}>🔁 もういちど みる</Tap>}
-    </div>
-  </section>;
+  </>;
 }
 
 function drawEffects(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, paint: string[], aura?: string) {

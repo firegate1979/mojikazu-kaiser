@@ -14,7 +14,8 @@ export type Stage = {
   pink: THREE.PointLight;
   cleanup: (fn: () => void) => void;
 };
-export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage: Stage) => Frame) {
+export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage: Stage) => Frame, mode: 'stage' | 'movie' | 'home' = 'stage') {
+  const light = mode === 'home';
   let frame = 0,
     stopped = false;
   const cleanups: (() => void)[] = [];
@@ -40,50 +41,59 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
   }
   canvas.addEventListener('webglcontextlost', lost);
   try {
-    const context = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
+    const context = canvas.getContext('webgl2', { alpha: light, antialias: mode !== 'movie', powerPreference: light ? 'low-power' : 'high-performance' });
+    cleanup(() => {
+      if (context && !context.isContextLost()) context.getExtension('WEBGL_lose_context')?.loseContext();
+    });
     if (!context || !context.getExtension('EXT_color_buffer_float')) {
       lost();
       return dispose;
     }
-    const renderer = new THREE.WebGLRenderer({ canvas, context });
-    cleanup(() => {
-      renderer.dispose();
-      if (!context.isContextLost()) renderer.forceContextLoss();
-    });
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: light });
+    cleanup(() => renderer.dispose());
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, light ? 1.5 : mode === 'movie' ? 1.25 : 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.95;
     renderer.info.autoReset = false;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = mode === 'stage';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2('#0a1233', 0.011);
-    const pmrem = new THREE.PMREMGenerator(renderer);
-
-    const room = new RoomEnvironment();
-    const env = (() => {
-      try {
-        return pmrem.fromScene(room, 0.04);
-      } finally {
-        room.dispose();
-        pmrem.dispose();
-      }
-    })();
-    scene.environment = env.texture;
-    cleanup(() => env.dispose());
     cleanup(() => disposeTree(scene));
-    scene.environmentIntensity = 0.55;
+    if (!light) {
+      scene.fog = new THREE.FogExp2('#0a1233', 0.011);
+      const pmrem = new THREE.PMREMGenerator(renderer);
+
+      const room = new RoomEnvironment();
+      const env = (() => {
+        try {
+          return pmrem.fromScene(room, 0.04);
+        } finally {
+          room.dispose();
+          pmrem.dispose();
+        }
+      })();
+      scene.environment = env.texture;
+      cleanup(() => env.dispose());
+      scene.environmentIntensity = 0.55;
+    }
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
     camera.position.set(2, 4, 12);
-    const composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.28, 1.85);
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
+    const composer = light ? null : new EffectComposer(renderer);
+    if (composer) {
+      cleanup(() => {
+        composer.passes.forEach((p) => p.dispose());
+        composer.dispose();
+      });
+      composer.addPass(new RenderPass(scene, camera));
+      const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.28, 1.85);
+      cleanup(() => bloom.materialHighPassFilter.dispose());
+      composer.addPass(bloom);
+      composer.addPass(new OutputPass());
+    }
     // ライト
-    scene.add(new THREE.HemisphereLight('#9fc6ff', '#2a1440', 0.55));
+    scene.add(new THREE.HemisphereLight('#9fc6ff', '#2a1440', light ? 2.2 : 0.55));
     const key = new THREE.DirectionalLight('#fff4e6', 2.2);
-    key.castShadow = true;
+    key.castShadow = renderer.shadowMap.enabled;
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.02;
@@ -93,14 +103,8 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
     rim.position.set(-8, 6, -14);
     scene.add(rim);
     const pink = new THREE.PointLight('#ff4fd8', 30, 30, 2);
-    scene.add(pink);
-
-    cleanup(() => {
-      key.shadow.dispose();
-      bloom.materialHighPassFilter.dispose();
-      composer.passes.forEach((p) => p.dispose());
-      composer.dispose();
-    });
+    if (!light) scene.add(pink);
+    cleanup(() => key.shadow.dispose());
     key.position.set(5, 9, -5);
     pink.position.set(-6, 4, 4);
     const draw = setup({ scene, camera, key, pink, cleanup });
@@ -114,29 +118,39 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
-      composer.setPixelRatio(renderer.getPixelRatio());
-      composer.setSize(w, h);
+      composer?.setPixelRatio(renderer.getPixelRatio());
+      composer?.setSize(w, h);
     }
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     cleanup(() => observer.disconnect());
     resize();
+    let visible = true;
+    if (light && typeof IntersectionObserver !== 'undefined') {
+      const visibility = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
+      visibility.observe(canvas);
+      cleanup(() => visibility.disconnect());
+    }
     let prev = performance.now(),
       sample = prev;
     function tick(now: number) {
       if (stopped) return;
+      if (light && (!visible || document.hidden || now - prev < 1000 / 30 - 0.5)) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       try {
         const dt = Math.max(0.001, Math.min(0.1, (now - prev) / 1000));
         prev = now;
         draw(now / 1000, dt);
         renderer.info.reset();
-        if (quality > 0) composer.render();
+        if (composer && quality > 0) composer.render();
         else renderer.render(scene, camera);
         const { geometries, textures } = renderer.info.memory;
         const memory = geometries + ',' + textures;
         if (canvas.dataset.memory !== memory) canvas.dataset.memory = memory;
         frames++;
-        if (now - sample > 1000) {
+        if (!light && now - sample > 1000) {
           const fps = (frames * 1000) / (now - sample);
           sample = now;
           frames = 0;

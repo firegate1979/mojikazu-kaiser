@@ -852,6 +852,9 @@ input:not([type="checkbox"], [type="range"]), select {
 .robot[data-awakened][data-stars="3"] .rig-hover { filter: drop-shadow(0 0 5px var(--awakening)) drop-shadow(0 0 7px #ffd172); }
 .movie-train { position: relative; z-index: 1; }
 .movie-fx { z-index: 2; }
+.robot-stage canvas.home-3d { aspect-ratio: 360 / 332; }
+.movie-3d { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.movie-view:has(.movie-3d) .movie-impact { top: auto; bottom: 7%; left: 5%; }
 .movie-impact { z-index: 3; }
 
 @media (orientation: portrait) and (max-height: 600px) {

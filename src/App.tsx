@@ -1,4 +1,4 @@
-import {View,Hangar3D} from './three/View';
+import { View, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
 import { createMission, ranks, type Mode, type Question } from './learning/curriculum';
@@ -23,11 +23,15 @@ type Screen = 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'mission
 const categoryNames = { head: 'あたま', wing: 'つばさ', weapon: 'みぎうで', shield: 'たて', color: 'いろ', emblem: 'むね' };
 const categoryIcons = { head: '♛', wing: '◭', weapon: '⚔', shield: '⬟', color: '◉', emblem: '★' };
 
-function Stage({ save, pose, onPose, reduced }: { save: Save; pose?: number; onPose?: () => void; reduced: boolean }) {
+function Stage({ save, pose, onPose, reduced, preview }: { preview?: boolean; save: Save; pose?: number; onPose?: () => void; reduced: boolean }) {
+  const stars = equippedStars(save);
+  const fallback = <RobotRig key={pose} loadout={save.robot} stars={stars} reduced={reduced}
+    motion={pose ? launchMotion(save.robot.weapon) : undefined}/>;
   return <div className="robot-stage">
     <div className="stage-rings" aria-hidden="true" />
-    <RobotRig key={pose} loadout={save.robot} stars={equippedStars(save)} reduced={reduced}
-      motion={pose ? launchMotion(save.robot.weapon) : undefined}/>
+    {preview ? <View reduced={reduced} fallback={fallback}>
+      {fail => <HomeRobo3D robot={save.robot} stars={stars} pose={pose ?? 0} fail={fail}/>}
+    </View> : fallback}
     {onPose && <button type="button" className="pose-trigger" aria-label="カイザーの きめポーズ" onClick={onPose}/>}
   </div>;
 }
@@ -171,8 +175,9 @@ export default function App() {
 
   const doPose = () => {
     setPose(previous => previous + 1);
+    sound.effect('bigclank');
     sound.effect('transform');
-    sound.say('モジカズ・カイザー、はっしん！');
+    sound.say(awakened ? awakenedName(awakened) + '、かくせい！' : parts.weapon[save.robot.weapon] + '、はっしん！');
   };
 
   function toggleSound() {
@@ -236,7 +241,7 @@ export default function App() {
           <div className="home-heading">
             <h1>{save.name ? `${save.name} カイザー` : 'ロボきち'}</h1>
           </div>
-          <Stage save={save} reduced={reduced} pose={pose} onPose={doPose}/>
+          <Stage preview save={save} reduced={reduced} pose={pose} onPose={doPose}/>
           <div className="stamps" aria-label={`きょうの ミッション ${currentStamps}かい`}>
             <span>きょうの スタンプ</span>
             {Array.from({ length: stampSlots }, (_, i) => <i className={i < currentStamps ? 'earned' : ''} key={i}>★</i>)}
@@ -287,7 +292,7 @@ export default function App() {
         }}/>}
       {screen === 'finish' && mission && <section className="finish stack" data-screen="finish">
         <div><p className="eyeline">ミッション クリア！</p><h1>{mission.mode === 'numbers' ? 'カイザー・ヘンシン！' : 'シンカ・ガッタイ！'}</h1></div>
-        <div className="finish-stage"><Stage save={save} reduced={reduced}/></div>
+        <div className="finish-stage"><Stage preview save={save} reduced={reduced}/></div>
         <div className="rewards" role="status">
           <b>⚡ パーツエネルギー ＋{energy.current}</b>
           {result?.card && <span>📖 {result.card} ゲット！</span>}

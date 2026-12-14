@@ -22,8 +22,8 @@ function Joint({ name, children }: { name: JointName; children: ReactNode }) {
   return <g data-joint={name}>{children}</g>;
 }
 
-type Props = { loadout: Loadout; motion?: Motion; facing?: 'left' | 'right'; stars?: number; reduced?: boolean; movie?: boolean };
-export function RobotRig({ loadout, motion, facing = 'left', stars = 1, reduced = false, movie = false }: Props) {
+type Props = { loadout: Loadout; motion?: Motion; motionStart?: number; facing?: 'left' | 'right'; stars?: number; reduced?: boolean; movie?: boolean };
+export function RobotRig({ loadout, motion, motionStart, facing = 'left', stars = 1, reduced = false, movie = false }: Props) {
   const id = useId();
   const svg = useRef<SVGSVGElement>(null);
   const [main, shell, accent] = paint[loadout.color] ?? paint[0];
@@ -46,17 +46,17 @@ export function RobotRig({ loadout, motion, facing = 'left', stars = 1, reduced 
         else node.removeAttribute('opacity');
       }
     };
-    draw(0);
+    const start = motionStart ?? performance.now();
+    draw(Math.max(0, performance.now() - start));
     if (!motion || reduced) return;
     let frame: number;
-    const start = performance.now();
     const tick = (now: number) => {
-      draw(Math.min(now - start, motion.duration));
+      draw(Math.max(0, Math.min(now - start, motion.duration)));
       if (now - start < motion.duration) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [motion, reduced, loadout.weapon]);
+  }, [motion, motionStart, reduced, loadout.weapon]);
 
   return <svg ref={svg} className="robot" viewBox="0 0 360 332" role="img" aria-label="カスタムしたカイザーロボ"
     data-stars={stars} data-reduced={reduced || undefined} data-movie={movie || undefined}

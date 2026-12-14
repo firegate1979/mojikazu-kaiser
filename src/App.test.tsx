@@ -205,3 +205,32 @@ describe('がったいシアター', () => {
     expect(readSave().stampDays).toBe(1);
   });
 });
+describe('基地とシアターの2Dフォールバック', () => {
+  for (const reducedFx of [false, true]) it('jsdomで進行を維持 reducedFx=' + reducedFx, () => {
+    persist({ ...newSave(), reducedFx });
+    startApp();
+    expect(container.querySelector('.home-hero svg.robot')).toBeTruthy();
+    act(() => container.querySelector<HTMLButtonElement>('.pose-trigger')!.click());
+    click('きょうの パトロール');
+    for (let i = 1; i <= 4; i++) click('テスト解答 ' + i);
+    expect(container.querySelector('.movie-train')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(3100));
+    expect(container.querySelector('.movie-camera svg.robot')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(4950));
+    expect(container.querySelector('.pilot svg.robot')).toBeTruthy();
+    expect(container.querySelector('.home-3d,.movie-3d,.pilot-3d')).toBeNull();
+    click('カプセルへ');
+    expect(readSave().stamps).toBe(1);
+  });
+  it('参加直後のスキップで操縦を二重開始しない', () => {
+    reachMovie('きょうの パトロール');
+    act(() => vi.advanceTimersByTime(1400));
+    click('👆 ガッタイ！');
+    click('スキップ');
+    const pilot = container.querySelector('.pilot');
+    expect(pilot).toBeTruthy();
+    act(() => vi.advanceTimersByTime(8050));
+    expect(container.querySelector('.pilot')).toBe(pilot);
+    expect(readSave().plays).toBe(1);
+  });
+});
