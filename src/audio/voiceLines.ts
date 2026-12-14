@@ -1,0 +1,66 @@
+// Enumerates every sentence the app can speak. Used by the voice pack generator
+// and by tests that prove each one has a recorded clip.
+import { lines } from './lines';
+import { splitSpeech } from './voiceText';
+import { createMission, digits, kana, picture, ranks, voiced, vocabulary } from '../learning/curriculum';
+import { strokes } from '../learning/strokes';
+import { cards, isBoss, lineTabs } from '../game/routes';
+import { parts } from '../game/parts';
+import { sets, awakenedName } from '../game/sets';
+import { places } from '../game/stages';
+import { categoryNames } from '../ui/labels';
+import { specialName } from '../anim/moves';
+
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+// Any hiragana a parent can type into the name field may appear in read questions and emblems.
+export const nameKana = range(0x3041, 0x3096).map(code => String.fromCharCode(code));
+export const readChars = [...new Set([...kana, ...voiced, ...nameKana])];
+export const traceChars = [...new Set([...ranks.flat(), ...digits, ...Object.keys(strokes)])].filter(char => strokes[char]);
+const maxStrokes = Math.max(...Object.values(strokes).map(paths => paths.length));
+
+// Literal sentences written directly at call sites (also cross-checked by a source scan test).
+export const fixedLines = [
+  'おうちのひとが ながおし！', 'パーツを そうび したぞ！', 'おと オン！', 'あした パトロールで そうじゅう しよう！',
+  'もじレーザー！ すきな あそびを えらぼう！', 'ボスに とどめだ！ ひっさつ こうせん！', 'そうじゅう スタート！ そらを タップで ジャンプ！',
+  'ロケットで しゅつどう！', 'えきを タップ！', 'パーツを えらぼう！', 'なかまを タップ！', 'もじを えらぼう！',
+  'ミッション クリア！', 'まどの そとの とおくを みて、5 かぞえよう！', 'きちへ おかえり！', 'テスト そうじゅう！', 'ひみつだよ！',
+  'れんだ！', 'イッパツ・フルチャージ！', 'あいている ところを かぞえよう！', 'きんの 10 に あおを たそう！',
+  'おしい！ ひかる コアを もういちど みよう！', 'シールドで はねかえせ！', 'キラーン！', 'だいしょうり！',
+  'ちょうとっきゅう カイザーライナー、しゅつげき！', 'シンカ・ガッタイ！', 'ナイス ガッタイ！', 'ひかる コアは いくつ？', '10 と バラで いくつ？',
+];
+
+export function spokenTexts(): string[] {
+  const out: string[] = [...fixedLines];
+  const add = (...texts: string[]) => out.push(...texts);
+  const awakened = sets.map(awakenedName);
+  for (const series of sets) add(lines.dock(series.name));
+  for (const name of awakened) add(lines.awaken(name), lines.awakenTitle(name));
+  for (const weapon of parts.weapon) add(lines.launch(weapon));
+  for (const part of Object.values(parts).flat()) add(lines.equip(part));
+  for (const emblem of ['★', ...range(0, 10).map(String), ...nameKana]) add(lines.equip(emblem));
+  for (const place of Object.values(places)) add(lines.place(place[1]));
+  for (const [, name, detail] of cards) add(lines.card(name, detail));
+  for (const id of cards.keys()) if (isBoss(id)) add(lines.boss(cards[id][1], 'ひかる コアは いくつ？'));
+  add(...Object.values(categoryNames), ...lineTabs.map(label => label.split(' ')[1]));
+  for (const n of range(0, 10)) add(lines.numberFeedback(n), lines.counted(n, lines.pods(n)), lines.counted(n, lines.load(n)));
+  for (const n of range(1, 10)) add(lines.more(n), lines.fewer(n), lines.complement(n));
+  for (const n of range(1, 5)) add(lines.lowerRow(n));
+  for (const n of range(2, maxStrokes)) add(lines.nextStroke(n));
+  for (const char of readChars) add(lines.read(char, picture(char)[1]), lines.findLetter(char));
+  for (const char of traceChars) add(lines.trace(char), lines.findLetter(char));
+  for (const [word] of vocabulary) add(lines.word(word), ...[...word].map(lines.nextCar));
+  const moves = new Set<string>(sets.map(series => series.move));
+  for (let head = 0; head < parts.head.length; head++) for (let wing = 0; wing < parts.wing.length; wing++)
+    for (let weapon = 0; weapon < parts.weapon.length; weapon++)
+      moves.add(specialName({ head, wing, weapon, shield: 0, color: 0, emblem: '★' }));
+  for (const move of moves) add(lines.special(undefined, move));
+  for (const series of sets) add(lines.special(awakenedName(series), series.move));
+  const messages = ['いっきに パワーアップ！', 'あたらしい パーツ！', '★ パワーアップ！！', '★ さいこう パワー！'];
+  for (const part of Object.values(parts).flat()) for (const message of messages)
+    add(lines.capsule(part, message, true, true));
+  for (const color of parts.color) add(lines.arrive(color));
+  add(lines.replay('ひかる コアは いくつ？'));
+  return out;
+}
+
+export const voiceSentences = () => [...new Set(spokenTexts().flatMap(splitSpeech))].sort();

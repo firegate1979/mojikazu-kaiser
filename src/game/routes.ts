@@ -1,5 +1,6 @@
 import { awakenedName, sets } from './sets';
 
+export const lineTabs = ['🚄 ひかり','⚡ ５のせ','🌋 だくてん','🌌 うちゅう'];
 export const lines = [
   { icon:'🚄', name:'ひかりライン', color:'#5df4cb', stops:'はじまり はかた こくら やまぐち ひろしま くらしき おかやま ひめじ こうべ おおさか' },
   { icon:'⚡', name:'ごにのせライン', color:'#ffe580', stops:'きょうと びわこ ぎふ なごや はままつ しずおか ふじさん はこね よこはま とうきょう' },

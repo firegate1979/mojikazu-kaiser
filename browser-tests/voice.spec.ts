@@ -1,0 +1,159 @@
+import { trace } from './trace';
+import { expect, test, type Locator } from '@playwright/test';
+import { newSave, saveKey } from '../src/game/save';
+
+// Real Chromium audio: every line must come from the recorded neural voice pack,
+// audibly (RMS on the clip output), and never from the speechSynthesis fallback.
+test('neural voice pack plays through Web Audio on every main screen', async ({ page, browserName }, info) => {
+  test.skip(browserName !== 'chromium' || !info.project.name.endsWith('390x844'), 'one real-audio run is enough');
+  test.setTimeout(240000);
+  const errors: string[] = [];
+  const clips = new Map<string, number>();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' || /No neural voice/.test(m.text())) errors.push(m.text()); });
+  page.on('response', (r) => { if (/\/voices\/[0-9a-f]{12}\.mp3$/.test(r.url())) clips.set(r.url(), r.status()); });
+  await page.addInitScript(({ key, data }) => {
+    localStorage.setItem(key, JSON.stringify(data));
+    const voice = { starts: 0, rms: 0, fallback: [] as string[], peak: 0, clipped: 0 };
+    Object.assign(window, { voice });
+    const buffers = new WeakSet<AudioBuffer>();
+    const decode = BaseAudioContext.prototype.decodeAudioData;
+    BaseAudioContext.prototype.decodeAudioData = function (this: BaseAudioContext, data: ArrayBuffer, ...rest: unknown[]) {
+      const result = Reflect.apply(decode, this, [data, ...rest]) as Promise<AudioBuffer>;
+      void result.then((buffer) => buffers.add(buffer)).catch(() => {});
+      return result;
+    } as typeof decode;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...args: number[]) {
+      if (this.buffer && buffers.has(this.buffer)) {
+        voice.starts++;
+        const meter = this.context.createAnalyser();
+        this.connect(meter);
+        const samples = new Float32Array(meter.fftSize);
+        const timer = setInterval(() => {
+          meter.getFloatTimeDomainData(samples);
+          let energy = 0;
+          for (const s of samples) {
+            energy += s * s;
+            voice.peak = Math.max(voice.peak, Math.abs(s));
+          }
+          voice.rms = Math.max(voice.rms, Math.sqrt(energy / samples.length));
+        }, 30);
+        setTimeout(() => clearInterval(timer), 8000);
+      }
+      return Reflect.apply(start, this, args);
+    } as typeof start;
+    const speak = speechSynthesis.speak.bind(speechSynthesis);
+    speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
+      if (u.text.trim()) voice.fallback.push(u.text);
+      speak(u);
+    };
+  }, { key: saveKey, data: { ...newSave(), voice: true, reducedFx: true, focus: 'read', distance: 4 } });
+  const q = (s: string) => page.locator(s);
+  const press = async (el: Locator) => el.evaluate((e) => ((e.querySelector('input') ?? e) as HTMLElement).click());
+  const click = (s: string) => press(q(s));
+  const heard: Record<string, number> = {};
+  // Waits for a new neural clip to start and be audible since the last checkpoint.
+  async function hear(label: string) {
+    await expect.poll(() => page.evaluate(() => {
+      const v = Reflect.get(window, 'voice');
+      return v.starts > 0 && v.rms > 0.01 ? v.rms : 0;
+    }), { message: label, timeout: 15000 }).toBeGreaterThan(0.01);
+    const v = await page.evaluate(() => {
+      const v = Reflect.get(window, 'voice');
+      const out = { starts: v.starts, rms: v.rms, fallback: [...v.fallback] };
+      v.starts = 0;
+      v.rms = 0;
+      return out;
+    });
+    heard[label] = Math.round(v.rms * 1000) / 1000;
+    expect(v.fallback, label).toEqual([]);
+  }
+  const answer = async (kind: string) => {
+    const m = q('.mission-' + kind);
+    await expect(m.locator('.choice').first()).toBeEnabled();
+    const value = kind === 'word' ? await m.locator('.word-display').getAttribute('aria-label')
+      : kind === 'read' ? await m.locator('.letter-display strong').textContent()
+      : String(await m.locator('.frame .filled').count());
+    for (const v of kind === 'word' ? [...value!] : [value!])
+      await press(m.locator('.choice[aria-label="' + v + '"],.choice:has(input[aria-label="' + v + '"])'));
+  };
+
+  await page.goto(process.env.KAISER_URL ?? '/');
+  await q('.launch').tap();
+  await hear('start: ロケットで しゅつどう！');
+  await expect(q('.version')).toHaveText('3D v6.2');
+  await press(q('.menu-grid .tap').first());
+  await hear('numbers: question');
+  await answer('count');
+  await hear('numbers: feedback');
+  await expect(q('.mission-pods .choice').first()).toBeEnabled();
+  const pods = Number(await q('.number-display').textContent());
+  for (const el of await q('.mission-pods .choice').all())
+    if ((await el.locator('.filled').count()) === pods) await press(el);
+  await hear('numbers: pods + next question');
+  await click('.back');
+  await press(q('.menu-grid .tap').nth(1));
+  await hear('letters menu');
+  await press(q('.menu-grid .tap').nth(3));
+  await press(q('.letter-grid .tap').filter({ hasText: 'し' }).first());
+  await hear('trace: ビームで「し」を なぞろう！');
+  await trace(page, browserName);
+  await click('.back');
+  await click('.map-link');
+  await hear('map');
+  await press(q('.stops .tap').first());
+  await hear('patrol: first question');
+  await answer('count');
+  await expect(q('.mission-pods .choice').first()).toBeEnabled();
+  const count = Number(await q('.number-display').textContent());
+  for (const el of await q('.mission-pods .choice').all())
+    if ((await el.locator('.filled').count()) === count) await press(el);
+  await answer('read');
+  await hear('hiragana read');
+  await answer('word');
+  await expect(q('.beam-trigger')).toBeVisible();
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const button = document.querySelector<HTMLElement>('.movie-copy .tap');
+      if (!button) return;
+      observer.disconnect();
+      (button.querySelector('input') ?? button).click();
+    });
+    observer.observe(document.body, { subtree: true, childList: true });
+  });
+  await click('.beam-trigger');
+  await hear('special move shout');
+  await expect(q('html')).toHaveAttribute('data-music', 'gattai', { timeout: 20000 });
+  await hear('gattai movie');
+  await expect(q('html')).toHaveAttribute('data-music', 'pilot', { timeout: 30000 });
+  await hear('pilot start');
+  await expect(q('.enemy-alert')).toBeVisible({ timeout: 25000 });
+  await hear('enemy special warning');
+  await click('.pilot-top .tap');
+  await expect(q('html')).toHaveAttribute('data-music', 'capsule', { timeout: 20000 });
+  for (let i = 0; i < 4 && await q('.capsule-knock').count(); i++) await click('.capsule-knock');
+  await hear('capsule open');
+  while (await q('.capsule-screen').count()) await click('.capsule-actions .gold:not(.capsule-knock)');
+  await hear('mission clear');
+  await press(q('.finish-actions .purple'));
+  await press(q('.menu-grid .tap').nth(3));
+  await hear('hangar');
+  await press(q('.category-grid .tap').nth(4));
+  await hear('hangar category');
+  await press(q('.part-grid .tap').first());
+  await hear('equip part');
+  await click('.back');
+  await press(q('.menu-grid .tap').last());
+  await hear('zukan');
+  await press(q('.book-card').first());
+  await hear('zukan card');
+  await click('.zukan-read');
+  await hear('zukan read');
+  const status = [...clips.values()];
+  console.log(info.project.name, JSON.stringify({ heard, clips: status.length,
+    peak: await page.evaluate(() => Reflect.get(window, 'voice').peak) }));
+  expect(status.length).toBeGreaterThan(15);
+  expect(status.filter((s) => s !== 200)).toEqual([]);
+  expect(errors).toEqual([]);
+});

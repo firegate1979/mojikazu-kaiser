@@ -1,10 +1,9 @@
 import { useState, type CSSProperties } from 'react';
-import { rivalUnlocked, lines, station } from '../game/routes';
+import { rivalUnlocked, lines, station, lineTabs as tabs } from '../game/routes';
 import type { Save } from '../game/save';
 import { sound } from '../audio/sound';
 import { HapticButton as Tap } from './HapticButton';
 
-const tabs = ['🚄 ひかり','⚡ ５のせ','🌋 だくてん','🌌 うちゅう'];
 
 export function RouteMap({ save, start }: { save: Save; start: (distance: number) => void }) {
   const here = station(save.distance);

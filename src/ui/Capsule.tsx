@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
+import { lines } from '../audio/lines';
 import type { CapsuleDrop } from '../game/gacha';
 import { shortParts } from './labels';
 import { HapticButton as Tap } from './HapticButton';
@@ -19,9 +20,7 @@ export function Capsule({ preview, drop, equip, next }: {
     if (open) {
       sound.effect('capOpen');
       const reset = setTimeout(() => sound.layer({capsuleStage: 0}), 240000 / 136);
-      const prefix = drop.kind === 'legend' ? '7こ スタンプ！ レジェンド！ ' : '';
-      const suffix = drop.bonusColor ? ' とくべつないろも ゲット！' : '';
-      sound.say(`${prefix}${drop.name}！ ${message}${suffix}`);
+      sound.say(lines.capsule(drop.name, message, drop.kind === 'legend', !!drop.bonusColor));
       return () => { clearTimeout(reset); sound.layer({capsuleStage: 0}); };
     }
     const timer = setTimeout(() => setOpen(true), 3000);

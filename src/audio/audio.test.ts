@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Sound } from './sound';
-import { Voice } from './voice';
+import { SpeechVoice as Voice } from './voice';
 import { songs } from './engine';
 import { parseScore, songPos, scheduleStep } from './score';
 import { scheduleGattai } from './scores/gattai';
@@ -84,6 +84,7 @@ function context() {
     createWaveShaper: node,
     createDelay: node,
     createDynamicsCompressor: node,
+    createAnalyser: () => ({ ...node(), fftSize: 2048, getFloatTimeDomainData() {} }),
     createPeriodicWave: () => ({}),
     createBuffer: (_: number, len: number) => ({ getChannelData: () => new Float32Array(len) }),
   };
@@ -92,7 +93,7 @@ const settings = newSave();
 function fixture() {
   const contexts: ReturnType<typeof context>[] = [];
   const speech = { speak: vi.fn(), cancel: vi.fn(), addEventListener: vi.fn(), getVoices: () => [] };
-  const voice = new Voice(speech as unknown as SpeechSynthesis, (text) => ({ text }) as SpeechSynthesisUtterance);
+  const voice = new Voice(speech as unknown as SpeechSynthesis, (text: string) => ({ text }) as SpeechSynthesisUtterance);
   const sound = new Sound(voice, () => {
     const ctx = context();
     contexts.push(ctx);
@@ -210,7 +211,10 @@ it('recreates closed contexts and resumes interrupted contexts only on unlock', 
   expect(c.resume).not.toHaveBeenCalled();
   sound.unlock();
   expect(c.resume).toHaveBeenCalledOnce();
+  // Recorded voice keeps the playback session (silent switch on iPhone) even with BGM off.
   sound.configure({ ...settings, bgmOn: false });
+  expect(session.type).toBe('playback');
+  sound.configure({ ...settings, bgmOn: false, voice: false });
   expect(session.type).toBe('ambient');
 });
 it('visibility pauses and resumes the audible bar, not the lookahead position', async () => {

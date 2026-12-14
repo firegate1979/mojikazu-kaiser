@@ -3,6 +3,7 @@ import { places, type Arena } from '../game/stages';
 import { awakenedName, awakenedSet } from '../game/sets';
 import { useEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
+import { lines } from '../audio/lines';
 import { attackDuration, missionMoves, attackFor, isCannon, autoFireDelay, beamDuration, chargeDuration,
   specialName } from '../anim/moves';
 import { View, HomeRobo3D } from '../three/View';
@@ -68,7 +69,7 @@ export function BattleMission({ arena, awakenedBoss, question, index, variant, r
     setPower(level);
     setEffect({ style: 'beam', duration: beamDuration, power: level, fromWeapon: isCannon(robot.weapon), series: awakened });
     sound.effect('rainbow');
-    sound.say(awakened ? `${awakenedName(awakened)}、かくせい！ ${name}` : name);
+    sound.say(lines.special(awakened && awakenedName(awakened), name));
     after(630, () => sound.effect('fallBoom', {delay: .5}));
     after(1390, () => {
       setPurified(true);

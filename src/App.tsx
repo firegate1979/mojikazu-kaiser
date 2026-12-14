@@ -3,7 +3,7 @@ import { stageFor, places, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
-import { createMission, ranks, type Mode, type Question } from './learning/curriculum';
+import { createMission, numberFeedback, ranks, type Mode, type Question } from './learning/curriculum';
 import { awakenedBoss, rivalStage, rivalUnlocked, cards, isBoss, roster, station, type Station } from './game/routes';
 import { RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
@@ -13,15 +13,15 @@ import { HapticButton as Tap } from './ui/HapticButton';
 import { BattleMission } from './ui/BattleMission';
 import { Capsule } from './ui/Capsule';
 import type { CapsuleDrop } from './game/gacha';
-import { shortParts, cardName } from './ui/labels';
+import { shortParts, cardName, categoryNames } from './ui/labels';
 import { paint } from './game/parts';
 import { awakenedName, awakenedSet, recommendedSet } from './game/sets';
 import { EyeBreak } from './ui/Daily';
 import { Theater } from './ui/Theater';
 import { Parent } from './ui/Parent';
+import { lines } from './audio/lines';
 
 type Screen = 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
-const categoryNames = { head: 'あたま', wing: 'つばさ', weapon: 'ぶき', shield: 'たて', color: 'いろ', emblem: 'むね' };
 const categoryIcons = { head: '🪖', wing: '🪽', weapon: '⚔️', shield: '🛡️', color: '🎨', emblem: '⭐' };
 
 function ParentLock({ open }: { open: () => void }) {
@@ -125,7 +125,7 @@ export default function App() {
 
   function openDock(current = saveRef.current) {
     const tomorrow = recommendedSet(current.owned, tomorrowKey());
-    go('dock', `きょうの エネルギー 100パーセント！ あしたは『${tomorrow.name}セット』の スペシャルとっきゅうびんが くるよ！ おやすみ〜！`);
+    go('dock', lines.dock(tomorrow.name));
   }
 
   function openTheater(gallery: boolean) {
@@ -145,18 +145,20 @@ export default function App() {
     const line = trip?.line ?? station(current.distance).line;
     const questions = createMission(mode, current, current.plays, Math.random, line, trip?.boss);
     if (glyph) {
-      const prompt = `ビームで「${glyph}」を なぞろう！`;
+      const prompt = lines.trace(glyph);
       const existing = questions.findIndex(question => question.value === glyph);
       if (existing >= 0) [questions[0], questions[existing]] = [questions[existing], questions[0]];
       else questions[0] = { kind: 'trace', value: glyph, prompt, voice: prompt };
     }
+    sound.prefetch([...questions.map(question => question.voice),
+      ...questions.map(question => typeof question.value === 'number' ? numberFeedback(question.value) : '')]);
     const arena = stageFor(current, trip);
     update(previous => visit(previous, arena));
     setMission({ arena, mode, questions, id: ++serial.current, trip, variant: trip?.enemy ?? [2,4,6,8][current.plays % 4] });
     setIndex(0);
     energy.current = 0;
     completed.current = false;
-    go('mission', trip?.boss ? `ボス！ ${cards[trip.enemy][1]}！ ${questions[0].voice}` : replay ? `よし！ つぎの パトロール、はっしん！ ${questions[0].voice}` : questions[0].voice, trip?.boss, arena);
+    go('mission', trip?.boss ? lines.boss(cards[trip.enemy][1], questions[0].voice) : replay ? lines.replay(questions[0].voice) : questions[0].voice, trip?.boss, arena);
     sound.effect(replay ? 'launch' : 'charge');
   }
 
@@ -171,7 +173,7 @@ export default function App() {
     setPose(n => n + 1);
     sound.effect('dock');
     const complete = awakenedSet(next.robot);
-    sound.say(complete ? awakenedName(complete) + '、かくせい！' : 'パーツを そうび したぞ！');
+    sound.say(complete ? lines.awaken(awakenedName(complete)) : 'パーツを そうび したぞ！');
   }
 
   function solve(first: boolean, charge: 1 | 2 | 4) {
@@ -213,7 +215,7 @@ export default function App() {
     setPose(previous => previous + 1);
     sound.effect('bigclank');
     sound.effect('transform');
-    sound.say(awakened ? awakenedName(awakened) + '、かくせい！' : parts.weapon[save.robot.weapon] + '、はっしん！');
+    sound.say(awakened ? lines.awaken(awakenedName(awakened)) : lines.launch(parts.weapon[save.robot.weapon]));
   };
 
   function toggleSound() {
@@ -234,7 +236,7 @@ export default function App() {
   const picker = <StagePicker save={save} pick={id => {
     const next = update(previous => ({ ...withToday(previous), stagePick: id ? {id,day: dayKey()} : undefined }));
     sound.effect('connect');
-    speak(places[stageFor(next)][1] + '！');
+    speak(lines.place(places[stageFor(next)][1]));
   }}/>;
   if (screen === 'pilot' || screen === 'test') {
     const test = screen === 'test';
@@ -289,7 +291,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v6.1</small>
+        <small className="version">3D v6.2</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
@@ -379,7 +381,7 @@ export default function App() {
                   setPose(previous => previous + 1);
                   sound.effect('dock');
                   const complete = awakenedSet(next.robot);
-                  sound.say(complete ? `${awakenedName(complete)}、かくせい！` : `${name}、そうび！`);
+                  sound.say(complete ? lines.awaken(awakenedName(complete)) : lines.equip(name));
                 }}>
                 <span style={{color: category === 'color' ? paint[partIndex][0] : '#ffdb63'}}>
                   {!unlocked ? '🔒' : category === 'color' ? '●' : categoryIcons[category]}
@@ -395,7 +397,7 @@ export default function App() {
       {screen === 'book' && <section className="stack" data-screen="book">
         <h1>📖　{save.collected.length} / {cards.length}</h1>
         <div className="book-grid">{cards.map(([icon, name, detail], i) =>
-          <Tap scrollable key={name} className={save.collected.includes(i) && isBoss(i) ? 'book-card medal' : 'book-card'} onClick={() => { setCard(i); sound.effect('small'); speak(save.collected.includes(i) ? `${name}。 ${detail}` : "ひみつだよ！"); }}>
+          <Tap scrollable key={name} className={save.collected.includes(i) && isBoss(i) ? 'book-card medal' : 'book-card'} onClick={() => { setCard(i); sound.effect('small'); speak(save.collected.includes(i) ? lines.card(name, detail) : 'ひみつだよ！'); }}>
             {save.collected.includes(i) && (isBoss(i) || roster.some(group => group.includes(i)))
               ? <Enemy variant={i}/>
               : <span aria-hidden="true">{save.collected.includes(i) ? icon : '◈'}</span>}

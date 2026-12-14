@@ -1360,7 +1360,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v6.1');
+    await expect(page.locator('.version')).toHaveText('3D v6.2');
     await check('home','.home-hero canvas');
     await tap(page,'しゅつどう');
     await check('battle','.battle-3d');

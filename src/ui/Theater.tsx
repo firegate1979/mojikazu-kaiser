@@ -2,6 +2,7 @@ import { type Arena } from '../game/stages';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { View, Theater3D } from '../three/View';
 import { sound } from '../audio/sound';
+import { lines } from '../audio/lines';
 import { parts, type Robot } from '../game/parts';
 import { awakenedName, awakenedSet } from '../game/sets';
 import { HapticButton as Tap } from './HapticButton';
@@ -28,7 +29,7 @@ export function Theater({ arena, robot, stars, reduced, full, gallery, onExit, o
   exit.current = onExit;
   const speed = movieSpeed(full);
   const awakened = awakenedSet(robot);
-  const title = awakened ? `${awakenedName(awakened)} かくせい！！` : 'モジカズ・カイザー さんじょう！';
+  const title = awakened ? lines.awakenTitle(awakenedName(awakened)) : 'モジカズ・カイザー さんじょう！';
 
   useEffect(() => {
     clock.start = performance.now();
@@ -48,7 +49,7 @@ export function Theater({ arena, robot, stars, reduced, full, gallery, onExit, o
     cue(cues.final, () => {
       setPhase('final');
       sound.effect('flash');
-      sound.say(awakened ? title : `モジカズ・カイザー、${parts.color[robot.color]}、さんじょう！`);
+      sound.say(awakened ? title : lines.arrive(parts.color[robot.color]));
     });
     let playedToEnd = false;
     cue(cues.end + 50, () => {

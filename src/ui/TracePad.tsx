@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { sound } from '../audio/sound';
+import { lines } from '../audio/lines';
 import { distance, followCheckpoint, samplePointerSegment, strokes, traceRadius, type Point } from '../learning/strokes';
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
@@ -168,7 +169,7 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx }: { glyph: st
       state.next = 0;
       setStroke(state.stroke);
       if (state.stroke === paths.length) onComplete();
-      else sound.say(`いいね！ つぎは ${state.stroke + 1}ばん！`);
+      else sound.say(lines.nextStroke(state.stroke + 1));
     }
   }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
+import { lines } from '../audio/lines';
 import { connectCar, frame, numberFeedback, picture, type Question } from '../learning/curriculum';
 import { HapticButton } from './HapticButton';
 import { TracePad } from './TracePad';
@@ -87,7 +88,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     if (q.kind === 'word') {
       const position = connectCar(q.value, value.current, String(choice));
       if (position === value.current) {
-        retry(`つぎは「${q.value[position]}」だよ！`, String(choice));
+        retry(lines.nextCar(q.value[position]), String(choice));
         return;
       }
       value.current = position;
@@ -103,8 +104,8 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
       const message = q.kind === 'complement' ? 'あいている ところを かぞえよう！'
         : q.kind === 'teens' ? 'きんの 10 に あおを たそう！'
         : q.kind === 'count' || q.kind === 'pods'
-        ? q.value > 5 ? `おしい！ うえは 5こ、したは ${q.value - 5}こ だよ！` : 'おしい！ ひかる コアを もういちど みよう！'
-        : `おしい！「${q.value}」を さがそう！`;
+        ? q.value > 5 ? lines.lowerRow(q.value - 5) : 'おしい！ ひかる コアを もういちど みよう！'
+        : lines.findLetter(String(q.value));
       retry(message, String(choice));
     }
   }
@@ -125,7 +126,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     }
     onLoadMiss?.();
     miss.current = true;
-    const message = lit < q.value ? `あと ${q.value-lit}こ！` : `${lit-q.value}こ けそう！`;
+    const message = lit < q.value ? lines.more(q.value - lit) : lines.fewer(lit - q.value);
     setHint(message);
     sound.effect('hint');
     sound.say(message);

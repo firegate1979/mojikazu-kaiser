@@ -1,6 +1,8 @@
 import { cards } from '../game/routes';
 import type { Category } from '../game/parts';
 
+export const categoryNames = { head: 'あたま', wing: 'つばさ', weapon: 'ぶき', shield: 'たて', color: 'いろ', emblem: 'むね' };
+
 // Save IDs and full spoken names stay unchanged.
 export const shortParts: Record<Category, string[]> = {
   head: ['ブレード','とっきゅう','ホーン','バイザー','クラウン','ノーズ','アイ','アンテナ','トサカ'],

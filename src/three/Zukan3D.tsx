@@ -8,6 +8,7 @@ import { sets, setParts } from '../game/sets';
 import { kaiju } from '../game/kaiju';
 import { spawn } from '../game/enemyAI';
 import { sound } from '../audio/sound';
+import { lines } from '../audio/lines';
 import { mount, useSurface } from './Stage3D';
 import { Robot3D, buildTrain, animateFlames, P } from './Robot3D';
 import { Kaiju3D } from './Kaiju3D';
@@ -220,7 +221,7 @@ export default function Zukan3D({ card, unlocked, reduced, close }: Props) {
         <div role="status">
           <h2>{unlocked ? cardName(card) : '🔒'}</h2>
           {unlocked && (
-            <button className="zukan-read" aria-label="きく" onClick={() => sound.say(name + '。' + detail)}>
+            <button className="zukan-read" aria-label="きく" onClick={() => sound.say(lines.card(name, detail))}>
               🔊
             </button>
           )}

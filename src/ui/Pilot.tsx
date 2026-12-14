@@ -246,7 +246,7 @@ export function Pilot({
     if (action === 'dash' || action === 'jump') sound.effect('jet');
     if (action === 'beam' || action === 'victory') {
       sound.effect('beam');
-      sound.say(captions[action]);
+      sound.say(action === 'beam' ? 'キラーン！' : 'だいしょうり！');
       after(320, () => (action === 'beam' ? hit('beam') : callbacks.current.register(enemy)));
     }
     after(duration[action], () => {

@@ -57,6 +57,12 @@ function build(ctx: AudioContext) {
     sfxBus = G(0);
   musicBus.connect(pocket).connect(voiceGain).connect(comp);
   sfxBus.connect(comp);
+  // Neural voice clips: own bus into the same limiter, with a meter for diagnostics.
+  const voiceBus = G(0.9),
+    voiceMeter = ctx.createAnalyser();
+  voiceMeter.fftSize = 2048;
+  voiceBus.connect(comp);
+  voiceBus.connect(voiceMeter);
   // Independent returns keep the reverb behind the corresponding volume and mute controls.
   const len = Math.floor(ctx.sampleRate * 1.6),
     ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -78,7 +84,7 @@ function build(ctx: AudioContext) {
   lp.connect(G(0.22)).connect(musicBus);
   const effects = { reg: new Set<AudioScheduledSourceNode>() };
   const fx = recipes(synth, { SX: effects, sfx: sfxBus, revIn: reverb(sfxBus) });
-  return { ctx, synth, musicBus, pocket, voiceGain, sfxBus, master, rev, delay, effects, fx };
+  return { ctx, synth, musicBus, pocket, voiceGain, sfxBus, voiceBus, voiceMeter, master, rev, delay, effects, fx };
 }
 type Graph = ReturnType<typeof build>;
 function playback(g: Graph, track: Music, scene: Scene, layers: Layers, startStep: number) {
@@ -159,6 +165,8 @@ export class AudioEngine {
   private unlocked = false;
   private hidden = false;
   private speaking = false;
+  /** Recorded voice is wanted: keep the playback session so it ignores the iPhone silent switch. */
+  protected voiceWanted = false;
   constructor(private makeContext = defaultContext) {}
   get active() {
     return this.unlocked && this.settings.sound && !this.hidden;
@@ -167,7 +175,8 @@ export class AudioEngine {
     const nav = globalThis.navigator as Navigator & { audioSession?: { type: string } };
     try {
       if (nav?.audioSession)
-        nav.audioSession.type = this.settings.sound && this.settings.bgmOn ? 'playback' : 'ambient';
+        nav.audioSession.type =
+          this.settings.sound && (this.settings.bgmOn || this.voiceWanted) ? 'playback' : 'ambient';
     } catch {
       /* Optional on Safari */
     }
@@ -194,6 +203,19 @@ export class AudioEngine {
     if (!g) return;
     ramp(g.pocket.gain, open ? -6 : 0, g.ctx.currentTime, open ? 0.08 : 0.3);
     ramp(g.voiceGain.gain, open ? 0.794 : 1, g.ctx.currentTime, open ? 0.08 : 0.3);
+  }
+  /** The voice bus while sound is audible; the context may still be resuming. */
+  protected voiceOutput() {
+    const g = this.graph;
+    return this.active && g && g.ctx.state !== 'closed' ? { ctx: g.ctx, bus: g.voiceBus } : undefined;
+  }
+  /** Current RMS on the voice bus (0 when silent). */
+  voiceLevel() {
+    const meter = this.graph?.voiceMeter;
+    if (!meter) return 0;
+    const samples = new Float32Array(meter.fftSize);
+    meter.getFloatTimeDomainData(samples);
+    return Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length);
   }
   unlock() {
     this.unlocked = true;

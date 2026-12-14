@@ -1,9 +1,10 @@
 import { strokes } from './strokes';
+import { lines, numberNames } from '../audio/lines';
+export { numberNames };
 
 export const kana = [...'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん'];
 export const voiced = [...'がばだびずぱごど'];
 export const digits = ['0','1','2','3','4','5','6','7','8','9','10'];
-export const numberNames = ['ぜろ','いち','に','さん','よん','ご','ろく','なな','はち','きゅう','じゅう'];
 export const starterKana = [...'あいうえおかきくけこさしすせそたちつてと'];
 export const ranks = [
   [...'しつくへてひそろ', '1','7'],
@@ -11,7 +12,7 @@ export const ranks = [
   [...'たよはほまもせやゆわれねんえおかな', '6','9','0','10'],
   [...'あめぬむみすふるをの', '8'],
 ];
-const vocabulary = [
+export const vocabulary = [
   ['かいざー','🤖'],['ぷらずま','⚡'],['しんか','🚄'],['ひかり','✨'],['つばさ','🪽'],['ろけっと','🚀'],['かぶと','🪲'],
   ['びーむ','💫'],['がったい','🤖'],['そら','☁️'],['ほし','⭐'],['つき','🌙'],
   ['うみ','🌊'],['やま','⛰️'],['いし','🪨'],['くも','☁️'],['あめ','☔'],
@@ -50,8 +51,7 @@ export type Profile = {
 };
 
 export const frame = (n: number): [number, number] => [Math.min(n, 5), Math.max(n - 5, 0)];
-export const numberFeedback = (n: number) =>
-  n > 5 ? `ご と ${numberNames[n - 5]} で、${numberNames[n]}！` : `${numberNames[n]}こ！`;
+export const numberFeedback = lines.numberFeedback;
 export const connectCar = (word: string, position: number, char: string) =>
   word[position] === char ? position + 1 : position;
 
@@ -109,7 +109,7 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
       const pool = Array.from({ length: ten ? 9 : 10 }, (_, i) => i + (ten ? 1 : 11));
       const value = pick(pool, n => 2 - (profile.numbers[ten ? 'to10-' + n : n] ?? 0));
       const options = shuffle([value, ...shuffle(pool.filter(n => n !== value), rng).slice(0, 2)], rng);
-      const prompt = ten ? `いま ${10 - value}こ！ あと いくつで 10？` : '10 と バラで いくつ？';
+      const prompt = ten ? lines.complement(10 - value) : '10 と バラで いくつ？';
       return { kind, value, options, prompt, voice: prompt };
     }
     if (kind === 'count' || kind === 'pods' || kind === 'load') {
@@ -121,9 +121,9 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
       const value = pick(pool, n => 2 - (profile.numbers[n] ?? 0) + Number(line === 2 && n === 0 && !profile.numbers[0]));
       const options = shuffle([value, ...shuffle(pool.filter(n => n !== value), rng).slice(0, 2)], rng);
       const prompt = kind === 'count' ? 'ひかる コアは いくつ？'
-        : kind === 'pods' ? `${value}こ の ポッドは どれ？` : `コアを ${value}こ いれよう！`;
+        : kind === 'pods' ? lines.pods(value) : lines.load(value);
       return { kind, value, options, prompt, constellation: line === 2 && kind === 'count', skin: (['belt','bit','train'] as const)[plays % 3],
-        voice: kind === 'count' ? prompt : `${numberNames[value]}！ ${prompt}` };
+        voice: kind === 'count' ? prompt : lines.counted(value, prompt) };
     }
     if (kind === 'read') {
       const preferred = line === 0 ? [...known] : line === 1 ? kana.filter(ch => !known.has(ch)) : voiced;
@@ -135,7 +135,7 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
       const options = shuffle([value, ...shuffle([...new Set([...pool, ...kana])].filter(ch => ch !== value), rng).slice(0, support ? 2 : 3)], rng);
       const [, clue] = picture(value);
       return { kind, value, options, support, prompt: support ? `「${value}」を つかまえよう！` : 'きこえた もじを つかまえよう！',
-        voice: `「${value}」！ ${clue}の「${value}」は どれかな？` };
+        voice: lines.read(value, clue) };
     }
     if (kind === 'word') {
       const words = vocabulary.map(([word]) => word).filter(word => word.length === (line >= 2 ? line + 1 : 2));
@@ -144,13 +144,13 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
         - (plays < 3 && word.length > 3 ? 2 : 0));
       const icon = vocabulary.find(([word]) => word === value)![1];
       const options = shuffle([...new Set([...value, ...shuffle(kana.filter(ch => !value.includes(ch)), rng).slice(0, 1)])], rng);
-      return { kind, value, icon, options, prompt: `「${value}」を れんけつ！`, voice: `「${value}」を れんけつ しよう！` };
+      return { kind, value, icon, options, prompt: `「${value}」を れんけつ！`, voice: lines.word(value) };
     }
     const rank = line;
     const pool = [...new Set([...(rank > 0 && rng() < .25 ? ranks.slice(0, rank).flat() : ranks[rank]), ...(line === 3 ? digits : []), ...nameKana.filter(char => strokes[char])])];
     const value = pick(pool, char => (line === 0 && nameKana.includes(char) && (profile.trace[char] ?? 0) < 2 ? 8 : 0) + (known.has(char) ? 1 : 0)
       + (rank === 3 ? 0 : ranks.findIndex(group => group.includes(char))) - 2 * (profile.trace[char] ?? 0));
-    const prompt = `ビームで「${value}」を なぞろう！`;
+    const prompt = lines.trace(value);
     return { kind: 'trace', value, prompt, voice: prompt };
   });
 }

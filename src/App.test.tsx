@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { newSave, persist, readSave, saveKey } from './game/save';
 import * as curriculum from './learning/curriculum';
+import { sound } from './audio/sound';
+import { voiceIds } from './audio/voice';
 
 vi.mock('./audio/sound', () => ({ sound: {
-  listen: vi.fn(), layer: vi.fn(), configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(),
+  listen: vi.fn(), layer: vi.fn(), prefetch: vi.fn(), configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(),
   stopLaser: vi.fn(), music: vi.fn(), effect: vi.fn(), chargePower: vi.fn(),
 } }));
 vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ onSolve, next, finish, index }: {
@@ -28,6 +30,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Every line the app spoke during the flow has a neural recording.
+  const spoken = vi.mocked(sound.say).mock.calls.map(([text]) => text);
+  vi.mocked(sound.say).mockClear();
+  expect(spoken.filter(text => !voiceIds(text))).toEqual([]);
   act(() => root.unmount());
   container.remove();
   vi.restoreAllMocks();

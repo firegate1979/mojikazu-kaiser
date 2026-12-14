@@ -26,6 +26,16 @@ export default defineConfig({
       maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       navigateFallback: './index.html',
       globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+      // Voice clips are cached the first time they are heard, not precached at install.
+      runtimeCaching: [{
+        urlPattern: /\/voices\/[0-9a-f]{12}\.mp3$/,
+        handler: 'CacheFirst',
+        options: {
+          cacheName: 'mojikazu-voices',
+          expiration: { maxEntries: 1200 },
+          cacheableResponse: { statuses: [0, 200] },
+        },
+      }],
     },
   })],
   test: { include: ['src/**/*.test.{ts,tsx}'] },
