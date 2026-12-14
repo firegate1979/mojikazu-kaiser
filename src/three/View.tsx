@@ -20,7 +20,7 @@ class Boundary extends Component<{ retry: () => void; children: ReactNode }> {
 export function View({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const recovery = useMemo(() => ({ attempt, retry: () => setAttempt(attempt + 1) }), [attempt]);
-  if (attempt > 2) return <button className="render-retry" onClick={() => setAttempt(0)}>3Dを もういちど ひらく</button>;
+  if (attempt > 2) return <button className="render-retry" onClick={() => setAttempt(0)}>🔄 もういちど</button>;
   return <Recovery.Provider key={attempt} value={recovery}>
     <Boundary retry={recovery.retry}>{children}</Boundary>
   </Recovery.Provider>;

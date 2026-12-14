@@ -73,18 +73,18 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx }: { glyph: st
           ctx.fill();
           if (text) {
             ctx.fillStyle = '#14203a';
-            ctx.font = '900 5.2px sans-serif';
+            ctx.font = '900 8px sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(text, x, y + .3);
           }
         };
-        mark(points.at(-1)!, 4.1, '#75eaff', '★');
+        mark(points.at(-1)!, 4.1, '#75eaff');
         if (state.pointer === undefined) {
           const start = Math.min(state.next, points.length - 1);
           const ghost = reduced ? start : start + Math.floor((time % 1550) / 1550 * (points.length - start));
           mark(points[ghost], 3.2, '#e8faff');
-          mark(points[start], 5.9, '#ffd166', String(state.stroke + 1));
+          mark(points[start], 6.6, '#ffd166', '★');
         }
       }
       state.sparks = state.sparks.filter(spark => time - spark.time < 350);

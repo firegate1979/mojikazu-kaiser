@@ -23,19 +23,19 @@ it.each([true, false])('装填の点灯と消灯、発射時の判定（初回�
     const click = (button: HTMLButtonElement) => act(() => button.click());
     if (!first) {
       click(launch);
-      expect(container.textContent).toContain('コアを タップして ひからせよう！');
+      expect(container.textContent).toContain('あと 4こ！');
     }
     click(cores[8]);
     expect(cores[8].getAttribute('aria-pressed')).toBe('true');
     if (!first) {
       click(launch);
-      expect(container.textContent).toContain('いま 1こ！');
+      expect(container.textContent).toContain('あと 3こ！');
     }
     for (const index of [0, 2, 4, 6]) click(cores[index]);
     expect(container.querySelectorAll('.charge-core.lit')).toHaveLength(5);
     if (!first) {
       click(launch);
-      expect(container.textContent).toContain('いま 5こ！');
+      expect(container.textContent).toContain('1こ けそう！');
     }
     click(cores[8]);
     expect(cores[8].getAttribute('aria-pressed')).toBe('false');

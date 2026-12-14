@@ -68,13 +68,10 @@ export function Theater({ arena, robot, stars, reduced, full, gallery, onExit, o
     };
   }, [full, clock, awakened, gallery, robot.color, speed, title]);
 
-  const caption = phase === 'train' ? 'ちょうとっきゅう モード！'
-    : phase === 'join' ? 'シンカ・ガッタイ！！'
-    : phase === 'eyes' ? 'キラーン！！' : phase === 'final' || phase === 'end' ? title : '';
   return <section data-screen="theater" data-phase={phase} data-full={full} data-participated={joined || undefined}
     className="theater" aria-label="シンカ がったいムービー"
     style={{ '--movie-speed': speed, '--movie-aura': awakened?.color ?? '#65e6ff' } as CSSProperties}>
-    <div className="movie-skip"><Tap onClick={() => { sound.stopVoice(); onExit(); }}>{phase === 'end' ? 'かくのうこへ ›' : 'スキップ ›'}</Tap></div>
+    <div className="movie-skip"><Tap label="スキップ" onClick={() => { sound.stopVoice(); onExit(); }}>⏭️</Tap></div>
     <div className="movie-view">
       <View>
         <Theater3D arena={arena} reduced={reduced} robot={robot} stars={stars} speed={speed} clock={clock} cues={assembly}/>
@@ -82,17 +79,14 @@ export function Theater({ arena, robot, stars, reduced, full, gallery, onExit, o
       {phase === 'assemble' && impact >= 0 && <span className="movie-impact" key={impact}>{assembly[impact].word}</span>}
     </div>
     <div className="movie-copy">
-      {caption && <h1>{awakened && (phase === 'final' || phase === 'end')
-        ? <><span>{awakenedName(awakened)}</span> <span>かくせい！！</span></> : caption}</h1>}
-      {(phase === 'final' || phase === 'end') && <p>{parts.weapon[robot.weapon]}{awakened && ` · ${awakened.move}`}</p>}
       {phase === 'join' && <Tap className="gold" disabled={joined} onClick={() => {
         if (joined) return;
         clock.tapped = true;
         setJoined(true);
         sound.effect('spark');
         sound.say('ナイス ガッタイ！');
-      }}>{joined ? 'ナイス ガッタイ！' : '👆 ガッタイ！'}</Tap>}
-      {phase === 'end' && <Tap className="gold" onClick={onReplay}>🔁 もういちど みる</Tap>}
+      }}>{joined ? 'ナイス！' : '👆 ガッタイ！'}</Tap>}
+      {phase === 'end' && <Tap className="gold" onClick={onReplay}>🔁 もういちど</Tap>}
     </div>
   </section>;
 }

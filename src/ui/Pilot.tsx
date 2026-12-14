@@ -4,15 +4,14 @@ import type { PickTarget } from '../three/Pilot3D';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { attackDuration, attackFor, combos, beamDuration } from '../anim/moves';
 import { sound } from '../audio/sound';
-import { awakenedBoss, cards, isBoss, roster, type Station } from '../game/routes';
+import { awakenedBoss, cards, roster, type Station } from '../game/routes';
 import { equippedStars, type Save } from '../game/save';
 import { awakenedSet } from '../game/sets';
 import { HapticButton as Tap } from './HapticButton';
 
-import { attacks, ground, kaijuFor } from '../game/kaiju';
+import { ground, kaijuFor } from '../game/kaiju';
 import {
   advance,
-  age,
   awake as isAwake,
   downTime,
   gauge,
@@ -39,15 +38,15 @@ const duration = {
   victory: 1250,
 };
 const captions = {
-  idle: 'そらを タップで ジャンプ！',
+  idle: '',
   dash: 'シュゴォッ！',
   jump: 'ジャンプ！',
   attack: '',
   guard: 'バリア！',
   ram: 'ドッカーン！',
   unfold: 'シャキーン！',
-  charge: 'れんだ だ！',
-  beam: 'キラキラ じょうか！',
+  charge: '👆 れんだ！',
+  beam: 'キラーン！',
   victory: 'だいしょうり！',
 };
 
@@ -72,10 +71,10 @@ export function Pilot({
   const [impactWord,setImpactWord] = useState('');
   const expiry = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(expiry.current), []);
-  const onImpact = useCallback((word: string) => {
+  const onImpact = useCallback(() => {
     sound.effect(({sky:'sky',ocean:'ocean',city:'city',volcano:'volcano',glacier:'ice',
       canyon:'canyon',galaxy:'space','dark-orbit':'space'} as const)[arena]);
-    setImpactWord(word);
+    setImpactWord(({ocean:'ザッパーン！',city:'ドッシーン！',sky:'ビューン！',glacier:'パキーン！',volcano:'ゴゴゴッ！',canyon:'ズドーン！',galaxy:'キラーン！','dark-orbit':'ドカーン！'})[arena]);
     clearTimeout(expiry.current);
     expiry.current = setTimeout(() => setImpactWord(''),650);
   }, [arena]);
@@ -107,7 +106,6 @@ export function Pilot({
   const [counters, setCounters] = useState(0);
   const enemy = foe.card;
   const spec = kaijuFor(enemy);
-  const boss = isBoss(enemy);
   const finished = useRef(false);
   const callbacks = useRef({ register, exit });
   callbacks.current = { register, exit };
@@ -148,7 +146,7 @@ export function Pilot({
         break;
       case 'charge':
         sound.effect('siren');
-        if (next.misses >= 2) sound.say('シールドボタンを おしてね！');
+        sound.say('シールドで はねかえせ！');
         break;
       case 'fire':
         sound.effect('blaster');
@@ -296,18 +294,16 @@ export function Pilot({
       case 'thud': return 'ドッシーン！！';
       case 'sparks': return 'パチパチッ！';
       case 'explode': return 'ドカーン！！';
-      case 'purify': return test ? '✨ じょうか！' : '✨ じょうか！ カード ゲット！';
-      case 'block': return 'ガキィィーン！！';
-      case 'knock': return 'すごい！ ドッシーン！';
-      case 'stun': return '⭐ ピヨピヨ！ ダメージ ２ばい！';
-      case 'dodge': return 'ジャンプで かわした！ すごい！';
-      case 'push':
-        if (!foe.special) return 'へっちゃら！';
-        return age(foe) <= 0.8 ? 'グググ…！' : 'だいじょうぶ！ つぎは 🛡️ で はねかえそう！';
-      case 'attack': return attacks[foe.attack].label + (ground(foe.attack) ? ' 🦘' : '');
+      case 'purify': return '✨ ゲット！';
+      case 'block': return 'ガキィーン！';
+      case 'knock': return 'ドッシーン！';
+      case 'stun': return '⭐ ピヨピヨ！';
+      case 'dodge': return 'ナイス！';
+      case 'push': return 'グググ…！';
+      case 'attack': return ground(foe.attack) ? '🦘 ジャンプ！' : 'ドカン！';
     }
-    if (action === 'attack') return combo + ' コンボ　' + weapon.label;
-    return train && action === 'idle' ? 'タップで はしろう！' : captions[action];
+    if (action === 'attack') return combo + ' コンボ！';
+    return captions[action];
   }
   const caption = describeAction();
   return (
@@ -331,12 +327,11 @@ export function Pilot({
     >
       <div className="pilot-top">
         <div>
-          <b>{test ? 'テストそうじゅう' : boss ? '👑 ボスけっせん' : 'ごほうび そうじゅう'}</b>
           <div className="fuel">
             <i />
           </div>
         </div>
-        <Tap onClick={leave}>{test ? 'おわる ›' : 'カプセルへ すすむ ›'}</Tap>
+        <Tap label={test ? 'おわる' : 'カプセルへ'} onClick={leave}>⏭️</Tap>
       </div>
       <div
         className="pilot-stage"
@@ -371,13 +366,10 @@ export function Pilot({
         </View>
         <div className="pilot-call">
           <div className="enemy-status">
-            <small>
-              {isAwake(foe) ? '🔥かくせい ' : boss ? '👑 ' : ''}
-              {cards[enemy][1]} {'⬢'.repeat(shield)}
-            </small>
+            <small>{cards[enemy][0]}</small>
             <div className="enemy-bars">
               <span>
-                HP
+                ❤️
                 <i>
                   <b style={{ width: (100 * foe.hp) / foe.max + '%' }} />
                 </i>
@@ -391,9 +383,8 @@ export function Pilot({
             </div>
           </div>
           {warn ? (
-            <div className="enemy-alert">
-              ⚠️ かいじゅうの ひっさつわざ！「{spec.special.label}」<br />
-              {cue === 'push' ? 'グググ…！ ' : ''}🛡️ シールドで はねかえせ！　🦘 ジャンプ！
+            <div className="enemy-alert" data-special={spec.special.label}>
+              ⚠️ ガード！！ 🛡️
             </div>
           ) : (
             <strong key={combo}>
@@ -404,20 +395,17 @@ export function Pilot({
         {cue === 'purify' && (
           <div className="kaiju-card">
             <span>{cards[enemy][0]}</span>
-            {cards[enemy][1]}
+            ⭐
           </div>
         )}
       </div>
       <div className="pilot-pad">
         <Tap className="red" onClick={attack}>
-          ⚔ アタック！
+          <span>⚔️</span>アタック
         </Tap>
         <div className={'defend' + (warn ? ' pulse' : '')}>
           <Tap className="blue" onClick={() => defend('guard')}>
-            {warn && foe.misses >= 2 ? '👉' : '🛡'} バリア
-          </Tap>
-          <Tap className="jump" label="ジャンプ" onClick={() => defend('jump')}>
-            🦘
+            <span>🛡️</span>ガード
           </Tap>
         </div>
         <Tap
@@ -433,13 +421,10 @@ export function Pilot({
             }
           }}
         >
-          {train ? '🤖 ロボに もどる' : '🚅 へんけい！'}
+          <span>{train ? '🤖' : '🚄'}</span>{train ? 'ロボ' : 'トレイン'}
         </Tap>
         <Tap className={'gold' + (shield === 0 ? ' charged' : '')} onClick={special}>
-          <span>
-            ⚡ ひっさつ <wbr />
-            {shield ? 'チャージ！' : 'こうせん！'}
-          </span>
+          <span>🌈</span>ビーム
         </Tap>
       </div>
     </section>

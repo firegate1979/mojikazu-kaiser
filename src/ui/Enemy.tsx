@@ -1,4 +1,5 @@
-import { cards, isBoss } from '../game/routes';
+import { cardName } from './labels';
+import { isBoss } from '../game/routes';
 import { EL, kaijuFor, type Rig } from '../game/kaiju';
 
 const outline: Record<Rig, string> = {
@@ -14,7 +15,7 @@ export function Enemy({ variant: id }: { variant: number }) {
   const c = EL[element],
     dark = id === 32;
   return (
-    <svg className="enemy" viewBox="0 0 120 106" role="img" aria-label={cards[id][1]}>
+    <svg className="enemy" viewBox="0 0 120 106" role="img" aria-label={cardName(id)}>
       <ellipse cx="60" cy="96" rx="46" ry="6" fill="#040b29" />
       <g stroke="#1a1034" strokeWidth="3" strokeLinejoin="round" fill={dark ? '#12132c' : c.skin}>
         {dark && <path d="M60 70L3 7L14 51L2 38L23 85H97L118 38L106 51L117 7Z" stroke="#ff1957" />}

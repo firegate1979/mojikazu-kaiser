@@ -36,7 +36,7 @@ async function start(page: Page, distance: number) {
   await page.clock.pauseAt(new Date(+time + 1000));
   await page.goto(process.env.KAISER_URL ?? '/');
   await press(page.locator('.launch'));
-  await press(page.locator('.tap').filter({ hasText: 'ロボ かいぞう' }));
+  await press(page.locator('.tap').filter({ hasText: 'ロボ' }));
   await step(page, 100);
 }
 async function step(page: Page, ms: number) {
@@ -76,7 +76,7 @@ for (const distance of [22, 12, 29, 19, 39]) {
     await step(page, 320);
     await checkFrame(page, 'charge');
     const alert = page.locator('.enemy-alert');
-    await expect(alert).toContainText(spec.special.label);
+    await expect(alert).toHaveAttribute('data-special', spec.special.label);
     for (const el of await page.locator('.enemy-alert,.enemy-status,.pilot-pad .tap,.pilot-3d').all()) {
       await expect(el).toBeInViewport({ ratio: 0.99 });
       expect(await el.evaluate((n) => n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1)).toBeTruthy();
@@ -178,7 +178,7 @@ test('ジャンプ・押し戻し・遅れシールドと自動勝利', async ({
   await step(page, 1650);
   await step(page, 9800);
   await checkFrame(page, 'charge');
-  await page.locator('.defend .jump').tap();
+  await page.locator('.flight-zone').tap();
   await step(page, 2070);
   await step(page, 260);
   await checkFrame(page, 'dodge');

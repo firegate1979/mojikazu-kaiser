@@ -93,7 +93,12 @@ export default function HomeRobo3D({ arena, robot, stars, pose, focus, reduced, 
       rig.J.neck.rotation.y = posing ? 0 : .16 * Math.sin(clock * 1.1);
       rig.J.neck.rotation.x = .045 * Math.sin(clock * 1.8);
       rig.fx.coreMat.emissiveIntensity = posing ? 3 : 1.4;
-      camera.position.set(0, 1.55, -6.6);
+      const height = stage ? Math.max(stage.floorY, stage.altitude(time)) : 0;
+      rig.root.position.y = height;
+      pad.position.y = height + .03;
+      target.y = 1.92 + height;
+      stage?.update(time, dt, screen.height, camera.fov, rig.root.position);
+      camera.position.set(0, 1.55 + height, -6.6);
       camera.lookAt(target);
       frameHero(camera, rig.fx.tip, target, 2.14);
       camera.updateProjectionMatrix();

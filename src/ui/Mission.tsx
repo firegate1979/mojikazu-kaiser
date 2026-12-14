@@ -54,13 +54,10 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     return () => { clearTimeout(timer); clearTimeout(flash); };
   }, []);
 
-  const feedback = q.kind === 'count' || q.kind === 'pods' || q.kind === 'load'
-    ? numberFeedback(q.value)
-    : q.kind === 'complement' ? `${10-q.value} と ${q.value} で 10！`
-    : q.kind === 'teens' ? `10 と ${q.value-10} で ${q.value}！`
-    : q.kind === 'word' ? `${[...q.value].join('・')}！ シンカトレイン、はっしん！`
-      : q.kind === 'trace' ? `ピカーン！ 「${q.value}」の ビームパーツ かんせい！`
-        : `「${q.value}」を キャッチ！`;
+  const prompt = q.kind === 'complement' ? 'あと いくつ？'
+    : q.kind === 'pods' || q.kind === 'read' ? 'どれ？'
+    : q.kind === 'trace' ? '✏️ ' + q.value
+    : q.kind === 'word' ? '🚄 ' + q.value : 'いくつ？';
 
   function solve() {
     if (done.current) return;
@@ -72,6 +69,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     setHint(null);
     if (first) sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
     if (energy === 4) sound.say('イッパツ・フルチャージ！');
+    else if (q.kind === 'count' || q.kind === 'pods') sound.say(numberFeedback(q.value));
     onSolve(first, energy);
   }
 
@@ -127,9 +125,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     }
     onLoadMiss?.();
     miss.current = true;
-    const message = lit === 0 ? 'コアを タップして ひからせよう！'
-      : lit > q.value ? `いま ${lit}こ！ ひかる コアを さわると きえるよ！`
-      : `いま ${lit}こ！ あと すこし ひからせよう！`;
+    const message = lit < q.value ? `あと ${q.value-lit}こ！` : `${lit-q.value}こ けそう！`;
     setHint(message);
     sound.effect('hint');
     sound.say(message);
@@ -139,21 +135,20 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
   return <section className={`mission mission-${q.kind} ${answer ? 'is-solved' : ''}`} data-screen={q.kind}>
     <div className="mission-body">
       <div className="mission-main">
-        <div className="question-bar"><span className="picot" aria-hidden="true">●</span><h1>{q.kind === 'load' ? <>コアを <strong>{q.value}</strong>こ いれよう！</> : q.prompt}</h1></div>
+        <div className="question-bar"><h1>{q.kind === 'load' ? <>⚡ × <strong>{q.value}</strong></> : prompt}</h1></div>
         {(q.kind === 'complement' || q.kind === 'teens') && <div className="ten-panel">
           {q.kind === 'teens' && <><div><b>10</b><Frame value={10}/></div><b>＋</b></>}
-          <div><b>{q.kind === 'teens' ? 'バラ' : 'あと ？こ'}</b>
+          <div>{q.kind === 'teens' && <b>？</b>}
             <Frame value={q.kind === 'teens' ? q.value - 10 : answer ? 10 : 10 - q.value} hint={!!hint}/></div>
         </div>}
         {q.kind === 'load' && <div className="belt charge-belt">
-          <div className="belt-label">カイザードライバー</div>
           <div className="charge-frame">
             {[0, 1].map(row => {
               const slots = cores.slice(row * 5, row * 5 + 5);
               return <div className={`core-row row-${row}`} key={row} data-full={slots.every(Boolean) || undefined}>
                 {slots.map((on, column) => {
                   const index = row * 5 + column;
-                  return <HapticButton key={index} className={`charge-core ${on ? 'lit' : ''}`}
+                  return <HapticButton key={index} className={`charge-core ${on ? 'lit' : ''} ${lit !== q.value && cores.indexOf(lit > q.value) === index ? 'guide' : ''}`}
                     label={`コア ${index + 1}`} selected={on} disabled={inactive} onClick={() => toggleCore(index)}>
                     <span className="core-gem" aria-hidden="true">{on ? '✦' : ''}</span>
                   </HapticButton>;
@@ -161,10 +156,9 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
               </div>;
             })}
           </div>
-          <div className="charge-guide">👆 コアを タップ</div>
+          <div className="charge-guide">{lit === q.value ? '🌈' : lit < q.value ? `あと ${q.value-lit}こ！` : `${lit-q.value}こ けそう！`}</div>
         </div>}
         {q.kind === 'count' && <div className="belt">
-          <div className="belt-label">{q.skin === 'belt' ? 'カイザードライバー' : q.skin === 'bit' ? 'プラズマビット' : 'シンカトレイン'}</div>
           <div className="turbine"><b>{answer ? q.value : '✦'}</b></div>
           {q.constellation && showStars && !hint ? <Stars value={q.value}/> : <Frame value={q.value} skin={q.skin} hint={!!hint}/>}
         </div>}
@@ -182,8 +176,8 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
         {q.kind === 'trace' && <TracePad key={traceAttempt} glyph={q.value} disabled={inactive} onComplete={solve} reducedFx={reduced}/>}
       </div>
       <div className="mission-controls">
-        {q.kind === 'load' && <HapticButton className="gold charge-launch" disabled={inactive} onClick={launchCharge}>
-          🚀 チャージ はっしゃ！！
+        {q.kind === 'load' && <HapticButton className={'gold charge-launch' + (lit === q.value ? ' ready' : '')} disabled={inactive} onClick={launchCharge}>
+          🔥 はっしゃ！
         </HapticButton>}
         {q.kind !== 'load' && q.kind !== 'trace' && <div className={`choices ${q.options.length < 4 ? 'three' : q.options.length === 5 ? 'five' : 'four'} ${q.kind === 'pods' ? 'pods' : ''}`}>
           {q.options.map((option, i) => {
@@ -198,13 +192,12 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
           })}
         </div>}
         <div className="mission-feedback" role="status">
-          {answer ? <>{feedback}{bonus > 1 && <span className="bonus">{bonus === 4 ? '⚡ イッパツ・フルチャージ！' : '⚡ イッパツ！'} ＋{bonus}</span>}</>
-            : hint ?? (q.kind === 'trace' ? 'ひかる まるから スタート！' : '')}
+          {answer ? `⭐ +${bonus}` : hint && q.kind !== 'load' ? '👀' : ''}
         </div>
       </div>
       <div className="mission-tools">
-        <HapticButton className="replay full" disabled={answer} onClick={() => sound.say(hint ?? q.voice)}>🔊 もういっかい きく</HapticButton>
-        {q.kind === 'trace' && <HapticButton disabled={inactive} onClick={() => setTraceAttempt(attempt => attempt + 1)}>↶ かきなおす</HapticButton>}
+        <HapticButton className="replay full" label="きく" disabled={answer} onClick={() => sound.say(hint ?? q.voice)}>🔊</HapticButton>
+        {q.kind === 'trace' && <HapticButton label="かきなおす" disabled={inactive} onClick={() => setTraceAttempt(attempt => attempt + 1)}>↶</HapticButton>}
       </div>
     </div>
   </section>;

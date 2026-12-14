@@ -1,3 +1,4 @@
+import { trace } from './trace';
 import { expect, test, type Locator } from '@playwright/test';
 import { newSave, saveKey } from '../src/game/save';
 import { stageIds } from '../src/game/stages';
@@ -21,6 +22,8 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       const connect = AudioNode.prototype.connect;
       const stats = {
         rms: 0,
+        bgm: 0,
+        sePeak: 0,
         peak: 0,
         clips: 0,
         samples: 0,
@@ -34,6 +37,21 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
         return set.call(this, v, t);
       };
       AudioNode.prototype.connect = function (this: AudioNode, d: AudioNode, ...args: number[]) {
+        // Sample the two direct inputs of the master compressor separately.
+        // A loud sound effect alone must never satisfy the music assertion.
+        if (d instanceof DynamicsCompressorNode) {
+          const musicInput = !Reflect.has(d, 'musicConnected');
+          Reflect.set(d, 'musicConnected', true);
+          const meter = this.context.createAnalyser();
+          Reflect.apply(connect, this, [meter]);
+          const samples = new Float32Array(meter.fftSize);
+          setInterval(() => {
+            meter.getFloatTimeDomainData(samples);
+            const rms = Math.sqrt(samples.reduce((sum,v) => sum + v*v, 0) / samples.length);
+            if (musicInput) stats.bgm = rms;
+            else stats.sePeak = Math.max(stats.sePeak,rms);
+          },40);
+        }
         if (d === this.context.destination) {
           const ctx = (stats.ctx = this.context as AudioContext);
           const analyser = ctx.createAnalyser();
@@ -64,6 +82,28 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   const press = async (el: Locator) => el.evaluate((e) => ((e.querySelector('input') ?? e) as HTMLElement).click());
   const click = (s: string) => press(q(s));
   const check = async (selector: string) => {
+    if (!await q('.settings').count()) {
+      expect(await q('body').innerText()).not.toMatch(/[一-龯]/);
+      const issues = await page.evaluate(() => {
+        const controls = Array.from(document.querySelectorAll<HTMLElement>(
+          document.querySelector('dialog[open]') ? 'dialog button' : '.tap,button,.trace-pad canvas'
+        )).filter(e => !e.closest('.part-grid,.book-grid,.letter-grid') && e.offsetWidth);
+        return controls.flatMap((el,i) => {
+          const b = el.getBoundingClientRect();
+          const issues = [];
+          if (b.width < 43.9 || b.height < 43.9 || b.left < -1 || b.top < -1 || b.right > innerWidth+1 || b.bottom > innerHeight+1 ||
+              el.scrollWidth > el.clientWidth+2 || el.scrollHeight > el.clientHeight+2)
+            issues.push(el.className + ' ' + [b.x,b.y,b.width,b.height,el.scrollWidth,el.scrollHeight].join(','));
+          for (const other of controls.slice(i+1)) {
+            const r = other.getBoundingClientRect();
+            if (Math.min(b.right,r.right)-Math.max(b.left,r.left)>1 && Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)>1)
+              issues.push(el.className+' overlaps '+other.className);
+          }
+          return issues;
+        });
+      });
+      expect.soft(issues, selector).toEqual([]);
+    }
     await expect(q(selector).first()).toBeVisible();
     const bad = await q(selector).evaluateAll((nodes) =>
       nodes
@@ -82,12 +122,13 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
         })
         .map((e) => e.className),
     );
-    expect(bad, selector).toEqual([]);
+    expect.soft(bad, selector).toEqual([]);
   };
   await page.goto(process.env.KAISER_URL ?? '/');
   const hasAudio = await page.evaluate(() => typeof AudioContext !== 'undefined');
   if (process.platform !== 'win32' || browserName !== 'webkit') expect(hasAudio).toBe(true);
-  await expect(q('.brand small')).toHaveText('3D v6.0');
+  await check('.launch');
+  await expect(q('button,.haptic')).toHaveCount(1);
   await q('.launch').tap();
   const results: Record<string, number> = {};
   async function music(id: string) {
@@ -96,18 +137,28 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
     if (!hasAudio) return;
     await page.waitForTimeout(350);
     await expect
-      .poll(async () => (results[id] = await page.evaluate(() => Reflect.get(window, 'stats').rms)))
+      .poll(async () => (results[id] = await page.evaluate(() => Reflect.get(window, 'stats').bgm)))
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await check('.patrol,.menu-grid .tap');
+  await expect(q('.version')).toHaveText('3D v6.1');
+  await check('.patrol,.menu-grid .tap,.stage-picker button');
   await press(q('.stage-picker button').nth(layoutIndex + 1));
+  await expect(q('.home-3d')).toHaveAttribute('data-arena',stageIds[layoutIndex]);
+  await press(q('.menu-grid .tap').nth(1));
+  await check('.menu-grid .tap');
+  await press(q('.menu-grid .tap').nth(3));
+  await press(q('.letter-grid .tap').filter({hasText:'し'}).first());
+  await check('.trace-pad canvas');
+  await trace(page,browserName);
+  await click('.back');
   await press(q('.menu-grid .tap').first());
   await music('belt');
   const answer = async (kind: string) => {
     const m = q('.mission-' + kind);
     await expect(m.locator('.choice').first()).toBeVisible();
     await expect(m.locator('.choice').first()).toBeEnabled();
+    await check('.choice,.replay');
     const value =
       kind === 'word'
         ? await m.locator('.word-display').getAttribute('aria-label')
@@ -132,8 +183,13 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
     for (const n of [84, 86, 88, 89, 91, 93, 95, 96, 98, 100])
       expect(freqs.some((f) => Math.abs(f - 440 * 2 ** ((n - 69) / 12)) < 0.01)).toBe(true);
   }
+  const goal = Number(await q('.question-bar strong').textContent());
+  for (let i=goal;i<10;i++) await press(q('.charge-core').nth(i));
+  await click('.charge-launch.ready');
+  await expect(q('.mission-load.is-solved')).toBeVisible();
   await click('.back');
   await click('.map-link');
+  await check('.stops .tap,.route-tabs .tap');
   await press(q('.stops .tap').first());
   await music('belt');
   await answer('count');
@@ -145,9 +201,22 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await answer('read');
   await answer('word');
   await expect(q('.beam-trigger')).toBeVisible();
+  await check('.beam-trigger');
+  // The participation window lasts 1.7s. React to its appearance inside the
+  // browser even when the host is busy rendering several 3D scenes.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const button = document.querySelector<HTMLElement>('.movie-copy .tap');
+      if (!button) return;
+      observer.disconnect();
+      (button.querySelector('input') ?? button).click();
+    });
+    observer.observe(document.body, {subtree:true,childList:true});
+  });
   await click('.beam-trigger');
   await music('gattai');
   await check('.movie-skip .tap');
+  await expect(q('.theater')).toHaveAttribute('data-participated','true');
   await music('pilot');
   await expect(q('.pilot-3d')).toHaveAttribute('data-arena', stageIds[layoutIndex]);
   await check('.pilot-pad .tap,.pilot-top .tap');
@@ -163,16 +232,34 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await check('.capsule-knock');
   for (let i = 0; i < 3; i++) {
     await click('.capsule-knock');
-    await page.waitForTimeout(140);
   }
   if (await q('.capsule-knock').count()) await click('.capsule-knock');
   await check('.capsule-actions .tap');
+  while (await q('.capsule-screen').count()) {
+    await click('.capsule-actions .gold:not(.capsule-knock)');
+  }
+  await check('.finish-actions .tap');
+  await press(q('.finish-actions .purple'));
+  await press(q('.menu-grid .tap').nth(3));
+  await check('.category-grid .tap,.test-trigger,.theater-trigger');
+  await press(q('.category-grid .tap').nth(4));
+  await press(q('.part-grid .tap').first());
+  await click('.back');
+  await press(q('.menu-grid .tap').last());
+  await press(q('.book-card').nth(2));
+  await check('.zukan-actions .tap,.zukan-close,.zukan-read');
+  for (const el of await q('.zukan-actions .tap').all()) await press(el);
+  await click('.zukan-close');
   await click('.back');
   await click('.patrol');
   await music('boss');
   await check('.boss-badge,.battle-barriers');
   await click('.back');
-  await click('.gear');
+  const gear = (await q('.gear').boundingBox())!;
+  await page.mouse.move(gear.x+20,gear.y+20);
+  await page.mouse.down();
+  await expect(q('.gate')).toBeVisible();
+  await page.mouse.up();
   const [a, b] = (await q('.gate label').innerText()).match(/[0-9]+/g)!.map(Number);
   await q('#gate-answer').fill(String(a * b));
   await click('.gate button');
@@ -196,10 +283,11 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   if (hasAudio) {
     await expect.poll(() => page.evaluate(() => Reflect.get(window, 'stats').ctx.state)).toBe('suspended');
     const stats = await page.evaluate(() => {
-      const { peak, clips, samples } = Reflect.get(window, 'stats');
-      return { peak, clips, samples };
+      const { peak, clips, samples, sePeak } = Reflect.get(window, 'stats');
+      return { peak, clips, samples, sePeak };
     });
     console.log(info.project.name, JSON.stringify({ results, ...stats }));
+    expect(stats.sePeak).toBeGreaterThan(0.001);
     expect(stats.clips).toBe(0);
     expect(stats.peak).toBeLessThan(1);
   }

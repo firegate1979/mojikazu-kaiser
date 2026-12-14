@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
 import type { CapsuleDrop } from '../game/gacha';
-import { SetProgress } from './Daily';
+import { shortParts } from './labels';
 import { HapticButton as Tap } from './HapticButton';
 
-const rarityNames = { silver: 'ぎん', gold: 'きん', rainbow: 'にじ' };
-
-export function Capsule({ preview, drop, index, total, owned, equip, next }: {
-  preview: React.ReactNode; drop: CapsuleDrop; index: number; total: number; owned: string[]; equip: () => void; next: () => void;
+export function Capsule({ preview, drop, equip, next }: {
+  preview: React.ReactNode; drop: CapsuleDrop; equip: () => void; next: () => void;
 }) {
   const [taps, setTaps] = useState(0);
   const [open, setOpen] = useState(false);
@@ -40,10 +38,10 @@ export function Capsule({ preview, drop, index, total, owned, equip, next }: {
     if (count.current === totalTaps) setOpen(true);
   }
 
-  return <section className="capsule-screen" data-screen="capsule" data-open={open || undefined} data-kind={drop.kind}>
+  return <section className="capsule-screen" data-screen="capsule" data-open={open || undefined} data-kind={drop.kind} data-new={drop.isNew}>
     <div className="capsule-visual" data-rarity={rarity}>
-      <h1>{drop.kind === 'boss' ? '👑 ボスきねんカプセル' : drop.kind === 'express' ? '🚄 スペシャルとっきゅうびん' : drop.kind === 'legend' ? '🌈 レジェンドカプセル' : 'メカカプセル'} <small>{index + 1} / {total}</small></h1>
-      <div className="mecha-capsule reward-preview">{preview}</div>
+      {open && <div className="mecha-capsule reward-preview">{preview}</div>}
+      {!open && <button className="shell-tap" aria-label="たたく" onClick={knock}/>}
       {!open && <>
       {drop.kind === 'express' && <svg className="express-crate" viewBox="0 0 220 90" aria-hidden="true">
         <path d="M14 20 28 7h164l14 13v56l-14 10H28L14 76Z" fill="#79521e" stroke="#ffe5a5" strokeWidth="3"/>
@@ -74,16 +72,14 @@ export function Capsule({ preview, drop, index, total, owned, equip, next }: {
     <div className="capsule-actions">
       {open ? <>
         <div className="capsule-result" role="status">
-          <p>{drop.kind === 'legend' ? '7こスタンプの ごほうび' : rarityNames[drop.rarity] + 'の パーツ'}</p><h2>{drop.name}</h2>
-          <b>{message} {'★'.repeat(drop.stars)}</b>
-          {drop.bonusColor && <p>🌈 {drop.bonusColor.name} かいほう！</p>}
+          <h2>{shortParts[drop.category][drop.index]}</h2>
+          <b>{'★'.repeat(drop.stars)}</b>
         </div>
         <Tap className="blue full" disabled={equipped} onClick={() => { equip(); setEquipped(true); }}>
-          {equipped ? '✓ そうび したよ！' : '🔧 いま すぐ そうび！'}
+          {equipped ? '✅' : '🔧 そうび！'}
         </Tap>
         <Tap className="gold full" onClick={next}>つぎへ ›</Tap>
-      </> : <Tap className="gold full capsule-knock" onClick={knock}>トントン たたこう！</Tap>}
+      </> : <Tap className="gold full capsule-knock" onClick={knock}>👆 トントン！</Tap>}
     </div>
-    <SetProgress owned={open ? [...owned, drop.key] : owned}/>
   </section>;
 }

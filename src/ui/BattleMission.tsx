@@ -9,12 +9,13 @@ import { View, HomeRobo3D } from '../three/View';
 import { FxCanvas, type Effect } from '../fx/FxCanvas';
 import type { Robot } from '../game/parts';
 import type { Question } from '../learning/curriculum';
-import { cards, isBoss } from '../game/routes';
+import { cardName } from './labels';
+import { isBoss } from '../game/routes';
 import { HapticButton as Tap } from './HapticButton';
 import { Mission } from './Mission';
 
 type Props = {
-  arena: Arena; picked: boolean;
+  arena: Arena;
   awakenedBoss?: boolean; question: Question; index: number; variant: number;
   robot: Robot; stars: number; reduced: boolean; voiceAllowed: boolean;
   onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
@@ -22,7 +23,7 @@ type Props = {
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
-export function BattleMission({ arena, picked, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
+export function BattleMission({ arena, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
   const move = missionMoves[index];
   const awakened = awakenedSet(robot);
   const total = isBoss(variant) ? 5 : 4;
@@ -65,7 +66,6 @@ export function BattleMission({ arena, picked, awakenedBoss, question, index, va
     const level = Math.max(1, powerRef.current);
     const name = specialName(robot);
     setPower(level);
-    setCaption(name);
     setEffect({ style: 'beam', duration: beamDuration, power: level, fromWeapon: isCannon(robot.weapon), series: awakened });
     sound.effect('rainbow');
     sound.say(awakened ? `${awakenedName(awakened)}、かくせい！ ${name}` : name);
@@ -108,7 +108,7 @@ export function BattleMission({ arena, picked, awakenedBoss, question, index, va
     if (funnels) after(145, () => sound.effect('funnel'));
     after(weapon.hit, () => {
       setBarriers(total - 1 - index);
-      setCaption(critical ? '⚡ フルチャージ！' : weapon.label);
+      setCaption(critical ? '⚡ バッチリ！' : 'ドカーン！');
       if (!first) sound.effect('connect');
     });
     after(attackDuration, () => {
@@ -119,6 +119,7 @@ export function BattleMission({ arena, picked, awakenedBoss, question, index, va
         next(critical);
       } else {
         transition('ready');
+        sound.say('れんだ！');
         idleFire.current = after(autoFireDelay, fire);
       }
     });
@@ -142,11 +143,11 @@ export function BattleMission({ arena, picked, awakenedBoss, question, index, va
         <div className="battle-barriers" role="img" aria-label={`バリア のこり ${barriers}まい`}>
           {Array.from({ length: total }, (_, i) => <i key={i} data-broken={i >= barriers || undefined}/>)}
         </div>
-        {total === 5 && phase === 'question' && <b className="boss-badge">👑 {picked ? 'えらんだ ばしょ' : 'ボスの すみか'}<br/>{places[arena][0]}{places[arena][2]}！</b>}
+        {total === 5 && phase === 'question' && <b className="boss-badge">👑 {places[arena][0]}</b>}
         {special && <b className="battle-full">⚡ 100%</b>}
         {caption && !special && <span className="battle-call">{caption}</span>}
       </div>
-      <div className="battle-enemy" role="img" aria-label={cards[variant][1]}>
+      <div className="battle-enemy" role="img" aria-label={cardName(variant)}>
         {miss > 0 && !special && <span className="enemy-call" key={miss}>カキーン！</span>}
         {purified && <span className="enemy-cleared" aria-hidden="true">✦</span>}
       </div>
@@ -154,13 +155,12 @@ export function BattleMission({ arena, picked, awakenedBoss, question, index, va
     </div>
     {special ? <section className="special" data-screen="special">
       <div className="special-copy">
-        <h1>{phase === 'beam' ? caption : 'ひっさつ こうせん！'}</h1>
         <div className="power" role="meter" aria-label="ビームの パワー" aria-valuemin={0} aria-valuemax={5} aria-valuenow={power}>
           {[1, 2, 3, 4, 5].map(level => <i key={level} data-lit={level <= power || undefined}/>)}
         </div>
       </div>
       <Tap className="gold full beam-trigger" disabled={phase === 'beam'} onClick={charge}>
-        ⚡ ひっさつ ビーム！！<small>タップれんだ！</small>
+        {phase === 'beam' ? '🌈 ビーム！' : '👆 れんだ！！'}
       </Tap>
     </section> : <Mission key={index} question={question} onSolve={attack} onMiss={guard} onLoadMiss={guard}
       voiceAllowed={voiceAllowed} reduced={reduced}/>}

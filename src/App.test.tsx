@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 function click(text: string) {
-  const button = [...container.querySelectorAll('button')].find(button => button.textContent?.includes(text));
+  const button = [...container.querySelectorAll('button')].find(button => button.textContent?.includes(text) || button.getAttribute('aria-label') === text);
   expect(button, text).toBeDefined();
   act(() => button!.click());
 }
@@ -46,17 +46,17 @@ function startApp() {
   click('はっしん！');
 }
 
-function reachMovie(mode = 'かず チャージ') {
+function reachMovie(mode = 'かず') {
   startApp();
   click(mode);
   for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
   expect(container.querySelector('[data-screen="theater"]')).toBeTruthy();
 }
 
-function reachCapsules(mode = 'かず チャージ') {
+function reachCapsules(mode = 'かず') {
   reachMovie(mode);
   click('スキップ');
-  if (mode.includes('パトロール')) click('カプセルへ');
+  if (mode.includes('しゅつどう')) click('カプセルへ');
   expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
 }
 
@@ -88,11 +88,12 @@ describe('カプセルとフィニッシュ', () => {
     const drop = container.querySelector('.capsule-screen');
     for (let i = 0; i < 4; i++) click('トントン');
     expect(drop?.getAttribute('data-open')).toBe('true');
-    click('いま すぐ そうび');
+    click('そうび！');
     expect(readSave().robot).not.toEqual(newSave().robot);
     click('つぎへ');
     finish();
-    click('ロボ かいぞう');
+    if (container.querySelector('.reward-equip')) click('そうび！');
+    click('ロボ');
     expect(container.querySelector('[data-screen="hangar"]')).toBeTruthy();
   });
 
@@ -101,7 +102,7 @@ describe('カプセルとフィニッシュ', () => {
     reachCapsules();
     finish();
     const before = readSave().robot;
-    click('ロボにそうび');
+    click('そうび！');
     expect(readSave().robot).not.toEqual(before);
     expect(container.querySelector('.reward-equip')).toBeNull();
     expect(container.querySelector('svg.robot')).toBeNull();
@@ -114,13 +115,13 @@ describe('カプセルとフィニッシュ', () => {
     expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
     click('もういっかい！');
     expect(container.querySelector('[data-screen="dock"]')).toBeTruthy();
-    click('きちに かえる');
-    click('もじ レーザー');
+    click('🏠 きち');
+    click('もじ');
     expect(container.querySelector('[data-screen="dock"]')).toBeTruthy();
-    click('きちに かえる');
-    click('ロボ かいぞう');
+    click('🏠 きち');
+    click('ロボ');
     expect(container.querySelector('[data-screen="hangar"]')).toBeTruthy();
-    click('‹ きち');
+    click('きち');
     click('ずかん');
     expect(container.querySelector('[data-screen="book"]')).toBeTruthy();
   });
@@ -128,7 +129,7 @@ describe('カプセルとフィニッシュ', () => {
   it('むせいげんならスタンプが多くてもパトロールを続けられる', () => {
     const { playSettingsVersion, ...legacy } = newSave();
     localStorage.setItem(saveKey, JSON.stringify({ ...legacy, limit: 5, stamps: 50, todayRuns: 50 }));
-    reachCapsules('きょうの パトロール');
+    reachCapsules('しゅつどう');
     finish();
     click('もういっかい！');
     expect(container.textContent).toContain('テスト解答 1');
@@ -150,41 +151,41 @@ describe('カプセルとフィニッシュ', () => {
 describe('そうじゅう', () => {
   const tick = (ms:number) => act(()=>vi.advanceTimersByTime(ms));
   it('連打した6回分を順番に再生し、変形で残りを取り消す', () => {
-    reachMovie('きょうの パトロール');
+    reachMovie('しゅつどう');
     click('スキップ');
     const pilot = container.querySelector<HTMLElement>('.pilot')!;
-    for (let i=0; i<6; i++) click('アタック！');
+    for (let i=0; i<6; i++) click('アタック');
     for (const move of ['high','axe','dive','rush','spin','weapon']) {
       expect(pilot.dataset.move).toBe(move);
       expect(pilot.dataset.action).toBe('attack');
       tick(780);
     }
     expect(pilot.dataset.action).toBe('idle');
-    click('アタック！');
-    click('アタック！');
-    click('へんけい！');
+    click('アタック');
+    click('アタック');
+    click('トレイン');
     tick(1000);
     expect(pilot.dataset.action).toBe('idle');
     expect(pilot.dataset.combo).toBe('7');
   });
 
   it('合体から変形・反射・連打・時間満了で1回だけカプセルへ', ()=>{
-    reachMovie('きょうの パトロール');
+    reachMovie('しゅつどう');
     tick(8050);
     const pilot=container.querySelector('[data-screen="pilot"]')!;
-    click('へんけい！');
+    click('トレイン');
     tick(200);
     expect(pilot.getAttribute('data-form')).toBe('train');
-    click('ロボに');
+    click('ロボ');
     expect(pilot.getAttribute('data-form')).toBe('robot');
-    click('バリア');
+    click('ガード');
     expect(pilot.getAttribute('data-action')).toBe('guard');
     tick(900);
     expect(pilot.getAttribute('data-ball')).toBe('return');
     tick(500);
-    click('ひっさつ チャージ');
-    click('ひっさつ チャージ');
-    click('ひっさつ こうせん');
+    click('ビーム');
+    click('ビーム');
+    click('ビーム');
     expect(pilot.textContent).toContain('★★');
     tick(1500);
     expect(pilot.getAttribute('data-action')).toBe('beam');
@@ -198,12 +199,12 @@ describe('そうじゅう', () => {
   it('テスト操縦は目安だけ消費し、スキップ後のタイマーを破棄する', ()=>{
     persist({...newSave(),limit:3,stamps:2});
     startApp();
-    click('ロボ かいぞう');
-    click('テストそうじゅう');
+    click('ロボ');
+    click('そうじゅう');
     click('おわる');
-    click('きちに かえる');
-    click('ロボ かいぞう');
-    click('あした パトロール');
+    click('🏠 きち');
+    click('ロボ');
+    click('あした');
     tick(65000);
     expect(container.querySelector('[data-screen="hangar"]')).toBeTruthy();
     expect(readSave()).toMatchObject({distance:0,stamps:2,tests:1,plays:0,stampDays:0});
@@ -235,10 +236,10 @@ describe('がったいシアター', () => {
   it('上限後も格納庫でフル再生し、再鑑賞とスキップができる', () => {
     persist({ ...newSave(), limit: 3, stamps: 3, stampDays: 1 });
     startApp();
-    click('ロボ かいぞう');
-    click('がったいムービー');
+    click('ロボ');
+    click('ガッタイ');
     act(() => vi.advanceTimersByTime(8050));
-    click('もういちど みる');
+    click('🔁 もういちど');
     expect(container.querySelector('[data-full="true"][data-phase="train"]')).toBeTruthy();
     click('スキップ');
     expect(container.querySelector('[data-screen="hangar"]')).toBeTruthy();
@@ -252,7 +253,7 @@ describe('基地とシアターの描画機能が使えないとき', () => {
     startApp();
     expect(container.querySelector('.home-hero .render-retry')).toBeTruthy();
     act(() => container.querySelector<HTMLButtonElement>('.pose-trigger')!.click());
-    click('きょうの パトロール');
+    click('しゅつどう');
     for (let i = 1; i <= 4; i++) click('テスト解答 ' + i);
     expect(container.querySelector('.movie-view .render-retry')).toBeTruthy();
     act(() => vi.advanceTimersByTime(3100));
@@ -264,7 +265,7 @@ describe('基地とシアターの描画機能が使えないとき', () => {
     expect(readSave().stamps).toBe(1);
   });
   it('参加直後のスキップで操縦を二重開始しない', () => {
-    reachMovie('きょうの パトロール');
+    reachMovie('しゅつどう');
     act(() => vi.advanceTimersByTime(1400));
     click('👆 ガッタイ！');
     click('スキップ');
@@ -274,4 +275,26 @@ describe('基地とシアターの描画機能が使えないとき', () => {
     expect(container.querySelector('.pilot')).toBe(pilot);
     expect(readSave().plays).toBe(1);
   });
+});
+
+it('タイトルは一択、設定は長押しで開き、路線タブは10駅ずつ表示する', () => {
+  act(() => root.render(<App />));
+  expect(container.querySelectorAll('button:not(.render-retry)')).toHaveLength(1);
+  click('はっしん！');
+  const gear = container.querySelector('.gear')!;
+  const press = (type: string) => act(() => { gear.dispatchEvent(new Event(type, { bubbles: true })); });
+  press('pointerdown');
+  act(() => vi.advanceTimersByTime(500));
+  press('pointerup');
+  act(() => vi.advanceTimersByTime(500));
+  expect(container.querySelector('.gate')).toBeNull();
+  press('pointerdown');
+  act(() => vi.advanceTimersByTime(900));
+  expect(container.querySelector('.gate')).toBeTruthy();
+  click('きち');
+  click('ろせん');
+  click('うちゅう');
+  expect(container.querySelectorAll('.stops button:disabled')).toHaveLength(10);
+  click('ひかり');
+  expect(container.querySelectorAll('.stops button:enabled')).toHaveLength(1);
 });

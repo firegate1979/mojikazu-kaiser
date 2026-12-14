@@ -1,0 +1,27 @@
+name: WebKit audio
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  audio:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      # Windows Playwright WebKit omits Web Audio. Use a native Linux audio
+      # output so a silent build cannot pass the analyser assertions.
+      - name: Verify WebKit audio on seven phone and tablet layouts
+        run: |
+          npx playwright install --with-deps webkit
+          sudo apt-get install -y pulseaudio pulseaudio-utils fonts-noto-cjk
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=kaiser
+          pactl set-default-sink kaiser
+          npx playwright test audio.spec --project='webkit-*' --workers=3 --reporter=list

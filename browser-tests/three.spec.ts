@@ -23,7 +23,7 @@ test('3D格納庫 全パーツと30往復・コンテキスト喪失', async ({ 
   `,
   });
   await page.locator('.launch').tap();
-  await page.locator('.tap').filter({ hasText: 'ロボ かいぞう' }).tap();
+  await page.locator('.tap').filter({ hasText: 'ロボ' }).tap();
   const gl = page.locator('.hangar-3d canvas');
   await expect(gl).toHaveAttribute('data-memory', /\d+,\d+/, { timeout: 20000 });
   await expect(gl).toBeInViewport({ ratio: 0.99 });
@@ -94,7 +94,7 @@ test('WebGL2 無効でも格納庫とテスト操縦は遊べる', async ({ page
   });
   await page.goto('/');
   await page.locator('.launch').tap();
-  await page.locator('.tap').filter({ hasText: 'ロボ かいぞう' }).tap();
+  await page.locator('.tap').filter({ hasText: 'ロボ' }).tap();
   await expect(page.locator('.hangar canvas[data-renderer=cpu]')).toBeVisible();
   await page.locator('.test-trigger').tap();
   const pilot = page.locator('.pilot canvas[data-renderer=cpu]');
@@ -128,7 +128,7 @@ test('3D操縦 8種のアタックとファンネル', async ({ page }, info) =>
   await page.addInitScript(({ save, key }) => localStorage.setItem(key, JSON.stringify(save)), { save, key: saveKey });
   await page.goto('/');
   await page.locator('.launch').tap();
-  await page.locator('.tap').filter({ hasText: 'ロボ かいぞう' }).tap();
+  await page.locator('.tap').filter({ hasText: 'ロボ' }).tap();
   await page.locator('.category-grid .tap').nth(2).tap();
   for (const id of parts.weapon.keys()) {
     await expect(page.locator('.hangar-3d canvas[data-memory]')).toBeVisible({ timeout: 15000 });
@@ -174,7 +174,7 @@ test('全35パーツと7色を同じ照明・ポーズで描き分ける', async
   }, {key:saveKey,save});
   await page.goto('/');
   await page.locator('.launch').tap();
-  await page.locator('.menu-grid .tap').nth(2).tap();
+  await page.locator('.menu-grid .tap').nth(3).tap();
   const canvas = page.locator('.hangar-3d canvas[data-memory]');
   await expect(canvas).toBeVisible();
   const differences = await canvas.evaluate(async (element, counts) => {
@@ -229,7 +229,7 @@ test('Bloomの描画例外は同じWebGLキャンバスで復旧する', async (
   });
   await page.goto('/');
   await page.locator('.launch').tap();
-  await page.locator('.menu-grid .tap').nth(2).tap();
+  await page.locator('.menu-grid .tap').nth(3).tap();
   const canvas = page.locator('.hangar-3d canvas[data-injected]');
   await expect(canvas).toHaveAttribute('data-renderer','webgl',{timeout:15000});
   expect(await canvas.evaluate(async (el) => {
@@ -245,7 +245,7 @@ test('0×0の格納庫は表示サイズ確定後に初期化し、操縦中のW
   await page.goto('/');
   const hidden = await page.addStyleTag({content: '.hangar-3d canvas { display: none !important }'});
   await page.locator('.launch').tap();
-  await page.locator('.menu-grid .tap').nth(2).tap();
+  await page.locator('.menu-grid .tap').nth(3).tap();
   const canvas = page.locator('.hangar-3d canvas');
   await expect(canvas).toBeAttached();
   await canvas.evaluate(async () => {

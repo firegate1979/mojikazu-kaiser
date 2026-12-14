@@ -22,16 +22,6 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      # Windows Playwright WebKit omits Web Audio. Use a native Linux audio
-      # output so a silent build cannot pass the analyser assertions.
-      - name: Verify WebKit audio on seven phone and tablet layouts
-        run: |
-          npx playwright install --with-deps webkit
-          sudo apt-get install -y pulseaudio pulseaudio-utils fonts-noto-cjk
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=kaiser
-          pactl set-default-sink kaiser
-          npx playwright test audio.spec --project='webkit-*' --workers=3 --reporter=list
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

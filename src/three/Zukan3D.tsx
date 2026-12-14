@@ -1,3 +1,4 @@
+import { cardName } from '../ui/labels';
 import { useLayoutEffect, useRef } from 'react';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -49,7 +50,7 @@ export default function Zukan3D({ card, unlocked, reduced, close }: Props) {
   if (trainIndex >= 0)
     Object.assign(robot, {
       color: [0, 3, 1, 4, 2, 6][trainIndex],
-      emblem: ['★', '金', '光', '雷', '火', '銀'][trainIndex],
+      emblem: ['★', '◆', '☀', '⚡', '▲', '✦'][trainIndex],
     });
   const { host, canvas, recovery } = useSurface('zukan-3d', robot, 1);
   const [, name, detail] = cards[card];
@@ -65,7 +66,7 @@ export default function Zukan3D({ card, unlocked, reduced, close }: Props) {
         recovery,
         ({ scene, camera, cleanup, key }) => {
           const screen = canvas.current!;
-          screen.setAttribute('aria-label', unlocked ? name : '？？？');
+          screen.setAttribute('aria-label', unlocked ? cardName(card) : '🔒');
           const stage = grp(scene);
           mesh(cyl(2.45, 2.6, 0.18, 64), new T.MeshStandardMaterial({ color: '#18365f' }), stage, [0, -0.1, 0]);
           for (const r of [1.98, 2.35])
@@ -213,20 +214,20 @@ export default function Zukan3D({ card, unlocked, reduced, close }: Props) {
     <dialog ref={dialog} className="zukan" aria-label="ずかん 360°" onCancel={close}>
       <div className="zukan-view" data-locked={!unlocked || undefined} ref={host} />
       <div className="zukan-info">
-        <button className="utility zukan-close" onClick={close}>
-          ✕ とじる
+        <button className="utility zukan-close" aria-label="とじる" onClick={close}>
+          ✖️
         </button>
         <div role="status">
-          <h2>{unlocked ? name : '？？？'}</h2>
+          <h2>{unlocked ? cardName(card) : '🔒'}</h2>
           {unlocked && (
-            <button className="zukan-read" onClick={() => sound.say(name + '。' + detail)}>
-              🔊 {detail}
+            <button className="zukan-read" aria-label="きく" onClick={() => sound.say(name + '。' + detail)}>
+              🔊
             </button>
           )}
         </div>
-        <small>👆 ぐるぐる まわして ズーム！</small>
+
         <div className="zukan-actions">
-          {['🔄 まえをむく', spec ? '📣 ほえる' : '📣 ポーズ', '🐾 こうげき', '☄️ ひっさつ'].map((label, i) => (
+          {['🔄 まえ', spec ? '📣 ほえる' : '📣 ポーズ', '🐾 わざ', '☄️ ひっさつ'].map((label, i) => (
             <button
               key={label}
               disabled={!unlocked && i > 0}

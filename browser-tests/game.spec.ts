@@ -1,3 +1,4 @@
+import { trace, tracePaths } from './trace';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { kana, voiced } from '../src/learning/curriculum';
 import { newSave, saveKey } from '../src/game/save';
@@ -39,9 +40,9 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   await applySafeArea(page);
   await tap(page,'はっしん');
   await verifyLayout(page,'home');
-  await tap(page,'マップ');
+  await tap(page,'ろせん');
   await verifyLayout(page,'map',true);
-  await expect(page.locator('.stops .tap')).toHaveCount(40);
+  await expect(page.locator('.stops .tap')).toHaveCount(10);
   await page.locator('.stops .tap').last().scrollIntoViewIfNeeded();
   await shot('map');
   await page.locator('.stops .tap').last().tap();
@@ -64,8 +65,8 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
     await verifyLayout(page,kind);
     await expect(page.getByLabel('バリア のこり '+(4-i)+'まい')).toBeVisible();
   }
-  await tap(page,'ひっさつ ビーム');
-  await tap(page,'スキップ');
+  await tap(page,'れんだ');
+  await tap(page,'⏭️');
   const pilot = screen(page,'pilot');
   await expect(pilot).toBeVisible();
   const checkPilot = async () => {
@@ -93,23 +94,23 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   }
   await expect(pilot).toHaveAttribute('data-action','attack');
   await expect(gl).toHaveAttribute('data-action','idle');
-  await tap(page,'バリア');
+  await tap(page,'ガード');
   await expect(gl).toHaveAttribute('data-action','guard');
   await shot('barrier');
   await expect(pilot).toHaveAttribute('data-counters','1');
-  await tap(page,'へんけい');
+  await tap(page,'トレイン');
   await expect(gl).toHaveAttribute('data-action','ram');
   await expect(pilot).toHaveAttribute('data-action','idle');
   await expect(gl).toBeInViewport({ratio:.99});
   await shot('train');
-  await tap(page,'ロボに');
+  await tap(page,'ロボ');
   await expect(pilot).toHaveAttribute('data-form','robot');
   {
     await expect(gl).toHaveAttribute('data-action','unfold');
     await expect(gl).toHaveAttribute('data-action','idle');
   }
   {
-    await tap(page,'ひっさつ こうせん');
+    await tap(page,'ビーム');
     // Repeated taps must arrive within the 1.5 second charge window even on software GPUs.
     await pilot.locator('.gold').evaluate(button=>{
       const control=button.querySelector('input')??button;
@@ -121,7 +122,7 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   await expect(gl).toHaveAttribute('data-action','beam');
   await shot('pilot');
   await expect(pilot).toHaveAttribute('data-action','idle');
-  await tap(page,'カプセルへ');
+  await tap(page,'⏭️');
   await expect(screen(page,'capsule')).toHaveAttribute('data-kind','boss');
   await page.locator('.back').tap();
   await tap(page,'ずかん');
@@ -132,12 +133,12 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   await expect(lastCard).toBeInViewport({ratio:1});
   await expect(page.locator('.book-card.medal')).toHaveCount(8);
   await page.locator('.book-card').nth(26).tap();
-  await expect(page.getByRole('status')).toContainText('ギャラクシオン');
+  await expect(page.getByRole('status')).toContainText('ギャラクシ');
   await expect(page.getByRole('status')).toBeInViewport({ratio:1});
   await shot('book');
   await page.locator('.zukan-close').tap();
   await page.locator('.back').tap();
-  await page.locator('.gear').tap();
+  await page.locator('.gear').press('Enter');
   const [a,b]=(await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
   await page.locator('#gate-answer').fill(String(a*b));
   await tap(page,'ひらく');
@@ -229,60 +230,6 @@ async function pressAnswer(choice: Locator) {
   await choice.tap();
 }
 
-async function strokePoints(page: Page, path: string) {
-  return page.evaluate(path => {
-    const element = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    element.setAttribute('d', path);
-    return Array.from({ length: 30 }, (_, i) => {
-      const { x, y } = element.getPointAtLength(element.getTotalLength() * i / 29);
-      return { x, y };
-    });
-  }, path);
-}
-
-async function tracePaths(
-  page: Page, browserName: string, paths: [path: string, first?: number, last?: number][],
-  beforeRelease?: () => Promise<void>,
-) {
-  const canvas = page.locator('.trace-pad canvas');
-  await expect(canvas).toHaveAttribute('aria-disabled', 'false');
-  const bounds = (await canvas.boundingBox())!;
-  const scrollBefore = await page.locator('main').evaluate(main => main.scrollTop);
-  const touch = browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
-  for (const [path, first, last] of paths) {
-    const points = (await strokePoints(page, path)).slice(first, last);
-    const pixels = points.map(point => ({
-      x: bounds.x + point.x * bounds.width / 100,
-      y: bounds.y + point.y * bounds.height / 100,
-    }));
-    const [start, ...moves] = pixels;
-    if (touch) {
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
-      for (const move of moves) {
-        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [move] });
-      }
-      await beforeRelease?.();
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    } else {
-      await page.mouse.move(start.x, start.y);
-      await page.mouse.down();
-      for (const move of moves) await page.mouse.move(move.x, move.y);
-      await beforeRelease?.();
-      await page.mouse.up();
-    }
-  }
-  await touch?.detach();
-  await expect(page.locator('main').evaluate(main => main.scrollTop)).resolves.toBe(scrollBefore);
-}
-
-async function trace(page: Page, browserName: string) {
-  const canvas = page.locator('.trace-pad canvas');
-  const glyph = (await canvas.getAttribute('data-glyph'))!;
-  const paths = strokes[glyph];
-  await tracePaths(page, browserName, paths.map(path => [path]));
-  await expect(canvas).toHaveAttribute('data-stroke', String(paths.length));
-}
-
 async function verifyRotation(page: Page, browserName: string) {
   const portrait = { width: 390, height: 844 };
   const landscape = { width: 844, height: 320 };
@@ -331,18 +278,17 @@ async function finishReward(page: Page, browserName: string, screenshots?: (name
   await screenshots?.('beam');
   await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'beam');
   await expect(screen(page, 'theater')).toBeVisible();
-  await tap(page, 'スキップ');
+  await tap(page, '⏭️');
   await expect(screen(page, 'capsule')).toBeVisible();
   await verifyLayout(page, 'capsule');
-  const total = Number((await screen(page, 'capsule').locator('h1 small').textContent())!.split('/')[1]);
-  for (let i = 0; i < total; i++) {
+  for (let i = 0; await screen(page, 'capsule').count(); i++) {
     const knock = screen(page, 'capsule').locator('.capsule-knock');
     if (browserName === 'webkit') await expect(knock.locator('input[switch]')).toHaveCount(1);
     for (let n = 0; n < 4 && await knock.count(); n++) await pressAnswer(knock);
     await verifyLayout(page, 'capsule');
     if (i === 0) {
       await screenshots?.('capsule');
-      await tap(page, 'いま すぐ そうび');
+      await tap(page, 'そうび！');
     }
     await tap(page, 'つぎへ');
   }
@@ -359,11 +305,12 @@ test('フィニッシュの3ボタンが収まり、続行・装備・帰還で�
   }, browserName === 'webkit');
   await page.goto('/');
   await applySafeArea(page);
-  await page.getByRole('button', { name: '🔊 おと ON' }).tap();
   await tap(page, 'はっしん！');
+  await page.locator('.audio').tap();
+  await expect(page.locator('.audio')).toHaveAttribute('aria-pressed','false');
   const startWords = async () => {
-    await tap(page, 'もじ レーザー');
-    await tap(page, 'ことば れんけつ');
+    await tap(page, 'もじ');
+    await tap(page, 'ことば');
   };
   const checkFinish = async () => {
     await verifyLayout(page, 'finish');
@@ -383,14 +330,15 @@ test('フィニッシュの3ボタンが収まり、続行・装備・帰還で�
   await finishWords(page);
   await finishReward(page, browserName);
   await checkFinish();
-  await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'ロボ かいぞう' }));
+  if (await page.locator('.reward-equip').count()) await tap(page,'そうび！');
+  await pressAnswer(screen(page, 'finish').locator('.tap').filter({ hasText: 'ロボ' }));
   await expect(screen(page, 'hangar')).toBeVisible();
   await page.getByRole('button', { name: /きち/ }).tap();
   await startWords();
   await finishWords(page);
   await finishReward(page, browserName);
   await checkFinish();
-  await tap(page, 'きちへ もどる');
+  await tap(page, 'きち');
   await expect(screen(page, 'home')).toBeVisible();
 });
 
@@ -408,13 +356,13 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await page.goto('/');
   await applySafeArea(page);
   await verifyLayout(page, 'title');
-  await page.getByRole('button', { name: '🔊 おと ON' }).tap();
-  await expect(page.getByRole('button', { name: '🔇 おと OFF' })).toBeVisible();
   await tap(page, 'はっしん！');
+  await page.locator('.audio').tap();
+  await expect(page.locator('.audio')).toHaveAttribute('aria-pressed','false');
   await verifyLayout(page, 'home');
   await page.screenshot({ path: info.outputPath('home.png') });
 
-  await tap(page, 'かず チャージ');
+  await tap(page, 'かず');
   if (browserName === 'webkit') await expect(page.locator('.choices input[switch]')).toHaveCount(3);
   for (const [index, kind] of ['count','pods','load','count'].entries()) {
     await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'question');
@@ -425,7 +373,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
       const correct = await readFrame(mission.locator('.belt .frame'));
       const wrong = mission.locator(`.choice[aria-label]:not([aria-label="${correct}"]), .choice:has(input[aria-label]:not([aria-label="${correct}"]))`).first();
       await pressAnswer(wrong);
-      await expect(mission.getByRole('status')).toContainText('おしい');
+      await expect(mission.getByRole('status')).toContainText('👀');
       await expect(page.getByLabel('バリア のこり 4まい')).toBeVisible();
       await expect(page.getByText('カキーン！', { exact: true })).toBeVisible();
     }
@@ -449,27 +397,27 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   }
   await finishReward(page, browserName, name => page.screenshot({ path: info.outputPath(`${name}.png`) }));
   await verifyLayout(page, 'finish');
-  await expect(screen(page, 'finish')).toContainText('カイザー・ヘンシン！');
-  await tap(page, 'きちへ もどる');
+  await expect(screen(page, 'finish')).toContainText('もういっかい！');
+  await tap(page, 'きち');
 
-  await tap(page, 'もじ レーザー');
+  await tap(page, 'もじ');
   await verifyLayout(page, 'letters');
-  await tap(page, 'もじ キャッチ');
+  await tap(page, 'よむ');
   await verifyLayout(page, 'read');
   const glyph = await screen(page, 'read').locator('.letter-display strong').textContent();
   await pressAnswer(screen(page, 'read').locator(`.choice[aria-label="${glyph}"], .choice:has(input[aria-label="${glyph}"])`));
-  await expect(screen(page, 'read').getByRole('status')).toContainText('イッパツ');
+  await expect(screen(page, 'read').getByRole('status')).toContainText('⭐');
   await page.getByRole('button', { name: /きち/ }).tap();
 
-  await tap(page, 'もじ レーザー');
-  await tap(page, 'ことば れんけつ');
+  await tap(page, 'もじ');
+  await tap(page, 'ことば');
   await finishWords(page, true);
   await finishReward(page, browserName);
   await verifyLayout(page, 'finish');
-  await expect(screen(page, 'finish')).toContainText('シンカ・ガッタイ！');
-  await tap(page, 'きちへ もどる');
+  await expect(screen(page, 'finish')).toContainText('もういっかい！');
+  await tap(page, 'きち');
 
-  await tap(page, 'ロボ かいぞう');
+  await tap(page, 'ロボ');
   await verifyLayout(page, 'hangar');
   await expect(screen(page, 'hangar').locator('.robot')).toHaveAttribute('data-stars', /[234]/);
   const part = screen(page, 'hangar').locator('.part-grid .tap').last();
@@ -479,8 +427,8 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
     await expect(screen(page, 'hangar').locator('.robot')).toBeInViewport({ ratio: 1 });
     await expect.poll(() => page.locator('main').evaluate(main => main.scrollTop)).toBe(0);
   }
-  await tap(page, '超特急ヘッド');
-  await expect(page.locator('.tap').filter({ hasText: '超特急ヘッド' })).toHaveAttribute(browserName === 'webkit' ? 'data-selected' : 'aria-pressed', 'true');
+  await tap(page, 'とっきゅう');
+  await expect(page.locator('.tap').filter({ hasText: 'とっきゅう' })).toHaveAttribute(browserName === 'webkit' ? 'data-selected' : 'aria-pressed', 'true');
   await page.getByRole('button', { name: /きち/ }).tap();
   await tap(page, 'ずかん');
   await verifyLayout(page, 'book', true);
@@ -488,7 +436,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await expect(screen(page, 'book').locator('.book-card').last()).toBeInViewport({ ratio: 1 });
 
   await page.getByRole('button', { name: /きち/ }).tap();
-  await page.getByRole('button', { name: 'おうちのひと' }).tap();
+  await page.locator('.gear').press('Enter');
   await verifyLayout(page, 'gate');
   const equation = (await screen(page, 'gate').locator('label').textContent())!.match(/\d+/g)!;
   await page.locator('#gate-answer').fill(String(Number(equation[0]) * Number(equation[1])));
@@ -503,7 +451,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await expect(dailyLimit).toHaveValue('0');
   await dailyLimit.selectOption('3');
   await page.getByRole('button', { name: /きち/ }).tap();
-  await expect(page.getByRole('heading', { name: 'あいうえおかきくけこさし カイザー' })).toBeVisible();
+  await expect(page.evaluate(key => JSON.parse(localStorage.getItem(key)!).name, saveKey)).resolves.toBe('あいうえおかきくけこさし');
   await verifyLayout(page, 'home');
 
   await page.evaluate(({ characters, key }) => {
@@ -515,14 +463,14 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await page.reload();
   await applySafeArea(page);
   await tap(page, 'はっしん！');
-  await tap(page, 'きょうの パトロール');
+  await tap(page, 'しゅつどう');
   await verifyLayout(page, 'dock');
-  await tap(page, 'きちに かえる');
+  await tap(page, 'きち');
 
-  for (const mode of ['かず チャージ', 'もじ レーザー']) {
+  for (const mode of ['かず', 'もじ']) {
     await tap(page, mode);
     await expect(screen(page, 'dock')).toBeVisible();
-    await tap(page, 'きちに かえる');
+    await tap(page, 'きち');
   }
   await page.evaluate(key => {
     const current = JSON.parse(localStorage.getItem(key)!);
@@ -532,8 +480,8 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await page.reload();
   await applySafeArea(page);
   await tap(page, 'はっしん！');
-  await tap(page, 'もじ レーザー');
-  await tap(page, 'もじ キャッチ');
+  await tap(page, 'もじ');
+  await tap(page, 'よむ');
   await expect(screen(page, 'read').locator('.choice')).toHaveCount(4);
   await verifyLayout(page, 'read');
   const advancedGlyph = await screen(page, 'read').locator('.letter-display strong').textContent();
@@ -541,8 +489,8 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await verifyLayout(page, 'read');
   await page.getByRole('button', { name: /きち/ }).tap();
 
-  await tap(page, 'もじ レーザー');
-  await tap(page, 'もじを えらぶ');
+  await tap(page, 'もじ');
+  await tap(page, 'えらぶ');
   await verifyLayout(page, 'practice', true);
   await tap(page, 'し');
   await verifyLayout(page, 'trace');
@@ -551,16 +499,16 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await page.screenshot({ path: info.outputPath('trace.png') });
   await trace(page, browserName);
   await verifyLayout(page, 'trace');
-  await expect(screen(page, 'trace').getByRole('status')).toContainText('かんせい');
+  await expect(screen(page, 'trace').getByRole('status')).toContainText('⭐');
   if (info.project.name.endsWith('-390x844')) {
     await page.reload();
     await applySafeArea(page);
     await tap(page, 'はっしん！');
-    await tap(page, 'もじ レーザー');
-    await tap(page, 'もじを えらぶ');
+    await tap(page, 'もじ');
+    await tap(page, 'えらぶ');
     await tap(page, 'あ');
     await verifyRotation(page, browserName);
-    await expect(screen(page, 'trace').getByRole('status')).toContainText('かんせい');
+    await expect(screen(page, 'trace').getByRole('status')).toContainText('⭐');
   }
   expect(errors).toEqual([]);
 });
@@ -581,7 +529,7 @@ test('インストール用画像を配信し、オフラインで起動でき�
   await page.reload();
   await expect(screen(page, 'title')).toBeVisible();
   await tap(page,'はっしん');
-  await tap(page,'ロボ かいぞう');
+  await tap(page,'ロボ');
   await expect(page.locator('.hangar-3d canvas[data-memory]')).toBeVisible({timeout:15000});
   await page.locator('.test-trigger').tap();
   const canvas=page.locator('.pilot-3d[data-memory]');
@@ -607,7 +555,7 @@ test('装備した4武器で攻撃し、必殺技とカプセルは放置でも�
     await page.evaluate(({ key, save }) => localStorage.setItem(key, JSON.stringify(save)), { key: saveKey, save });
     await page.reload();
     await tap(page, 'はっしん！');
-    await tap(page, 'かず チャージ');
+    await tap(page, 'かず');
     await expect(page.locator('.battle-hud')).toHaveAttribute('data-weapon', String(weapon));
     await expect(page.locator('.battle-3d')).toHaveAttribute('data-emblem','7');
     await expect(page.locator('.battle-3d')).toHaveAttribute('data-loadout', '0/2/' + weapon + '/0/0/7');
@@ -620,8 +568,8 @@ test('装備した4武器で攻撃し、必殺技とカプセルは放置でも�
   }
 
   await page.getByRole('button', { name: /きち/ }).tap();
-  await tap(page, 'もじ レーザー');
-  await tap(page, 'ことば れんけつ');
+  await tap(page, 'もじ');
+  await tap(page, 'ことば');
   await finishWords(page);
   await expect(screen(page, 'special')).toBeVisible();
   await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'beam');
@@ -664,15 +612,15 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await applySafeArea(page);
   await tap(page, 'はっしん！');
   await verifyLayout(page, 'home');
-  await tap(page, 'ロボ かいぞう');
+  await tap(page, 'ロボ');
   await verifyLayout(page, 'hangar');
   const hangar = screen(page, 'hangar');
   await expect(hangar.locator('.robot')).toHaveAttribute('data-awakened', 'liner');
 
   await page.emulateMedia({reducedMotion:'reduce'});
   await expect(hangar.locator('canvas[data-renderer=cpu]')).toBeVisible();
-  await expect(hangar.locator('.series-badge strong')).toHaveText(['4/4', '4/4', '4/4', '4/4']);
-  for (const [tab, slot] of [['あたま', 'head'], ['つばさ', 'wing'], ['みぎうで', 'weapon'], ['たて', 'shield']] as const) {
+  await expect(hangar.locator('.part-grid .tap')).toHaveCount(9);
+  for (const [tab, slot] of [['あたま', 'head'], ['つばさ', 'wing'], ['ぶき', 'weapon'], ['たて', 'shield']] as const) {
     await tap(page, tab);
     const buttons = hangar.locator('.part-grid .tap');
     for (const variant of [1, 2, 3, 0]) {
@@ -682,7 +630,7 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
     }
   }
   await page.emulateMedia({reducedMotion:'no-preference'});
-  await tap(page, 'がったいムービー');
+  await tap(page, 'ガッタイ');
   const theater = screen(page, 'theater');
   await expect(theater).toHaveAttribute('data-full', 'true');
   await expect(theater.locator('canvas[data-renderer=cpu]')).toHaveAttribute('data-emblem','は');
@@ -698,9 +646,9 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await expect(theater.locator('canvas.movie-3d')).toHaveAttribute('data-stars', '4');
   await expect(theater.locator('canvas[data-renderer=cpu]')).toHaveAttribute('data-emblem','は');
   await expect(theater).toHaveAttribute('data-phase', 'final');
-  await expect(theater.getByRole('heading')).toContainText('かくせい');
+  await expect(theater.locator('.movie-3d')).toHaveAttribute('data-awakened', 'liner');
   await expect(theater.locator('[data-joint][opacity]')).toHaveCount(0);
-  await expect(theater.locator('.movie-copy')).toBeInViewport({ ratio: 1 });
+  await expect(theater.locator('.movie-view')).toBeInViewport({ ratio: 1 });
   await expect(theater.locator('canvas[data-renderer=cpu]')).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('movie-awakened.png') });
   await theater.locator('.movie-skip .tap').tap();
@@ -708,15 +656,15 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await page.getByRole('button', { name: /きち/ }).tap();
 
   const startWords = async () => {
-    await tap(page, 'もじ レーザー');
-    await tap(page, 'ことば れんけつ');
+    await tap(page, 'もじ');
+    await tap(page, 'ことば');
     await finishWords(page);
-    await tap(page, 'ひっさつ ビーム');
+    await tap(page, 'れんだ');
     await expect(theater).toBeVisible();
   };
   await startWords();
   await expect(theater).toHaveAttribute('data-full', 'true');
-  await tap(page, 'スキップ');
+  await tap(page, '⏭️');
   const capsule = screen(page, 'capsule');
   for (const kind of ['standard', 'standard', 'express', 'legend']) {
     await expect(capsule).toHaveAttribute('data-kind', kind);
@@ -729,18 +677,18 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
       await tap(page, 'トントン');
     }
     await verifyLayout(page, 'capsule');
-    if (kind === 'legend') await expect(capsule).toContainText('レジェンドオーロラ');
+    if (kind === 'legend') await expect(capsule).toContainText('にじ');
     await tap(page, 'つぎへ');
   }
   await tap(page, 'もういっかい！');
   await verifyLayout(page, 'break');
-  await expect(screen(page, 'break')).toContainText('まどの そとの とおく');
+  await expect(screen(page, 'break')).toContainText('ひとやすみ');
   await page.screenshot({ path: info.outputPath('eye-break.png') });
-  await page.getByRole('button', { name: /おうちのひと用/ }).tap();
+  await page.locator('.eye-break button').tap();
   await finishWords(page);
-  await tap(page, 'ひっさつ ビーム');
+  await tap(page, 'れんだ');
   await expect(theater).toHaveAttribute('data-full', 'false');
-  await tap(page, 'スキップ');
+  await tap(page, '⏭️');
   while (await capsule.count()) {
     expect(await capsule.getAttribute('data-kind')).toBe('standard');
     for (let i = 0; i < 4 && await capsule.locator('.capsule-knock').count(); i++) {
@@ -748,7 +696,7 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
     }
     await tap(page, 'つぎへ');
   }
-  await tap(page, 'きちへ もどる');
+  await tap(page, 'きち');
   await page.evaluate(key => {
     const save = JSON.parse(localStorage.getItem(key)!);
     save.stamps = 3;
@@ -757,9 +705,9 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await page.reload();
   await applySafeArea(page);
   await tap(page, 'はっしん！');
-  await tap(page, 'きょうの パトロール');
+  await tap(page, 'しゅつどう');
   await verifyLayout(page, 'dock');
-  await expect(screen(page, 'dock').locator('.dock-preview')).toContainText('あしたの よこく');
+  await expect(screen(page, 'dock')).toContainText('おやすみ');
   await expect(screen(page, 'dock').locator('.dock-bed .robot')).toBeVisible();
   await page.screenshot({ path: info.outputPath('dock.png') });
   expect(errors).toEqual([]);
@@ -777,7 +725,7 @@ test('コアを5個点灯して1個消し、4個でフルチャージ発射', as
   await page.goto('/');
   await applySafeArea(page);
   await tap(page, 'はっしん！');
-  await tap(page, 'かず チャージ');
+  await tap(page, 'かず');
   await pressAnswer(screen(page, 'count').locator('.choice[aria-label="1"], .choice:has(input[aria-label="1"])'));
   const pods = screen(page, 'pods');
   await pressAnswer(pods.locator('.choice:has(.row-0[data-lit="5"])'));
@@ -823,7 +771,7 @@ test('コアを5個点灯して1個消し、4個でフルチャージ発射', as
   await expect(mission.locator('.charge-core.lit')).toHaveCount(4);
   await expect(cores.nth(1)).not.toHaveClass(/lit/);
   await pressAnswer(mission.locator('.charge-launch'));
-  await expect(mission.getByRole('status')).toContainText('イッパツ・フルチャージ');
+  await expect(mission.getByRole('status')).toContainText('⭐ +4');
   await expect(page.getByLabel('バリア のこり 1まい')).toBeVisible();
   await expect(screen(page, 'count')).toBeVisible();
 });
@@ -871,7 +819,7 @@ async function monitorGL(page: Page) {
 }
 
 async function patrol4(page: Page) {
-  await tap(page, 'きょうの パトロール');
+  await tap(page, 'しゅつどう');
   await solvePatrol4(page);
 }
 
@@ -909,17 +857,17 @@ test('旧セーブの10回から基地・路線マップ・再出動で6回連�
 
   await page.goto('/');
   await tap(page, 'はっしん！');
-  await expect(screen(page, 'home').locator('.stamps')).toContainText('10かい クリア！');
-  await tap(page, 'きょうの パトロール');
+  await expect(page.locator('.topbar strong')).toContainText('×10');
+  await tap(page, 'しゅつどう');
 
   for (let run = 1; run <= 6; run++) {
     await solvePatrol4(page, run === 6);
-    await tap(page, 'スキップ');
+    await tap(page, '⏭️');
     const pilot = screen(page, 'pilot');
     await expect(pilot.locator('canvas.pilot-3d[data-memory]')).toBeVisible();
-    await tap(page, 'アタック！');
+    await tap(page, 'アタック');
     await expect(pilot).toHaveAttribute('data-action', 'attack');
-    await tap(page, 'カプセルへ');
+    await tap(page, '⏭️');
     const capsule = screen(page, 'capsule');
     await expect(capsule).toBeVisible();
     while (await capsule.count()) {
@@ -929,9 +877,9 @@ test('旧セーブの10回から基地・路線マップ・再出動で6回連�
     await expect(finish).toBeVisible();
     await expect(finish.getByText('もういっかい！')).toBeVisible();
     if (run <= 2) {
-      await tap(page, 'きちへ もどる');
-      await expect(screen(page, 'home').locator('.stamps')).toContainText(`${10 + run}かい クリア！`);
-      await tap(page, 'マップ');
+      await tap(page, 'きち');
+      await expect(page.locator('.topbar strong')).toContainText(`×${10 + run}`);
+      await tap(page, 'ろせん');
       const map = screen(page, 'map');
       if (run === 1) await map.locator('.gold').tap();
       else await map.locator('.stops .tap:enabled').first().tap();
@@ -1000,7 +948,7 @@ test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page 
   expect(await phases.jsonValue()).toEqual(['assemble','eyes','final']);
   await phases.dispose();
   await shot('pilot');
-  await tap(page,'カプセルへ');
+  await tap(page,'⏭️');
   const capsule = screen(page,'capsule');
   await verifyLayout(page,'capsule');
   while (await capsule.count()) {
@@ -1011,7 +959,7 @@ test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page 
   await ready('.finish .home-3d');
   await verifyLayout(page,'finish');
   await shot('finish');
-  await tap(page,'ロボ かいぞう');
+  await tap(page,'ロボ');
   const hangar = await ready('.hangar-3d canvas');
   await verifyLayout(page,'hangar');
   const box = (await hangar.boundingBox())!;
@@ -1021,27 +969,27 @@ test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page 
   await page.mouse.up();
   await page.locator('.part-grid .tap').first().tap();
   await expect(hangar).toHaveAttribute('data-pose',/[1-9]/);
-  await tap(page,'がったいムービー');
+  await tap(page,'ガッタイ');
   await ready('.movie-3d');
   await expect(theater).toHaveAttribute('data-full','true');
   await page.waitForSelector('.theater[data-phase="final"]');
   await page.waitForTimeout(820);
   await shot('final');
   await expect(theater).toHaveAttribute('data-phase','end',{timeout:12000});
-  await expect(theater.locator('.movie-copy')).toBeInViewport({ratio:.99});
+  await expect(theater.locator('.movie-view')).toBeInViewport({ratio:.99});
   await shot('end');
-  await tap(page,'もういちど みる');
+  await tap(page,'もういちど');
   await ready('.movie-3d');
-  await tap(page,'スキップ');
+  await tap(page,'⏭️');
   await ready('.hangar-3d canvas');
   await page.locator('.back').tap();
   await ready('.home-3d');
   await patrol4(page);
   await ready('.movie-3d');
   await expect(theater).toHaveAttribute('data-full','false');
-  await tap(page,'スキップ');
+  await tap(page,'⏭️');
   await ready('.pilot-3d');
-  await tap(page,'カプセルへ');
+  await tap(page,'⏭️');
   await expect(capsule).toBeVisible();
   await verify(1);
 });
@@ -1071,7 +1019,7 @@ test('Phase 3B 基地と格納庫の30往復', async ({ page }, info) => {
     };
     samples.push(await wait('.home-3d'));
     for (let i = 0; i < 30; i++) {
-      const button = document.querySelectorAll<HTMLElement>('.menu-grid .tap')[2];
+      const button = document.querySelectorAll<HTMLElement>('.menu-grid .tap')[3];
       (button.querySelector('input') ?? button).click();
       samples.push(await wait('.hangar-3d canvas'));
       document.querySelector<HTMLButtonElement>('.back')!.click();
@@ -1111,11 +1059,11 @@ for (const reducedFx of [false,true]) test('CPU 3D reducedFx=' + reducedFx, asyn
   await expect(page.locator('.movie-view canvas[data-renderer=cpu]')).toBeVisible();
   await tap(page,'👆 ガッタイ');
   await expect(page.locator('.movie-view canvas[data-renderer=cpu]')).toBeVisible();
-  await tap(page,'スキップ');
+  await tap(page,'⏭️');
   await expect(page.locator('.pilot canvas[data-renderer=cpu]')).toBeVisible();
-  await tap(page,'カプセルへ');
+  await tap(page,'⏭️');
   await page.locator('.back').tap();
-  await tap(page,'ロボ かいぞう');
+  await tap(page,'ロボ');
   await expect(page.locator('.hangar canvas[data-renderer=cpu]')).toBeVisible();
   expect(await page.locator('html').getAttribute('data-probe')).toBe('true');
   expect(errors).toEqual([]);
@@ -1133,13 +1081,13 @@ test('Phase 3B WebGL喪失後も同じ再生時刻で続行', async ({ page }, i
   });
   await lose('.home-3d');
   await expect(page.locator('.home-hero canvas[data-renderer=webgl]:not([data-lost])')).toBeVisible();
-  await tap(page, 'ロボ かいぞう');
-  await tap(page, 'がったいムービー');
+  await tap(page, 'ロボ');
+  await tap(page, 'ガッタイ');
   await page.waitForSelector('.theater[data-phase="final"]');
   await lose('.movie-3d');
   await expect(page.locator('.movie-view canvas[data-renderer=webgl]:not([data-lost])')).toBeVisible();
   await expect(page.locator('.movie-view svg.robot')).toHaveCount(0);
-  await tap(page, 'かくのうこへ');
+  await tap(page, '⏭️');
   await expect(screen(page, 'hangar')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -1218,7 +1166,8 @@ test('3D 全経路30周で描画資源を解放', async ({page}, info) => {
         await new Promise(requestAnimationFrame);
       }
       await render('.finish canvas');
-      await click('.finish-actions .blue');
+      document.querySelector<HTMLElement>('.reward-equip')?.click();
+      await click('.finish-actions .blue:not(.reward-equip)');
       await render('.hangar-3d canvas');
       await click('.back');
     }
@@ -1281,7 +1230,7 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
   };
   await tap(page,'はっしん');
   await ready('.home-hero canvas');
-  await tap(page,'ロボ かいぞう');
+  await tap(page,'ロボ');
   await ready('.hangar-3d canvas');
   await page.locator('.test-trigger').tap();
   await ready('.pilot-3d');
@@ -1295,16 +1244,16 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
   await page.locator('.back').tap();
   await ready('.home-hero canvas');
   await patrol4(page);
-  await tap(page,'スキップ');
+  await tap(page,'⏭️');
   await ready('.pilot-3d');
-  await tap(page,'カプセルへ');
+  await tap(page,'⏭️');
   const open = async () => {
     while (await page.locator('.capsule-knock').count()) await tap(page,'トントン');
     return ready('.reward-preview canvas');
   };
   const before = await open();
-  await expect(page.locator('.capsule-result')).toContainText('あたらしい');
-  await tap(page,'いま すぐ そうび');
+  await expect(page.locator('.capsule-screen')).toHaveAttribute('data-new','true');
+  await tap(page,'そうび！');
   const after = await ready('.reward-preview canvas');
   expect(after).toEqual({...before, color:2});
   await tap(page,'つぎへ');
@@ -1313,9 +1262,9 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
     await tap(page,'つぎへ');
   }
   expect(await ready('.finish canvas')).toEqual(after);
-  await tap(page,'きちへ もどる');
+  await tap(page,'きち');
   expect(await ready('.home-hero canvas')).toEqual(after);
-  await tap(page,'ロボ かいぞう');
+  await tap(page,'ロボ');
   await page.locator('.test-trigger').tap();
   expect(await ready('.pilot-3d')).toEqual(after);
   // A/B on the very same station and boss, changing only the newly acquired part.
@@ -1350,15 +1299,15 @@ test('視差軽減・浮動小数点描画なしでもタイトルとドック�
   await ready('title');
   await tap(page,'はっしん');
   await ready('home');
-  await tap(page,'マップ');
+  await tap(page,'ろせん');
   await verifyLayout(page,'map',true);
   await page.locator('.back').tap();
-  await tap(page,'きょうの パトロール');
+  await tap(page,'しゅつどう');
   await ready('dock');
-  await tap(page,'きちに かえる');
-  await tap(page,'ロボ かいぞう');
+  await tap(page,'きち');
+  await tap(page,'ロボ');
   await ready('hangar');
-  await tap(page,'がったいムービー');
+  await tap(page,'ガッタイ');
   await expect(page.locator('.movie-3d[data-memory]')).toBeVisible();
   await verify(1);
 });
@@ -1409,17 +1358,17 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await page.screenshot({path: info.outputPath(name+'.png'),scale:'css'});
     };
     await page.goto(process.env.KAISER_URL || '/');
-    await expect(page.locator('.brand small')).toHaveText('3D v6.0');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
+    await expect(page.locator('.version')).toHaveText('3D v6.1');
     await check('home','.home-hero canvas');
-    await tap(page,'きょうの パトロール');
+    await tap(page,'しゅつどう');
     await check('battle','.battle-3d');
     await solvePatrol4(page);
     await page.waitForSelector('.theater[data-phase=final]');
     await check('theater','.movie-3d');
     await check('pilot','.pilot-3d');
-    await tap(page,'カプセルへ');
+    await tap(page,'⏭️');
     await check('capsule','.capsule-visual canvas');
     while (await page.locator('.capsule-screen').count()) {
       await page.locator('.capsule-screen[data-open]').waitFor();
@@ -1427,7 +1376,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await tap(page,'つぎへ');
     }
     await check('finish','.finish-stage canvas');
-    await tap(page,'ロボ かいぞう');
+    await tap(page,'ロボ');
     await check('hangar','.hangar-3d canvas');
     await verify(1);
   });

@@ -80,7 +80,7 @@ async function layout(page: Page, selector: string) {
   expect(bad).toEqual([]);
 }
 
-test('3D v6.0 全カード・対峙・ライバル決戦', async ({ page }, info) => {
+test('3D v6.1 全カード・対峙・ライバル決戦', async ({ page }, info) => {
   test.setTimeout(180000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -88,7 +88,7 @@ test('3D v6.0 全カード・対峙・ライバル決戦', async ({ page }, info
     if (m.text().includes('3D renderer restart') || m.type() === 'error') errors.push(m.text());
   });
   await start(page, 49);
-  await expect(page.locator('.brand small')).toHaveText('3D v6.0');
+  await expect(page.locator('.version')).toHaveText('3D v6.1');
   const click = (selector: string) => press(page.locator(selector));
   await click('.map-link');
   await click('.route-map > .gold');
@@ -102,7 +102,7 @@ test('3D v6.0 全カード・対峙・ライバル決戦', async ({ page }, info
     await expect(page.locator('.zukan-3d[data-memory]')).toBeVisible();
   };
   await open(32);
-  await expect(page.locator('.zukan h2')).toHaveText('？？？');
+  await expect(page.locator('.zukan h2')).toHaveText('🔒');
   await click('.zukan-close');
   await click('.back');
   await click('.map-link');

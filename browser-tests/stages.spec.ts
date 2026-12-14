@@ -94,7 +94,7 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
     await expect(canvas).toHaveAttribute('data-renderer',/webgl|bloom/);
   };
   const stats = () => page.evaluate(() => Reflect.get(window,'stats'));
-  await expect(page.locator('.brand small')).toHaveText('3D v6.0');
+  await expect(page.locator('.version')).toHaveText('3D v6.1');
   await page.screenshot({path:info.outputPath('home.png'),scale:'css'});
   await layout(page,'.stage-picker,.home-hero canvas,.home-actions .patrol,.home-actions .menu-grid .tap');
   const ids = [...stageIds,'dark-orbit'];
@@ -105,8 +105,9 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
       await layout(page,'.stage-picker button[aria-pressed=true]');
     }
     await click('.map-link');
-    await expect(page.locator('.stage-picker button[aria-pressed=true]')).toHaveCount(1);
-    if (index < 7) await press(page.locator('.stops .tap').nth(39));
+    await expect(page.locator('.route-tabs .tap')).toHaveCount(5);
+    await press(page.locator('.route-tabs .tap').nth(3));
+    if (index < 7) await press(page.locator('.stops .tap').nth(9));
     else await click('.rival');
     await step(page,310);
     await frame('battle',id);
@@ -191,7 +192,7 @@ test('30 full stage round trips with reduced effects', async ({page},info) => {
   for (let i=0;i<30;i++) {
     const pick = i%stageIds.length;
     await press(page.locator('.stage-picker button').nth(1+pick));
-    await press(page.locator('.tap').filter({hasText:'ロボ かいぞう'}));
+    await press(page.locator('.tap').filter({hasText:'ロボ'}));
     await step(page,80);
     await press(page.locator('.test-trigger'));
     await step(page,120);
@@ -231,8 +232,8 @@ test('Published bundle and ocean patrol', async ({page},info) => {
   const js = await bundle;
   expect(js.status()).toBe(200);
   console.log(info.project.name, js.url(), js.status());
-  await expect(page.locator('.brand small')).toHaveText('3D v6.0');
   await press(page.locator('.launch'));
+  await expect(page.locator('.version')).toHaveText('3D v6.1');
   await page.locator('.stage-picker button').nth(2).tap();
   await press(page.locator('.patrol'));
   const canvas = page.locator('.battle-3d');

@@ -1,0 +1,110 @@
+/* Make the primary action obvious even before the first kana is learned. */
+@keyframes beacon {
+  to { box-shadow: 0 0 20px #ffc4499c, inset 0 0 8px #fff6b9; filter: brightness(1.12) }
+}
+.app:not([data-reduced]) :is(.launch,.patrol,.beam-trigger,.capsule-knock,.finish-replay,.movie-copy .gold,
+  .charge-launch.ready,.mission-complement .core-row i:not(.filled),.charge-core.guide,
+  .stops .tap:is([aria-pressed=true],[data-selected=true])) { animation: beacon .95s ease-in-out infinite alternate }
+.topbar .utility { width:44px; padding:0; border-radius:50%; font-size:22px; touch-action:manipulation }
+.gear { -webkit-touch-callout:none; touch-action:none }
+.gear:active { background:#176780 }
+.topbar .theater-trigger { min-height:44px; padding:4px 14px }
+.title-screen .launch,.home-actions .tap.patrol,.rail-map .patrol {
+  min-height:clamp(68px,11dvh,104px); border-radius:26px; font-size:clamp(23px,6vmin,34px);
+  background:linear-gradient(#fff2a3,#ffcd41 52%,#ff9c24); border:2px solid #fff0aa; border-bottom:6px solid #ad530f;
+}
+.content-home { padding:6px 8px 16px }
+.home-screen { position:relative; height:100%; grid-template-rows:minmax(0,1fr) auto; align-items:stretch; gap:9px }
+.version { position:absolute; bottom:-14px; right:0; font-size:10px; color:#8193af }
+.home-hero { grid-template-rows:minmax(0,1fr) auto; min-height:0 }
+.home-hero .robot-stage { border-radius:24px; overflow:hidden; border:2px solid #5c9bcb; min-height:0 }
+.home-hero .robot-stage canvas.robot { position:absolute; inset:0; width:100%; height:100%; max-height:none }
+.home-hero .stage-picker { position:relative; padding:0; box-shadow:none; background:none }
+.home-hero .stage-picker b { position:absolute; bottom:calc(100% + 12px); left:10px; font-size:16px; background:#0c1e3dd9; padding:2px 12px; border-radius:20px; pointer-events:none }
+.home-hero .stage-picker > div { display:grid; grid-template-columns:repeat(4,1fr); padding:0; overflow:visible }
+.home-hero .stage-picker button { min-height:clamp(44px,6.5dvh,62px); padding:0; font-size:clamp(26px,6vmin,36px); border-radius:15px }
+.home-actions { grid-template-columns:1fr; align-content:center; min-width:0 }
+.home-actions .menu-grid { grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px }
+.home-actions .menu-grid .tap { grid-area:auto; min-height:clamp(70px,10dvh,110px); font-size:clamp(14px,3.5vmin,18px); padding:3px 0; flex-direction:column; gap:4px }
+.home-actions .menu-grid .tap span,.home-actions .action-icon,.route-tabs span,.pilot-pad .tap span { font-size:clamp(28px,8vmin,44px); line-height:1.15 }
+.home-actions .menu-grid .tap:nth-child(4) { background:linear-gradient(#9f4831,#5a2930); border-color:#fa9061 }
+.home-actions .menu-grid .tap:last-child { background:linear-gradient(#237963,#164744); border-color:#67e6b3 }
+[data-screen=letters].stack { min-height:100%; grid-template-rows:auto; align-content:center }
+[data-screen=letters] > .gold, [data-screen=letters] .menu-grid { grid-area:auto }
+[data-screen=letters] .tap { font-size:clamp(19px,5vmin,26px); min-height:clamp(64px,13dvh,110px) }
+.rail-map { display:grid; min-height:100%; align-content:center; gap:clamp(16px,5dvh,46px) }
+.route-tabs { display:flex; gap:5px }
+.route-tabs .tap { flex:1; flex-direction:column; font-size:clamp(13px,3.4vmin,19px); gap:2px; padding:3px 0 }
+.route-tabs .tap:is([aria-pressed=true],[data-selected=true]) { background:#255783 }
+.rail-map .stops {
+  --stop: min(16vw,92px);
+  margin:0; gap:24px 0; justify-items:center;
+  background:linear-gradient(transparent calc(25% - 10px),var(--rail) calc(25% - 10px) calc(25% - 3px),transparent calc(25% - 3px) calc(75% + 3px),var(--rail) calc(75% + 3px) calc(75% + 10px),transparent calc(75% + 10px));
+}
+.rail-map .stops .tap { width:var(--stop); height:var(--stop); min-height:44px; padding-bottom:10px; font-size:clamp(21px,5vmin,34px); border:3px solid var(--rail); border-radius:50%; background:#182c54 }
+.rail-map .stops .tap:is([aria-pressed=true],[data-selected=true]) { background:#ffda67; color:#13244d; border-color:#fffbbb }
+.stops .tap span { position:absolute; bottom:0; line-height:1; font-size:19px }
+.stops .tap b { position:absolute; top:0; right:0; width:20px; height:20px; border:none; font-size:16px }
+.rail-map .patrol { width:min(100%,510px); justify-self:center }
+.mission .question-bar { justify-content:center }
+.mission .question-bar h1 { font-size:clamp(20px,5vmin,28px) }
+.mission .mission-tools .tap,.movie-skip .tap,.pilot-top .tap { font-size:26px; padding:3px; min-width:48px; min-height:48px }
+.mission .charge-guide { font-size:16px; color:#ffe987 }
+.mission .charge-core.guide, .mission-complement .core-row i:not(.filled) { outline:2px dashed #ffe987 }
+.mission .charge-launch.ready,.pilot .pilot-pad .charged { background:linear-gradient(110deg,#ff9a99,#ffde67,#75fcad,#8deaff,#eba3ff); border-color:#fff }
+.pilot .defend { grid-template-columns:1fr }
+.pilot .pilot-pad .tap { font-size:clamp(15px,4vmin,20px); gap:5px }
+.pilot .pilot-stage { --hud:62px }
+.pilot .enemy-status small { flex:none; font-size:22px }
+.pilot .enemy-bars { flex:1; max-width:none }
+.pilot .enemy-alert { font-size:17px; padding:0 }
+.pilot .pilot-call strong { margin-top:0; font-size:18px }
+.pilot .pulse .blue { color:#142349; background:#ffe454 }
+.movie-copy .tap.gold, .capsule-actions .tap.capsule-knock { font-size:clamp(20px,6vmin,30px); min-height:62px }
+.shell-tap { position:absolute; inset:0; background:transparent; border:none; z-index:2 }
+.capsule-screen:not([data-open]) svg.mecha-capsule { grid-area:1/1; max-width:100%; justify-self:center; height:min(40dvh,310px) }
+.capsule-screen:not([data-open]) .express-crate { left:50% }
+.capsule-screen .capsule-visual .reward-preview { height:min(38dvh,330px) }
+.hangar .hangar-controls { grid-template-rows:auto minmax(0,1fr); gap:8px }
+.hangar .category-grid { grid-template-columns:repeat(6,minmax(0,1fr)); gap:3px }
+.hangar .hangar-controls .category-grid .tap { padding:2px 0; min-height:57px; font-size:13px; flex-direction:column }
+.hangar .hangar-controls .category-grid .tap span { font-size:26px }
+.hangar .hangar-preview .test-trigger { grid-column:1/-1; font-size:17px }
+.part-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px }
+.hangar .part-grid .tap { font-size:14px; min-height:80px; gap:2px; flex-direction:column; padding:3px }
+.part-grid .tap span { font-size:24px }
+.book-grid .book-card { font-size:17px; min-height:102px }
+.zukan .zukan-read,.zukan .zukan-close { width:48px; height:48px; padding:0; font-size:24px }
+.zukan-info [role=status] { display:flex; gap:10px; align-items:center; justify-content:center }
+.zukan .zukan-actions .tap { min-height:56px; font-size:17px }
+@media (orientation:landscape) {
+  .home-screen { grid-template-rows:minmax(0,1fr); column-gap:12px }
+  .home-actions .menu-grid .tap { min-height:clamp(64px,18dvh,118px) }
+  .home-hero .stage-picker button { min-height:44px }
+  .capsule-screen { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto }
+  .capsule-screen .capsule-visual,.capsule-screen .capsule-actions { grid-area:auto }
+  .rail-map .stops { --stop:min(8.5vw,80px); grid-template-columns:repeat(10,1fr); background:linear-gradient(transparent 45%,var(--rail) 45% 55%,transparent 55%) }
+  .rail-map { gap:clamp(15px,5dvh,48px) }
+  .route-tabs .tap { min-height:54px; flex-direction:row; gap:5px }
+  .rail-map .tap.patrol { min-height:58px }
+}
+@media (min-width: 840px) and (orientation:landscape), (min-width:450px) and (orientation:portrait) {
+  .home-hero .stage-picker > div { grid-template-columns:repeat(8,1fr) }
+}
+
+.rail-map .stops .tap:is(:disabled,[data-disabled]) { opacity:1; color:#a8bfdb; border-color:#446087; background:#132342 }
+.rail-map .stops .tap b { top:auto; bottom:0; right:2px; background:none }
+.rail-map .stops .tap:has(b) span:not(:empty) { left:2px }
+.rail-map .stops .tap:has(b) { padding-bottom:15px }
+.theater .movie-copy { min-height:76px }
+.theater .movie-copy:empty { display:none }
+.capsule-actions .capsule-result h2 { font-size:clamp(23px,6vmin,32px) }
+.capsule-actions .capsule-result b { font-size:22px; color:#ffdc60 }
+@media (orientation:portrait) {
+  .title-screen .robot-stage canvas.robot { height:min(52dvh,430px); max-height:none; aspect-ratio:auto }
+}
+
+.finish .tap.reward-equip { order:0; min-height:60px; font-size:19px; color:white }
+@media (orientation:landscape) {
+  .finish:has(.reward-equip) .finish-stage canvas.robot { max-height:min(60dvh,370px) }
+}
