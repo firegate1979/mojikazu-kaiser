@@ -3,13 +3,13 @@ import { stageFor, places, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
-import { brainKey, brainKinds, createMission, isBrain, numberFeedback, ranks, type Mode, type Question } from './learning/curriculum';
-import { brainGames, brainLabel } from './learning/brain';
+import { brainKey, createMission, isBrain, numberFeedback, ranks, type Mode, type Question } from './learning/curriculum';
+import { brainLabel, brainMenu, brainMenuIds, brainVoices, isBrainKind, menuOf } from './learning/brain';
 import { awakenedBoss, rivalStage, rivalUnlocked, cards, isBoss, roster, station, type Station } from './game/routes';
 import { RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
 import { Pilot } from './ui/Pilot';
-import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, persist, readSave, tomorrowKey, withToday, type Category, type Save } from './game/save';
+import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, persist, readSave, recordBrain, tomorrowKey, withToday, type Category, type Save } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { BattleMission } from './ui/BattleMission';
 import { Capsule } from './ui/Capsule';
@@ -153,7 +153,7 @@ export default function App() {
     }
     // ひらめき answers are strings or shape keys: never prefetch number feedback for them.
     sound.prefetch([...questions.map(question => question.voice),
-      ...questions.flatMap(question => isBrain(question) ? [question.hint, question.win, brainLines.glow]
+      ...questions.flatMap(question => isBrain(question) ? brainVoices(question)
         : typeof question.value === 'number' ? [numberFeedback(question.value)] : [])]);
     const arena = stageFor(current, trip);
     update(previous => visit(previous, arena));
@@ -161,7 +161,7 @@ export default function App() {
     setIndex(0);
     energy.current = 0;
     completed.current = false;
-    const label = mode === 'brain' ? brainLabel : mode in brainGames ? brainGames[mode as keyof typeof brainGames].label : '';
+    const label = mode === 'brain' ? brainLabel : mode === 'scan' ? brainMenu.scan.label : isBrainKind(mode) ? brainMenu[menuOf(mode)].label : '';
     const opening = label && !replay ? lines.label(label) + ' ' + questions[0].voice : questions[0].voice;
     go('mission', trip?.boss ? lines.boss(cards[trip.enemy][1], questions[0].voice) : replay ? lines.replay(questions[0].voice) : opening, trip?.boss, arena);
     sound.effect(replay ? 'launch' : 'charge');
@@ -196,7 +196,7 @@ export default function App() {
       update(previous => {
         const brain = { ...previous.brain };
         brain[key] = Math.min(2, (brain[key] ?? 0) + (first || !brain[key] ? 1 : 0));
-        return { ...withToday(previous), brain };
+        return recordBrain({ ...withToday(previous), brain }, question.kind, first);
       });
       return;
     }
@@ -312,7 +312,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v6.4</small>
+        <small className="version">3D v6.5</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
@@ -327,8 +327,8 @@ export default function App() {
       {screen === 'brain' && <section className="stack" data-screen="brain">
         <Tap className="gold full" onClick={() => start('brain')}>🎲 おまかせ</Tap>
         <div className="menu-grid brain-grid">
-          {brainKinds.map(kind => <Tap key={kind} className={brainGames[kind].className} onClick={() => start(kind)}>
-            <span>{brainGames[kind].icon}</span>{brainGames[kind].label}
+          {brainMenuIds.map(id => <Tap key={id} className={brainMenu[id].className} onClick={() => start(id === 'scan' ? 'scan' : brainMenu[id].kinds[0])}>
+            <span>{brainMenu[id].icon}</span>{brainMenu[id].label}
           </Tap>)}
         </div>
       </section>}

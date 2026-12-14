@@ -12,6 +12,9 @@ export function answerEnergy(question: Question, first: boolean, elapsedMs: numb
       return elapsedMs <= 3000 ? 4 : 2;
     case 'trace':
       return rewrites === 0 ? 4 : 2;
+    case 'memory':
+      // `rewrites` counts 🔊 replays here: only a one-look clear is a full charge.
+      return rewrites === 0 ? 4 : 2;
     default:
       return 4;
   }

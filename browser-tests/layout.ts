@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 const screen = (page: Page, name: string) => page.locator(`[data-screen="${name}"]`);
 
@@ -61,4 +61,24 @@ export async function verifyLayout(page: Page, name: string, allowScroll = false
     return problems;
   }, allowScroll);
   expect(defects, name).toEqual([]);
+}
+
+export const brainKinds = ['shape', 'pattern', 'compare', 'order', 'odd', 'memory'];
+export const isBrainKind = (kind: string | null) => !!kind && brainKinds.includes(kind);
+
+// Answers the ひらめき question in `mission` correctly: the marked choice, or for ⚡ メモリー
+// the lit panels in their flash order once the panels can be tapped.
+export async function solveBrain(mission: Locator) {
+  if (await mission.getAttribute('data-screen') === 'memory') {
+    await expect(mission).toHaveAttribute('data-phase', 'input', { timeout: 15000 });
+    const panels = mission.locator('.memory-panel:has([data-correct])');
+    const order = await panels.evaluateAll(els => els.map(el => Number(el.querySelector('[data-order]')!.getAttribute('data-order'))));
+    for (const n of [...order].sort((a, b) => a - b)) {
+      await mission.locator(`.memory-panel:has([data-order="${n}"])`).evaluate(el => (el.querySelector('input') ?? (el as HTMLElement)).click());
+    }
+    return;
+  }
+  const choice = mission.locator('.choice:has([data-correct])');
+  await expect(choice).toBeEnabled({ timeout: 8000 });
+  await choice.evaluate(el => (el.querySelector('input') ?? (el as HTMLElement)).click());
 }

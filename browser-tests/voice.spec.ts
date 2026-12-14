@@ -1,4 +1,5 @@
 import { trace } from './trace';
+import { solveBrain } from './layout';
 import { expect, test, type Locator } from '@playwright/test';
 import { newSave, saveKey } from '../src/game/save';
 
@@ -82,7 +83,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await page.goto(process.env.KAISER_URL ?? '/');
   await q('.launch').tap();
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v6.4');
+  await expect(q('.version')).toHaveText('3D v6.5');
   await press(q('.menu-grid .tap').first());
   await hear('numbers: question');
   await answer('count');
@@ -110,12 +111,13 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await answer('word');
   // v6.4: one ひらめき question per patrol, with a neural-voice hint and win line.
   const spark = q('.brain-mission:not(.is-solved)');
-  await expect(spark.locator('.choice').first()).toBeEnabled();
+  const memory = await spark.getAttribute('data-screen') === 'memory';
+  if (memory) await expect(spark).toHaveAttribute('data-phase', 'input', { timeout: 15000 });
+  else await expect(spark.locator('.choice').first()).toBeEnabled();
   await hear('ひらめき question');
-  await press(spark.locator('.choice:not(:has([data-correct]))').first());
+  await press(spark.locator(memory ? '.memory-panel:not(:has([data-correct]))' : '.choice:not(:has([data-correct]))').first());
   await hear('ひらめき hint');
-  await expect(spark.locator('.choice:has([data-correct])')).toBeEnabled();
-  await press(spark.locator('.choice:has([data-correct])'));
+  await solveBrain(spark);
   await hear('ひらめき win');
   await expect(q('.beam-trigger')).toBeVisible();
   await page.evaluate(() => {

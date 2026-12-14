@@ -47,6 +47,17 @@ async function start(page: Page, distance: number, reducedFx = false) {
 
   await step(page, 100);
 }
+const brainKinds = ['shape', 'pattern', 'compare', 'order', 'odd', 'memory'];
+// The right answer of a ひらめき question; ⚡ メモリー first plays its flash on the paused clock.
+async function solveBrain(page: Page, q: Locator) {
+  if (await q.getAttribute('data-screen') === 'memory') {
+    for (let t = 0; t < 15000 && await q.getAttribute('data-phase') !== 'input'; t += 500) await step(page, 500);
+    for (const n of [1, 2, 3]) {
+      const panel = q.locator(`.memory-panel:has([data-order="${n}"])`);
+      if (await panel.count()) await press(panel);
+    }
+  } else await press(q.locator('.choice:has([data-correct])'));
+}
 async function step(page: Page, ms: number) {
   await page.clock.fastForward(ms);
   await page.clock.fastForward(40);
@@ -94,7 +105,7 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
     await expect(canvas).toHaveAttribute('data-renderer',/webgl|bloom/);
   };
   const stats = () => page.evaluate(() => Reflect.get(window,'stats'));
-  await expect(page.locator('.version')).toHaveText('3D v6.4');
+  await expect(page.locator('.version')).toHaveText('3D v6.5');
   await page.screenshot({path:info.outputPath('home.png'),scale:'css'});
   await layout(page,'.stage-picker,.home-hero canvas,.home-actions .patrol,.home-actions .menu-grid .tap');
   const ids = [...stageIds,'dark-orbit'];
@@ -118,8 +129,8 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
       await step(page,300);
       const kind = (await page.locator('.battle-mission .mission[data-screen]').getAttribute('data-screen'))!;
       const q = page.locator('.mission-'+kind);
-      if (kind === 'shape' || kind === 'pattern') {
-        await press(q.locator('.choice:has([data-correct])'));
+      if (brainKinds.includes(kind)) {
+        await solveBrain(page, q);
         await step(page,810);
         continue;
       }
@@ -239,7 +250,7 @@ test('Published bundle and ocean patrol', async ({page},info) => {
   expect(js.status()).toBe(200);
   console.log(info.project.name, js.url(), js.status());
   await press(page.locator('.launch'));
-  await expect(page.locator('.version')).toHaveText('3D v6.4');
+  await expect(page.locator('.version')).toHaveText('3D v6.5');
   await page.locator('.stage-picker button').nth(2).tap();
   await press(page.locator('.patrol'));
   const canvas = page.locator('.battle-3d');

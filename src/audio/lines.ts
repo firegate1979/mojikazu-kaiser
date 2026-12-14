@@ -36,6 +36,12 @@ export const lines = {
   rhythm: (names: readonly string[]) => `${names.join('、')}！`,
   bossScan: (voice: string) => `ボス かいせき！ ${voice}`,
   label: (label: string) => `${label}！`,
+  // 📡 スキャン / ⚡ メモリー (v6.5).
+  nth: (from: 'まえ' | 'うえ', n: number) => `${from}から ${n}ばんめは どれ？`,
+  countFrom: (from: 'まえ' | 'うえ') => `${from}から かぞえよう！`,
+  counting: (n: number) => `${numberNames.slice(1, n + 1).join('、')}！`,
+  nthWin: (n: number) => `${n}ばんめ！`,
+  heard: (a: string, b: string) => `${a}と ${b}を おしてね！`,
 };
 
 // Fixed ひらめき sentences. Every value is recorded (see voiceLines.ts).
@@ -60,6 +66,32 @@ export const brainLines = {
   turn: 'おしい！ くるくる まわって いるよ！',
   patternWin: 'ガチャン！ れんけつ かんりょう！ はっしゃ オーライ！',
   glow: 'ひかっている ものを タッチ！',
+  miss: 'おしい！',
+  // 📡 スキャン: くらべる / なんばんめ / なかまはずれ.
+  long: 'いちばん ながいのは どれ？',
+  short: 'いちばん みじかいのは どれ？',
+  tall: 'いちばん たかいのは どれ？',
+  big: 'いちばん おおきいのは どれ？',
+  small: 'いちばん ちいさいのは どれ？',
+  heavy: 'おもいのは どっち？',
+  align: 'おしい！ はしを そろえて くらべよう！',
+  tops: 'おしい！ てっぺんを くらべて みよう！',
+  sizes: 'おしい！ よく みて くらべよう！',
+  seesaw: 'おしい！ したに さがった ほうが おもいよ！',
+  nextTo: 'カイザーの となりは どれ？',
+  beside: 'おしい！ カイザーの すぐ よこだよ！',
+  rightOf: 'カイザーの みぎに いるのは どれ？',
+  redHand: 'おしい！ あかい てが ある ほうが みぎだよ！',
+  odd: 'ひとつだけ ちがうのは どれ？',
+  family: 'おしい！ おなじ なかまが ジャンプするよ！',
+  scanWin: 'スキャン かんりょう！',
+  // ⚡ メモリー.
+  watch: 'よく みててね！',
+  tapLit: 'ひかった ところを おしてね！',
+  tapOrder: 'ひかった じゅんばんに おしてね！',
+  again: 'おしい！ もういちど ひかるよ！',
+  sayAgain: 'おしい！ もういちど いうよ！',
+  memoryWin: 'バリア かいじょ！',
   // Reward battle (Pilot).
   ready: 'いまだ！ ビームで とどめだ！',
   last: 'ラストチャンス！',

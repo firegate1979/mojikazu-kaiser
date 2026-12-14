@@ -1,7 +1,7 @@
 import { strokes } from './strokes';
 import { lines, numberNames } from '../audio/lines';
 import type { Base, LevelMap } from './brainTypes';
-import { brainGames, brainKinds, brainLevel, isBrainKind, pickBrain, type BrainKind, type BrainQuestion } from './brain';
+import { brainGames, brainKinds, brainLevel, isBrainKind, labMix, pickBrain, scanMix, type BrainKind, type BrainQuestion } from './brain';
 export { numberNames };
 export { brainKey, brainKinds, isBrain, type BrainKind, type BrainQuestion } from './brain';
 export type { LevelMap } from './brainTypes';
@@ -39,7 +39,8 @@ const pictures: Record<string, [string, string]> = {
 };
 export const picture = (char: string) => pictures[char] ?? ['✨', char];
 
-export type Mode = 'patrol' | 'numbers' | 'letters' | 'read' | 'word' | 'trace' | 'brain' | BrainKind;
+/** 'brain' is the ひらめき おまかせ, 'scan' the 📡 スキャン menu (くらべる・なんばんめ・なかまはずれ). */
+export type Mode = 'patrol' | 'numbers' | 'letters' | 'read' | 'word' | 'trace' | 'brain' | 'scan' | BrainKind;
 export type Question =
   | BrainQuestion
   | (Base & { constellation?: boolean; kind: 'count' | 'pods' | 'load'; value: number; options: number[]; skin: 'belt' | 'bit' | 'train' })
@@ -49,7 +50,7 @@ export type Question =
   | (Base & { kind: 'trace'; value: string });
 
 export type Profile = {
-  name: string; known: string[]; focus: 'patrol' | 'numbers' | 'read' | 'trace';
+  name: string; known: string[]; focus: 'patrol' | 'numbers' | 'read' | 'trace' | 'brain';
   numbers: LevelMap; read: LevelMap; trace: LevelMap;
   /** ひらめき mastery, `${kind}:${level}` → 0..2. Kept apart from numbers/read. */
   brain: LevelMap;
@@ -79,26 +80,30 @@ export function availableRank(trace: LevelMap) {
 export function createMission(mode: Mode, profile: Profile, plays: number, rng = Math.random, line = 0, boss = false): Question[] {
   const brain = profile.brain ?? {};
   // Every patrol carries one ひらめき question in the last slot (and the boss scan as the fifth).
+  // ひらめき中心 adds a second game: [かず, もじ, ひらめき, ひらめき].
   const spark: BrainKind = mode === 'patrol' ? pickBrain(brain, plays, rng) : 'shape';
-  const games = (first: number) => Array.from({ length: 4 }, (_, i) => brainKinds[(first + i) % brainKinds.length]);
+  const spark2: BrainKind = mode === 'patrol' && profile.focus === 'brain' ? pickBrain(brain, plays + 1, rng, [spark]) : 'pattern';
   const plans: Record<Mode, Question['kind'][]> = {
     patrol: profile.focus === 'numbers' ? ['count','load','read',spark]
       : profile.focus === 'read' ? ['count','read','word',spark]
       : profile.focus === 'trace' ? ['count','trace','trace',spark]
+      : profile.focus === 'brain' ? ['count', plays % 2 ? 'trace' : 'read', spark, spark2]
       : plays % 2 ? ['count', plays % 4 === 1 ? 'pods' : 'load', 'read', spark] : ['count', 'read', 'trace', spark],
     numbers: ['count','pods','load',plays % 2 ? 'pods' : 'count'],
     letters: ['read','word','trace',plays % 2 ? 'word' : 'read'],
     read: ['read','read','read','read'],
     word: ['word','word','word','word'],
     trace: ['trace','trace','trace','trace'],
-    brain: games(plays),
+    brain: labMix(plays, rng),
+    scan: scanMix(plays, rng),
     ...Object.fromEntries(brainKinds.map(kind => [kind, [kind, kind, kind, kind]])) as Record<BrainKind, BrainKind[]>,
   };
   const kinds = [...plans[mode]];
   if (line === 2 && mode === 'patrol' && profile.focus === 'patrol') {
     kinds[1] = plays % 3 === 2 ? 'load' : 'word';
   }
-  if (line === 3 && (mode === 'patrol' || mode === 'numbers')) {
+  if (line === 3 && mode === 'patrol' && profile.focus === 'brain') kinds[0] = plays % 2 ? 'teens' : 'complement';
+  else if (line === 3 && (mode === 'patrol' || mode === 'numbers')) {
     kinds[0] = 'complement';
     kinds[1] = 'teens';
     if (mode === 'patrol' && profile.focus === 'patrol') kinds[2] = plays % 3 ? 'word' : 'read';

@@ -9,6 +9,8 @@ import type { BrainQuestion } from '../learning/brain';
 import { parsePart, partTransform, shapeDefs, type ShapeQuestion } from '../learning/shapes';
 import { parseCar, type PatternQuestion } from '../learning/patterns';
 import { HapticButton } from './HapticButton';
+import { MemoryMission } from './MemoryMission';
+import { ScanChoices, ScanStage } from './ScanViews';
 
 type Props = {
   question: BrainQuestion;
@@ -97,7 +99,18 @@ function PatternStage({ q, hint, picked, solved }: { q: PatternQuestion; hint: n
   </div>;
 }
 
-export function BrainMission({ question: q, onSolve, onMiss, reduced }: Props) {
+export function BrainMission(props: Props) {
+  return props.question.kind === 'memory'
+    ? <MemoryMission {...props} question={props.question}/>
+    : <ChoiceMission {...props} question={props.question}/>;
+}
+
+const heading = { shape: '🔷', pattern: '🚄', compare: '📡', order: '📡', odd: '📡' } as const;
+const winSound = { shape: 'bigclank', pattern: 'connect', compare: 'flash', order: 'flash', odd: 'flash' } as const;
+const taskOf = (q: Exclude<BrainQuestion, { kind: 'memory' }>) =>
+  q.kind === 'shape' ? q.task : q.kind === 'pattern' ? q.rule : q.kind === 'compare' ? q.axis : q.kind === 'order' ? q.from : q.task;
+
+function ChoiceMission({ question: q, onSolve, onMiss, reduced }: Props & { question: Exclude<BrainQuestion, { kind: 'memory' }> }) {
   const miss = useRef(0);
   const done = useRef(false);
   const readyAt = useRef(Infinity);
@@ -120,7 +133,7 @@ export function BrainMission({ question: q, onSolve, onMiss, reduced }: Props) {
       const energy = answerEnergy(q, first, performance.now() - readyAt.current);
       setPicked(option);
       setBonus(energy);
-      sound.effect(q.kind === 'shape' ? 'bigclank' : 'connect');
+      sound.effect(winSound[q.kind]);
       if (first) sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
       if (q.kind === 'pattern') sound.effect('rail');
       sound.say(q.win);
@@ -138,17 +151,21 @@ export function BrainMission({ question: q, onSolve, onMiss, reduced }: Props) {
   const hint = Math.min(miss.current, 2);
   const glow = miss.current >= 2 && !solved;
   const tried = wrong.at(-1);
-  return <section className={`mission brain-mission mission-${q.kind} ${solved ? 'is-solved' : ''}`} data-screen={q.kind}
-    data-task={q.kind === 'shape' ? q.task : q.rule} data-level={q.level} data-hint={hint || undefined} data-reduced={reduced || undefined}>
+  const scan = q.kind !== 'shape' && q.kind !== 'pattern';
+  return <section className={`mission brain-mission mission-${q.kind} ${scan ? 'scan-mission' : ''} ${solved ? 'is-solved' : ''}`} data-screen={q.kind}
+    data-task={taskOf(q)} data-level={q.level} data-hint={hint || undefined} data-reduced={reduced || undefined}>
     <div className="mission-body">
       <div className="mission-main">
-        <div className="question-bar"><h1>{q.kind === 'shape' ? '🔷' : '🚄'} ？</h1></div>
+        <div className="question-bar"><h1>{heading[q.kind]} ？</h1></div>
         {q.kind === 'shape'
           ? <ShapeStage q={q} hint={hint} tried={tried} picked={picked} solved={solved}/>
-          : <PatternStage q={q} hint={hint} picked={picked} solved={solved}/>}
+          : q.kind === 'pattern' ? <PatternStage q={q} hint={hint} picked={picked} solved={solved}/>
+          : <ScanStage q={q} hint={hint} solved={solved}/>}
       </div>
       <div className="mission-controls">
-        <div className="choices three brain-choices">
+        {q.kind !== 'shape' && q.kind !== 'pattern'
+          ? <ScanChoices q={q} hint={hint} solved={solved} glow={glow} wrong={wrong} locked={locked} choose={choose}/>
+          : <div className="choices three brain-choices">
           {q.options.map((option, i) => {
             const correct = option === q.value;
             return <HapticButton key={option} label={`こたえ ${i + 1}`}
@@ -161,7 +178,7 @@ export function BrainMission({ question: q, onSolve, onMiss, reduced }: Props) {
               </span>
             </HapticButton>;
           })}
-        </div>
+        </div>}
         <div className="mission-feedback" role="status">{solved ? `⭐ +${bonus}` : hint ? '👀' : ''}</div>
       </div>
       <div className="mission-tools">

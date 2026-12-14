@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { createMission, isBrain, type Question } from './curriculum';
-import { brainKinds, brainMaxLevel, pickBrain } from './brain';
+import { brainKinds, brainMaxLevel, brainMenu, brainVoices, patrolCycle, pickBrain } from './brain';
+import { compareAxes, createCompare, createOdd, createOrder, familyOf, misleadingEnds } from './scan';
+import { createMemory, memoryTap } from './memory';
+import { recordBrain } from '../game/save';
 import { chiral, createShape, parsePart, recipes, shapeDefs, symmetric } from './shapes';
 import { colorIds, createPattern, parseCar } from './patterns';
 import { newSave, readSave } from '../game/save';
@@ -96,11 +99,181 @@ describe('🚄 れんけつパターン', () => {
   });
 });
 
+describe('📡 くらべる', () => {
+  it('has one clear answer among distinct items, the right picture and recorded lines at every level', () => {
+    const axes = new Set<string>();
+    for (const level of levels) for (let seed = 0; seed < 400; seed++) {
+      const q = createCompare(level, seeded(seed));
+      axes.add(`${level}:${q.axis}`);
+      expect(compareAxes[level]).toContain(q.axis);
+      expect(q.options).toEqual(q.sizes.map((_, i) => String(i)));
+      expect(q.options).toContain(q.value);
+      expect(q.options).toHaveLength(q.subject === 'seesaw' ? 2 : 3);
+      // The answer is the one and only extreme.
+      const extreme = ['long', 'tall', 'big', 'heavy'].includes(q.axis) ? Math.max(...q.sizes) : Math.min(...q.sizes);
+      expect(q.sizes.filter(size => size === extreme)).toHaveLength(1);
+      expect(q.sizes[Number(q.value)]).toBe(extreme);
+      expect(new Set(q.sizes).size).toBe(q.sizes.length);
+      expect({ long: 'train', short: 'train', tall: 'tower', big: 'kaiju', small: 'kaiju', heavy: 'seesaw' }[q.axis]).toBe(q.subject);
+      if (q.subject === 'seesaw') expect(new Set(q.icons).size).toBe(2);
+      if (q.subject === 'kaiju') expect(new Set(q.icons).size).toBe(1);
+      if (level === 1) {
+        // Lv1: lined up, and the answer is clearly apart (two cars / floors, or a third bigger).
+        expect(q.offsets.every(o => o === 0)).toBe(true);
+        const rest = q.sizes.filter((_, i) => String(i) !== q.value);
+        if (q.subject !== 'kaiju') expect(extreme - Math.max(...rest)).toBeGreaterThanOrEqual(2);
+        else expect(extreme - Math.max(...rest)).toBeGreaterThanOrEqual(30);
+      }
+      if (level === 3) {
+        expect(q.subject).toBe('train');
+        expect(q.offsets.some(o => o > 0)).toBe(true);
+        expect(misleadingEnds(q.sizes, q.offsets, q.axis)).toBe(true);
+        expect(q.hint).toBe('おしい！ はしを そろえて くらべよう！');
+      } else expect(q.offsets.every(o => o === 0)).toBe(true);
+      if (q.axis === 'heavy') expect(q.hint).toBe('おしい！ したに さがった ほうが おもいよ！');
+      expect(q.win).toBe('スキャン かんりょう！');
+      for (const line of [q.voice, q.hint, q.win]) expect(voiceIds(line), line).toBeTruthy();
+    }
+    expect(axes).toEqual(new Set(['1:long', '1:tall', '1:big', '2:short', '2:small', '2:heavy', '3:long', '3:short']));
+  });
+});
+
+describe('📡 なんばんめ', () => {
+  it('counts from the ▶ nose or the top, finds the one next to Kaiser, and keeps みぎ for Lv3', () => {
+    const froms = new Set<string>();
+    for (const level of levels) for (let seed = 0; seed < 400; seed++) {
+      const q = createOrder(level, seeded(seed));
+      froms.add(`${level}:${q.from}`);
+      expect(q.options).toContain(q.value);
+      expect(new Set(q.items).size).toBe(q.items.length);
+      expect(q.options.every(o => q.items[Number(o)] !== 'kaiser')).toBe(true);
+      if (q.from === 'right') expect(level).toBe(3);
+      if (level < 3) expect(q.from).not.toBe('right');
+      if (q.from === 'front' || q.from === 'top') {
+        expect(q.items).toHaveLength(level === 1 ? 3 : 4);
+        expect(q.nth).toBeGreaterThanOrEqual(1);
+        expect(q.nth).toBeLessThanOrEqual(q.items.length);
+        expect(q.count.map(String).sort()).toEqual(q.options);
+        expect(q.value).toBe(String(q.count[q.nth - 1]));
+        // まえ is the nose: the first car counted is the locomotive.
+        if (q.from === 'front') expect(q.count[0]).toBe(q.facing === 'right' ? q.items.length - 1 : 0);
+        else expect(q.count).toEqual(q.options.map(Number));
+        if (level === 1) expect(q.facing).toBe('right');
+        const word = q.from === 'front' ? 'まえ' : 'うえ';
+        expect(q.voice).toBe(`${word}から ${q.nth}ばんめは どれ？`);
+        // The answer call counts up to it: いち、に！ 2ばんめ！
+        expect(q.win).toMatch(new RegExp(`^いち.*！ ${q.nth}ばんめ！ スキャン かんりょう！$`));
+        expect(q.hint).toContain(`${word}から かぞえよう！`);
+      } else {
+        const kaiser = q.items.indexOf('kaiser');
+        expect(kaiser).toBeGreaterThanOrEqual(0);
+        const touching = q.options.filter(o => Math.abs(Number(o) - kaiser) === 1);
+        if (q.from === 'next') {
+          expect([0, q.items.length - 1]).toContain(kaiser);
+          expect(touching).toEqual([q.value]);
+          expect(q.voice).toBe('カイザーの となりは どれ？');
+        } else {
+          // Exactly one car on Kaiser's right (the red-hand side).
+          expect(q.options.filter(o => Number(o) > kaiser)).toEqual([q.value]);
+          expect(q.voice).toBe('カイザーの みぎに いるのは どれ？');
+          expect(q.hint).toBe('おしい！ あかい てが ある ほうが みぎだよ！');
+        }
+      }
+      for (const line of [q.voice, q.hint, q.win]) expect(voiceIds(line), line).toBeTruthy();
+    }
+    expect(froms).toEqual(new Set(['1:front', '1:top', '1:next', '2:front', '2:top', '2:next', '3:right', '3:front', '3:top']));
+  });
+});
+
+describe('📡 なかまはずれ', () => {
+  it('has exactly one odd card: colour with its own mark, another family, or another direction', () => {
+    for (const level of levels) for (let seed = 0; seed < 400; seed++) {
+      const q = createOdd(level, seeded(seed));
+      expect(q.items).toHaveLength(4);
+      expect(q.options).toEqual(['0', '1', '2', '3']);
+      const odd = q.items[Number(q.value)];
+      const rest = q.items.filter((_, i) => String(i) !== q.value);
+      expect(q.task).toBe({ 1: 'color', 2: 'category', 3: 'turn' }[level]);
+      if (q.task === 'category') {
+        expect(new Set(rest).size).toBe(3);
+        const family = familyOf(rest[0].slice(6));
+        expect(rest.every(item => familyOf(item.slice(6)) === family)).toBe(true);
+        expect(familyOf(odd.slice(6))).not.toBe(family);
+      } else {
+        expect(new Set(rest).size).toBe(1);
+        expect(odd).not.toBe(rest[0]);
+      }
+      if (q.task === 'color') {
+        // Never colour alone and never red against green: the colours come with their own marks.
+        expect(odd).toMatch(/^tile:(red|blue|yellow|purple)$/);
+        expect(rest[0]).toMatch(/^tile:(red|blue|yellow|purple)$/);
+        expect(parseCar(odd.slice(5)).mark).not.toBe(parseCar(rest[0].slice(5)).mark);
+      }
+      if (q.task === 'turn') expect(odd).toMatch(/^arrow:(0|90|180|270)$/);
+      for (const line of [q.voice, q.hint, q.win]) expect(voiceIds(line), line).toBeTruthy();
+    }
+  });
+});
+
+describe('⚡ ひかりメモリー', () => {
+  it('flashes 2 of 4, then 3 of 9 or says two colours, then 3 in order', () => {
+    const tasks = new Set<string>();
+    for (const level of levels) for (let seed = 0; seed < 300; seed++) {
+      const q = createMemory(level, seeded(seed));
+      tasks.add(`${level}:${q.task}`);
+      expect(new Set(q.lit).size).toBe(q.lit.length);
+      expect(q.lit.every(panel => panel >= 0 && panel < q.grid)).toBe(true);
+      expect(q.options).toHaveLength(q.grid);
+      expect(q.value).toBe(q.lit.join());
+      if (level === 1) expect(q).toMatchObject({ task: 'place', grid: 4, flashMs: 1500, ordered: false });
+      if (level === 1) expect(q.lit).toHaveLength(2);
+      if (q.task === 'place' && level === 2) expect(q).toMatchObject({ grid: 9, flashMs: 1800, ordered: false });
+      if (q.task === 'place' && level === 2) expect(q.lit).toHaveLength(3);
+      if (q.task === 'heard') {
+        expect(q).toMatchObject({ level: 2, grid: 4, flashMs: 0, ordered: false });
+        expect(new Set(q.colors)).toEqual(new Set(colorIds));
+        const names = q.lit.map(panel => ({ red: 'あか', blue: 'あお', yellow: 'きいろ', purple: 'むらさき' })[q.colors![panel]]);
+        expect(q.voice).toBe(`${names[0]}と ${names[1]}を おしてね！`);
+        expect(q.hint).toBe(`おしい！ もういちど いうよ！ ${q.voice}`);
+      }
+      if (level === 3) expect(q).toMatchObject({ task: 'order', grid: 9, flashMs: 700, ordered: true });
+      if (level === 3) expect(q.lit).toHaveLength(3);
+      if (q.task !== 'heard') {
+        expect(q.voice).toBe('よく みててね！');
+        expect(q.go).toBe(q.ordered ? 'ひかった じゅんばんに おしてね！' : 'ひかった ところを おしてね！');
+        expect(q.hint).toBe('おしい！ もういちど ひかるよ！');
+      }
+      expect(q.win).toBe('バリア かいじょ！');
+      for (const line of brainVoices(q)) expect(voiceIds(line), line).toBeTruthy();
+    }
+    expect(tasks).toEqual(new Set(['1:place', '2:place', '2:heard', '3:order']));
+  });
+  it('accepts lit panels in any order, or only in the flashed order for じゅんばん', () => {
+    const place = { ...createMemory(1, seeded(2)), lit: [1, 3] };
+    expect(memoryTap(place, [], 3)).toBe(true);
+    expect(memoryTap(place, [3], 1)).toBe(true);
+    expect(memoryTap(place, [3], 3)).toBe(false);
+    expect(memoryTap(place, [], 0)).toBe(false);
+    const order = { ...createMemory(3, seeded(2)), lit: [6, 1, 5] };
+    expect(memoryTap(order, [], 1)).toBe(false);
+    expect(memoryTap(order, [], 6)).toBe(true);
+    expect(memoryTap(order, [6], 1)).toBe(true);
+    expect(memoryTap(order, [6, 1], 5)).toBe(true);
+  });
+  it('is a full charge only when solved first try without 🔊 showing it again', () => {
+    const q = createMemory(1, seeded(5));
+    expect(answerEnergy(q, true, 9000, 0)).toBe(4);
+    expect(answerEnergy(q, true, 900, 1)).toBe(2);
+    expect(answerEnergy(q, false, 900, 0)).toBe(1);
+  });
+});
+
 describe('ひらめき in missions', () => {
   const brainOf = (qs: Question[]) => qs.filter(isBrain);
+  const scanKinds = brainMenu.scan.kinds as string[];
   it('mixes one ひらめき into every patrol and a boss scan as the fifth question', () => {
     const save = newSave();
-    for (let plays = 0; plays < 12; plays++) for (let line = 0; line < 4; line++) {
+    for (let plays = 0; plays < 18; plays++) for (let line = 0; line < 4; line++) {
       const rng = seeded(plays * 7 + line);
       const patrol = createMission('patrol', save, plays, rng, line);
       expect(brainOf(patrol)).toHaveLength(1);
@@ -114,21 +287,54 @@ describe('ひらめき in missions', () => {
       expect(scan.voice).toMatch(/^ボス かいせき！ /);
       expect(voiceIds(scan.voice)).toBeTruthy();
     }
-    // Over a run of patrols both games come up.
-    const kinds = new Set(Array.from({ length: 6 }, (_, plays) => brainOf(createMission('patrol', save, plays, seeded(plays)))[0].kind));
-    expect(kinds).toEqual(new Set(brainKinds));
   });
-  it('ひらめき modes give four distinct questions of the chosen games', () => {
+  it('rotates all six games through patrols, with メモリー about one patrol in four or five', () => {
     const save = newSave();
-    for (let plays = 0; plays < 6; plays++) {
+    const kinds = Array.from({ length: 9 }, (_, plays) => brainOf(createMission('patrol', save, plays, () => 0.9))[0].kind);
+    expect(kinds).toEqual(patrolCycle);
+    expect(new Set(kinds)).toEqual(new Set(brainKinds));
+    const many = Array.from({ length: 180 }, (_, plays) => brainOf(createMission('patrol', save, plays, seeded(plays)))[0].kind);
+    const share = (pick: (kind: string) => boolean) => many.filter(pick).length / many.length;
+    expect(share(kind => kind === 'memory')).toBeGreaterThan(0.12);
+    expect(share(kind => kind === 'memory')).toBeLessThan(0.3);
+    expect(share(kind => scanKinds.includes(kind))).toBeGreaterThan(0.25);
+    expect(share(kind => kind === 'shape')).toBeGreaterThan(0.12);
+    expect(share(kind => kind === 'pattern')).toBeGreaterThan(0.12);
+  });
+  it('ひらめき中心 patrols are かず, もじ and two different ひらめき games on every line', () => {
+    const save = { ...newSave(), focus: 'brain' as const };
+    for (let plays = 0; plays < 18; plays++) for (let line = 0; line < 4; line++) {
+      const patrol = createMission('patrol', save, plays, seeded(plays * 3 + line), line);
+      expect(patrol).toHaveLength(4);
+      const sparks = brainOf(patrol);
+      expect(sparks).toHaveLength(2);
+      expect(sparks[0].kind).not.toBe(sparks[1].kind);
+      expect(patrol.filter(q => ['count', 'pods', 'load', 'complement', 'teens'].includes(q.kind))).toHaveLength(1);
+      expect(patrol.filter(q => ['read', 'word', 'trace'].includes(q.kind))).toHaveLength(1);
+      const boss = createMission('patrol', save, plays, seeded(plays), line, true);
+      expect(brainOf(boss)).toHaveLength(3);
+      expect(new Set(brainOf(boss).map(q => q.kind)).size).toBe(3);
+    }
+  });
+  it('ひらめき おまかせ plays the four games once each; 📡 スキャン mixes its three; single games stay single', () => {
+    const save = newSave();
+    for (let plays = 0; plays < 8; plays++) {
       const mix = createMission('brain', save, plays, seeded(plays));
       expect(mix.every(isBrain)).toBe(true);
-      expect(new Set(mix.map(q => q.kind))).toEqual(new Set(brainKinds));
+      const kinds = mix.map(q => q.kind);
+      expect(kinds.filter(kind => kind === 'shape')).toHaveLength(1);
+      expect(kinds.filter(kind => kind === 'pattern')).toHaveLength(1);
+      expect(kinds.filter(kind => kind === 'memory')).toHaveLength(1);
+      expect(kinds.filter(kind => scanKinds.includes(kind))).toHaveLength(1);
+      const scan = createMission('scan', save, plays, seeded(plays + 9));
+      expect(scan).toHaveLength(4);
+      expect(new Set(scan.map(q => q.kind))).toEqual(new Set(scanKinds));
       for (const kind of brainKinds) {
         const only = createMission(kind, save, plays, seeded(plays + 50), 1);
         expect(only).toHaveLength(4);
         expect(only.every(q => q.kind === kind)).toBe(true);
-        expect(new Set(only.filter(isBrain).map(q => JSON.stringify([q.kind === 'shape' ? q.target : q.sequence, q.options]))).size).toBe(4);
+        if (kind === 'shape' || kind === 'pattern')
+          expect(new Set(only.map(q => JSON.stringify([q.kind === 'shape' ? q.target : q.kind === 'pattern' ? q.sequence : '', (q as { options: string[] }).options]))).size).toBe(4);
       }
     }
   });
@@ -139,28 +345,49 @@ describe('ひらめき in missions', () => {
     expect(brainMaxLevel('shape', { 'shape:2': 2 }, 1)).toBe(3);
     expect(brainMaxLevel('pattern', { 'shape:2': 2 }, 1)).toBe(2);
     expect(brainMaxLevel('pattern', {}, 3)).toBe(3);
+    expect(brainMaxLevel('memory', { 'memory:1': 2 }, 0)).toBe(2);
+    expect(brainMaxLevel('order', { 'compare:1': 2 }, 0)).toBe(1);
     const first = createMission('shape', newSave(), 0, seeded(1), 0);
     expect(first.every(q => isBrain(q) && q.level === 1)).toBe(true);
     const later = createMission('shape', { ...newSave(), brain: { 'shape:1': 2, 'shape:2': 2 } }, 5, seeded(3), 0);
     expect(later.some(q => isBrain(q) && q.level === 3)).toBe(true);
+    // みぎ only comes once なんばんめ Lv2 is mastered (or on the うちゅう line).
+    const early = Array.from({ length: 40 }, (_, plays) => createMission('order', newSave(), plays, seeded(plays), 1)).flat();
+    expect(early.some(q => q.kind === 'order' && q.from === 'right')).toBe(false);
   });
-  it('rotates games and favours the less practised one', () => {
-    expect(pickBrain({}, 0, () => 0.9)).toBe(brainKinds[0]);
-    expect(pickBrain({}, 1, () => 0.9)).toBe(brainKinds[1]);
+  it('rotates games and favours the less practised quick one', () => {
+    expect(pickBrain({}, 0, () => 0.9)).toBe(patrolCycle[0]);
+    expect(pickBrain({}, 1, () => 0.9)).toBe(patrolCycle[1]);
     expect(pickBrain({ 'shape:1': 2, 'shape:2': 2 }, 0, () => 0.1)).toBe('pattern');
-    expect(pickBrain({}, 0, () => 0.9, ['shape'])).toBe('pattern');
+    expect(pickBrain({ 'shape:1': 2, 'pattern:1': 2, 'compare:1': 2, 'order:1': 2, 'odd:1': 2 }, 0, () => 0.1)).not.toBe('memory');
+    expect(pickBrain({}, 0, () => 0.9, ['shape'])).toBe('compare');
   });
   it('a first-try ひらめき answer is a full charge', () => {
-    const q = createShape(1, seeded(4));
-    expect(answerEnergy(q, true, 9000)).toBe(4);
-    expect(answerEnergy(q, false, 100)).toBe(1);
+    for (const q of [createShape(1, seeded(4)), createCompare(1, seeded(4)), createOrder(2, seeded(4)), createOdd(3, seeded(4))]) {
+      expect(answerEnergy(q, true, 9000)).toBe(4);
+      expect(answerEnergy(q, false, 100)).toBe(1);
+    }
   });
-  it('old saves load with an empty ひらめき map', () => {
-    const { brain, ...legacy } = newSave();
+  it('old saves load with an empty ひらめき map and stats; ひらめき中心 and stats are kept', () => {
+    const { brain, brainStats, ...legacy } = newSave();
     expect(brain).toEqual({});
+    expect(brainStats).toEqual({});
     const loaded = readSave({ getItem: key => key === 'mojikazu-kaiser:4' ? JSON.stringify(legacy) : null });
     expect(loaded.brain).toEqual({});
-    const kept = readSave({ getItem: key => key === 'mojikazu-kaiser:4' ? JSON.stringify({ ...legacy, brain: { 'shape:1': 2 } }) : null });
+    expect(loaded.brainStats).toEqual({});
+    expect(loaded.focus).toBe('patrol');
+    const kept = readSave({ getItem: key => key === 'mojikazu-kaiser:4' ? JSON.stringify({ ...legacy, focus: 'brain',
+      brain: { 'shape:1': 2 }, brainStats: { memory: { seen: 3, first: 9 }, odd: { seen: 2, first: 1 }, bogus: { seen: 1, first: 1 } } }) : null });
     expect(kept.brain).toEqual({ 'shape:1': 2 });
+    expect(kept.focus).toBe('brain');
+    expect(kept.brainStats).toEqual({ memory: { seen: 3, first: 3 }, odd: { seen: 2, first: 1 } });
+    expect(readSave({ getItem: () => JSON.stringify({ ...legacy, focus: 'nope' }) }).focus).toBe('patrol');
+  });
+  it('counts every ひらめき answer and first tries per game', () => {
+    let save = newSave();
+    save = recordBrain(save, 'memory', true);
+    save = recordBrain(save, 'memory', false);
+    save = recordBrain(save, 'compare', true);
+    expect(save.brainStats).toEqual({ memory: { seen: 2, first: 1 }, compare: { seen: 1, first: 1 } });
   });
 });

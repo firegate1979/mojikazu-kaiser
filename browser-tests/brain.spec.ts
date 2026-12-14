@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { newSave, saveKey } from '../src/game/save';
 import { voiceManifest } from '../src/audio/voiceManifest';
 import { splitSpeech } from '../src/audio/voiceText';
-import { verifyLayout } from './layout';
+import { isBrainKind, solveBrain, verifyLayout } from './layout';
 
 // 3D v6.4: the 6-button home, 🔷 かたち / 🚄 パターン with hints and neural voice,
 // and the 30-second one-kaiju reward battle.
@@ -72,13 +72,13 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
     expect(b.height).toBeGreaterThanOrEqual(47);
     expect(b.bottom).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   }
-  await expect(page.locator('.version')).toHaveText('3D v6.4');
+  await expect(page.locator('.version')).toHaveText('3D v6.5');
   await shot('home');
 
   await press(page.locator('.brain-link'));
   await verifyLayout(page, 'brain');
   await recorded('ひらめきラボ！ すきな あそびを えらぼう！');
-  await expect(screen(page, 'brain').locator('.tap')).toHaveText(['🎲 おまかせ', '🔷かたち', '🚄パターン']);
+  await expect(screen(page, 'brain').locator('.tap')).toHaveText(['🎲 おまかせ', '🔷かたち', '🚄パターン', '📡スキャン', '⚡メモリー']);
   await shot('brain-menu');
 
   // 🔷 かたち: wrong twice (hint, then the answer glows), then the 3D combo breaks a barrier.
@@ -155,8 +155,8 @@ test('v6.4 patrol mixes ひらめき, then a 30-second battle: special at 7 s, r
     await expect(q).toBeVisible();
     const kind = (await q.getAttribute('data-screen'))!;
     kinds.push(kind);
-    if (kind === 'shape' || kind === 'pattern') {
-      await press(q.locator('.choice:has([data-correct])').and(q.locator('.choice:enabled')));
+    if (isBrainKind(kind)) {
+      await solveBrain(q);
     } else {
       const value = kind === 'word' ? await q.locator('.word-display').getAttribute('aria-label')
         : kind === 'read' ? await q.locator('.letter-display strong').textContent()
@@ -169,7 +169,7 @@ test('v6.4 patrol mixes ひらめき, then a 30-second battle: special at 7 s, r
     }
     await expect(page.getByLabel(`バリア のこり ${3 - i}まい`)).toBeVisible({ timeout: 8000 });
   }
-  expect(kinds.filter((k) => k === 'shape' || k === 'pattern')).toHaveLength(1);
+  expect(kinds.filter(isBrainKind)).toHaveLength(1);
   await press(page.locator('.beam-trigger'));
   await expect(screen(page, 'theater')).toBeVisible({ timeout: 10000 });
   await press(page.locator('.movie-skip .tap'));

@@ -1,0 +1,204 @@
+/* 📡 スキャンレーダー and ⚡ ひかりメモリー (3D v6.5). */
+
+/* ひらめき lab: おまかせ + four games (2 × 2). */
+.tap.green { background:linear-gradient(165deg,#178a6c,#0e4f4a); border-color:#5ff0c0; border-bottom-color:#0e5b47 }
+.tap.gold-lite { background:linear-gradient(165deg,#a77a12,#5e3f0b); border-color:#ffd54a; border-bottom-color:#6b4a06 }
+
+/* Shared: a compact radar screen above the answers. */
+.scan-stage { min-height:clamp(54px,11dvh,120px); padding:4px 8px }
+.scan-stage::before { content:""; position:absolute; inset:0; pointer-events:none;
+  background:repeating-radial-gradient(circle at 50% 120%,transparent 0 22px,#4dffc31f 23px 24px) }
+.radar-sweep { position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(90deg,transparent,#4dffc340 45%,#4dffc3aa 50%,transparent 52%); transform:translateX(-100%) }
+.app:not([data-reduced]) .radar-sweep { animation:radar 2.2s linear infinite }
+@keyframes radar { to { transform:translateX(100%) } }
+.scan-cue { display:flex; align-items:center; gap:clamp(6px,2vmin,14px); position:relative; z-index:1 }
+.scan-subject { font-size:clamp(30px,7vmin,56px); line-height:1; filter:drop-shadow(0 2px 4px #0009) }
+.scan-arrow-cue { font:900 clamp(30px,7vmin,54px)/1 system-ui; color:#ffd54a; text-shadow:0 0 12px #ffb400 }
+.scan-nth { display:grid; place-items:center; width:clamp(40px,9vmin,64px); height:clamp(40px,9vmin,64px); border-radius:50%;
+  font:900 clamp(26px,6vmin,44px)/1 system-ui; color:#0b1d42; background:#ffd54a; box-shadow:0 0 14px #ffd54a99 }
+.lock-on { position:absolute; right:8px; top:50%; translate:0 -50%; font-size:clamp(28px,7vmin,48px); z-index:1 }
+.app:not([data-reduced]) .lock-on { animation:lock .5s cubic-bezier(.2,1.6,.4,1) both }
+@keyframes lock { from { transform:scale(2.4); opacity:0 } }
+.scan-stage[data-solved] { border-color:#4dffc3; box-shadow:0 0 16px #4dffc366 }
+
+.scan-choices { display:grid; gap:clamp(6px,1.4vmin,10px); width:100% }
+.scan-choices .choice { min-height:clamp(56px,10dvh,104px); padding:4px; position:relative; overflow:hidden }
+.scan-option { box-sizing:border-box; display:flex; align-items:center; justify-content:center; width:100%; height:100%; pointer-events:none }
+.scan-choices .choice.tried { filter:grayscale(1); opacity:.55 }
+.scan-choices .choice.glow { border-color:#ffd54a; box-shadow:0 0 0 4px #ffd54a88,0 0 22px #ffd54a }
+.app:not([data-reduced]) .scan-choices .choice.glow { animation:signal .5s alternate infinite }
+
+/* くらべる ①: trains in rows, left ends lined up (Lv3: not lined up until the hint). */
+.scan-choices.rows { grid-template-columns:minmax(0,1fr) }
+.scan-choices.rows .choice { min-height:clamp(48px,8.5dvh,84px) }
+.scan-choices.rows .scan-option { justify-content:flex-start; padding-left:6px }
+.scan-train { --u:clamp(26px,min(11vw,7dvh),48px); display:flex; gap:2px; margin-left:calc(var(--offset) * (var(--u) + 2px)); transition:margin-left .9s ease-in-out }
+.scan-train i { width:var(--u); height:calc(var(--u) * .78); border-radius:5px; background:linear-gradient(#5aa2ff,#2f6fe4);
+  box-shadow:inset 0 -4px 0 #0004; position:relative }
+.scan-train i::before { content:""; position:absolute; left:20%; right:20%; top:22%; height:28%; border-radius:3px; background:#d9ecff }
+.scan-train i.nose { border-radius:calc(var(--u) * .5) 5px 5px calc(var(--u) * .2); background:linear-gradient(#f4f7ff,#bcd3ff) }
+.scan-train i.nose::before { background:#1d4fa8; left:12%; right:48% }
+.scan-choices.rows[data-aligned] .scan-option { box-shadow:inset 3px 0 0 #ffd54a }
+
+/* くらべる ②: towers stand on one ground line; ③: kaiju of different sizes. */
+.scan-choices.cols { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.scan-choices.cols .choice { min-height:clamp(96px,19dvh,170px) }
+.scan-choices.cols .scan-option { align-items:flex-end }
+.scan-tower { --f:clamp(13px,min(3.4dvh,5vw),28px); display:flex; flex-direction:column-reverse; gap:2px; width:52% }
+.scan-tower i { height:var(--f); border-radius:3px; background:repeating-linear-gradient(90deg,#9fc4ff 0 22%,#3a6fc4 22% 33%); box-shadow:inset 0 -2px 0 #0004 }
+.scan-tower i:last-child { border-radius:8px 8px 3px 3px }
+.scan-tower.tops i:last-child { background:#ffd54a; box-shadow:0 0 12px #ffd54a }
+.scan-kaiju { font-size:calc(clamp(40px,min(10.5dvh,16vw),96px) * var(--scale)); line-height:1 }
+.app:not([data-reduced]) .scan-choices .wobble .scan-kaiju { animation:wobble .5s ease-in-out 3 }
+@keyframes wobble { 50% { transform:scale(1.12) } }
+
+/* くらべる ④: the seesaw. The heavy side is down; riders sit on the beam and tilt with it. */
+.seesaw-stage { min-height:0 }
+.seesaw { --r:clamp(28px,min(7dvh,9vw),52px); position:relative; width:min(100%,calc(var(--r) * 5.6)); height:calc(var(--r) * 2.6 + 12px) }
+.seesaw-beam { position:absolute; left:4%; right:4%; top:calc(var(--r) * 1.5 + 6px); height:8px; border-radius:5px; background:#c9d6ee; transform-origin:50% 50% }
+[data-heavy=left] .seesaw-beam { transform:rotate(-9deg) }
+[data-heavy=right] .seesaw-beam { transform:rotate(9deg) }
+.rider { position:absolute; bottom:6px; font-size:var(--r); line-height:1 }
+.rider-0 { left:0 } .rider-1 { right:0 }
+[data-heavy=left] .rider { transform:rotate(9deg) } [data-heavy=right] .rider { transform:rotate(-9deg) }
+.seesaw-pivot { position:absolute; left:50%; top:calc(var(--r) * 1.5 + 10px); translate:-50% 0; border:solid transparent; border-width:0 14px calc(var(--r) * .8); border-bottom-color:#8aa0c8 }
+.seesaw-down { position:absolute; top:calc(var(--r) * 1.9 + 12px); font:900 calc(var(--r) * .55)/1 system-ui; color:#ffd54a; text-shadow:0 0 10px #ffb400 }
+.seesaw-down.down-left { left:12% } .seesaw-down.down-right { right:12% }
+.app:not([data-reduced]) .seesaw.bounce .seesaw-beam { animation:seesaw 1.2s ease-in-out 2 }
+@keyframes seesaw { 30% { transform:rotate(0) } }
+.scan-choices.two { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.scan-emoji { font-size:clamp(34px,min(8dvh,12vw),64px); line-height:1 }
+
+/* なんばんめ: a train with a ▶ nose, a stack of crates, or Kaiser in the row. */
+.scan-choices.train { grid-template-columns:repeat(var(--cars),minmax(0,1fr)); gap:4px; align-items:end }
+.scan-choices.train .choice { border-radius:12px }
+.scan-choices.train .choice.loco { border-color:#fff }
+.facing-right .choice.loco { border-radius:12px 40px 12px 12px }
+.facing-left .choice.loco { border-radius:40px 12px 12px 12px }
+.scan-car { font-size:clamp(28px,min(7dvh,10vw),52px); line-height:1 }
+.scan-choices .nose-mark { position:absolute; top:50%; translate:0 -50%; font:900 clamp(15px,3dvh,22px)/1 system-ui; color:#ffd54a; text-shadow:0 0 8px #ffb400 }
+.facing-right .nose-mark { right:3px } .facing-left .nose-mark { left:3px }
+.facing-right .choice.loco .scan-option { padding-right:14% }
+.facing-left .choice.loco .scan-option { padding-left:14% }
+.choice.loco .scan-car { scale:.84 }
+.scan-choices.stack { grid-template-columns:minmax(0,1fr); gap:3px; justify-self:center; width:min(100%,260px) }
+.scan-choices.stack .choice { min-height:clamp(48px,8dvh,72px); border-radius:8px }
+.scan-crate { font-size:clamp(26px,min(6dvh,9vw),44px); line-height:1 }
+.count-badge { position:absolute; left:4px; top:3px; display:grid; place-items:center; width:clamp(22px,4.4dvh,32px); height:clamp(22px,4.4dvh,32px);
+  border-radius:50%; background:#ffd54a; color:#0b1d42; font:900 clamp(14px,3dvh,20px)/1 system-ui; font-style:normal; box-shadow:0 0 10px #ffd54a }
+.app:not([data-reduced]) .count-badge { animation:count .35s ease-out both }
+@keyframes count { from { opacity:0; transform:scale(2.2) } }
+.scan-choices .choice.counted { border-color:#ffd54a }
+.scan-kaiser { display:grid; place-items:center; position:relative; min-height:clamp(56px,10dvh,104px); border-radius:14px;
+  background:radial-gradient(circle at 50% 40%,#2a4f8f,#0b1d42); border:2px solid #7ff3ff }
+.kaiser-body { font-size:clamp(30px,min(7dvh,10vw),54px); line-height:1 }
+.kaiser-hand { position:absolute; right:-2px; top:50%; translate:0 -50%; font-size:clamp(18px,4dvh,28px); line-height:1;
+  border-radius:50%; background:#e5484d; box-shadow:0 0 12px #ff5a5f; padding:2px }
+.kaiser-point { position:absolute; right:-10px; bottom:2px; font-size:clamp(16px,3.4dvh,24px); color:#ffd54a; z-index:2 }
+.app:not([data-reduced]) .scan-kaiser.cue { animation:signal .5s alternate 6 }
+
+/* なかまはずれ: four cards. */
+.scan-choices.odd { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.scan-tile { display:grid; place-items:center; width:clamp(40px,min(8.5dvh,15vw),72px); aspect-ratio:1; border-radius:12px; color:#fff;
+  font:900 clamp(22px,min(5dvh,8vw),40px)/1 system-ui; box-shadow:inset 0 -4px 0 #0004; text-shadow:0 1px 2px #0007 }
+.scan-tile.c-red { background:#e5484d } .scan-tile.c-blue { background:#2f6fe4 }
+.scan-tile.c-yellow { background:#f0b400; color:#3a2a00; text-shadow:none } .scan-tile.c-purple { background:#8b4fe0 }
+.scan-arrow { width:clamp(40px,min(8.5dvh,15vw),70px); height:clamp(40px,min(8.5dvh,15vw),70px) }
+.scan-arrow path { fill:#4dc3ff; stroke:#fff; stroke-width:4; stroke-linejoin:round }
+.app:not([data-reduced]) .family-hop .brain-option { animation:hop .5s ease-out 3 }
+.app[data-reduced] .family-hop { border-color:#4dffc3 }
+
+/* ⚡ メモリー. */
+.memory-stage { min-height:clamp(54px,10dvh,110px); gap:14px }
+.memory-barrier { font-size:clamp(28px,6dvh,50px) }
+.memory-signal { font-size:clamp(26px,6dvh,46px) }
+.memory-dots { display:flex; gap:6px }
+.memory-dots i { width:14px; height:14px; border-radius:50%; border:2px solid #7ff3ff; background:#0a1838 }
+.memory-dots i[data-on] { background:#4dffc3; box-shadow:0 0 8px #4dffc3 }
+.memory-grid { display:grid; gap:clamp(5px,1.2vmin,10px); justify-self:center; width:100% }
+.memory-grid.g4 { grid-template-columns:repeat(2,minmax(0,1fr)); max-width:min(100%,340px) }
+.memory-grid.g9 { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:min(100%,330px) }
+.memory-panel { min-height:clamp(52px,10dvh,92px); padding:0; border-radius:16px; background:#0b1d42; border-color:#2c5a9b; position:relative }
+.memory-grid.g9 .memory-panel { min-height:clamp(48px,8.4dvh,84px) }
+.memory-face { display:grid; place-items:center; width:100%; height:100%; pointer-events:none; font:900 clamp(22px,5dvh,36px)/1 system-ui; color:#fff }
+.memory-panel.lit { background:radial-gradient(circle,#fff 0%,#7ff 35%,#2a9df4 100%); border-color:#fff; box-shadow:0 0 22px #7ff }
+.memory-panel.got { background:radial-gradient(circle,#d9fff2,#4dffc3 60%,#159a76); border-color:#4dffc3; color:#0b3b2c }
+.memory-panel.got .memory-face { color:#0b3b2c }
+.memory-panel.glow { border-color:#ffd54a; box-shadow:0 0 0 4px #ffd54a88,0 0 22px #ffd54a }
+.app:not([data-reduced]) .memory-panel.glow { animation:signal .5s alternate infinite }
+.app:not([data-reduced]) .memory-panel.bad { animation:shake .4s }
+.memory-panel.bad { background:#4a2030 }
+.memory-panel:disabled, .memory-panel[data-disabled] { opacity:1 }
+.memory-panel.c-red { background:#e5484d } .memory-panel.c-blue { background:#2f6fe4 }
+.memory-panel.c-yellow { background:#f0b400 } .memory-panel.c-yellow .memory-face { color:#3a2a00 }
+.memory-panel.c-purple { background:#8b4fe0 }
+.memory-panel[class*=c-].got { box-shadow:0 0 0 4px #4dffc3,0 0 18px #4dffc3 }
+.memory-grid:not([data-ready]) .memory-panel:not(.lit):not(.got) { filter:brightness(.8) }
+@keyframes shake { 25% { transform:translateX(-5px) } 75% { transform:translateX(5px) } }
+
+/* Portrait: answers get the room; the radar stays a strip. */
+@media (orientation:portrait) and (max-height:700px) {
+  .scan-stage, .memory-stage { min-height:clamp(48px,9dvh,80px) }
+  .scan-mission .question-bar { min-height:40px; padding-block:4px }
+}
+
+/* Landscape: answers on the right. */
+@media (orientation:landscape) {
+  .scan-mission .mission-controls { align-self:center; align-content:center; justify-self:stretch; width:100% }
+  .scan-choices .choice { min-height:clamp(52px,17dvh,120px) }
+  .scan-choices.rows .choice { min-height:clamp(48px,15dvh,96px) }
+  .scan-choices.cols .choice { min-height:clamp(92px,38dvh,220px) }
+  .scan-choices.stack .choice { min-height:clamp(47px,13dvh,84px) }
+  .scan-kaiser { min-height:clamp(52px,17dvh,120px) }
+  .scan-train { --u:clamp(22px,min(4.6vw,9dvh),50px) }
+  .scan-tower { --f:clamp(12px,5.6dvh,32px) }
+  .scan-kaiju { font-size:calc(clamp(40px,min(22dvh,9vw),110px) * var(--scale)) }
+  .scan-car, .kaiser-body { font-size:clamp(26px,min(10dvh,5vw),56px) }
+  .memory-panel { min-height:clamp(50px,18dvh,110px) }
+  .memory-grid.g9 .memory-panel { min-height:clamp(47px,14dvh,96px) }
+  .memory-grid.g4 { max-width:min(100%,420px) }
+  .memory-grid.g9 { max-width:min(100%,400px) }
+}
+/* Short landscape (phones): the battle view sits over the left column, the answers take the whole right column. */
+@media (orientation:landscape) and (max-height:500px) {
+  .battle-mission:has(.scan-mission) { align-content:start; height:100% }
+  .battle-mission:has(.scan-mission) > .battle-hud { position:absolute; left:0; top:0; width:calc((100% - var(--column-gap)) / 2) }
+  .scan-mission { height:100%; align-content:stretch }
+  .scan-mission .mission-body { grid-template-areas:"battle controls" "visual controls" "tools controls";
+    grid-template-rows:var(--battle-height) minmax(0,1fr) auto; height:100%; align-items:stretch }
+  .scan-mission .mission-body::before { content:""; grid-area:battle }
+  .scan-mission .mission-main { align-content:center }
+  .scan-mission .mission-tools { align-self:end }
+  .scan-mission .mission-tools .tap { min-height:48px }
+  .scan-stage, .memory-stage { min-height:0; padding-block:2px }
+  .scan-choices, .memory-grid { gap:4px }
+  .scan-choices.stack { gap:2px }
+  .scan-choices.stack .choice, .memory-grid.g9 .memory-panel { min-height:47px; padding-block:0 }
+  .scan-choices.rows .choice { min-height:48px; padding-block:0 }
+  .scan-choices.cols .choice { min-height:clamp(92px,50dvh,180px) }
+}
+
+/* おうちのひと: five-area radar and bars. */
+.balance-body { display:grid; gap:10px; align-items:center }
+.balance-radar { width:min(100%,300px); height:auto; justify-self:center; display:block }
+.radar-ring { fill:none; stroke:#35588c; stroke-width:1 }
+.radar-ring:last-of-type { stroke:#5c84c4 }
+.radar-axis { stroke:#35588c; stroke-width:1 }
+.radar-shape { fill:#4dffc340; stroke:#4dffc3; stroke-width:2.5; stroke-linejoin:round }
+.radar-dot { fill:#4dffc3 }
+.radar-label { font-size:12px; font-weight:800; fill:#dbe8ff }
+.balance-bars { display:grid; gap:4px; min-width:0 }
+.balance-bars h3 { margin:6px 0 2px }
+.balance-bar { display:grid; grid-template-columns:minmax(0,8.5em) minmax(40px,1fr) 3.2em minmax(0,3.6em); align-items:center; gap:6px; font-size:13px; min-width:0 }
+.balance-bar span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.balance-bar meter { width:100%; height:12px }
+.balance-bar b { text-align:right }
+.balance-bar small { color:var(--muted); font-size:11px; white-space:nowrap }
+@media (min-width:640px) { .balance-body { grid-template-columns:minmax(240px,300px) minmax(0,1fr) } }
+.brain-map { margin-top:13px }
+.brain-map h3 { margin-bottom:7px }
+.brain-map > div { display:flex; flex-wrap:wrap; gap:6px }
+.brain-map span { display:grid; place-items:center; min-height:43px; padding:3px 8px; font-weight:800; color:#f1f5ff; background:#1b2d4a; border:1px solid #42608c; border-radius:7px }
+.brain-map small { font-size:10px }
+.radar-value { fill:#4dffc3 }

@@ -1,5 +1,5 @@
 import { dayKey, isStage, type StageId } from './stages';
-import { kana, starterKana, type Profile } from '../learning/curriculum';
+import { brainKinds, kana, starterKana, type BrainKind, type Profile } from '../learning/curriculum';
 import { cards, type Station } from './routes';
 export { cards } from './routes';
 import { drawCapsule, type PartStars, type SetPity } from './gacha';
@@ -12,6 +12,8 @@ export type Save = Profile & {
   seenStages: StageId[];
   rival?: boolean; distance: number; collected: number[]; tests: number; totalTests: number;
   quick: Record<string, { seen: number; fast: number }>;
+  /** ひらめき questions answered and answered on the first try, per game. */
+  brainStats: Partial<Record<BrainKind, BrainStat>>;
   sound: boolean; voice: boolean; bgmOn: boolean; seOn: boolean; bgm: number; se: number;
   playSettingsVersion: 2;
   limit: 0 | 3 | 5 | 10; day: string; stamps: number; todayRuns: number; plays: number;
@@ -19,7 +21,9 @@ export type Save = Profile & {
   energy: number; capsuleGauge: number; duplicateStreak: number;
   stars: Record<string, PartStars>; reducedFx: boolean; owned: string[]; robot: Robot; cardCount: number;
 };
+export type BrainStat = { seen: number; first: number };
 export const saveKey = 'mojikazu-kaiser:4';
+const focuses: Profile['focus'][] = ['patrol', 'numbers', 'read', 'trace', 'brain'];
 export const phase3SaveKey = 'mojikazu-kaiser:3';
 export const phase2SaveKey = 'mojikazu-kaiser:2';
 export const legacySaveKey = 'mojikazu-kaiser:1';
@@ -32,7 +36,7 @@ const nonnegativeInt = (n?: number) => Number.isFinite(n) ? Math.max(0, Math.flo
 export { dayKey } from './stages';
 export function newSave(): Save {
   return {
-    seenStages: [], distance: 0, collected: [0], tests: 0, totalTests: 0, quick: {},
+    seenStages: [], distance: 0, collected: [0], tests: 0, totalTests: 0, quick: {}, brainStats: {},
     name: '', known: [...starterKana], focus: 'patrol', numbers: {}, read: {}, trace: {}, brain: {},
     sound: true, voice: true, bgmOn: true, seOn: true, bgm: 0.6, se: 0.8, playSettingsVersion: 2, limit: 0, day: dayKey(), stamps: 0, todayRuns: 0,
     eyeBreak: true, stampDays: 0, setPity: {}, plays: 0, energy: 0, capsuleGauge: 0, duplicateStreak: 0, stars: {}, reducedFx: false, owned: [...initialOwned], robot: { ...initialRobot }, cardCount: 1,
@@ -76,6 +80,13 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save
       limit: (value.playSettingsVersion === 1 || value.playSettingsVersion === 2) && (limit === 3 || limit === 5 || limit === 10) ? limit : 0,
       todayRuns: nonnegativeInt(value.todayRuns),
       distance: nonnegativeInt(value.distance), quick: value.quick ?? {},
+      focus: focuses.includes(value.focus as Profile['focus']) ? value.focus! : defaults.focus,
+      brainStats: Object.fromEntries(brainKinds.flatMap(kind => {
+        const stat = value.brainStats?.[kind];
+        if (!stat) return [];
+        const seen = nonnegativeInt(stat.seen);
+        return [[kind, { seen, first: Math.min(seen, nonnegativeInt(stat.first)) }]];
+      })),
       collected, cardCount: collected.length,
       capsuleGauge: current ? nonnegativeInt(value.capsuleGauge) : nonnegativeInt(value.energy) % 8,
       eyeBreak: value.eyeBreak !== false,
@@ -89,6 +100,11 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save
   } catch {
     return newSave();
   }
+}
+/** Counts one answered ひらめき question (first = solved without a wrong tap). */
+export function recordBrain(save: Save, kind: BrainKind, first: boolean): Save {
+  const stat = save.brainStats[kind] ?? { seen: 0, first: 0 };
+  return { ...save, brainStats: { ...save.brainStats, [kind]: { seen: stat.seen + 1, first: stat.first + Number(first) } } };
 }
 export function persist(save: Save, storage: Pick<Storage, 'setItem'> = localStorage) {
   try { storage.setItem(saveKey, JSON.stringify(save)); } catch { /* Play remains available in memory. */ }

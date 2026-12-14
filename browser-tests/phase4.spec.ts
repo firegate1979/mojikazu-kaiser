@@ -47,6 +47,17 @@ async function start(page: Page, distance: number) {
 
   await step(page, 100);
 }
+const brainKinds = ['shape', 'pattern', 'compare', 'order', 'odd', 'memory'];
+// The right answer of a ひらめき question; ⚡ メモリー first plays its flash on the paused clock.
+async function solveBrain(page: Page, q: Locator) {
+  if (await q.getAttribute('data-screen') === 'memory') {
+    for (let t = 0; t < 15000 && await q.getAttribute('data-phase') !== 'input'; t += 500) await step(page, 500);
+    for (const n of [1, 2, 3]) {
+      const panel = q.locator(`.memory-panel:has([data-order="${n}"])`);
+      if (await panel.count()) await press(panel);
+    }
+  } else await press(q.locator('.choice:has([data-correct])'));
+}
 async function step(page: Page, ms: number) {
   await page.clock.fastForward(ms);
   await page.clock.fastForward(40);
@@ -88,7 +99,7 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
     if (m.text().includes('3D renderer restart') || m.type() === 'error') errors.push(m.text());
   });
   await start(page, 49);
-  await expect(page.locator('.version')).toHaveText('3D v6.4');
+  await expect(page.locator('.version')).toHaveText('3D v6.5');
   const click = (selector: string) => press(page.locator(selector));
   await click('.map-link');
   await click('.route-map > .gold');
@@ -116,8 +127,8 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
     const kind = (await page.locator('.battle-mission .mission[data-screen]').getAttribute('data-screen'))!;
     kinds.push(kind);
     const q = page.locator('.mission-' + kind);
-    if (kind === 'shape' || kind === 'pattern') {
-      await press(q.locator('.choice:has([data-correct])'));
+    if (brainKinds.includes(kind)) {
+      await solveBrain(page, q);
       await step(page, 70);
       await step(page, 460);
       await expect(gl).toHaveAttribute('data-cue', 'flinch');
@@ -158,8 +169,8 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
   }
   // Line 3 numbers and letters, one ひらめき and the boss scan as the fifth.
   expect(kinds.slice(0, 2)).toEqual(['complement', 'teens']);
-  expect(kinds.filter((k) => k === 'shape' || k === 'pattern')).toHaveLength(2);
-  expect(['shape', 'pattern']).toContain(kinds[4]);
+  expect(kinds.filter((k) => brainKinds.includes(k))).toHaveLength(2);
+  expect(brainKinds).toContain(kinds[4]);
   await layout(page, '.beam-trigger');
   for (let i = 0; i < 5; i++) await click('.beam-trigger');
   await step(page, 1450);

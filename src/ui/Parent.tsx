@@ -1,10 +1,78 @@
 import { useState } from 'react';
 import { withToday, type Save, updateName } from '../game/save';
 import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
+import { brainKinds, type BrainKind } from '../learning/brain';
 
 const focusOptions: Record<Profile['focus'], string> = {
-  patrol: 'ぜんぶおまかせパトロール', numbers: 'かず中心', read: 'もじ読み中心', trace: 'もじ書き中心',
+  patrol: 'ぜんぶおまかせパトロール', numbers: 'かず中心', read: 'もじ読み中心', trace: 'もじ書き中心', brain: 'ひらめき中心',
 };
+const kindNames: Record<BrainKind, string> = {
+  shape: 'かたち', pattern: 'きそく（パターン）', compare: 'くらべる', order: 'なんばんめ', odd: 'なかまはずれ', memory: 'きおく（メモリー）',
+};
+
+type Area = { label: string; mastery: number; first?: number; seen: number };
+const mean = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+const levelsOf = (map: LevelMap, keys: string[]) => keys.map(key => Math.min(2, map[key] ?? 0) / 2);
+const brainKeys = (kinds: BrainKind[]) => kinds.flatMap(kind => [1, 2, 3].map(level => `${kind}:${level}`));
+const numberKeys = Array.from({ length: 11 }, (_, i) => String(i));
+
+/** The five areas of the radar: mastery 0..1 (average of the 0..2 levels) and the first-try rate. */
+export function balance(save: Save): Area[] {
+  const stat = (kinds: BrainKind[]) => {
+    const seen = kinds.reduce((sum, kind) => sum + (save.brainStats[kind]?.seen ?? 0), 0);
+    const first = kinds.reduce((sum, kind) => sum + (save.brainStats[kind]?.first ?? 0), 0);
+    return { seen, first: seen ? first / seen : undefined };
+  };
+  const quick = Object.values(save.quick);
+  const quickSeen = quick.reduce((sum, q) => sum + q.seen, 0);
+  const letterKeys = kana.filter(char => (save.read[char] ?? 0) > 0 || (save.trace[char] ?? 0) > 0 || save.known.includes(char));
+  return [
+    { label: 'かず', mastery: mean(levelsOf(save.numbers, numberKeys)), seen: quickSeen,
+      first: quickSeen ? quick.reduce((sum, q) => sum + q.fast, 0) / quickSeen : undefined },
+    { label: 'もじ', mastery: mean([...levelsOf(save.read, kana), ...levelsOf(save.trace, letterKeys.length ? letterKeys : kana)]), seen: 0 },
+    { label: 'かたち', mastery: mean(levelsOf(save.brain, brainKeys(['shape']))), ...stat(['shape']) },
+    { label: 'きそく', mastery: mean(levelsOf(save.brain, brainKeys(['pattern']))), ...stat(['pattern']) },
+    { label: 'スキャン・きおく', mastery: mean(levelsOf(save.brain, brainKeys(['compare', 'order', 'odd', 'memory']))),
+      ...stat(['compare', 'order', 'odd', 'memory']) },
+  ];
+}
+
+/** Five-axis radar in plain SVG: grid rings at 25/50/75/100%, the child's shape filled. */
+function Radar({ areas }: { areas: Area[] }) {
+  const cx = 150, cy = 122, r = 70;
+  const point = (i: number, v: number) => {
+    const angle = -Math.PI / 2 + (i * 2 * Math.PI) / areas.length;
+    return [cx + r * v * Math.cos(angle), cy + r * v * Math.sin(angle)] as const;
+  };
+  const ring = (v: number) => areas.map((_, i) => point(i, v).join(',')).join(' ');
+  // A small floor so an area just started is still visible as a dot on its axis.
+  const shape = areas.map((a, i) => point(i, Math.max(0.04, a.mastery)).join(',')).join(' ');
+  return <svg className="balance-radar" viewBox="0 0 300 250" role="img"
+    aria-label={'5分野のバランス：' + areas.map(a => `${a.label} ${Math.round(a.mastery * 100)}%`).join('、')}>
+    {[0.25, 0.5, 0.75, 1].map(v => <polygon key={v} points={ring(v)} className="radar-ring"/>)}
+    {areas.map((_, i) => <line key={i} x1={cx} y1={cy} x2={point(i, 1)[0]} y2={point(i, 1)[1]} className="radar-axis"/>)}
+    <polygon points={shape} className="radar-shape"/>
+    {areas.map((a, i) => <circle key={a.label} cx={point(i, Math.max(0.04, a.mastery))[0]} cy={point(i, Math.max(0.04, a.mastery))[1]} r="3.5" className="radar-dot"/>)}
+    {areas.map((a, i) => {
+      const [x, y] = point(i, 1.24);
+      // Long names wrap at '・'; the percentage goes on the last line.
+      const words = a.label.split('・').map((word, k, all) => k < all.length - 1 ? word + '・' : word);
+      const top = y - (words.length * 13) / 2;
+      return <text key={a.label} x={x} y={top} textAnchor={Math.abs(x - cx) < 8 ? 'middle' : x > cx ? 'start' : 'end'} dominantBaseline="middle"
+        className="radar-label">{words.map((word, k) => <tspan key={k} x={x} dy={k ? 13 : 0}>{word}</tspan>)}
+        <tspan x={x} dy="13" className="radar-value">{Math.round(a.mastery * 100)}%</tspan></text>;
+    })}
+  </svg>;
+}
+
+function Bar({ label, value, note }: { label: string; value: number | undefined; note: string }) {
+  return <div className="balance-bar">
+    <span>{label}</span>
+    <meter min={0} max={1} value={value ?? 0} aria-label={label}/>
+    <b>{value === undefined ? '—' : Math.round(value * 100) + '%'}</b>
+    <small>{note}</small>
+  </div>;
+}
 
 function Map({ label, items, levels }: { label: string; items: string[]; levels: LevelMap }) {
   return <section className="level-map">
@@ -21,6 +89,7 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
   const [hint, setHint] = useState(false);
   const [[left, right]] = useState(() => [3 + Math.floor(Math.random() * 5), 4 + Math.floor(Math.random() * 5)]);
   const today = withToday(save);
+  const areas = balance(save);
   if (!open) return <section className="stack parent" data-screen="gate">
     <h1>おうちのひと</h1>
     <form className="panel gate" onSubmit={event => {
@@ -51,6 +120,22 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
         return <span key={n}><b>{n}</b> {seen ? Math.round(100 * fast / seen) + '%' : '—'}
           <progress max={seen || 1} value={fast}/><small>{fast} / {seen}</small></span>;
       })}</div>
+    </div>
+    <div className="panel settings balance" data-balance>
+      <h2>5分野のバランス</h2>
+      <p>定着度（各分野の 0〜2 の平均を 0〜100% に換算）。外に広がるほど身についています。</p>
+      <div className="balance-body">
+        <Radar areas={areas}/>
+        <div className="balance-bars">
+          <h3>定着</h3>
+          {areas.map(a => <Bar key={a.label} label={a.label} value={a.mastery} note=""/>)}
+          <h3>ひらめき 初回正答率</h3>
+          {brainKinds.map(kind => {
+            const stat = save.brainStats[kind] ?? { seen: 0, first: 0 };
+            return <Bar key={kind} label={kindNames[kind]} value={stat.seen ? stat.first / stat.seen : undefined} note={`${stat.first} / ${stat.seen}`}/>;
+          })}
+        </div>
+      </div>
     </div>
     <div className="panel settings">
       <h2>おなまえヒーロー</h2>
@@ -100,6 +185,12 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
       <Map label="数字と数の感覚" items={Array.from({length:21}, (_,i)=>String(i))} levels={save.numbers}/>
       <Map label="もじ読み" items={[...kana, ...voiced]} levels={save.read}/>
       <Map label="もじ書き・数字書き" items={[...kana, ...digits]} levels={save.trace}/>
+      <section className="brain-map">
+        <h3>ひらめき（Lv1〜3 ●解禁・定着）</h3>
+        <div>{brainKinds.map(kind => <span key={kind} aria-label={`${kindNames[kind]}、` + [1, 2, 3].map(l => `Lv${l} ${save.brain[`${kind}:${l}`] ?? 0} / 2`).join('、')}>
+          {kindNames[kind].replace(/（.*）/, '')}<small>{[1, 2, 3].map(l => ['○', '◐', '●'][save.brain[`${kind}:${l}`] ?? 0]).join('')}</small>
+        </span>)}</div>
+      </section>
     </div>
   </section>;
 }

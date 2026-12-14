@@ -10,8 +10,8 @@ import { sets, awakenedName } from '../game/sets';
 import { places } from '../game/stages';
 import { categoryNames } from '../ui/labels';
 import { specialName } from '../anim/moves';
-import { brainGames, brainKinds, brainLabel } from '../learning/brain';
-import { rhythmUnits, sizeNames } from '../learning/patterns';
+import { brainLabel, brainMenu, brainMenuIds } from '../learning/brain';
+import { carColors, colorIds, rhythmUnits, sizeNames } from '../learning/patterns';
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 // Any hiragana a parent can type into the name field may appear in read questions and emblems.
@@ -65,7 +65,15 @@ export function spokenTexts(): string[] {
   add(lines.replay('ひかる コアは いくつ？'));
   // ひらめき: questions, hints, mecha shouts, menu labels and every rhythm a hint can read.
   add(...Object.values(brainLines), lines.label(brainLabel), lines.bossScan(brainLines.next));
-  for (const kind of brainKinds) add(lines.label(brainGames[kind].label));
+  for (const id of brainMenuIds) add(lines.label(brainMenu[id].label));
+  // 📡 なんばんめ: まえ／うえ から 1〜4ばんめ, the pointing count and its answer call.
+  for (const from of ['まえ', 'うえ'] as const) {
+    add(lines.countFrom(from));
+    for (const n of range(1, 4)) add(lines.nth(from, n));
+  }
+  for (const n of range(1, 4)) add(lines.counting(n), lines.nthWin(n));
+  // ⚡ きいて おぼえる: every ordered pair of the four panel colours.
+  for (const a of colorIds) for (const b of colorIds) if (a !== b) add(lines.heard(carColors[a].name, carColors[b].name));
   for (const unit of rhythmUnits()) add(lines.rhythm(unit));
   add(lines.rhythm(Object.values(sizeNames)));
   return out;

@@ -1,4 +1,5 @@
 import { trace } from './trace';
+import { solveBrain } from './layout';
 import { expect, test, type Locator } from '@playwright/test';
 import { newSave, saveKey } from '../src/game/save';
 import { stageIds } from '../src/game/stages';
@@ -141,7 +142,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v6.4');
+  await expect(q('.version')).toHaveText('3D v6.5');
   await check('.patrol,.menu-grid .tap,.stage-picker button');
   await press(q('.stage-picker button').nth(layoutIndex + 1));
   await expect(q('.home-3d')).toHaveAttribute('data-arena',stageIds[layoutIndex]);
@@ -197,9 +198,9 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await answer('read');
   await answer('word');
   const spark = q('.brain-mission:not(.is-solved)');
-  await expect(spark.locator('.choice').first()).toBeEnabled();
-  await check('.choice,.replay');
-  await press(spark.locator('.choice:has([data-correct])'));
+  await expect(spark.locator('.choice:enabled, .memory-panel:enabled').first()).toBeVisible({ timeout: 15000 });
+  await check('.choice,.memory-panel,.replay');
+  await solveBrain(spark);
   await expect(q('.beam-trigger')).toBeVisible();
   await check('.beam-trigger');
   // The participation window lasts 1.7s. React to its appearance inside the

@@ -5,6 +5,7 @@ import './style.css';
 import './journey.css';
 import './simple.css';
 import './brain.css';
+import './scan.css';
 
 createRoot(document.getElementById('root')!).render(<App/>);
 

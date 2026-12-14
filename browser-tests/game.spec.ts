@@ -1,5 +1,5 @@
 import { trace, tracePaths } from './trace';
-import { verifyLayout } from './layout';
+import { isBrainKind, solveBrain, verifyLayout } from './layout';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { kana, voiced } from '../src/learning/curriculum';
 import { newSave, saveKey } from '../src/game/save';
@@ -62,7 +62,7 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
     await verifyLayout(page,kind);
     if (i<2) await shot(kind);
     if (isBrainKind(kind)) {
-      await pressAnswer(q.locator('.choice:has([data-correct])'));
+      await solveBrain(q);
       await expect(page.getByLabel('バリア のこり '+(4-i)+'まい')).toBeVisible();
       continue;
     }
@@ -170,7 +170,6 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
 
 const tap = (page: Page, text: string) => page.locator('.tap').filter({ hasText: text }).first().tap();
 const screen = (page: Page, name: string) => page.locator(`[data-screen="${name}"]`);
-const isBrainKind = (kind: string) => kind === 'shape' || kind === 'pattern';
 async function currentKind(page: Page) {
   await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'question');
   const mission = page.locator('.battle-mission .mission[data-screen]:not(.is-solved)');
@@ -798,7 +797,7 @@ async function solvePatrol4(page: Page, boss = false) {
     const q = screen(page, kind);
     await verifyLayout(page, kind);
     if (isBrainKind(kind)) {
-      await pressAnswer(q.locator('.choice:has([data-correct])'));
+      await solveBrain(q);
     } else if (kind === 'pods') {
       const wanted = Number(await q.locator('.number-display').textContent());
       for (const choice of await q.locator('.choice').all()) {
@@ -1113,10 +1112,13 @@ test('3D 全経路30周で描画資源を解放', async ({page}, info) => {
       for (let i = 0; i < 4; i++) {
         await wait('.battle-barriers[aria-label="バリア のこり ' + (4 - i) + 'まい"]');
         await wait('.battle-hud[data-phase="question"]');
-        await wait('.mission:not(.is-solved) .choice:enabled');
+        await wait('.mission:not(.is-solved) .choice:enabled, .mission-memory:not(.is-solved)[data-phase="input"]');
         const q = document.querySelector<HTMLElement>('.mission:not(.is-solved)')!;
         const kind = q.dataset.screen!;
-        if (kind === 'shape' || kind === 'pattern') {
+        if (kind === 'memory') {
+          const lit = Array.from(q.querySelectorAll<HTMLElement>('[data-order]')).sort((a, b) => Number(a.dataset.order) - Number(b.dataset.order));
+          for (const face of lit) face.closest<HTMLElement>('.memory-panel')!.click();
+        } else if (['shape', 'pattern', 'compare', 'order', 'odd'].includes(kind)) {
           q.querySelector<HTMLElement>('.choice:has([data-correct])')!.click();
         } else if (kind === 'pods') {
           const n = Number(q.querySelector('.number-display')!.textContent);
@@ -1337,7 +1339,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v6.4');
+    await expect(page.locator('.version')).toHaveText('3D v6.5');
     await check('home','.home-hero canvas');
     await tap(page,'しゅつどう');
     await check('battle','.battle-3d');

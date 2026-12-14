@@ -7,6 +7,7 @@ import { newSave, persist, readSave, saveKey } from './game/save';
 import * as curriculum from './learning/curriculum';
 import { sound } from './audio/sound';
 import { voiceIds } from './audio/voice';
+import { Parent } from './ui/Parent';
 
 vi.mock('./audio/sound', () => ({ sound: {
   listen: vi.fn(), layer: vi.fn(), prefetch: vi.fn(), configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(),
@@ -353,18 +354,82 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v6.4');
+    expect(container.textContent).toContain('3D v6.5');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
-    expect([...container.querySelectorAll('[data-screen="brain"] button')].map(b => b.textContent)).toEqual(['🎲 おまかせ','🔷かたち','🚄パターン']);
+    expect([...container.querySelectorAll('[data-screen="brain"] button')].map(b => b.textContent))
+      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー']);
     click('かたち');
     for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
     const save = readSave();
     expect(save.brain).toEqual({'shape:1': 2});
+    expect(save.brainStats).toEqual({ shape: { seen: 4, first: 4 } });
     expect(save.numbers).toEqual({});
     expect(save.read).toEqual({});
     expect(save.trace).toEqual({});
+  });
+
+  it('📡 スキャンは くらべる・なんばんめ・なかまはずれを、⚡ メモリーは ひかりメモリーを4問 出し、分野ごとに記録する', () => {
+    const createMission = vi.spyOn(curriculum, 'createMission');
+    startApp();
+    click('ひらめき');
+    click('スキャン');
+    expect(vi.mocked(sound.say).mock.calls.at(-1)?.[0]).toMatch(/^スキャン！ /);
+    const scan = createMission.mock.results.at(-1)!.value as curriculum.Question[];
+    expect(new Set(scan.map(q => q.kind))).toEqual(new Set(['compare', 'order', 'odd']));
+    for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
+    let save = readSave();
+    expect(Object.keys(save.brain).every(key => /^(compare|order|odd):1$/.test(key))).toBe(true);
+    expect(Object.values(save.brainStats).reduce((sum, stat) => sum + stat!.seen, 0)).toBe(4);
+    expect(save.numbers).toEqual({});
+    expect(save.read).toEqual({});
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    startApp();
+    click('ひらめき');
+    click('メモリー');
+    expect(vi.mocked(sound.say).mock.calls.at(-1)?.[0]).toBe('メモリー！ よく みててね！');
+    const memory = createMission.mock.results.at(-1)!.value as curriculum.Question[];
+    expect(memory.every(q => q.kind === 'memory')).toBe(true);
+    for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
+    save = readSave();
+    expect(save.brain['memory:1']).toBe(2);
+    expect(save.brainStats.memory).toEqual({ seen: 4, first: 4 });
+  });
+
+  it('おうちのひと：5分野の五角形レーダーと定着・初回正答率、ひらめき中心モードを表示する', () => {
+    persist({ ...newSave(), numbers: { 1: 2, 2: 2, 3: 1 }, read: { あ: 2 }, focus: 'brain',
+      brain: { 'shape:1': 2, 'pattern:1': 1, 'compare:1': 2, 'memory:1': 1 },
+      brainStats: { shape: { seen: 4, first: 3 }, memory: { seen: 2, first: 1 } } });
+    act(() => root.render(<Parent save={readSave()} update={() => {}}/>));
+    const label = container.querySelector('label[for="gate-answer"]')!.textContent!;
+    const [left, right] = label.match(/\d+/g)!.map(Number);
+    const input = container.querySelector<HTMLInputElement>('#gate-answer')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, String(left * right));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => container.querySelector('form')!.requestSubmit());
+    const panel = container.querySelector('[data-balance]')!;
+    expect(panel.querySelector('h2')!.textContent).toBe('5分野のバランス');
+    const radar = panel.querySelector('svg.balance-radar')!;
+    // Five grid rings and the child's pentagon, five axes, five labels.
+    expect(radar.querySelectorAll('polygon')).toHaveLength(5);
+    expect(radar.querySelector('.radar-shape')!.getAttribute('points')!.split(' ')).toHaveLength(5);
+    expect(radar.querySelectorAll('line')).toHaveLength(5);
+    expect([...radar.querySelectorAll('text')].map(t => t.textContent!.replace(/\d+%/, '')))
+      .toEqual(['かず', 'もじ', 'かたち', 'きそく', 'スキャン・きおく']);
+    expect(radar.getAttribute('aria-label')).toBe('5分野のバランス：かず 23%、もじ 2%、かたち 33%、きそく 17%、スキャン・きおく 13%');
+    const bars = [...panel.querySelectorAll('.balance-bar')].map(bar => bar.textContent);
+    expect(bars.slice(0, 5)).toEqual(['かず23%', 'もじ2%', 'かたち33%', 'きそく17%', 'スキャン・きおく13%']);
+    expect(bars).toContain('かたち75%3 / 4');
+    expect(bars).toContain('きおく（メモリー）50%1 / 2');
+    expect(bars).toContain('なかまはずれ—0 / 0');
+    expect(container.querySelector<HTMLSelectElement>('select')!.value).toBe('brain');
+    expect([...container.querySelectorAll('option')].map(o => o.textContent)).toContain('ひらめき中心');
+    expect(container.querySelector('.brain-map')!.textContent).toContain('かたち●○○');
   });
 
   it('しゅつどうは毎回ひらめきを1問まぜ、かず・もじの定着と分けて記録する', () => {
