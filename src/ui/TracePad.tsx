@@ -17,7 +17,7 @@ function prepare(path: string) {
 
 type Drawing = {
   stroke: number; next: number; pointer?: number; last?: Point;
-  bounds?: DOMRect;
+  bounds?: DOMRect; lastTime?: number;
   sparks: { point: Point; time: number }[];
 };
 const freshDrawing = (): Drawing => ({ stroke: 0, next: 0, sparks: [] });
@@ -132,6 +132,7 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx }: { glyph: st
     event.currentTarget.setPointerCapture(event.pointerId);
     state.pointer = event.pointerId;
     state.bounds = bounds;
+    state.lastTime = event.timeStamp;
     state.last = point;
     state.next = followCheckpoint(active.points, state.next, point);
     sound.startLaser();
@@ -150,7 +151,8 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx }: { glyph: st
       return;
     }
     const point = position(event, rect);
-    const speed = distance(state.last, point);
+    const speed = distance(state.last, point) * 16 / Math.max(4, event.timeStamp - state.lastTime!);
+    state.lastTime = event.timeStamp;
     const before = state.next;
     for (const sample of samplePointerSegment(state.last, point)) {
       state.next = followCheckpoint(active.points, state.next, sample);
@@ -161,7 +163,7 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx }: { glyph: st
     if (state.next > before) state.sparks.push({ point: active.points[state.next - 1], time: performance.now() });
     if (state.next === active.points.length) {
       end(event.pointerId);
-      sound.effect('spark');
+      sound.core(8);
       state.stroke++;
       state.next = 0;
       setStroke(state.stroke);

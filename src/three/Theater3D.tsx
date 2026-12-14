@@ -1,3 +1,4 @@
+import { cues as timing } from '../anim/theater';
 import { type Arena } from '../game/stages';
 import { buildStage } from './stages';
 import * as THREE from 'three';
@@ -69,10 +70,10 @@ export default function Theater3D({ arena, robot, reduced, stars, speed, clock, 
       const dt = delta / speed;
       const progress = (a: number, b: number) => ease(seg(t, a, b));
       const close = reduced ? 0 : progress(5240, 5550) * (1 - progress(5930, 6440));
-      const finish = progress(6000, 6700);
+      const finish = progress(timing.final, 6700);
       let angle: number, radius: number, height: number;
-      if (t < 3100) {
-        const u = lerp(.18, .86, 1 - (1 - t / 3100) ** 1.6);
+      if (t < timing.assemble) {
+        const u = lerp(.18, .86, 1 - (1 - t / timing.assemble) ** 1.6);
         track.curve.getPointAt(u, train.group.position);
         const tangent = track.curve.getTangentAt(u);
         train.group.rotation.y = Math.atan2(-tangent.x, -tangent.z);
@@ -85,8 +86,8 @@ export default function Theater3D({ arena, robot, reduced, stars, speed, clock, 
         stage.wake(train.group.position);
         fx.emit(train.group.position, 9, [light, '#ffdd91'], { speed: 9, life: .42, dir: V(0,.2,1), spread: .65 });
       } else {
-        const fold = 1 - seg(t, 3100, 3340);
-        origin.y = lerp(railHeight,stage.altitude(now),progress(3100,4200));
+        const fold = 1 - seg(t, timing.assemble, 3340);
+        origin.y = lerp(railHeight,stage.altitude(now),progress(timing.assemble,4200));
         aura.position.copy(origin);
         morph(rig, train, fold);
         rig.root.position.add(origin);
@@ -110,12 +111,12 @@ export default function Theater3D({ arena, robot, reduced, stars, speed, clock, 
           }
           if (!reduced && t >= at) shake = 1 - seg(t, at, at + 165);
         });
-        if (previous < 5400 && t >= 5400) {
+        if (previous < timing.eyes && t >= timing.eyes) {
           fx.ring(rig.fx.core.getWorldPosition(V()), light, { rot: [0,0,0], dur: .44, r1: 1.5 });
         }
-        const glint = t < 5400 ? 0 : 1 - seg(t, 5540, 5930);
-        rig.M.eye.emissiveIntensity = t < 5400 ? .15 : 6 + 22 * glint;
-        rig.fx.coreMat.emissiveIntensity = t < 5400 ? .65 : 1.6 + 5 * glint;
+        const glint = t < timing.eyes ? 0 : 1 - seg(t, 5540, 5930);
+        rig.M.eye.emissiveIntensity = t < timing.eyes ? .15 : 6 + 22 * glint;
+        rig.fx.coreMat.emissiveIntensity = t < timing.eyes ? .65 : 1.6 + 5 * glint;
         if (previous < 6330 && t >= 6330) {
           fx.ring(origin, light, { r1: 4.6 });
           fx.emit(origin, 120, [light, '#ffce6c'], { ring: true, speed: 5, up: 4, life: 1.6 });
@@ -126,17 +127,17 @@ export default function Theater3D({ arena, robot, reduced, stars, speed, clock, 
         target.copy(origin);
         target.y += lerp(1.22 + .81 * progress(3370, 4090), 2.91, close) + shake * .09 * Math.sin(t * .11);
         target.z -= close * .3;
-        angle = lerp(1.1 - 1.9 * progress(3100, 4560) + .92 * progress(4560, 5420), -.25, finish);
+        angle = lerp(1.1 - 1.9 * progress(timing.assemble, 4560) + .92 * progress(4560, 5420), -.25, finish);
         radius = lerp(Math.max(6.2 + finish * .6, 5.3 / camera.aspect), Math.max(2.32, 1.15 / camera.aspect), close);
         height = lerp(1 + 2.1 * Math.sin(PI * seg(t, 3250, 5360)), 2.78, close);
         height -= .44 * finish;
       }
-      if (!joined && (clock.tapped || t >= 3100)) {
+      if (!joined && (clock.tapped || t >= timing.assemble)) {
         joined = true;
         fx.ring(target, light, { rot: [0,0,0], r1: 5 });
         fx.emit(target, 96, [light, '#fff'], { speed: 10 });
       }
-      const at = t < 3100 ? train.group.position : origin;
+      const at = t < timing.assemble ? train.group.position : origin;
       track.set(now,1);
       track.mesh.visible = t < 3400;
       stage.update(now,dt,screen.height,camera.fov,at);

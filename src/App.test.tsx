@@ -7,7 +7,7 @@ import { newSave, persist, readSave, saveKey } from './game/save';
 import * as curriculum from './learning/curriculum';
 
 vi.mock('./audio/sound', () => ({ sound: {
-  configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(),
+  listen: vi.fn(), layer: vi.fn(), configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(),
   stopLaser: vi.fn(), music: vi.fn(), effect: vi.fn(), chargePower: vi.fn(),
 } }));
 vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ onSolve, next, finish, index }: {

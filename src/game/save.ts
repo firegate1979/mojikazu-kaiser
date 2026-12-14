@@ -12,8 +12,8 @@ export type Save = Profile & {
   seenStages: StageId[];
   rival?: boolean; distance: number; collected: number[]; tests: number; totalTests: number;
   quick: Record<string, { seen: number; fast: number }>;
-  sound: boolean; voice: boolean; bgm: number; se: number;
-  playSettingsVersion: 1;
+  sound: boolean; voice: boolean; bgmOn: boolean; seOn: boolean; bgm: number; se: number;
+  playSettingsVersion: 2;
   limit: 0 | 3 | 5 | 10; day: string; stamps: number; todayRuns: number; plays: number;
   eyeBreak: boolean; featured?: Series['id']; stampDays: number; setPity: SetPity;
   energy: number; capsuleGauge: number; duplicateStreak: number;
@@ -34,7 +34,7 @@ export function newSave(): Save {
   return {
     seenStages: [], distance: 0, collected: [0], tests: 0, totalTests: 0, quick: {},
     name: '', known: [...starterKana], focus: 'patrol', numbers: {}, read: {}, trace: {},
-    sound: true, voice: true, bgm: 0.35, se: 0.7, playSettingsVersion: 1, limit: 0, day: dayKey(), stamps: 0, todayRuns: 0,
+    sound: true, voice: true, bgmOn: true, seOn: true, bgm: 0.6, se: 0.8, playSettingsVersion: 2, limit: 0, day: dayKey(), stamps: 0, todayRuns: 0,
     eyeBreak: true, stampDays: 0, setPity: {}, plays: 0, energy: 0, capsuleGauge: 0, duplicateStreak: 0, stars: {}, reducedFx: false, owned: [...initialOwned], robot: { ...initialRobot }, cardCount: 1,
   };
 }
@@ -47,7 +47,7 @@ export function withToday(save: Save, day = dayKey()): Save {
 export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save {
   try {
     const current = storage.getItem(saveKey) ?? storage.getItem('mojikazu-kaiser:5') ?? storage.getItem(phase3SaveKey) ?? storage.getItem(phase2SaveKey);
-    const value = JSON.parse(current ?? storage.getItem(legacySaveKey) ?? 'null') as Partial<Save> | null;
+    const value = JSON.parse(current ?? storage.getItem(legacySaveKey) ?? 'null') as (Partial<Omit<Save, 'playSettingsVersion'>> & { playSettingsVersion?: number }) | null;
     if (!value) return newSave();
     const defaults = newSave();
     const robot = { ...defaults.robot, ...value.robot };
@@ -62,13 +62,18 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save
     const form = awakenedSet(robot);
     if (form && !collected.includes(28 + sets.indexOf(form))) collected.push(28 + sets.indexOf(form));
     const { limit } = value;
+    const oldMix = value.playSettingsVersion !== 2 && value.bgm === .35 && value.se === .7;
+    const volume = (v: number | undefined, fallback: number) =>
+      oldMix || typeof v !== 'number' || !Number.isFinite(v) ? fallback : Math.max(0, Math.min(1, v));
     return withToday({
       ...defaults, ...value, name, robot, owned,
       stagePick: value.stagePick?.day === dayKey() && isStage(value.stagePick.id)
         ? {day: value.stagePick.day, id: value.stagePick.id} : undefined,
       seenStages: Array.isArray(value.seenStages) ? [...new Set(value.seenStages.filter(isStage))] : [],
-      playSettingsVersion: 1,
-      limit: value.playSettingsVersion === 1 && (limit === 3 || limit === 5 || limit === 10) ? limit : 0,
+      playSettingsVersion: 2,
+      bgmOn: value.bgmOn !== false, seOn: value.seOn !== false,
+      bgm: volume(value.bgm, defaults.bgm), se: volume(value.se, defaults.se),
+      limit: (value.playSettingsVersion === 1 || value.playSettingsVersion === 2) && (limit === 3 || limit === 5 || limit === 10) ? limit : 0,
       todayRuns: nonnegativeInt(value.todayRuns),
       distance: nonnegativeInt(value.distance), quick: value.quick ?? {},
       collected, cardCount: collected.length,

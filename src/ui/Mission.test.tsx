@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { Mission } from './Mission';
 
-vi.mock('../audio/sound', () => ({ sound: { effect: vi.fn(), say: vi.fn() } }));
+vi.mock('../audio/sound', () => ({ sound: { core: vi.fn(), coreOff: vi.fn(), effect: vi.fn(), say: vi.fn() } }));
 
 it.each([true, false])('装填の点灯と消灯、発射時の判定（初回正解: %s）', first => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

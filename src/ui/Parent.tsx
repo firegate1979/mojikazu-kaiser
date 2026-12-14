@@ -75,8 +75,11 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
     </div>
     <div className="panel settings">
       <h2>音と遊ぶ時間</h2>
-      <label className="toggle-row">声の読み上げ<input type="checkbox" checked={save.voice} onChange={event =>
-        update(previous => ({ ...previous, voice: event.target.checked }))}/></label>
+      {([['bgmOn','BGM'], ['seOn','こうかおん'], ['voice','こえ（よみあげ）']] as const).map(([key,label]) =>
+        <label className="toggle-row" key={key}>{label} {save[key] ? 'ON' : 'OFF'}
+          <input type="checkbox" checked={save[key]} onChange={event =>
+            update(previous => ({ ...previous, [key]: event.target.checked }))}/>
+        </label>)}
       <label>BGM音量 <input type="range" min="0" max="1" step=".05" value={save.bgm} onChange={event =>
         update(previous => ({ ...previous, bgm: Number(event.target.value) }))}/></label>
       <label>効果音の音量 <input type="range" min="0" max="1" step=".05" value={save.se} onChange={event =>

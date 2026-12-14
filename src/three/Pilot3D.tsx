@@ -230,6 +230,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, state,
             }
             const fall = e.act === 'down' ? sceneCue(e,reduced) === 'thud' :
               e.act === 'knock' && age(e) >= .5 || e.act === 'stun';
+            if (first) hitStage(home, 'land');
             if (fall && !fallen) hitStage(boss.g.position, 'fall');
             fallen = fall;
             ribbon(armed && melee && u > 0.22 && u < 0.85, world(rig.fx.bladeBase), tip);

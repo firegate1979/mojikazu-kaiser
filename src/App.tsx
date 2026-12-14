@@ -65,7 +65,8 @@ export default function App() {
   useLayoutEffect(() => { if (content.current) content.current.scrollTop = 0; }, [screen, index]);
   useEffect(() => {
     sound.configure(save);
-  }, [save.sound, save.voice, save.bgm, save.se]);
+  }, [save.sound, save.voice, save.bgm, save.se, save.bgmOn, save.seOn]);
+  useEffect(() => sound.listen(), []);
 
   useEffect(() => {
     const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -84,9 +85,15 @@ export default function App() {
   function go(destination: Screen, announcement = '', boss = false, arena = mission?.arena) {
     if (destination !== 'capsule') sound.stopVoice();
     sound.stopLaser();
-    const track = boss ? 'boss' : destination === 'pilot' || destination === 'test' || destination === 'mission' || destination === 'finish' || destination === 'theater' ? 'sortie' : 'base';
-    sound.music(track, track === 'base' || !arena ? 0 :
-      {sky:3, ocean:2, city:0, volcano:-3, glacier:5, canyon:-1, galaxy:4, 'dark-orbit':-5}[arena]);
+    // Theater starts its one-shot on mount using the same clock as the 3D cues.
+    if (destination !== 'theater') {
+      const battle = destination === 'mission' || destination === 'pilot';
+      const track = battle && (boss || arena === 'dark-orbit') ? 'boss'
+        : destination === 'pilot' ? 'pilot'
+        : destination === 'mission' || destination === 'test' ? 'belt'
+        : destination === 'capsule' || destination === 'book' ? 'capsule' : 'base';
+      sound.music(track, { stage: arena });
+    }
     setPose(0);
     setCard(undefined);
     setScreen(destination);
@@ -140,7 +147,7 @@ export default function App() {
     const next = update(previous => ({ ...previous, robot: { ...previous.robot, [category]: index } }));
     setCategory(category);
     setPose(n => n + 1);
-    sound.effect('equip'); sound.effect('bigclank');
+    sound.effect('dock');
     const complete = awakenedSet(next.robot);
     sound.say(complete ? awakenedName(complete) + '、かくせい！' : 'パーツを そうび したぞ！');
   }
@@ -233,7 +240,7 @@ export default function App() {
     <header className="topbar">
       <div className="top-left">
         {screen === 'title' || screen === 'home'
-          ? <div className="brand"><span aria-hidden="true">✦</span><b>モジカズ・ベース<small>3D v5.0</small></b></div>
+          ? <div className="brand"><span aria-hidden="true">✦</span><b>モジカズ・ベース<small>3D v6.0</small></b></div>
           : <button className="utility back" onClick={() => go(screen === 'practice' ? 'letters' : 'home')}>‹ {screen === 'practice' ? 'もじ' : 'きち'}</button>}
       </div>
       {screen === 'home' && <button className="utility gear" aria-label="おうちのひと" onClick={() => go('parent')}>⚙</button>}
@@ -373,7 +380,7 @@ export default function App() {
                   const next = update(previous => ({ ...previous, robot: { ...previous.robot,
                     [category]: category === 'emblem' ? name : partIndex } }));
                   setPose(previous => previous + 1);
-                  sound.effect('equip'); sound.effect('bigclank');
+                  sound.effect('dock');
                   const complete = awakenedSet(next.robot);
                   sound.say(complete ? `${awakenedName(complete)}、かくせい！` : `${name}、そうび！`);
                 }}>{unlocked ? name : `🔒 ${name}`}{unlocked && stars > 1 && <small className="part-stars">{'★'.repeat(stars)}</small>}</Tap>;

@@ -1,3 +1,4 @@
+import { kaijuFor } from '../game/kaiju';
 import { places, type Arena } from '../game/stages';
 import { awakenedName, awakenedSet } from '../game/sets';
 import { useEffect, useRef, useState } from 'react';
@@ -66,10 +67,9 @@ export function BattleMission({ arena, picked, awakenedBoss, question, index, va
     setPower(level);
     setCaption(name);
     setEffect({ style: 'beam', duration: beamDuration, power: level, fromWeapon: isCannon(robot.weapon), series: awakened });
-    sound.effect(awakened?.id === 'liner' ? 'slash' : 'beam');
+    sound.effect('rainbow');
     sound.say(awakened ? `${awakenedName(awakened)}、かくせい！ ${name}` : name);
-    after(630, () => sound.effect('thud'));
-    after(1130, () => sound.effect('boom'));
+    after(630, () => sound.effect('fallBoom', {delay: .5}));
     after(1390, () => {
       setPurified(true);
       sound.effect('purify');
@@ -89,7 +89,8 @@ export function BattleMission({ arena, picked, awakenedBoss, question, index, va
       after(chargeDuration, fire);
     }
     if (phaseRef.current !== 'charge') return;
-    powerRef.current = Math.min(5, powerRef.current + 1);
+    if (powerRef.current >= 5) return;
+    powerRef.current++;
     setPower(powerRef.current);
     sound.chargePower(powerRef.current);
   }
@@ -103,14 +104,12 @@ export function BattleMission({ arena, picked, awakenedBoss, question, index, va
     const critical = energy === 4;
     setMiss(0);
     setEffect({ style: weapon.sound, duration: attackDuration, hit: weapon.hit, critical, funnels });
-    after(145, () => {
-      sound.effect(weapon.sound);
-      if (funnels) sound.effect('funnel');
-    });
+    sound.effect(weapon.effect, {weapon: robot.weapon});
+    if (funnels) after(145, () => sound.effect('funnel'));
     after(weapon.hit, () => {
       setBarriers(total - 1 - index);
       setCaption(critical ? '⚡ フルチャージ！' : weapon.label);
-      sound.effect('crack');
+      if (!first) sound.effect('connect');
     });
     after(attackDuration, () => {
       setEffect(undefined);
@@ -127,8 +126,8 @@ export function BattleMission({ arena, picked, awakenedBoss, question, index, va
 
   function guard() {
     setMiss(n => n + 1);
-    sound.effect('roar');
-    after(360, () => { if (phaseRef.current === 'question') sound.effect('shield'); });
+    sound.effect('roar', {skeleton: kaijuFor(variant).rig});
+    after(360, () => { if (phaseRef.current === 'question') sound.effect('reflect'); });
   }
 
   const special = phase === 'ready' || phase === 'charge' || phase === 'beam';

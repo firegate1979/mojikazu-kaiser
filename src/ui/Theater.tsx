@@ -6,7 +6,9 @@ import { parts, type Robot } from '../game/parts';
 import { awakenedName, awakenedSet } from '../game/sets';
 import { HapticButton as Tap } from './HapticButton';
 
-const assembly = [3420, 3750, 4070, 4390, 4760, 5250].map((at, i) => ({
+import { assembly as times, cues, movieSpeed, rails } from '../anim/theater';
+
+const assembly = times.map((at, i) => ({
   at, word: ['ガシャン！','ガシャン！','ガキン！','ガキン！','シャキーン！','ガシャン！'][i],
 }));
 
@@ -24,40 +26,47 @@ export function Theater({ arena, robot, stars, reduced, full, gallery, onExit, o
   const [clock] = useState(() => ({ start: performance.now(), tapped: false }));
   const exit = useRef(onExit);
   exit.current = onExit;
-  const speed = full ? 1 : .54;
+  const speed = movieSpeed(full);
   const awakened = awakenedSet(robot);
   const title = awakened ? `${awakenedName(awakened)} かくせい！！` : 'モジカズ・カイザー さんじょう！';
 
   useEffect(() => {
     clock.start = performance.now();
+    sound.music('gattai', {full});
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const cue = (time: number, callback: () => void) => timers.push(setTimeout(callback, time * speed));
+    const cue = (time: number, callback: () => void) => timers.push(setTimeout(callback, time * speed - (performance.now() - clock.start)));
     sound.effect('horn');
     sound.say('ちょうとっきゅう カイザーライナー、しゅつげき！');
-    for (const t of [85, 320, 555, 790, 1025, 1260]) cue(t, () => sound.effect('rail'));
-    cue(1400, () => { setPhase('join'); sound.effect('combine'); sound.say('シンカ・ガッタイ！', true); });
-    cue(3100, () => { setPhase('assemble'); sound.effect('bigclank'); });
+    for (const t of rails) cue(t, () => sound.effect('rail'));
+    cue(cues.join, () => { setPhase('join'); sound.effect('combine'); sound.say('シンカ・ガッタイ！', true); });
+    cue(cues.assemble, () => { setPhase('assemble'); sound.effect('bigclank'); });
     assembly.forEach(({ at }, index) => cue(at, () => {
       setImpact(index);
-      sound.effect(index === 4 ? 'boost' : 'clank');
+      sound.effect(index === 4 ? 'jet' : 'clank');
     }));
-    cue(5400, () => { setImpact(-1); setPhase('eyes'); sound.effect('kiran'); });
-    cue(6000, () => {
+    cue(cues.eyes, () => { setImpact(-1); setPhase('eyes'); sound.effect('kiran'); });
+    cue(cues.final, () => {
       setPhase('final');
-      sound.effect(awakened ? 'purify' : 'transform');
+      sound.effect('flash');
       sound.say(awakened ? title : `モジカズ・カイザー、${parts.color[robot.color]}、さんじょう！`);
     });
     let playedToEnd = false;
-    cue(8050, () => {
+    cue(cues.end + 50, () => {
       playedToEnd = true;
       if (gallery) setPhase('end');
       else exit.current();
     });
+    const skip = () => { if (!playedToEnd) exit.current(); };
+    const visibility = () => { if (document.hidden) skip(); };
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('pagehide', skip);
     return () => {
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pagehide', skip);
       timers.forEach(clearTimeout);
       if (!playedToEnd) sound.stopVoice();
     };
-  }, [clock, awakened, gallery, robot.color, speed, title]);
+  }, [full, clock, awakened, gallery, robot.color, speed, title]);
 
   const caption = phase === 'train' ? 'ちょうとっきゅう モード！'
     : phase === 'join' ? 'シンカ・ガッタイ！！'

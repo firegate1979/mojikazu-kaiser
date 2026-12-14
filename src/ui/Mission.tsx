@@ -70,6 +70,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     setBonus(energy);
     setAnswer(true);
     setHint(null);
+    if (first) sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
     if (energy === 4) sound.say('イッパツ・フルチャージ！');
     onSolve(first, energy);
   }
@@ -112,7 +113,8 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
 
   function toggleCore(index: number) {
     if (locked || done.current) return;
-    sound.effect(cores[index] ? 'release' : 'charge');
+    if (cores[index]) sound.coreOff();
+    else sound.core(lit + 1);
     setCores(previous => previous.map((on, slot) => slot === index ? !on : on));
     setHint(null);
   }

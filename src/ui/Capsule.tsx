@@ -19,11 +19,12 @@ export function Capsule({ preview, drop, index, total, owned, equip, next }: {
 
   useEffect(() => {
     if (open) {
-      sound.effect('capsuleOpen');
+      sound.effect('capOpen');
+      const reset = setTimeout(() => sound.layer({capsuleStage: 0}), 240000 / 136);
       const prefix = drop.kind === 'legend' ? '7こ スタンプ！ レジェンド！ ' : '';
       const suffix = drop.bonusColor ? ' とくべつないろも ゲット！' : '';
       sound.say(`${prefix}${drop.name}！ ${message}${suffix}`);
-      return;
+      return () => { clearTimeout(reset); sound.layer({capsuleStage: 0}); };
     }
     const timer = setTimeout(() => setOpen(true), 3000);
     return () => clearTimeout(timer);
@@ -31,8 +32,10 @@ export function Capsule({ preview, drop, index, total, owned, equip, next }: {
 
   function knock() {
     if (count.current >= totalTaps) return;
-    sound.effect('capsuleTap');
     count.current++;
+    const capsuleStage = Math.min(3, count.current);
+    sound.layer({ capsuleStage });
+    sound.effect('capTap', { stage: capsuleStage });
     setTaps(count.current);
     if (count.current === totalTaps) setOpen(true);
   }

@@ -30,7 +30,7 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
     const original = AudioParam.prototype.setValueAtTime;
     AudioParam.prototype.setValueAtTime = function(v,t) {
       // D4, the first melody note of the boss track.
-      if (Math.abs(v-293.665)<.01) document.documentElement.dataset.bossNote = 'yes';
+      if (Math.abs(v-523.251)<.01) document.documentElement.dataset.bossNote = 'yes';
       return original.call(this,v,t);
     };
   }, { key:saveKey, data, ios:browserName === 'webkit' });
@@ -1409,7 +1409,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await page.screenshot({path: info.outputPath(name+'.png'),scale:'css'});
     };
     await page.goto(process.env.KAISER_URL || '/');
-    await expect(page.locator('.brand small')).toHaveText('3D v5.0');
+    await expect(page.locator('.brand small')).toHaveText('3D v6.0');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
     await check('home','.home-hero canvas');

@@ -73,8 +73,8 @@ export function Pilot({
   const expiry = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(expiry.current), []);
   const onImpact = useCallback((word: string) => {
-    sound.effect(({sky:'whoosh',ocean:'splash',city:'thud',volcano:'rumble',glacier:'shatter',
-      canyon:'sand',galaxy:'orbit','dark-orbit':'orbit'} as const)[arena]);
+    sound.effect(({sky:'sky',ocean:'ocean',city:'city',volcano:'volcano',glacier:'ice',
+      canyon:'canyon',galaxy:'space','dark-orbit':'space'} as const)[arena]);
     setImpactWord(word);
     clearTimeout(expiry.current);
     expiry.current = setTimeout(() => setImpactWord(''),650);
@@ -128,7 +128,7 @@ export function Pilot({
     if (old.impact !== next.impact) {
       if (next.hit === 'reflect' || next.hit === 'counter') setCounters((n) => n + 1);
       setShield((n) => (next.hit === 'beam' ? 0 : Math.max(0, n - (awake ? 2 : 1))));
-      sound.effect('crack');
+      if (['reflect','counter','ram','beam'].includes(next.hit)) sound.effect('crack');
       if (next.act === 'down') {
         queued.current = 0;
         callbacks.current.register(next.card);
@@ -144,11 +144,10 @@ export function Pilot({
     switch (nowCue) {
       case 'roar':
       case 'down':
-        sound.effect('roar');
+        sound.effect('roar', {skeleton: kaijuFor(next.card).rig});
         break;
       case 'charge':
         sound.effect('siren');
-        sound.effect('gather');
         if (next.misses >= 2) sound.say('シールドボタンを おしてね！');
         break;
       case 'fire':
@@ -164,7 +163,7 @@ export function Pilot({
         sound.effect('goo');
         break;
       case 'dodge':
-        sound.effect('boost');
+        sound.effect('jet');
         break;
       case 'stun':
         sound.effect('piyo');
@@ -172,8 +171,8 @@ export function Pilot({
       case 'sparks':
         sound.effect('spark');
         break;
-      case 'explode':
-        sound.effect('boom');
+      case 'thud':
+        sound.effect('fallBoom', {delay: 1.6});
         break;
       case 'purify':
         sound.effect('purify');
@@ -232,22 +231,21 @@ export function Pilot({
     const timers: ReturnType<typeof setTimeout>[] = [];
     const after = (ms: number, f: () => void) => timers.push(setTimeout(f, ms));
     if (action === 'attack') {
-      sound.effect(weapon.sound);
+      sound.effect(weapon.effect, {weapon: robot.weapon});
       weapon.hits.forEach((ms, i) => after(ms, () => hit(move, i)));
     }
     if (action === 'guard') {
       sound.effect('shield');
     }
     if (action === 'ram') {
-      sound.effect('horn');
+      sound.effect('shinkansen');
       after(180, () => {
         setTrain(true);
-        sound.effect('boost');
       });
       after(510, () => hit('ram'));
     }
     if (action === 'unfold') sound.effect('kiran');
-    if (action === 'dash' || action === 'jump') sound.effect('boost');
+    if (action === 'dash' || action === 'jump') sound.effect('jet');
     if (action === 'beam' || action === 'victory') {
       sound.effect('beam');
       sound.say(captions[action]);
@@ -266,17 +264,18 @@ export function Pilot({
     return () => timers.forEach(clearTimeout);
   }, [action, enemy, weapon, combo]);
 
+  const chargeTone = useRef(0);
   function special() {
     if (busy && action !== 'charge') return;
     publish(interrupt(current.current));
+    if (action !== 'charge') chargeTone.current = shield ? 3 - shield : 0;
+    if (chargeTone.current < 5) sound.chargePower(++chargeTone.current);
     if (shield > 0) {
       setShield((n) => Math.max(0, n - 1));
-      sound.chargePower(4 - shield);
       if (shield > 1) return;
     }
     setTrain(false);
     setAction('charge');
-    sound.chargePower(Math.min(power + 1, 5));
     setPower((n) => Math.min(5, n + 1));
   }
   function attack() {

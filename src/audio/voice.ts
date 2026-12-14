@@ -1,10 +1,14 @@
 export class Voice {
   private japaneseVoice?: SpeechSynthesisVoice;
   private ready = false;
+  private generation = 0;
+  private current?: SpeechSynthesisUtterance;
+  onSpeaking?: (active: boolean) => void;
   private readonly updateVoice = () => {
     const available = this.synth?.getVoices() ?? [];
-    this.japaneseVoice = available.find(voice => voice.lang === 'ja-JP' && voice.localService)
-      ?? available.find(voice => voice.lang.startsWith('ja'));
+    this.japaneseVoice =
+      available.find((voice) => voice.lang === 'ja-JP' && voice.localService) ??
+      available.find((voice) => voice.lang.startsWith('ja'));
   };
 
   constructor(
@@ -29,8 +33,24 @@ export class Voice {
     message.pitch = 1.14;
     message.volume = volume;
     if (this.japaneseVoice) message.voice = this.japaneseVoice;
+    const generation = this.generation;
+    message.onstart = () => {
+      if (!volume || generation !== this.generation) return;
+      this.current = message;
+      this.onSpeaking?.(true);
+    };
+    message.onend = message.onerror = () => {
+      if (this.current !== message) return;
+      this.current = undefined;
+      this.onSpeaking?.(false);
+    };
     this.synth.speak(message);
   }
 
-  stop() { this.synth?.cancel(); }
+  stop() {
+    this.generation++;
+    if (this.current) this.onSpeaking?.(false);
+    this.current = undefined;
+    this.synth?.cancel();
+  }
 }
