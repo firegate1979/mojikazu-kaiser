@@ -5,10 +5,9 @@ import { SetProgress } from './Daily';
 import { HapticButton as Tap } from './HapticButton';
 
 const rarityNames = { silver: 'ぎん', gold: 'きん', rainbow: 'にじ' };
-const partIcons = { head: '♛', wing: '◭', weapon: '⚔', shield: '⬟', color: '◉' };
 
-export function Capsule({ drop, index, total, owned, equip, next }: {
-  drop: CapsuleDrop; index: number; total: number; owned: string[]; equip: () => void; next: () => void;
+export function Capsule({ preview, drop, index, total, owned, equip, next }: {
+  preview: React.ReactNode; drop: CapsuleDrop; index: number; total: number; owned: string[]; equip: () => void; next: () => void;
 }) {
   const [taps, setTaps] = useState(0);
   const [open, setOpen] = useState(false);
@@ -41,6 +40,7 @@ export function Capsule({ drop, index, total, owned, equip, next }: {
   return <section className="capsule-screen" data-screen="capsule" data-open={open || undefined} data-kind={drop.kind}>
     <div className="capsule-visual" data-rarity={rarity}>
       <h1>{drop.kind === 'boss' ? '👑 ボスきねんカプセル' : drop.kind === 'express' ? '🚄 スペシャルとっきゅうびん' : drop.kind === 'legend' ? '🌈 レジェンドカプセル' : 'メカカプセル'} <small>{index + 1} / {total}</small></h1>
+      {open ? <div className="mecha-capsule reward-preview">{preview}</div> : <>
       {drop.kind === 'express' && <svg className="express-crate" viewBox="0 0 220 90" aria-hidden="true">
         <path d="M14 20 28 7h164l14 13v56l-14 10H28L14 76Z" fill="#79521e" stroke="#ffe5a5" strokeWidth="3"/>
         <rect x="24" y="24" width="172" height="49" rx="7" fill="#75471f" stroke="#ffca5a" strokeWidth="3"/>
@@ -65,8 +65,7 @@ export function Capsule({ drop, index, total, owned, equip, next }: {
           {taps >= 2 && <path d="m43 81 26 4 5 18 12 8m46-42 8-15 26-6"/>}
           {taps >= 3 && <path d="m80 173 14-18-2-17 15-12m43 38-4-16 15-23 19-5"/>}
         </g>
-        {open && <text x="110" y="126" textAnchor="middle" className="capsule-part">{partIcons[drop.category]}</text>}
-      </svg>
+      </svg></>}
     </div>
     <div className="capsule-actions">
       {open ? <>

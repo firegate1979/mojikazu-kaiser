@@ -2,7 +2,7 @@ import type { Series } from '../game/sets';
 import { useLayoutEffect, useRef } from 'react';
 
 type Point = { x: number; y: number };
-type Style = 'slash' | 'thrust' | 'drill' | 'cannon' | 'charge' | 'beam';
+type Style = 'kick' | 'punch' | 'spin' | 'boost' | 'slash' | 'thrust' | 'drill' | 'cannon' | 'charge' | 'beam';
 export type Effect = {
   style: Style; duration: number; hit?: number;
   critical?: boolean; funnels?: boolean; power?: number; fromWeapon?: boolean; series?: Series;
@@ -113,11 +113,11 @@ export function FxCanvas({ effect, reduced }: { effect?: Effect; reduced: boolea
         if (time >= 135 && time < hit + 180) {
           const projectile = blend(tip, enemy, flight);
           ctx.globalAlpha = reduced ? .65 : 1;
-          if (effect.style === 'slash' || effect.critical) {
+          if (['slash','kick','spin','boost'].includes(effect.style) || effect.critical) {
             arc(ctx, projectile, size, effect.critical ? rainbow[Math.min(5, Math.floor(flight * 6))] : '#ff79bf');
             arc(ctx, { x: projectile.x - 6, y: projectile.y + 5 }, size * .8, '#ffe08a', true);
           }
-          if (effect.style === 'thrust') line(ctx, tip, projectile, size * .13, '#ffe886');
+          if (effect.style === 'thrust' || effect.style === 'punch') line(ctx, tip, projectile, size * .13, '#ffe886');
           if (effect.style === 'drill') burst(ctx, projectile, flight * .75, size * .9, colors, reduced ? 4 : 14);
           if (effect.style === 'cannon') {
             for (let i = 0; i < 3; i++) {

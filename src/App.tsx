@@ -1,4 +1,4 @@
-import { View, Hangar3D, HomeRobo3D } from './three/View';
+import { View, Startup, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from './audio/sound';
 import { createMission, ranks, type Mode, type Question } from './learning/curriculum';
@@ -10,11 +10,9 @@ import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedS
 import { HapticButton as Tap } from './ui/HapticButton';
 import { BattleMission } from './ui/BattleMission';
 import { Capsule } from './ui/Capsule';
-import { launchMotion } from './anim/moves';
 import type { CapsuleDrop } from './game/gacha';
-import { Train } from './ui/Robot';
-import { RobotRig } from './ui/RobotRig';
-import { awakenedName, awakenedSet, recommendedSet, setIndex as seriesPartIndex } from './game/sets';
+import { Train } from './ui/Train';
+import { awakenedName, awakenedSet, recommendedSet } from './game/sets';
 import { EyeBreak, SetProgress, StampCard } from './ui/Daily';
 import { Theater } from './ui/Theater';
 import { Parent } from './ui/Parent';
@@ -23,15 +21,13 @@ type Screen = 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'mission
 const categoryNames = { head: 'あたま', wing: 'つばさ', weapon: 'みぎうで', shield: 'たて', color: 'いろ', emblem: 'むね' };
 const categoryIcons = { head: '♛', wing: '◭', weapon: '⚔', shield: '⬟', color: '◉', emblem: '★' };
 
-function Stage({ save, pose, onPose, reduced, preview }: { preview?: boolean; save: Save; pose?: number; onPose?: () => void; reduced: boolean }) {
+function Stage({ save, pose, onPose, reduced, focus }: { focus?: Category; save: Save; pose?: number; onPose?: () => void; reduced: boolean }) {
   const stars = equippedStars(save);
-  const fallback = <RobotRig key={pose} loadout={save.robot} stars={stars} reduced={reduced}
-    motion={pose ? launchMotion(save.robot.weapon) : undefined}/>;
   return <div className="robot-stage">
     <div className="stage-rings" aria-hidden="true" />
-    {preview ? <View reduced={reduced} fallback={fallback}>
-      {fail => <HomeRobo3D robot={save.robot} stars={stars} pose={pose ?? 0} fail={fail}/>}
-    </View> : fallback}
+    <View fallback={<Startup robot={save.robot} stars={stars}/>}>
+      {fail => <HomeRobo3D focus={focus} reduced={reduced} robot={save.robot} stars={stars} pose={pose ?? 0} fail={fail}/>}
+    </View>
     {onPose && <button type="button" className="pose-trigger" aria-label="カイザーの きめポーズ" onClick={onPose}/>}
   </div>;
 }
@@ -133,7 +129,8 @@ export default function App() {
   function equipReward({ category, index }: CapsuleDrop) {
     const next = update(previous => ({ ...previous, robot: { ...previous.robot, [category]: index } }));
     setCategory(category);
-    sound.effect('equip');
+    setPose(n => n + 1);
+    sound.effect('equip'); sound.effect('bigclank');
     const complete = awakenedSet(next.robot);
     sound.say(complete ? awakenedName(complete) + '、かくせい！' : 'パーツを そうび したぞ！');
   }
@@ -194,9 +191,8 @@ export default function App() {
   const reduced = save.reducedFx || systemReduced;
   const awakened = awakenedSet(save.robot);
   const tomorrow = recommendedSet(save.owned, tomorrowKey());
-  const preview = { ...save.robot, head: seriesPartIndex(tomorrow, 'head'), wing: seriesPartIndex(tomorrow, 'wing'),
-    weapon: seriesPartIndex(tomorrow, 'weapon'), shield: seriesPartIndex(tomorrow, 'shield') };
-
+  const reward = result?.drops[capsuleIndex];
+  const canEquip = reward && save.robot[reward.category] !== reward.index;
   const here = station(save.distance);
   if (screen === 'pilot' || screen === 'test') {
     const test = screen === 'test';
@@ -241,7 +237,7 @@ export default function App() {
           <div className="home-heading">
             <h1>{save.name ? `${save.name} カイザー` : 'ロボきち'}</h1>
           </div>
-          <Stage preview save={save} reduced={reduced} pose={pose} onPose={doPose}/>
+          <Stage save={save} reduced={reduced} pose={pose} onPose={doPose}/>
           <div className="stamps" aria-label={`きょうの ミッション ${currentStamps}かい`}>
             <span>きょうの スタンプ</span>
             {Array.from({ length: stampSlots }, (_, i) => <i className={i < currentStamps ? 'earned' : ''} key={i}>★</i>)}
@@ -282,21 +278,22 @@ export default function App() {
         index={index} variant={mission.variant} robot={save.robot} stars={equippedStars(save)}
         onSolve={solve} next={advance} finish={finishBattle} voiceAllowed={save.sound && save.voice}
         reduced={reduced}/>}
-      {screen === 'capsule' && result && <Capsule key={capsuleIndex} drop={result.drops[capsuleIndex]}
+      {screen === 'capsule' && result && <Capsule preview={<Stage save={save} reduced={reduced} pose={pose} focus={reward?.category}/>} key={capsuleIndex} drop={result.drops[capsuleIndex]}
         index={capsuleIndex} total={result.drops.length}
         owned={[...result.ownedBefore, ...result.drops.slice(0, capsuleIndex).map(drop => drop.key)]} equip={() => equipReward(result.drops[capsuleIndex])}
         next={() => {
-          if (capsuleIndex + 1 < result.drops.length) setCapsuleIndex(capsuleIndex + 1);
+          if (capsuleIndex + 1 < result.drops.length) { setPose(0); setCapsuleIndex(capsuleIndex + 1); }
           else if (dailyLimitReached(saveRef.current)) openDock();
           else go('finish', 'ミッション クリア！');
         }}/>}
       {screen === 'finish' && mission && <section className="finish stack" data-screen="finish">
         <div><p className="eyeline">ミッション クリア！</p><h1>{mission.mode === 'numbers' ? 'カイザー・ヘンシン！' : 'シンカ・ガッタイ！'}</h1></div>
-        <div className="finish-stage"><Stage preview save={save} reduced={reduced}/></div>
+        <div className="finish-stage"><Stage save={save} reduced={reduced} pose={pose} focus={reward?.category}/></div>
         <div className="rewards" role="status">
           <b>⚡ パーツエネルギー ＋{energy.current}</b>
           {result?.card && <span>📖 {result.card} ゲット！</span>}
-          <span>メカカプセルゲージ {save.capsuleGauge} / 8</span>
+          {canEquip ? <button className="reward-equip" onClick={() => equipReward(reward)}>🔧 ロボにそうび！ {reward.name}</button>
+            : <span>メカカプセルゲージ {save.capsuleGauge} / 8</span>}
           <span>★ きょうの スタンプ {currentStamps}こ</span>
         </div>
         <div className="finish-actions">
@@ -327,8 +324,8 @@ export default function App() {
         </div>
         <div className="dock-next">
           <div className="panel dock-preview">
-            <div className="dock-silhouette" aria-hidden="true"><RobotRig loadout={preview} reduced/></div>
-            <div><h2>あしたの よこく</h2><p>{tomorrow.icon} {tomorrow.name}セットの<br/>スペシャルとっきゅうびん！</p></div>
+            <div className="dock-badge" aria-hidden="true">{tomorrow.icon}</div>
+            <div><h2>あしたの よこく</h2><p>{tomorrow.name}セットの<br/>スペシャルとっきゅうびん！</p></div>
           </div>
           <Tap className="gold full" onClick={() => go('home')}>きちに かえる ›</Tap>
         </div>
@@ -343,8 +340,9 @@ export default function App() {
             });
             go('test', 'テスト そうじゅう！');
           }}>{dailyLimitReached(save) ? 'あした パトロールで そうじゅう しよう！' : '🕹️ テストそうじゅう'}</Tap>
-          <View reduced={reduced} fallback={<Stage save={save} reduced={reduced} pose={pose} onPose={doPose}/>}>
-            {fail=><Hangar3D fail={fail} robot={save.robot} stars={equippedStars(save)} pose={pose} onPose={doPose}/>}
+          <View fallback={<div className="robot-stage"><Startup robot={save.robot} stars={equippedStars(save)}/>
+            <button className="pose-trigger" aria-label="カイザーの きめポーズ" onClick={doPose}/></div>}>
+            {fail=><Hangar3D reduced={reduced} fail={fail} robot={save.robot} stars={equippedStars(save)} pose={pose} onPose={doPose}/>}
           </View>
           <Tap className="gold full theater-trigger" onClick={() => openTheater(true)}>🎬 がったいムービー</Tap>
           {awakened && <p className="awakening-label">✨ {awakenedName(awakened)} かくせい！！</p>}
@@ -364,7 +362,7 @@ export default function App() {
                   const next = update(previous => ({ ...previous, robot: { ...previous.robot,
                     [category]: category === 'emblem' ? name : partIndex } }));
                   setPose(previous => previous + 1);
-                  sound.effect('equip');
+                  sound.effect('equip'); sound.effect('bigclank');
                   const complete = awakenedSet(next.robot);
                   sound.say(complete ? `${awakenedName(complete)}、かくせい！` : `${name}、そうび！`);
                 }}>{unlocked ? name : `🔒 ${name}`}{unlocked && stars > 1 && <small className="part-stars">{'★'.repeat(stars)}</small>}</Tap>;

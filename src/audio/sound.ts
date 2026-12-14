@@ -3,7 +3,7 @@ import { Voice } from './voice';
 export type Music = 'base' | 'sortie' | 'boss';
 type Effect = 'shield' | 'goo' | 'charge' | 'release' | 'pack' | 'hint' | 'connect' | 'equip' | 'transform' | 'combine' | 'beam' | 'spark' | 'launch'
   | 'horn' | 'rail' | 'clank' | 'bigclank' | 'boost' | 'kiran'
-  | 'slash' | 'thrust' | 'drill' | 'cannon' | 'funnel' | 'crack' | 'purify' | 'capsuleTap' | 'capsuleOpen';
+  | 'kick' | 'punch' | 'spin' | 'slash' | 'thrust' | 'drill' | 'cannon' | 'funnel' | 'crack' | 'purify' | 'capsuleTap' | 'capsuleOpen';
 type Note = [number, number, number, OscillatorType?, number?];
 const effects: Record<Effect, Note[]> = {
   shield: [[1319,0,.21,'triangle',2100],[2093,.045,.27],[2637,.08,.32]],
@@ -25,6 +25,9 @@ const effects: Record<Effect, Note[]> = {
   combine: [[523,0,.26,'sawtooth'],[659,0,.26,'triangle'],[180,.27,.12,'square',85],[250,.42,.14,'square',98],[660,.56,.26],[880,.69,.24],[1109,.84,.42]],
   beam: [[240,0,.42,'sawtooth',1750],[1420,.12,.44,'square',240],[1047,.42,.23],[1319,.55,.26],[1568,.7,.3],[2093,.88,.34]],
   spark: [[880,0,.13],[1180,.075,.2]],
+  kick: [[640,0,.24,'triangle',80],[230,.18,.13,'sawtooth',66]],
+  punch: [[185,0,.12,'square',54],[198,.13,.1,'triangle',62]],
+  spin: [[220,0,.21,'triangle',920],[240,.21,.22,'triangle',1140]],
   slash: [[950,0,.21,'sawtooth',190]],
   thrust: [[175,0,.22,'triangle',1150],[1040,.12,.14]],
   drill: [[150,0,.12,'sawtooth',210],[185,.08,.13,'sawtooth',250],[245,.17,.17,'sawtooth',145]],
@@ -37,6 +40,7 @@ const effects: Record<Effect, Note[]> = {
 };
 const noiseEffects: Partial<Record<Effect, readonly [number, number, number]>> = {
   release: [.075, 2100, 470], rail: [.2, 420, 210], clank: [.12, 2100, 920], bigclank: [.27, 1100, 280], boost: [.29, 540, 1990],
+  kick: [.29, 3200, 240], punch: [.12, 930, 150], spin: [.44, 320, 3300],
   slash: [.19, 3750, 720], thrust: [.22, 620, 2800], drill: [.32, 1320, 2450],
   cannon: [.27, 900, 135], crack: [.14, 2700, 850],
   capsuleTap: [.09, 3200, 1150], capsuleOpen: [.22, 2100, 380],

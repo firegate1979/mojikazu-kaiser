@@ -2,33 +2,34 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { useLayoutEffect, useRef } from 'react';
 import type { Robot } from '../game/parts';
-import { awakenedSet } from '../game/sets';
-import { mount } from './Stage3D';
+import { categories } from '../game/parts';
+import { showcase } from './Hero';
+import { mount, useSurface } from './Stage3D';
 import { Robot3D, P } from './Robot3D';
 import { cyl, mesh, PI } from './geometry';
 
 export default function Hangar3D({
-  robot,
+  robot, reduced,
   stars,
   pose,
   fail,
   onPose,
 }: {
-  robot: Robot;
+  robot: Robot; reduced: boolean;
   stars: number;
   pose: number;
   fail: () => void;
   onPose: () => void;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const {canvas, host, id} = useSurface('robot', robot, stars);
   const front = useRef(() => {});
-  const next = useRef({ robot, stars, pose });
+  const next = useRef({ robot: {...robot}, stars, pose, id });
   useLayoutEffect(() => {
-    next.current = { robot, stars, pose };
-  }, [robot, stars, pose]);
+    next.current = { robot: {...robot}, stars, pose, id };
+  }, [id, stars, pose]);
   useLayoutEffect(
     () =>
-      mount(canvas.current!, fail, ({ camera, scene, cleanup }) => {
+      mount(canvas.current!, fail, ({ camera, scene, cleanup, key }) => {
         scene.background = new THREE.Color('#0b1833');
         const hangar = new THREE.Group();
         scene.add(hangar);
@@ -78,7 +79,10 @@ export default function Hangar3D({
         controls.maxPolarAngle = PI * 0.56;
         controls.target.set(0, 2.08, 0);
         camera.fov = 40;
+        let changed = -10;
+        let slot: keyof Robot = 'emblem';
         front.current = () => {
+          changed = -10;
           controls.enableDamping = false;
           controls.update();
           camera.position.set(0, 3.15, -6.6);
@@ -86,49 +90,47 @@ export default function Hangar3D({
           controls.enableDamping = true;
         };
         front.current();
-        const show = { ...P.charge, shR: [0.68, 0, 0.44], elR: [1.04, 0, 0], shL: [0.43, 0, -0.78], shieldMt: [0, -2.65, 0] };
-        let current = next.current,
-          rig = Robot3D(current.robot, current.stars),
-          changed = -10;
+        let current = next.current, rig = Robot3D(current.robot, current.stars);
         scene.add(rig.root);
         rig.root.position.y = 0.17;
         rig.update(0, 1, P.idle);
         return (t, dt) => {
           if (current !== next.current) {
-            if (next.current.robot !== current.robot || next.current.stars !== current.stars) {
+            slot = categories.find(k => next.current.robot[k] !== current.robot[k]) ?? 'emblem';
+            if (next.current.id !== current.id || next.current.stars !== current.stars) {
+              front.current();
               rig.dispose();
               rig = Robot3D(next.current.robot, next.current.stars);
               rig.root.position.y = 0.17;
+              rig.update(t, 1, P.idle);
               scene.add(rig.root);
             }
             current = next.current;
             changed = t;
           }
           const age = t - changed;
-          rig.update(t, dt, age < 0.42 ? show : P.idle, age < 0.42 ? 0.46 : 0.22);
-          hangar.rotation.y = t * 0.28;
+          const show = showcase(slot, age, reduced);
+          rig.update(reduced ? 0 : t, dt, show.pose, age < .5 ? .46 : .22);
+          rig.root.rotation.y = show.yaw;
+          controls.target.y = 2.08 + show.zoom * .88;
+          key.intensity = 2.2 + show.flash * 5;
+          hangar.rotation.y = reduced ? 0 : t * .28;
           controls.minDistance = controls.maxDistance = 6.75 / Math.min(1, camera.aspect);
           controls.update();
           // Keep long blades in view when orbiting above or below the turntable.
           const tip = camera.worldToLocal(rig.fx.tip.getWorldPosition(new THREE.Vector3()));
           const slope = (Math.max(Math.abs(tip.y), Math.abs(tip.x) / camera.aspect) + 0.26) / Math.max(1, -tip.z);
-          camera.fov = Math.max(40, 2 * THREE.MathUtils.radToDeg(Math.atan(slope)));
+          camera.fov = THREE.MathUtils.lerp(Math.max(40, 2 * THREE.MathUtils.radToDeg(Math.atan(slope))), 25, show.zoom);
           camera.updateProjectionMatrix();
           if (canvas.current!.dataset.pose !== String(current.pose)) canvas.current!.dataset.pose = String(current.pose);
         };
-      }),
-    [fail],
+      }, 'stage', reduced),
+    [fail, reduced],
   );
   const down = useRef([0, 0]);
   return (
     <div className="hangar-3d">
-      <canvas
-        className="robot"
-        role="img"
-        aria-label="カスタムしたカイザーロボ"
-        ref={canvas}
-        data-stars={stars}
-        data-awakened={awakenedSet(robot)?.id}
+      <div ref={host} style={{display:"contents"}}
         onPointerDown={(e) => {
           down.current = [e.clientX, e.clientY];
         }}

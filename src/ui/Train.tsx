@@ -1,6 +1,5 @@
 import type { Robot as Loadout } from '../game/parts';
-import { paint } from './RobotRig';
-export { RobotRig as Robot } from './RobotRig';
+import { paint } from '../game/parts';
 
 export function Train({ className = '', loadout }: { className?: string; loadout?: Loadout }) {
   const [main, shell, accent] = loadout ? paint[loadout.color] ?? paint[0] : ['#13ae94', '#dff6ff', '#ffc95a'];

@@ -1,3 +1,6 @@
+import { useLayoutEffect, useRef } from 'react';
+import { loadoutKey, type Robot } from '../game/parts';
+import { awakenedSet } from '../game/sets';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -5,6 +8,39 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { disposeTree } from './geometry';
+
+// One drawing surface for the entire app. Only the scene belongs to the screen.
+// Reparenting also avoids a synthetic context loss on every scene change.
+let rendererCache: THREE.WebGLRenderer | undefined;
+let surface: HTMLCanvasElement | undefined;
+let active: (() => void) | undefined;
+const dirty = new WeakSet<HTMLCanvasElement>();
+
+export function useSurface(className: string, robot: Robot, stars: number) {
+  const host = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const id = loadoutKey(robot);
+  useLayoutEffect(() => {
+    const element = surface ??= document.createElement('canvas');
+    for (const name of Object.keys(element.dataset)) delete element.dataset[name];
+    element.className = className;
+    element.setAttribute('role', 'img');
+    element.setAttribute('aria-label', 'カスタムしたカイザーロボ');
+    host.current!.appendChild(element);
+    canvas.current = element;
+    return () => { element.remove(); };
+  }, [className]);
+  useLayoutEffect(() => {
+    const el = canvas.current!;
+    el.dataset.stars = String(stars);
+    el.dataset.emblem = robot.emblem;
+    const series = awakenedSet(robot);
+    if (series) el.dataset.awakened = series.id;
+    else delete el.dataset.awakened;
+    dirty.add(el);
+  }, [id, stars]);
+  return { host, canvas, id };
+}
 
 type Frame = (time: number, dt: number) => void;
 export type Stage = {
@@ -14,7 +50,10 @@ export type Stage = {
   pink: THREE.PointLight;
   cleanup: (fn: () => void) => void;
 };
-export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage: Stage) => Frame, mode: 'stage' | 'movie' | 'home' = 'stage') {
+export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage: Stage) => Frame, mode: 'stage' | 'movie' | 'home' = 'stage', reduced = false) {
+  active?.();
+  active = dispose;
+  dirty.add(canvas);
   const light = mode === 'home';
   let frame = 0,
     stopped = false;
@@ -25,6 +64,7 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
   function dispose() {
     if (stopped) return;
     stopped = true;
+    if (active === dispose) active = undefined;
     cancelAnimationFrame(frame);
     canvas.removeEventListener('webglcontextlost', lost);
     for (const fn of cleanups) {
@@ -37,29 +77,38 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
   }
   function lost() {
     dispose();
+    if (rendererCache?.getContext().isContextLost()) {
+      rendererCache.dispose();
+      rendererCache = undefined;
+      surface = undefined;
+    }
     fail();
   }
   canvas.addEventListener('webglcontextlost', lost);
   try {
-    const context = canvas.getContext('webgl2', { alpha: light, antialias: mode !== 'movie', powerPreference: light ? 'low-power' : 'high-performance' });
-    cleanup(() => {
-      if (context && !context.isContextLost()) context.getExtension('WEBGL_lose_context')?.loseContext();
-    });
-    if (!context || !context.getExtension('EXT_color_buffer_float')) {
+    const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' });
+    if (!context || context.isContextLost()) {
       lost();
       return dispose;
     }
-    const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: light });
-    cleanup(() => renderer.dispose());
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, light ? 1.5 : mode === 'movie' ? 1.25 : 2));
+    const basic = light || reduced || !context.getExtension('EXT_color_buffer_float');
+    const renderer = rendererCache ??= new THREE.WebGLRenderer({ canvas, context, alpha: true });
+    cleanup(() => {
+      renderer.renderLists.dispose();
+      renderer.setRenderTarget(null);
+      renderer.setClearColor(0, 0);
+      renderer.setSize(1, 1, false);
+      canvas.dataset.released = Object.values(renderer.info.memory).join(',');
+    });
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, reduced ? 1 : light ? 1.5 : mode === 'movie' ? 1.25 : 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.95;
     renderer.info.autoReset = false;
-    renderer.shadowMap.enabled = mode === 'stage';
+    renderer.shadowMap.enabled = !basic && mode === 'stage';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
     cleanup(() => disposeTree(scene));
-    if (!light) {
+    if (!basic) {
       scene.fog = new THREE.FogExp2('#0a1233', 0.011);
       const pmrem = new THREE.PMREMGenerator(renderer);
 
@@ -78,7 +127,7 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
     }
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
     camera.position.set(2, 4, 12);
-    const composer = light ? null : new EffectComposer(renderer);
+    const composer = basic ? null : new EffectComposer(renderer);
     if (composer) {
       cleanup(() => {
         composer.passes.forEach((p) => p.dispose());
@@ -91,7 +140,7 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
       composer.addPass(new OutputPass());
     }
     // ライト
-    scene.add(new THREE.HemisphereLight('#9fc6ff', '#2a1440', light ? 2.2 : 0.55));
+    scene.add(new THREE.HemisphereLight('#9fc6ff', '#2a1440', basic ? 2.2 : 0.55));
     const key = new THREE.DirectionalLight('#fff4e6', 2.2);
     key.castShadow = renderer.shadowMap.enabled;
     key.shadow.mapSize.set(1024, 1024);
@@ -117,6 +166,7 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
         h = Math.max(1, canvas.clientHeight);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      dirty.add(canvas);
       renderer.setSize(w, h, false);
       composer?.setPixelRatio(renderer.getPixelRatio());
       composer?.setSize(w, h);
@@ -135,17 +185,20 @@ export function mount(canvas: HTMLCanvasElement, fail: () => void, setup: (stage
       sample = prev;
     function tick(now: number) {
       if (stopped) return;
-      if (light && (!visible || document.hidden || now - prev < 1000 / 30 - 0.5)) {
+      if (!dirty.has(canvas) && (document.hidden || (light && (!visible || now - prev < 1000 / 30 - 0.5)))) {
         frame = requestAnimationFrame(tick);
         return;
       }
       try {
         const dt = Math.max(0.001, Math.min(0.1, (now - prev) / 1000));
         prev = now;
+        dirty.delete(canvas);
         draw(now / 1000, dt);
         renderer.info.reset();
         if (composer && quality > 0) composer.render();
         else renderer.render(scene, camera);
+        const rig = scene.getObjectByName('robot');
+        if (rig && canvas.dataset.loadout !== rig.userData.loadout) canvas.dataset.loadout = rig.userData.loadout;
         const { geometries, textures } = renderer.info.memory;
         const memory = geometries + ',' + textures;
         if (canvas.dataset.memory !== memory) canvas.dataset.memory = memory;

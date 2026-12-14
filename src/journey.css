@@ -82,7 +82,6 @@
 @keyframes lunge { 40%,65% { left:52% } }
 .pilot-unit .train { transform:scale(-1.16,1.16); transform-origin:center bottom }
 .pilot-unit .train text { transform:translateX(410px) scaleX(-1) }
-.pilot[data-action=attack][data-weapon=drill] .rig-drill { animation:rig-drill .09s 7 alternate; transform-origin:57px 170px }
 .pilot[data-action=dash] .pilot-unit::after {
   content:''; position:absolute; bottom:4%; left:4%; width:15%; aspect-ratio:1; border-radius:50%;
   background:#c9e0ff; box-shadow:-20px -6px 5px #eef8ff,-9px -16px 8px #96bbdf;
@@ -153,3 +152,7 @@
   .hangar:has(.hangar-3d){grid-template-rows:44% minmax(0,1fr)}
   .hangar .part-grid .tap { min-height:48px; font-size:13px; padding-block:4px }
 }
+
+.pilot[data-action=attack] .pilot-call strong { font-size: clamp(15px,4.2vmin,23px); }
+.pilot[data-action=attack] .pilot-call strong { animation: call-in .2s ease-out; }
+@keyframes call-in { from { opacity: .2; transform: translateX(-12px); } }

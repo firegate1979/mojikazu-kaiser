@@ -1,9 +1,9 @@
 import { awakenedName, awakenedSet } from '../game/sets';
 import { useEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
-import { attackDuration, attackMotion, attackFor, isCannon, autoFireDelay, beamDuration, chargeDuration,
-  specialMotion, specialName } from '../anim/moves';
-import type { Motion } from '../anim/tween';
+import { attackDuration, missionMoves, attackFor, isCannon, autoFireDelay, beamDuration, chargeDuration,
+  specialName } from '../anim/moves';
+import { View, Startup, HomeRobo3D } from '../three/View';
 import { FxCanvas, type Effect } from '../fx/FxCanvas';
 import type { Robot } from '../game/parts';
 import type { Question } from '../learning/curriculum';
@@ -11,7 +11,6 @@ import { isBoss } from '../game/routes';
 import { Enemy } from './Enemy';
 import { HapticButton as Tap } from './HapticButton';
 import { Mission } from './Mission';
-import { RobotRig } from './RobotRig';
 
 type Props = {
   question: Question; index: number; variant: number;
@@ -22,11 +21,11 @@ type Props = {
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
 export function BattleMission({ question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
+  const move = missionMoves[index];
   const awakened = awakenedSet(robot);
   const total = isBoss(variant) ? 5 : 4;
   const [barriers, setBarriers] = useState(total);
   const [miss, setMiss] = useState(0);
-  const [motion, setMotion] = useState<Motion>();
   const [effect, setEffect] = useState<Effect>();
   const [phase, setPhase] = useState<Phase>('question');
   const [power, setPower] = useState(0);
@@ -65,7 +64,6 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
     const name = specialName(robot);
     setPower(level);
     setCaption(name);
-    setMotion(specialMotion(robot.weapon, true, awakened));
     setEffect({ style: 'beam', duration: beamDuration, power: level, fromWeapon: isCannon(robot.weapon), series: awakened });
     sound.effect(awakened?.id === 'liner' ? 'slash' : 'beam');
     sound.say(awakened ? `${awakenedName(awakened)}、かくせい！ ${name}` : name);
@@ -84,7 +82,6 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
         timers.current.delete(idleFire.current);
       }
       transition('charge');
-      setMotion(specialMotion(robot.weapon, false, awakened));
       setEffect({ style: 'charge', duration: chargeDuration });
       after(chargeDuration, fire);
     }
@@ -98,11 +95,10 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
     if (phaseRef.current !== 'question') return;
     transition('attack');
     onSolve(first, energy);
-    const weapon = attackFor(robot.weapon);
+    const weapon = attackFor(robot.weapon, move);
     const funnels = robot.wing === 2;
     const critical = energy === 4;
     setMiss(0);
-    setMotion(attackMotion(robot.weapon));
     setEffect({ style: weapon.sound, duration: attackDuration, hit: weapon.hit, critical, funnels });
     after(145, () => {
       sound.effect(weapon.sound);
@@ -114,7 +110,6 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
       sound.effect('crack');
     });
     after(attackDuration, () => {
-      setMotion(undefined);
       setEffect(undefined);
       setCaption('');
       if (index + 1 < total) {
@@ -130,8 +125,10 @@ export function BattleMission({ question, index, variant, robot, stars, reduced,
   const special = phase === 'ready' || phase === 'charge' || phase === 'beam';
   return <div className="battle-mission">
     <div className="battle-hud" data-boss={total === 5 || undefined} data-phase={phase} data-weapon={robot.weapon}>
-      <div className="battle-robot" data-action={phase === 'attack' || undefined}>
-        <RobotRig loadout={robot} facing="right" motion={motion} stars={stars} reduced={reduced}/>
+      <div className="battle-robot" data-move={move}>
+        <View fallback={<Startup robot={robot} stars={stars}/>}>
+          {fail => <HomeRobo3D robot={robot} stars={stars} pose={0} fail={fail} reduced={reduced} battle={{phase,move}}/>}
+        </View>
       </div>
       <div className="battle-center">
         <div className="battle-barriers" role="img" aria-label={`バリア のこり ${barriers}まい`}>

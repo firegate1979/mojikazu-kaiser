@@ -2,15 +2,16 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { kana, voiced } from '../src/learning/curriculum';
 import { newSave, saveKey } from '../src/game/save';
 import { setParts, sets } from '../src/game/sets';
+import { categories, loadoutKey, partCatalog } from '../src/game/parts';
 import { strokes } from '../src/learning/strokes';
 
-for (const three of [false,true]) test((three?'Phase 3A':'Phase 2C')+' 路線とボス5問・操縦・図鑑・成長', async ({ page, browserName }, info) => {
+for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' 路線とボス5問・操縦・図鑑・成長', async ({ page, browserName }, info) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
   const data = newSave();
   data.distance = 39;
-  data.reducedFx = !three;
+  data.reducedFx = reducedFx;
   test.setTimeout(110000);
   data.numbers = { 0: 2 }; // The last review question should exercise the timed 1–10 metric.
   data.focus = 'read';
@@ -75,43 +76,39 @@ for (const three of [false,true]) test((three?'Phase 3A':'Phase 2C')+' 路線と
   };
   await checkPilot();
   const gl=pilot.locator('canvas.pilot-3d');
-  if(three)await expect(gl).toHaveAttribute('data-memory',/\d+,\d+/,{timeout:15000});
-  else await expect(pilot.locator('.robot text')).toHaveText('7');
+  await expect(gl).toHaveAttribute('data-memory',/\d+,\d+/,{timeout:15000});
   const field = pilot.locator('.flight-zone');
   const box = (await field.boundingBox())!;
   await field.tap({position:{x:box.width*.42,y:box.height*.8}});
   await expect(pilot).toHaveAttribute('data-action','dash');
-  if(three)await expect(gl).toHaveAttribute('data-action','dash');
+  await expect(gl).toHaveAttribute('data-action','dash');
   await pilot.locator('.flight-zone').tap({position:{x:60,y:24}});
   await expect(pilot).toHaveAttribute('data-action','jump');
-  if(three){
+  {
     await expect(gl).toHaveAttribute('data-action','jump');
     await expect(gl).toHaveAttribute('data-action','idle');
     await shot('city');
     await pilot.locator('.pilot-pad .red').tap();
     await expect(gl).toHaveAttribute('data-action','attack');
-  }else await pilot.locator('.target-tap').tap();
+  }
   await expect(pilot).toHaveAttribute('data-action','attack');
-  if(three)await expect(gl).toHaveAttribute('data-action','idle');
-  else await pilot.locator('.pilot-pad .tap').first().tap();
+  await expect(gl).toHaveAttribute('data-action','idle');
   await tap(page,'バリア');
-  if(three)await expect(gl).toHaveAttribute('data-action','guard');
-  else await expect(pilot.locator('.hex')).toBeVisible();
+  await expect(gl).toHaveAttribute('data-action','guard');
   await shot('barrier');
   await expect(pilot).toHaveAttribute('data-counters','1');
   await tap(page,'へんけい');
-  if(three)await expect(gl).toHaveAttribute('data-action','ram');
-  else await expect(pilot.locator('.train text')).toHaveText('7');
+  await expect(gl).toHaveAttribute('data-action','ram');
   await expect(pilot).toHaveAttribute('data-action','idle');
-  await expect(three?gl:pilot.locator('.train')).toBeInViewport({ratio:.99});
+  await expect(gl).toBeInViewport({ratio:.99});
   await shot('train');
   await tap(page,'ロボに');
   await expect(pilot).toHaveAttribute('data-form','robot');
-  if(three){
+  {
     await expect(gl).toHaveAttribute('data-action','unfold');
     await expect(gl).toHaveAttribute('data-action','idle');
   }
-  if(three){
+  {
     await tap(page,'ひっさつ こうせん');
     // Repeated taps must arrive within the 1.5 second charge window even on software GPUs.
     await pilot.locator('.gold').evaluate(button=>{
@@ -119,9 +116,9 @@ for (const three of [false,true]) test((three?'Phase 3A':'Phase 2C')+' 路線と
       for(let i=0;i<4;i++)control.click();
     });
     await expect(pilot.locator('.pilot-call')).toContainText('★★★★★');
-  }else for (let n=0;n<3;n++) await tap(page,'ひっさつ こうせん');
+  }
   await expect(pilot).toHaveAttribute('data-action','beam');
-  if(three)await expect(gl).toHaveAttribute('data-action','beam');
+  await expect(gl).toHaveAttribute('data-action','beam');
   await shot('pilot');
   await expect(pilot).toHaveAttribute('data-action','idle');
   await tap(page,'カプセルへ');
@@ -164,6 +161,7 @@ async function applySafeArea(page: Page) {
 }
 
 async function verifyLayout(page: Page, name: string, allowScroll = false) {
+  await expect(page.locator('svg.robot,svg.robot-svg,[data-joint]')).toHaveCount(0);
   const view = screen(page, name);
   await expect(view).toBeVisible();
   const defects = await view.evaluate((section, allowScroll) => {
@@ -587,7 +585,7 @@ test('インストール用画像を配信し、オフラインで起動でき�
   const canvas=page.locator('.pilot-3d[data-memory]');
   await expect(canvas).toBeVisible({timeout:15000});
   await canvas.evaluate(c=>c.dispatchEvent(new Event('webglcontextlost')));
-  await expect(page.locator('.pilot svg.robot')).toBeVisible();
+  await expect(page.locator('.pilot .startup')).toBeVisible();
 });
 
 test('装備した4武器で攻撃し、必殺技とカプセルは放置でも進む', async ({ page }, info) => {
@@ -609,8 +607,8 @@ test('装備した4武器で攻撃し、必殺技とカプセルは放置でも�
     await tap(page, 'はっしん！');
     await tap(page, 'かず チャージ');
     await expect(page.locator('.battle-hud')).toHaveAttribute('data-weapon', String(weapon));
-    await expect(page.locator('.battle-hud .robot text')).toHaveText('7');
-    await expect(page.locator('.battle-hud .rig-wing path')).toHaveCount(7);
+    await expect(page.locator('.battle-3d')).toHaveAttribute('data-emblem','7');
+    await expect(page.locator('.battle-3d')).toHaveAttribute('data-loadout', '0/2/' + weapon + '/0/0/7');
     const count = screen(page, 'count');
     const value = await readFrame(count.locator('.belt .frame'));
     await pressAnswer(count.locator(`.choice[aria-label="${value}"], .choice:has(input[aria-label="${value}"])`));
@@ -648,7 +646,7 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await page.addInitScript(({ key, save, emulateIOS }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save));
     Math.random = () => .2;
-    // Exercise the original animated SVG path even on WebGL-capable browsers.
+    // Check that the game remains playable without WebGL.
     const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
       return type === 'webgl2' ? null : Reflect.apply(get, this, [type, ...args]);
@@ -667,9 +665,9 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await verifyLayout(page, 'hangar');
   const hangar = screen(page, 'hangar');
   await expect(hangar.locator('.robot')).toHaveAttribute('data-awakened', 'liner');
-  // Keep exercising all SVG variants even when this browser also supports 3D.
+
   await page.emulateMedia({reducedMotion:'reduce'});
-  await expect(hangar.locator('svg.robot')).toBeVisible();
+  await expect(hangar.locator('.startup')).toBeVisible();
   await expect(hangar.locator('.series-badge strong')).toHaveText(['4/4', '4/4', '4/4', '4/4']);
   for (const [tab, slot] of [['あたま', 'head'], ['つばさ', 'wing'], ['みぎうで', 'weapon'], ['たて', 'shield']] as const) {
     await tap(page, tab);
@@ -677,15 +675,14 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
     for (const variant of [1, 2, 3, 0]) {
       const part = setParts(sets[variant]).find(part => part.category === slot)!;
       await buttons.nth(part.index).tap();
-      await expect(hangar.locator(`[data-series-part="${slot}"][data-variant="${variant}"]`)).toHaveCount(slot === 'wing' ? 2 : 1);
+      expect(await page.evaluate(({ key, slot }) => JSON.parse(localStorage.getItem(key)!).robot[slot], {key:saveKey, slot})).toBe(part.index);
     }
   }
   await page.emulateMedia({reducedMotion:'no-preference'});
   await tap(page, 'がったいムービー');
   const theater = screen(page, 'theater');
   await expect(theater).toHaveAttribute('data-full', 'true');
-  await expect(theater.locator('.movie-train text')).toHaveText('は');
-  await expect(theater.locator('.movie-train path[fill="#e7a72c"]')).toHaveCount(1);
+  await expect(theater.locator('.startup')).toHaveAttribute('data-emblem','は');
   const join = theater.locator('.tap').filter({ hasText: '👆 ガッタイ！' });
   await expect(join).toBeVisible();
   if (browserName === 'webkit') await expect(join.locator('input[switch]')).toHaveCount(1);
@@ -696,24 +693,12 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await expect(theater).toHaveAttribute('data-participated', 'true');
   await expect(theater.locator('.robot')).toHaveAttribute('data-awakened', 'liner');
   await expect(theater.locator('.robot')).toHaveAttribute('data-stars', '4');
-  await expect(theater.locator('.robot text')).toHaveText('は');
+  await expect(theater.locator('.startup')).toHaveAttribute('data-emblem','は');
   await expect(theater).toHaveAttribute('data-phase', 'final');
   await expect(theater.getByRole('heading')).toContainText('かくせい');
   await expect(theater.locator('[data-joint][opacity]')).toHaveCount(0);
-  await expect(theater.locator('[data-joint="weapon"]')).toHaveAttribute('transform', /rotate\(-/);
   await expect(theater.locator('.movie-copy')).toBeInViewport({ ratio: 1 });
-  await expect.poll(() => theater.locator('.rig-hover').evaluate(robot => {
-    const view = robot.closest('.movie-view')!.getBoundingClientRect();
-    return Array.from(robot.querySelectorAll<SVGGeometryElement>('path, rect, ellipse, circle')).every(shape => {
-      const matrix = shape.getScreenCTM()!;
-      const length = shape.getTotalLength();
-      if (!length) return true;
-      return Array.from({ length: 41 }, (_, i) => {
-        const { x, y } = shape.getPointAtLength(length * i / 40).matrixTransform(matrix);
-        return x >= view.left && x <= view.right && y >= view.top && y <= view.bottom;
-      }).every(Boolean);
-    });
-  })).toBe(true);
+  await expect(theater.locator('.startup')).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('movie-awakened.png') });
   await theater.locator('.movie-skip .tap').tap();
   await expect(hangar).toBeVisible();
@@ -772,7 +757,7 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await tap(page, 'きょうの パトロール');
   await verifyLayout(page, 'dock');
   await expect(screen(page, 'dock').locator('.dock-preview')).toContainText('あしたの よこく');
-  await expect(screen(page, 'dock').locator('.dock-silhouette .robot')).toBeVisible();
+  await expect(screen(page, 'dock').locator('.dock-bed .robot')).toBeVisible();
   await page.screenshot({ path: info.outputPath('dock.png') });
   expect(errors).toEqual([]);
 });
@@ -847,7 +832,13 @@ async function monitorGL(page: Page) {
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;
     const active = new Set<WebGL2RenderingContext>();
-    const stats = { peak: 0, created: 0, unexpected: 0 };
+    const stats = { peak: 0, created: 0, unexpected: 0, svg: 0 };
+    new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        const selector = 'svg.robot,svg.robot-svg,[data-joint]';
+        if (node instanceof Element && (node.matches(selector) || node.querySelector(selector))) stats.svg++;
+      }
+    }).observe(document, {childList:true, subtree:true});
     function count() {
       for (const gl of active) if (gl.isContextLost()) active.delete(gl);
       return active.size;
@@ -871,7 +862,7 @@ async function monitorGL(page: Page) {
   return async (expected: number) => {
     const stats = await page.evaluate(() => (window as any).glStats());
     console.log(stats);
-    expect(stats).toMatchObject({ peak: 1, active: expected, unexpected: 0 });
+    expect(stats).toMatchObject({ peak: 1, active: expected, created: 1, unexpected: 0, svg: 0 });
     expect(errors).toEqual([]);
   };
 }
@@ -925,22 +916,24 @@ test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page 
   await shot('pose');
   await patrol4(page);
   const movie = page.locator('.movie-3d[data-memory]');
-  await page.locator('.movie-copy .gold').tap({ force: true });
-  await expect(movie).toHaveAttribute('data-awakened','liner');
   const theater = screen(page,'theater');
-  await expect(theater).toHaveAttribute('data-participated','true');
   // Record short cuts in the page. Screenshot encoding on a software GPU can
   // take longer than the entire 600 ms eye flash.
   const phases = await theater.evaluateHandle(node => {
     const values: string[] = [];
-    const observer = new MutationObserver(() => {
+    const record = () => {
       const phase = node.getAttribute('data-phase')!;
-      values.push(phase);
+      if (phase === 'join') node.querySelector<HTMLElement>('.gold input,.gold:not(:has(input))')?.click();
+      else if (phase !== 'train') values.push(phase);
       if (phase === 'final') observer.disconnect();
-    });
+    };
+    const observer = new MutationObserver(record);
+    record();
     observer.observe(node, { attributes:true, attributeFilter:['data-phase'] });
     return values;
   });
+  await expect(theater).toHaveAttribute('data-participated','true');
+  await expect(movie).toHaveAttribute('data-awakened','liner');
   await shot('join');
   await page.waitForSelector('.theater[data-phase="assemble"]');
   await page.waitForTimeout(690);
@@ -994,7 +987,7 @@ test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page 
   await ready('.pilot-3d');
   await tap(page,'カプセルへ');
   await expect(capsule).toBeVisible();
-  await verify(0);
+  await verify(1);
 });
 
 test('Phase 3B 基地と格納庫の30往復', async ({ page }, info) => {
@@ -1035,7 +1028,8 @@ test('Phase 3B 基地と格納庫の30往復', async ({ page }, info) => {
   expect([...new Set(samples.filter((_, i) => i % 2 === 0))]).toEqual([samples[0]]);
   expect([...new Set(samples.filter((_, i) => i % 2 === 1))]).toEqual([samples[1]]);
   await tap(page,'ずかん');
-  await verify(0);
+  await expect(page.locator('canvas')).toHaveCount(0);
+  await verify(1);
 });
 
 for (const reducedFx of [false,true]) test('Phase 3B fallback reducedFx=' + reducedFx, async ({ page }, info) => {
@@ -1056,18 +1050,18 @@ for (const reducedFx of [false,true]) test('Phase 3B fallback reducedFx=' + redu
   }, {save,key:saveKey});
   await page.goto('/');
   await tap(page,'はっしん');
-  await expect(page.locator('.home-hero svg.robot')).toBeVisible();
+  await expect(page.locator('.home-hero .startup')).toBeVisible();
   await patrol4(page);
-  await expect(page.locator('.movie-train')).toBeVisible();
+  await expect(page.locator('.movie-view .startup')).toBeVisible();
   await tap(page,'👆 ガッタイ');
-  await expect(page.locator('.movie-camera svg.robot')).toBeVisible();
+  await expect(page.locator('.movie-view .startup')).toBeVisible();
   await tap(page,'スキップ');
-  await expect(page.locator('.pilot svg.robot')).toBeVisible();
+  await expect(page.locator('.pilot .startup')).toBeVisible();
   await tap(page,'カプセルへ');
   await page.locator('.back').tap();
   await tap(page,'ロボ かいぞう');
-  await expect(page.locator('.hangar svg.robot')).toBeVisible();
-  expect(await page.locator('html').getAttribute('data-probe')).toBe(reducedFx ? null : 'true');
+  await expect(page.locator('.hangar .startup')).toBeVisible();
+  expect(await page.locator('html').getAttribute('data-probe')).toBe('true');
   expect(errors).toEqual([]);
 });
 
@@ -1081,14 +1075,233 @@ test('Phase 3B WebGL喪失後も同じ再生時刻で続行', async ({ page }, i
     (canvas as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
   });
   await lose('.home-3d');
-  await expect(page.locator('.home-hero svg.robot')).toBeVisible();
+  await expect(page.locator('.home-hero .startup')).toBeVisible();
   await tap(page, 'ロボ かいぞう');
   await tap(page, 'がったいムービー');
   await page.waitForSelector('.theater[data-phase="final"]');
   await lose('.movie-3d');
-  await expect(page.locator('.movie-camera svg.robot')).toBeVisible();
-  await expect(page.locator('.movie-camera [data-joint][opacity]')).toHaveCount(0);
+  await expect(page.locator('.movie-view .startup')).toBeVisible();
+  await expect(page.locator('.movie-view svg.robot')).toHaveCount(0);
   await tap(page, 'かくのうこへ');
   await expect(screen(page, 'hangar')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('3D 全経路30周で描画資源を解放', async ({page}, info) => {
+  test.skip(info.project.name !== 'chromium-390x844');
+  test.setTimeout(600000);
+  const verify = await monitorGL(page);
+  const save = {...newSave(), sound:false, limit:0, focus:'read', distance:1};
+  await page.addInitScript(({key,save}) => {
+    localStorage.setItem(key, JSON.stringify(save));
+    // Accelerate question locks and scripted waits only. Keep real RAF and GPU uploads.
+    const timer = window.setTimeout.bind(window);
+    window.setTimeout = ((fn: TimerHandler, delay: number, ...args: any[]) =>
+      timer(fn, [250,780,1400,980].includes(delay) ? 70 : delay, ...args)) as typeof window.setTimeout;
+    const samples: string[] = [];
+    Object.assign(window,{samples});
+    const get = HTMLCanvasElement.prototype.getContext;
+    const seen = new WeakSet<HTMLCanvasElement>();
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
+      if (type === 'webgl2' && !seen.has(this)) {
+        seen.add(this);
+        new MutationObserver(records => {
+          for (const record of records) if (record.oldValue) samples.push(record.oldValue);
+        }).observe(this,{attributes:true,attributeOldValue:true,attributeFilter:['data-released']});
+      }
+      return Reflect.apply(get, this, [type, ...args]);
+    } as typeof get;
+  }, {key:saveKey,save});
+  await page.goto('/');
+  await tap(page,'はっしん');
+  const stats = await page.evaluate(async () => {
+    const wait = async (sel: string) => {
+      const stop = performance.now() + 15000;
+      while (!document.querySelector(sel)) {
+        if (performance.now() > stop) throw Error(sel + ' ' + document.body.innerText);
+        await new Promise(requestAnimationFrame);
+      }
+      return document.querySelector<HTMLElement>(sel)!;
+    };
+    const click = async (sel:string) => (await wait(sel)).click();
+    const render = (sel:string) => wait(sel + '[data-memory]');
+    const count = (el:Element) => el.querySelectorAll('.filled').length;
+    const baseline = [];
+    for (let round = 0; round < 30; round++) {
+      const home = await render('.home-hero canvas');
+      baseline.push(home.dataset.memory);
+      await click('.map-link');
+      await click('.stops .tap');
+      await render('.battle-3d');
+      for (const kind of ['count','pods','read','word']) {
+        await wait('.mission-' + kind + ' .choice:enabled');
+        const q = document.querySelector('.mission')!;
+        if (kind === 'pods') {
+          const n = Number(q.querySelector('.number-display')!.textContent);
+          Array.from(q.querySelectorAll<HTMLElement>('.choice')).find(el => count(el) === n)!.click();
+        } else {
+          const value = kind === 'count' ? String(count(q)) : kind === 'read' ?
+            q.querySelector('.letter-display strong')!.textContent : q.querySelector('.word-display')!.getAttribute('aria-label');
+          for (const letter of value!) await click('.choice[aria-label="' + letter + '"]');
+        }
+      }
+      await click('.beam-trigger');
+      await render('.movie-3d');
+      await click('.movie-skip .tap');
+      await render('.pilot-3d');
+      await click('.pilot-top .tap');
+      await wait('.capsule-screen');
+      while (document.querySelector('.capsule-screen')) {
+        for (let n=0;n<4;n++) {
+          document.querySelector<HTMLElement>('.capsule-knock')?.click();
+          await Promise.resolve();
+        }
+        await render('.reward-preview canvas');
+        await click('.capsule-actions .gold');
+        await new Promise(requestAnimationFrame);
+      }
+      await render('.finish canvas');
+      await click('.finish-actions .blue');
+      await render('.hangar-3d canvas');
+      await click('.back');
+    }
+    await render('.home-hero canvas');
+    return {baseline, samples:(window as any).samples as string[]};
+  });
+  await verify(1);
+  console.log('30 rounds', stats.samples.length, [...new Set(stats.samples)], stats.baseline);
+  expect(stats.samples.length).toBeGreaterThanOrEqual(210);
+  expect([...new Set(stats.samples)]).toEqual(['0,0']);
+});
+
+test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info) => {
+  test.skip(info.project.name !== 'chromium-390x844');
+  test.setTimeout(150000);
+  const verify = await monitorGL(page);
+  const save = {...newSave(), sound:false, limit:0, duplicateStreak:4, focus:'read',
+    owned:partCatalog.filter(part => part.key !== 'color:2').map(part => part.key)};
+  await page.addInitScript(({save,key}) => {
+    localStorage.setItem(key, JSON.stringify(save));
+    // Same city, same enemy position and same idle pose on both visits.
+    let seed = 57;
+    Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    document.addEventListener('click', event => {
+      if ((event.target as Element).closest('.test-trigger')) seed = 57;
+    }, true);
+    const raf = requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = fn => raf(() => fn(300000));
+    const previous = new Map<string, Uint8Array>();
+    const measurements: Record<string, number[]> = {};
+    Object.assign(window, {measurements});
+    new MutationObserver(records => {
+      for (const record of records) {
+        const el = record.target as HTMLCanvasElement;
+        if (!el.isConnected || !el.dataset.memory || !el.dataset.loadout) continue;
+        const name = el.closest<HTMLElement>('[data-screen]')?.dataset.screen;
+        if (!name || (name === 'capsule' && measurements.capsule)) continue;
+        if (!['hangar','home','pilot','capsule','finish'].includes(name)) continue;
+        const gl = el.getContext('webgl2')!;
+        const pixels = new Uint8Array(el.width * el.height * 4);
+        gl.readPixels(0, 0, el.width, el.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        const before = previous.get(name);
+        if (before) {
+          if (before.length !== pixels.length) throw Error('Different frame sizes');
+          let n = 0;
+          for (let i=0; i<pixels.length; i+=4)
+            if (Math.abs(pixels[i]-before[i]) + Math.abs(pixels[i+1]-before[i+1]) +
+              Math.abs(pixels[i+2]-before[i+2]) > 65) n++;
+          (measurements[name] ??= []).push(n);
+        }
+        previous.set(name,pixels);
+      }
+    }).observe(document, {subtree:true,attributes:true,attributeFilter:['data-loadout']});
+  },{save,key:saveKey});
+  await page.goto('/');
+  const ready = async (selector:string) => {
+    const robot = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).robot, saveKey);
+    await expect(page.locator(selector)).toHaveAttribute('data-loadout',loadoutKey(robot),{timeout:15000});
+    return robot;
+  };
+  await tap(page,'はっしん');
+  await ready('.home-hero canvas');
+  await tap(page,'ロボ かいぞう');
+  await ready('.hangar-3d canvas');
+  await page.locator('.test-trigger').tap();
+  await ready('.pilot-3d');
+  await page.locator('.pilot-top .tap').tap();
+  await ready('.hangar-3d canvas');
+  for (const [i,slot] of categories.entries()) {
+    await page.locator('.category-grid .tap').nth(i).tap();
+    await page.locator('.part-grid .tap').nth(1).tap();
+    expect((await ready('.hangar-3d canvas'))[slot]).toBe(1);
+  }
+  await page.locator('.back').tap();
+  await ready('.home-hero canvas');
+  await patrol4(page);
+  await tap(page,'スキップ');
+  await ready('.pilot-3d');
+  await tap(page,'カプセルへ');
+  const open = async () => {
+    while (await page.locator('.capsule-knock').count()) await tap(page,'トントン');
+    return ready('.reward-preview canvas');
+  };
+  const before = await open();
+  await expect(page.locator('.capsule-result')).toContainText('あたらしい');
+  await tap(page,'いま すぐ そうび');
+  const after = await ready('.reward-preview canvas');
+  expect(after).toEqual({...before, color:2});
+  await tap(page,'つぎへ');
+  while (await page.locator('.capsule-screen').count()) {
+    await open();
+    await tap(page,'つぎへ');
+  }
+  expect(await ready('.finish canvas')).toEqual(after);
+  await tap(page,'きちへ もどる');
+  expect(await ready('.home-hero canvas')).toEqual(after);
+  await tap(page,'ロボ かいぞう');
+  await page.locator('.test-trigger').tap();
+  expect(await ready('.pilot-3d')).toEqual(after);
+  // A/B on the very same station and boss, changing only the newly acquired part.
+  await page.locator('.pilot-top .tap').tap();
+  await page.locator('.category-grid .tap').nth(4).tap();
+  await page.locator('.part-grid .tap').nth(1).tap();
+  await page.locator('.test-trigger').tap();
+  expect(await ready('.pilot-3d')).toEqual(before);
+  const data = await page.evaluate(() => (window as any).measurements);
+  console.log('changed pixels', data);
+  expect(data.hangar.slice(1,6)).toHaveLength(5);
+  for (const n of [...data.hangar.slice(1,6),data.capsule[0],data.home[1],data.pilot[2]]) expect(n).toBeGreaterThan(50);
+  await verify(1);
+});
+
+test('視差軽減・浮動小数点描画なしでもタイトルとドックと格納庫の3Dを維持',async ({page}) => {
+  const verify = await monitorGL(page);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.addInitScript(({save,key}) => {
+    localStorage.setItem(key, JSON.stringify(save));
+    const original = WebGL2RenderingContext.prototype.getExtension;
+    WebGL2RenderingContext.prototype.getExtension = function(name: string) {
+      return name === 'EXT_color_buffer_float' ? null : original.call(this,name);
+    } as typeof original;
+  }, {key: saveKey, save:{...newSave(), sound:false, stamps:3}});
+  await page.goto('/');
+  await applySafeArea(page);
+  const ready = async (name:string) => {
+    await expect(screen(page,name).locator('canvas[data-memory]')).toBeInViewport({ratio:.99});
+    await verifyLayout(page,name);
+  };
+  await ready('title');
+  await tap(page,'はっしん');
+  await ready('home');
+  await tap(page,'マップ');
+  await verifyLayout(page,'map',true);
+  await page.locator('.back').tap();
+  await tap(page,'きょうの パトロール');
+  await ready('dock');
+  await tap(page,'きちに かえる');
+  await tap(page,'ロボ かいぞう');
+  await ready('hangar');
+  await tap(page,'がったいムービー');
+  await expect(page.locator('.movie-3d[data-memory]')).toBeVisible();
+  await verify(1);
 });

@@ -16,3 +16,15 @@ export const partCatalog = categories.flatMap(category => parts[category].map((n
   rarity: (index >= 5 && (category === 'wing' || category === 'shield') ? 'gold' : index === 5 && category === 'weapon' ? 'gold' : index >= 4 ? 'rainbow' : index === 3 ? 'gold' : 'silver') as Rarity,
 })));
 export type Part = typeof partCatalog[number];
+
+export const paint = [
+  ['#2e74ee','#effaff','#fb4d62'],
+  ['#0fc497','#e1fff0','#ffc550'],
+  ['#e84754','#ffd5d9','#ff9763'],
+  ['#e7a72c','#fff1b9','#6a7cff'],
+  ['#839fc4','#f4faff','#35dff9'],
+  ['#4b4a69','#bcb8db','#ed87fc'],
+  ['#8a6efc','#e3ffef','#ffad70'],
+];
+
+export const loadoutKey = (robot: Robot) => [...categories.map(slot => robot[slot]), robot.emblem].join('/');

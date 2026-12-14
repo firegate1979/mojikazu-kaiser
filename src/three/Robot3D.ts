@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paint as PAINT } from '../ui/RobotRig';
+import { loadoutKey, paint as PAINT } from '../game/parts';
 import type { Robot } from '../game/parts';
 import { awakenedSet } from '../game/sets';
 import {
@@ -173,6 +173,7 @@ function buildRobot(L: Loadout) {
 
   const root = new THREE.Group();
   root.name = 'robot';
+  root.userData.loadout = loadoutKey(L);
   const hover = grp(root, [0, 1.7, 0]);
   const pelvis = (J.pelvis = grp(hover, [0, 0.02, 0]));
   // --- 骨盤・フロント/サイドスカート
@@ -444,7 +445,7 @@ function buildRobot(L: Loadout) {
   mesh(cyl(0.1, 0.13, 0.16), M.frame, neck, [0, 0.05, 0]);
   const head = (J.head = grp(neck, [0, 0.1, 0]));
   head.scale.setScalar(1.15);
-  buildHead(L, M, head, J);
+  buildHead(L, decorated(M, L.head), head, J);
   // --- 肩・腕（左右独立）
   for (const s of [1, -1]) {
     const k = s > 0 ? 'R' : 'L';
@@ -582,10 +583,10 @@ function buildRobot(L: Loadout) {
     mesh(new THREE.BoxGeometry(0.2, 0.05, 0.06), M.steel, wr, [0, -0.18, -0.08]);
     if (s > 0) {
       J.weapon = grp(wr, [0, -0.14, -0.02]);
-      buildWeapon(L, M, J.weapon, fx);
+      buildWeapon(L, decorated(M, L.weapon), J.weapon, fx);
     } else {
       J.shieldMt = grp(el, [-0.2, -0.28, 0], [0, -PI / 2, 0]);
-      buildShield(L, M, J.shieldMt);
+      buildShield(L, decorated(M, L.shield), J.shieldMt);
     }
   }
   // --- バックパック・ウイング・メインスラスター
@@ -643,7 +644,7 @@ function buildRobot(L: Loadout) {
   }
   for (const s of [1, -1]) {
     const w = (J['wing' + (s > 0 ? 'R' : 'L')] = grp(back, [s * 0.26, 0.14, 0.16]));
-    buildWing(L, M, w, s, fx);
+    buildWing(L, decorated(M, L.wing), w, s, fx);
   }
   // --- 脚（股関節→ふともも→ひざ→すね→足首→足）
   for (const s of [1, -1]) {
@@ -791,9 +792,30 @@ function buildRobot(L: Loadout) {
   }
   // 関節名を JOINTS 用に集約（25関節）
   const joints = Object.keys(J);
+  J.antenna.scale.set(1.22, 1.2, 1.12);
+  J.shieldMt.scale.setScalar(1.16);
+  J.weapon.scale.setScalar(1.06);
+  for (const wing of [J.wingR, J.wingL]) wing.scale.set(1.18, 1.15, 1);
+
   mergeStatic(root);
   return { root, hover, J, joints, fx, M, kind: kinds[L.weapon] };
 }
+// A slot-specific lacquer keeps similar silhouettes legible in the small battle HUD.
+const trim = ['#fbb635', '#00e9bb', '#57cfff', '#ff5d79', '#ffe068', '#67ff9f', '#ff873d', '#c187ff', '#f44ea7'];
+function decorated(M: Materials, index: number): Materials {
+  if (!index) return M;
+  const color = trim[index];
+  const main = M.main.clone();
+  main.color.lerp(new THREE.Color(color), .62);
+  main.emissive.set(color).multiplyScalar(.13);
+  const gold = M.gold.clone();
+  gold.color.set(color);
+  gold.emissive.set(color).multiplyScalar(.28);
+  const gem = M.gem.clone();
+  gem.emissive.set(color);
+  return { ...M, main, gold, gem };
+}
+
 function buildHead(L: Loadout, M: Materials, head: THREE.Group, J: Joints) {
   mesh(new THREE.SphereGeometry(0.22, 24, 18, 0, TAU, 0, PI * 0.62), M.shell, head, [0, 0.17, 0.03], [0, 0, 0], [1, 1.05, 1.08]);
   mesh(
@@ -1030,6 +1052,8 @@ function buildHead(L: Loadout, M: Materials, head: THREE.Group, J: Joints) {
       ant,
       [0, 0, -0.04],
     );
+    for (const side of [-1, 1])
+      mesh(new THREE.BoxGeometry(.13, .043, .05), M.gem, ant, [side * .155, .044, -.042], [0, 0, -side * .38]);
   } else if (L.head === 3 || L.head === 6) {
     const rising = L.head === 6;
     for (const s of [-1, 1]) {

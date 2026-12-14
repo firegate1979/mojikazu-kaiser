@@ -24,3 +24,18 @@ export function frameHero(camera: THREE.PerspectiveCamera, tip: THREE.Object3D, 
   const reach = Math.max(Math.abs(point.y) + .32, (Math.abs(point.x) + .32) / camera.aspect);
   camera.translateZ(Math.max(0, point.z + reach / slope, (Math.max(halfHeight, 1.96 / camera.aspect) / slope) - camera.position.distanceTo(target) + .12));
 }
+
+type Slot = keyof import('../game/parts').Robot;
+const angle = { head: .12, wing: 2.48, weapon: .84, shield: -.72, color: -.42, emblem: 0 };
+export function showcase(slot: Slot, age: number, reduced: boolean) {
+  const hold = Math.max(0, Math.min(1, (1.65 - age) / .4));
+  const blend = hold * (reduced ? 1 : Math.min(1, .12 + age * 4));
+  return {
+    yaw: angle[slot] * blend,
+    zoom: slot === 'head' ? blend : 0,
+    flash: reduced ? 0 : Math.max(0, 1 - age * 2.8),
+    pose: hold ? { ...P.charge, shR: [.58, 0, .66], elR: [.83, 0, 0],
+      shL: [.46, 0, -.61], elL: [1, 0, 0], shieldMt: [0, -2.62, 0],
+      wingR: [0, .52, .08], wingL: [0, -.52, -.08] } : P.idle,
+  };
+}

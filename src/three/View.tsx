@@ -1,19 +1,16 @@
 import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
+import { loadoutKey, type Robot } from '../game/parts';
+import { awakenedSet } from '../game/sets';
 
-let supported = false;
-export function supports3D(reduced = false) {
-  if (reduced || typeof document === 'undefined' || /jsdom/i.test(navigator.userAgent)) return false;
-  if (supported) return true;
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2');
-    if (!gl) return false;
-    const ok = !!gl.getExtension('EXT_color_buffer_float');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    supported = ok;
-    return ok;
-  } catch {
-    return false;
-  }
+// The actual surface checks getContext. Never allocate a second context to probe support.
+export function supports3D() {
+  return typeof document !== 'undefined' && typeof WebGL2RenderingContext !== 'undefined';
+}
+
+export function Startup({robot, stars}: {robot: Robot; stars: number}) {
+  return <div className="robot startup" data-testid="robot-placeholder" data-loadout={loadoutKey(robot)}
+    data-stars={stars} data-emblem={robot.emblem} data-awakened={awakenedSet(robot)?.id}
+    role="img" aria-label="カイザー エネルギーリング"/>;
 }
 
 export const Theater3D = lazy(() => import('./Theater3D'));
@@ -32,17 +29,15 @@ class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }> {
 }
 
 export function View({
-  reduced,
   fallback,
   children,
 }: {
-  reduced: boolean;
   fallback: ReactNode;
   children: (fail: () => void) => ReactNode;
 }) {
-  const [available, set] = useState(() => supports3D(reduced));
+  const [available, set] = useState(() => supports3D());
   const [fail] = useState(() => () => set(false));
-  if (!available || reduced) return fallback;
+  if (!available) return fallback;
   return (
     <Boundary fallback={fallback}>
       <Suspense fallback={fallback}>{children(fail)}</Suspense>

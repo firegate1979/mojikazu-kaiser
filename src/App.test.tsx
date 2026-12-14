@@ -99,6 +99,17 @@ describe('カプセルとフィニッシュ', () => {
     expect(container.querySelector('[data-screen="hangar"]')).toBeTruthy();
   });
 
+  it('開封を進めた後でも最後のパーツをフィニッシュで装備できる', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(.93);
+    reachCapsules();
+    finish();
+    const before = readSave().robot;
+    click('ロボにそうび');
+    expect(readSave().robot).not.toEqual(before);
+    expect(container.querySelector('.reward-equip')).toBeNull();
+    expect(container.querySelector('svg.robot')).toBeNull();
+  });
+
   it('目安に達するとかずでも再出撃できず、格納庫とずかんは開ける', () => {
     persist({ ...newSave(), stamps: 2 });
     reachCapsules();
@@ -127,6 +138,25 @@ describe('カプセルとフィニッシュ', () => {
 
 describe('そうじゅう', () => {
   const tick = (ms:number) => act(()=>vi.advanceTimersByTime(ms));
+  it('連打した6回分を順番に再生し、変形で残りを取り消す', () => {
+    reachMovie('きょうの パトロール');
+    click('スキップ');
+    const pilot = container.querySelector<HTMLElement>('.pilot')!;
+    for (let i=0; i<6; i++) click('アタック！');
+    for (const move of ['high','axe','dive','rush','spin','weapon']) {
+      expect(pilot.dataset.move).toBe(move);
+      expect(pilot.dataset.action).toBe('attack');
+      tick(780);
+    }
+    expect(pilot.dataset.action).toBe('idle');
+    click('アタック！');
+    click('アタック！');
+    click('へんけい！');
+    tick(1000);
+    expect(pilot.dataset.action).toBe('idle');
+    expect(pilot.dataset.combo).toBe('7');
+  });
+
   it('合体から変形・反射・連打・時間満了で1回だけカプセルへ', ()=>{
     reachMovie('きょうの パトロール');
     tick(8050);
@@ -205,19 +235,19 @@ describe('がったいシアター', () => {
     expect(readSave().stampDays).toBe(1);
   });
 });
-describe('基地とシアターの2Dフォールバック', () => {
+describe('基地とシアターの起動リング', () => {
   for (const reducedFx of [false, true]) it('jsdomで進行を維持 reducedFx=' + reducedFx, () => {
     persist({ ...newSave(), reducedFx });
     startApp();
-    expect(container.querySelector('.home-hero svg.robot')).toBeTruthy();
+    expect(container.querySelector('.home-hero .startup')).toBeTruthy();
     act(() => container.querySelector<HTMLButtonElement>('.pose-trigger')!.click());
     click('きょうの パトロール');
     for (let i = 1; i <= 4; i++) click('テスト解答 ' + i);
-    expect(container.querySelector('.movie-train')).toBeTruthy();
+    expect(container.querySelector('.movie-view .startup')).toBeTruthy();
     act(() => vi.advanceTimersByTime(3100));
-    expect(container.querySelector('.movie-camera svg.robot')).toBeTruthy();
+    expect(container.querySelector('.movie-view .startup')).toBeTruthy();
     act(() => vi.advanceTimersByTime(4950));
-    expect(container.querySelector('.pilot svg.robot')).toBeTruthy();
+    expect(container.querySelector('.pilot .startup')).toBeTruthy();
     expect(container.querySelector('.home-3d,.movie-3d,.pilot-3d')).toBeNull();
     click('カプセルへ');
     expect(readSave().stamps).toBe(1);

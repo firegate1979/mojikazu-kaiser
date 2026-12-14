@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect } from 'react';
 import type { Robot } from '../game/parts';
-import { awakenedSet } from '../game/sets';
-import { mount } from './Stage3D';
+import { mount, useSurface } from './Stage3D';
 import { Robot3D, P, buildTrain, morph, animateFlames } from './Robot3D';
 import { hero, frameHero } from './Hero';
 import { particles } from './particles';
@@ -11,7 +10,7 @@ import { city } from './City';
 import { ease, seg, lerp, V, PI, grp, glowMat, mesh, type XYZ } from './geometry';
 
 type Props = {
-  robot: Robot; stars: number; speed: number; fail: () => void;
+  robot: Robot; reduced: boolean; stars: number; speed: number; fail: () => void;
   clock: { start: number; tapped: boolean }; cues: { at: number }[];
 };
 
@@ -26,8 +25,8 @@ const flights: [string[], XYZ, number][] = [
 ];
 const contacts: XYZ[] = [[0,.1,0], [0,2,-.2], [.62,2.55,0], [-.62,2.55,0], [0,2.62,.55], [0,2.94,0]];
 
-export default function Theater3D({ robot, stars, speed, clock, cues, fail }: Props) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+export default function Theater3D({ robot, reduced, stars, speed, clock, cues, fail }: Props) {
+  const {canvas, host, id} = useSurface('movie-3d', robot, stars);
   useLayoutEffect(() => mount(canvas.current!, fail, ({ scene, camera, key, pink }) => {
     const screen = canvas.current!;
     const rig = Robot3D(robot, stars);
@@ -66,7 +65,7 @@ export default function Theater3D({ robot, stars, speed, clock, cues, fail }: Pr
       const t = Math.max(0, (now * 1000 - clock.start) / speed);
       const dt = delta / speed;
       const progress = (a: number, b: number) => ease(seg(t, a, b));
-      const close = progress(5240, 5550) * (1 - progress(5930, 6440));
+      const close = reduced ? 0 : progress(5240, 5550) * (1 - progress(5930, 6440));
       const finish = progress(6000, 6700);
       let angle: number, radius: number, height: number;
       if (t < 3100) {
@@ -104,7 +103,7 @@ export default function Theater3D({ robot, stars, speed, clock, cues, fail }: Pr
             fx.emit(hit, 72, ['#ffb12b','#fff',light], { speed: 7, up: 1, grav: 10, life: .48 });
             fx.ring(hit, light, { dur: .27, r1: i ? 1.25 : 2.5 });
           }
-          if (t >= at) shake = 1 - seg(t, at, at + 165);
+          if (!reduced && t >= at) shake = 1 - seg(t, at, at + 165);
         });
         if (previous < 5400 && t >= 5400) {
           fx.ring(rig.fx.core.getWorldPosition(V()), light, { rot: [0,0,0], dur: .44, r1: 1.5 });
@@ -143,7 +142,6 @@ export default function Theater3D({ robot, stars, speed, clock, cues, fail }: Pr
       fx.update(dt, screen.height, camera.fov);
       previous = t;
     };
-  }, 'movie'), [robot, stars, clock, speed, cues, fail]);
-  return <canvas className="movie-3d" ref={canvas} data-awakened={awakenedSet(robot)?.id}
-    data-stars={stars} data-emblem={robot.emblem} role="img" aria-label="カイザーライナーの シンカがったい"/>;
+  }, 'movie', reduced), [id, reduced, stars, clock, speed, cues, fail]);
+  return <div ref={host} style={{display:"contents"}}/>;
 }

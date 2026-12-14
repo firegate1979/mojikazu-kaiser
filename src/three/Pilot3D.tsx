@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Robot } from '../game/parts';
 import type { Ball, Action } from '../ui/Pilot';
-import { mount } from './Stage3D';
+import { combat } from './Combat';
+import type { Move } from '../anim/moves';
+import { mount, useSurface } from './Stage3D';
 import { Robot3D, P, morph, buildTrain, animateFlames } from './Robot3D';
 import { city, hexShader, buildBoss } from './City';
 import { particles } from './particles';
@@ -11,7 +13,7 @@ import { PI, TAU, V, grp, mesh, clamp, damp, ease, lerp, seg, disposeTree, glowM
 
 export type PickTarget = ((x: number, y: number) => 'attack' | 'jump' | 'dash') | null;
 type Snapshot = {
-  action: Action;
+  action: Action; move: Move; combo: number;
   ball: Ball;
   train: boolean;
   impact: number;
@@ -20,11 +22,11 @@ type Snapshot = {
   power: number;
   duration: number;
 };
-type Props = { robot: Robot; stars: number; state: Snapshot; pick: RefObject<PickTarget>; fail: () => void };
+type Props = { reduced: boolean; robot: Robot; stars: number; state: Snapshot; pick: RefObject<PickTarget>; fail: () => void };
 const world = (o: THREE.Object3D) => o.getWorldPosition(V());
 
-export default function Pilot3D({ robot, stars, state, pick, fail }: Props) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+export default function Pilot3D({ robot, reduced, stars, state, pick, fail }: Props) {
+  const { canvas, host, id } = useSurface('pilot-3d', robot, stars);
   const latest = useRef(state);
   useLayoutEffect(() => {
     latest.current = state;
@@ -41,6 +43,7 @@ export default function Pilot3D({ robot, stars, state, pick, fail }: Props) {
         unit.add(rig.root, train.group);
         const { light } = rig.loadout;
         const ribbon = trail(scene, rig.loadout.awake ? light : robot.weapon === 0 ? '#ff6fcf' : light);
+        const fireTrail = trail(scene, '#ff8b20');
         const beam = laserBeam(scene, light);
         const barrier = mesh(new THREE.SphereGeometry(2.3, 48, 32), hexShader(light), scene);
         const home = V(0, 0, 4),
@@ -52,7 +55,7 @@ export default function Pilot3D({ robot, stars, state, pick, fail }: Props) {
         let track: ReturnType<typeof rails> | undefined;
         let action: Action | undefined,
           ball: Ball = 'none',
-          impact = 0,
+          combo = -1, impact = 0,
           started = 0,
           thrown = 0,
           flash = 0;
@@ -93,7 +96,8 @@ export default function Pilot3D({ robot, stars, state, pick, fail }: Props) {
           const target = boss.g.position.clone().add(V(0, 2.6, 0));
           const direction = target.clone().sub(home).setY(0).normalize();
           const side = V(-direction.z, 0, direction.x);
-          if (action !== s.action) {
+          if (action !== s.action || combo !== s.combo) {
+            combo = s.combo;
             if (action === 'dash') home.copy(goal);
             track?.dispose();
             track = undefined;
@@ -115,9 +119,12 @@ export default function Pilot3D({ robot, stars, state, pick, fail }: Props) {
           let fold = s.train ? 1 : 0;
           let yaw = Math.atan2(-direction.x, -direction.z);
           const firing = action === 'beam' || action === 'victory';
-          const melee = rig.kind !== 'cannon' && rig.kind !== 'cross';
+          const strike = action === 'attack' ? combat(s.move, rig.kind, u, reduced) : null;
+          const armed = !!strike && s.move === 'weapon';
+          const melee = !armed || (rig.kind !== 'cannon' && rig.kind !== 'cross');
           const pos = unit.position.copy(home);
-          rig.hover.rotation.x = 0;
+          rig.hover.rotation.set(strike?.pitch ?? 0, strike?.yaw ?? 0, strike?.roll ?? 0);
+          rig.J.weapon.visible = !strike || armed;
           if (action === 'dash') {
             pos.lerpVectors(from, goal, ease(u));
             pos.y = arc * 1.6;
@@ -132,25 +139,12 @@ export default function Pilot3D({ robot, stars, state, pick, fail }: Props) {
             pose = fold > 0.1 ? P.fold : u < 0.76 ? P.tuck : P.land;
             thrust = 1.55;
             fov = 64;
-          } else if (action === 'attack') {
-            const lunge = ease(seg(u, 0, 0.33)) * (1 - ease(seg(u, 0.75, 1)));
-            pose =
-              rig.kind === 'saber'
-                ? u < 0.32
-                  ? P.saberUp
-                  : u < 0.5
-                    ? P.saberDown
-                    : u < 0.61
-                      ? P.saberUp
-                      : P.saberSide
-                : melee
-                  ? P.thrust
-                  : P.aim;
-            if (melee) {
-              const distance = rig.kind === 'lance' ? 4.7 - seg(u, 0.32, 0.46) * 2 : rig.kind === 'drill' ? 3.1 : 3.6;
-              pos.lerp(target.clone().addScaledVector(direction, -distance).setY(1.05), lunge);
-            }
-            thrust = 1.1;
+          } else if (strike) {
+            pose = strike.pose;
+            pos.lerp(target.clone().addScaledVector(direction, -strike.reach).setY(0), strike.advance);
+            pos.y = strike.height;
+            thrust = 1.12;
+            fov = 58;
           } else if (action === 'guard') {
             pose = P.guard;
           } else if (action === 'ram' && track) {
@@ -183,11 +177,21 @@ export default function Pilot3D({ robot, stars, state, pick, fail }: Props) {
           boss.g.rotation.y = PI + yaw;
           boss.body.rotation.z = Math.sin(now * 2.2) * 0.06;
           const tip = world(rig.fx.tip);
-          ribbon(action === 'attack' && melee && u > 0.22 && u < 0.85, world(rig.fx.bladeBase), tip);
+          const limb = strike && !armed ? world(rig.J[strike.joint]) : tip;
+          const striking = !!strike && !armed && u > .16 && u < .78 && !reduced;
+          fireTrail(striking, limb.clone().lerp(center, .24), limb);
+          if (striking) {
+            fx.emit(limb, s.move === 'dive' ? 12 : 4, ['#ff4921','#ffc132','#fff'], { speed: 1.6, life: .18 });
+            if (u >= .7 && !exploded && (s.move === 'dive' || s.move === 'axe')) {
+              exploded = true;
+              fx.ring(pos.clone().setY(.1), '#ffbb38', { r1: 4, dur: .32 });
+            }
+          }
+          ribbon(armed && melee && u > 0.22 && u < 0.85, world(rig.fx.bladeBase), tip);
           if (action === 'attack' && u > 0.16 && u < 0.85) {
-            if (rig.fx.spin) fx.emit(tip, 7, ['#fff', '#ffb733'], { speed: 6, life: 0.3 });
+            if (armed && rig.fx.spin) fx.emit(tip, 7, ['#fff', '#ffb733'], { speed: 6, life: 0.3 });
             if (u > 0.18 + volley * 0.13) {
-              if (!melee) {
+              if (armed && !melee) {
                 for (const muzzle of rig.fx.muzzles) {
                   const start = world(muzzle);
                   fx.flash(start, light, 0.42, 0.15);
@@ -309,7 +313,7 @@ export default function Pilot3D({ robot, stars, state, pick, fail }: Props) {
             .addScaledVector(direction, -(fold ? 10 : 6) * narrow)
             .addScaledVector(side, fold ? 3 : 2.45)
             .add(V(0, fold ? 3.7 : 2.3, 0));
-          if (action === 'attack' && melee) {
+          if (!reduced && action === 'attack' && melee) {
             offset.addScaledVector(side, 4.6 * arc).addScaledVector(direction, 3 * arc);
           }
           if (action === 'ram') offset.addScaledVector(side, 4 * arc);
@@ -345,7 +349,7 @@ export default function Pilot3D({ robot, stars, state, pick, fail }: Props) {
             let back = 0;
             for (const [point, radius] of [
               [center, fold ? 3.15 : barrier.visible ? 2.5 : 2.07],
-              [fold ? pos : tip, 0.22],
+              [fold ? pos : limb, 0.22],
               [target, 3.05],
             ] as const) {
               const p = point.clone().applyMatrix4(camera.matrixWorldInverse);
@@ -362,11 +366,12 @@ export default function Pilot3D({ robot, stars, state, pick, fail }: Props) {
           pink.position.copy(target).add(V(0, 1, 3));
           lane.offset.y -= dt * (action === 'ram' ? 3 : 0.25);
           fx.update(dt, screen.height, camera.fov);
+          if (strike && screen.dataset.move !== s.move) screen.dataset.move = s.move;
           if (screen.dataset.action !== action) screen.dataset.action = action;
           if (screen.dataset.ball !== ball) screen.dataset.ball = ball;
         };
-      }),
-    [robot, stars, pick, fail],
+      }, 'stage', reduced),
+    [id, stars, pick, fail, reduced],
   );
-  return <canvas ref={canvas} className="pilot-3d" aria-hidden="true" />;
+  return <div ref={host} style={{display:"contents"}}/>;
 }

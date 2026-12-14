@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { cards, lines, station, type Station } from '../game/routes';
 import type { Save } from '../game/save';
 import { HapticButton as Tap } from './HapticButton';
-import { Train } from './Robot';
+import { Train } from './Train';
 
 export function RouteLabel({ trip }: { trip: Station }) {
   const line = lines[trip.line];

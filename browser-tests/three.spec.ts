@@ -78,7 +78,7 @@ test('3D格納庫 全パーツと30往復・コンテキスト喪失', async ({ 
   await expect(gl).toBeInViewport({ ratio: 0.99 });
   await page.screenshot({ path: info.outputPath('liner.png'), scale: 'css' });
   await gl.evaluate((canvas) => canvas.dispatchEvent(new Event('webglcontextlost')));
-  await expect(page.locator('.hangar svg.robot')).toBeVisible();
+  await expect(page.locator('.hangar .startup')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -95,9 +95,9 @@ test('WebGL2 無効でも格納庫とテスト操縦は遊べる', async ({ page
   await page.goto('/');
   await page.locator('.launch').tap();
   await page.locator('.tap').filter({ hasText: 'ロボ かいぞう' }).tap();
-  await expect(page.locator('.hangar svg.robot')).toBeVisible();
+  await expect(page.locator('.hangar .startup')).toBeVisible();
   await page.locator('.test-trigger').tap();
-  await expect(page.locator('.pilot svg.robot')).toBeVisible();
+  await expect(page.locator('.pilot .startup')).toBeVisible();
   await page.locator('.pilot-pad .red').tap();
   await expect(page.locator('.pilot')).toHaveAttribute('data-action', 'attack');
   expect(errors).toEqual([]);
@@ -129,10 +129,78 @@ test('3D操縦 8種のアタックとファンネル', async ({ page }, info) =>
     await page.locator('.test-trigger').tap();
     const gl = page.locator('canvas.pilot-3d[data-memory]');
     await expect(gl).toBeVisible({ timeout: 15000 });
-    await page.locator('.pilot-pad .red').tap();
+    const moves = await gl.evaluateHandle(canvas => {
+      const moves: string[] = [];
+      const observer = new MutationObserver(() => {
+        moves.push(canvas.getAttribute('data-move')!);
+        if (moves.length === 6) observer.disconnect();
+      });
+      observer.observe(canvas, {attributes:true,attributeFilter:['data-move']});
+      return moves;
+    });
+    const red = page.locator('.pilot-pad .red');
+    await red.tap();
     await expect(gl).toHaveAttribute('data-action', 'attack');
+    await red.evaluate(async button => {
+      for (let n=0; n<5; n++) {
+        (button.querySelector('input') ?? button as HTMLElement).click();
+        await new Promise(resolve => setTimeout(resolve,45));
+      }
+    });
+    await expect.poll(() => moves.jsonValue(),{timeout:12000}).toEqual(['high','axe','dive','rush','spin','weapon']);
+    await moves.dispose();
     await expect(gl).toHaveAttribute('data-action', 'idle');
     await page.locator('.pilot-top .tap').tap();
   }
   expect(errors).toEqual([]);
+});
+
+test('全35パーツと7色を同じ照明・ポーズで描き分ける', async ({page},info) => {
+  test.skip(info.project.name !== 'chromium-390x844');
+  const save = {...newSave(), sound:false, reducedFx:true, owned:partCatalog.map(p=>p.key)};
+  await page.addInitScript(({key,save}) => {
+    localStorage.setItem(key,JSON.stringify(save));
+    const raf = requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = fn => raf(() => fn(300000));
+  }, {key:saveKey,save});
+  await page.goto('/');
+  await page.locator('.launch').tap();
+  await page.locator('.menu-grid .tap').nth(2).tap();
+  const canvas = page.locator('.hangar-3d canvas[data-memory]');
+  await expect(canvas).toBeVisible();
+  const differences = await canvas.evaluate(async (element, counts) => {
+    const screen = element as HTMLCanvasElement;
+    const gl = screen.getContext('webgl2')!;
+    const result: number[] = [];
+    const frame = () => new Promise(requestAnimationFrame);
+    const click = (selector:string,i:number) => document.querySelectorAll<HTMLElement>(selector)[i].click();
+    for (const [tab,count] of counts.entries()) {
+      click('.category-grid .tap',tab);
+      await frame();
+      const images: Uint8Array[] = [];
+      let minimum = Infinity;
+      for (let i=1; i<=count; i++) {
+        const pose = screen.dataset.pose;
+        click('.part-grid .tap',i%count);
+        while (screen.dataset.pose === pose) await frame();
+        // Let the same presentation pose settle for each part.
+        for (let j=0;j<4;j++) await frame();
+        const pixels = new Uint8Array(screen.width * screen.height * 4);
+        gl.readPixels(0,0,screen.width,screen.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        for (const prev of images) {
+          let diff = 0;
+          for (let k=0;k<pixels.length;k+=4) {
+            if (Math.abs(pixels[k]-prev[k]) + Math.abs(pixels[k+1]-prev[k+1]) +
+                Math.abs(pixels[k+2]-prev[k+2]) > 65) diff++;
+          }
+          minimum = Math.min(diff,minimum);
+        }
+        images.push(pixels);
+      }
+      result.push(minimum);
+    }
+    return result;
+  },categories.map(c=>parts[c].length));
+  console.log('minimum pairwise pixel differences', differences);
+  for (const difference of differences) expect(difference).toBeGreaterThan(40);
 });
