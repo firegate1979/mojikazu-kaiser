@@ -70,7 +70,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
     expect(b.height).toBeGreaterThanOrEqual(47);
     expect(b.bottom).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   }
-  await expect(page.locator('.version')).toHaveText('3D v9.0');
+  await expect(page.locator('.version')).toHaveText('3D v9.1');
   await shot('home');
 
   await press(page.locator('.brain-link'));
@@ -148,7 +148,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
   expect(errors).toEqual([]);
 });
 
-test('v9.0 patrol mixes ひらめき, then 36 HP, ring, reflect, star, victory, capsule', async ({ page }, info) => {
+test('v9.1 route repeat mixes ひらめき, then 36 HP, ring, reflect, star, victory, no free capsule', async ({ page }, info) => {
   test.setTimeout(150000);
   const { errors, shot, recorded } = await boot(page, info, { reducedFx: true, focus: 'read', sound: true, voice: false });
   await press(page.locator('.map-link'));
@@ -210,7 +210,10 @@ test('v9.0 patrol mixes ひらめき, then 36 HP, ring, reflect, star, victory, 
   await expect(pilot).toHaveAttribute('data-action','victory',{timeout:5000});
   expect(await pilot.getAttribute('data-card')).toBe(card);
   await press(pilot.locator('[data-v90-exit]'));
-  await expect(screen(page,'capsule')).toBeVisible({timeout:4000});
+  await expect(screen(page,'finish')).toBeVisible({timeout:4000});
+  await expect(screen(page,'capsule')).toHaveCount(0);
+  const progress=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).progressionV91,saveKey);
+  expect(progress).toMatchObject({xp:0,cores:0,patrols:0,stamps:0,vouchers:0});
   expect(errors).toEqual([]);
   void recorded;
 });

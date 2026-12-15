@@ -3,7 +3,7 @@ import { trace, tracePaths } from './trace';
 import { isBrainKind, solveBrain, verifyLayout } from './layout';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { kana, voiced } from '../src/learning/curriculum';
-import { newSave, readSave } from '../src/game/save';
+import { completeMission, newSave, readSave, type Save } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
 import { setParts, sets } from '../src/game/sets';
 import { categories, loadoutKey, partCatalog } from '../src/game/parts';
@@ -145,8 +145,8 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   await shot('pilot');
   await expect(pilot).toHaveAttribute('data-action','idle');
   await tap(page,'⏭️');
-  await expect(screen(page,'capsule')).toHaveAttribute('data-kind','boss');
-  await page.locator('.back').tap();
+  await expect(screen(page,'finish')).toBeVisible();
+  await tap(page,'きち');
   await tap(page,'ずかん');
   await verifyLayout(page,'book',true);
   await expect(page.locator('.book-card')).toHaveCount(33);
@@ -260,25 +260,11 @@ async function finishReward(page: Page, browserName: string, screenshots?: (name
   await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'beam');
   await expect(screen(page, 'theater')).toBeVisible();
   await tap(page, '⏭️');
-  await expect(screen(page, 'capsule')).toBeVisible();
-  await verifyLayout(page, 'capsule');
-  for (let i = 0; await screen(page, 'capsule').count(); i++) {
-    const knock = screen(page, 'capsule').locator('.capsule-knock');
-    if (browserName === 'webkit') await expect(knock.locator('input[switch]')).toHaveCount(1);
-    await openGacha(page, pressAnswer);
-    await verifyLayout(page, 'capsule');
-    if (i === 0) {
-      await screenshots?.('capsule');
-      // A duplicate can upgrade an already equipped part.
-      const fit = screen(page, 'capsule').locator('.gacha-fit');
-      if (await fit.isEnabled()) await tap(page, 'そうび！');
-      await expect(fit).toContainText('そうびずみ');
-    }
-    await tap(page, 'つぎへ');
-  }
+  await expect(screen(page, 'finish')).toBeVisible();
+  await expect(screen(page, 'capsule')).toHaveCount(0);
 }
 
-test('フィニッシュの3ボタンが収まり、続行・装備・帰還できる', async ({ page, browserName }) => {
+test('フィニッシュの3ボタンが収まり、続行・格納庫・帰還が使える', async ({ page, browserName }) => {
   await page.addInitScript(emulateIOS => {
     Math.random = () => 0;
     if (emulateIOS) {
@@ -534,7 +520,7 @@ test('インストール用画像を配信し、オフラインで起動でき�
   await expect(page.locator('.pilot canvas[data-renderer=webgl]:not([data-lost])')).toBeVisible();
 });
 
-test('装備した4武器で攻撃し、必殺技とカプセルは放置でも進む', async ({ page }, info) => {
+test('装備した4武器で攻撃し、練習は放置でも新しいカプセルなしで終わる', async ({ page }, info) => {
   test.skip(!info.project.name.endsWith('-390x844'), '代表サイズで武器ごとの操作と放置時のタイマーを確認します');
   test.setTimeout(100000);
   const errors: string[] = [];
@@ -573,16 +559,14 @@ test('装備した4武器で攻撃し、必殺技とカプセルは放置でも�
   await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'beam');
   await expect(screen(page, 'special').getByRole('meter')).toHaveAttribute('aria-valuenow', '1');
   await expect(screen(page, 'theater')).toBeVisible();
-  await expect(screen(page, 'capsule')).toBeVisible({ timeout: 11000 });
-  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), saveKey);
-  // The new machine gives separate, interruptible help for the turn and opening.
-  await expect(screen(page, 'capsule').getByRole('status')).toBeVisible({timeout:23000});
-  const afterOpening = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), saveKey);
-  expect(afterOpening).toEqual(stored);
+  await expect(screen(page, 'finish')).toBeVisible({ timeout: 11000 });
+  await expect(screen(page, 'capsule')).toHaveCount(0);
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!) as Save, saveKey);
+  expect(stored.progressionV91).toMatchObject({xp:0,patrols:0,vouchers:0});
   expect(errors).toEqual([]);
 });
 
-test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', async ({ page, browserName }, info) => {
+test('Phase 2Bの合体、休憩、旧版で確定した特急便と星空を再開', async ({ page, browserName }, info) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   const save = newSave();
@@ -664,19 +648,7 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await startWords();
   await expect(theater).toHaveAttribute('data-full', 'true');
   await tap(page, '⏭️');
-  const capsule = screen(page, 'capsule');
-  for (const kind of ['standard', 'standard', 'express', 'legend']) {
-    await expect(capsule).toHaveAttribute('data-kind', kind);
-    await verifyLayout(page, 'capsule');
-    if (kind === 'express') {
-      await expect(capsule.locator('.express-crate')).toBeInViewport({ ratio: 1 });
-      await page.screenshot({ path: info.outputPath('express.png') });
-    }
-    await openGacha(page);
-    await verifyLayout(page, 'capsule');
-    if (kind === 'legend') await expect(capsule).toContainText('にじ');
-    await tap(page, 'つぎへ');
-  }
+  await expect(screen(page, 'finish')).toBeVisible();
   await tap(page, 'もういっかい！');
   await verifyLayout(page, 'break');
   await expect(screen(page, 'break')).toContainText('ひとやすみ');
@@ -686,10 +658,30 @@ test('Phase 2Bの合体・新パーツ・特急便・星空・明日の予告', 
   await tap(page, 'れんだ');
   await expect(theater).toHaveAttribute('data-full', 'false');
   await tap(page, '⏭️');
-  while (await capsule.count()) {
-    expect(await capsule.getAttribute('data-kind')).toBe('standard');
+  await expect(screen(page, 'finish')).toBeVisible();
+
+  // A batch already granted by an older build (not a fresh practice reward).
+  const old = completeMission(save,8,()=>.2);
+  await page.evaluate(({key,inventory,reward})=>{
+    const now=JSON.parse(localStorage.getItem(key)!);
+    now.owned=inventory.owned;
+    now.stars=inventory.stars;
+    now.sugorokuReward=reward;
+    localStorage.setItem(key,JSON.stringify(now));
+  },{key:saveKey,inventory:{owned:old.save.owned,stars:old.save.stars},
+    reward:{v:1,theme:1,atDistance:0,tripDistance:0,phase:'capsule',capsuleIndex:0,
+      drops:old.drops,fullMovie:true,ownedBefore:old.ownedBefore,card:null}});
+  await page.reload();
+  await applySafeArea(page);
+  await tap(page, 'はっしん！');
+  await tap(page, 'しゅつどう');
+  const capsule=screen(page,'capsule');
+  for(const kind of ['standard','standard','express','legend']){
+    await expect(capsule).toHaveAttribute('data-kind',kind);
+    await verifyLayout(page,'capsule');
     await openGacha(page);
-    await tap(page, 'つぎへ');
+    if(kind==='legend')await expect(capsule).toContainText('にじ');
+    await tap(page,'つぎへ');
   }
   await tap(page, 'きち');
   await page.evaluate(key => {
@@ -874,12 +866,7 @@ test('旧セーブの10回から基地・路線マップ・再出動で6回連�
     await tap(page, 'アタック');
     await expect(pilot).toHaveAttribute('data-action', 'attack');
     await tap(page, '⏭️');
-    const capsule = screen(page, 'capsule');
-    await expect(capsule).toBeVisible();
-    while (await capsule.count()) {
-      await openGacha(page);
-      await tap(page, 'つぎへ');
-    }
+    await expect(screen(page,'capsule')).toHaveCount(0);
     const finish = screen(page, 'finish');
     await expect(finish).toBeVisible();
     await expect(finish.getByText('もういっかい！')).toBeVisible();
@@ -956,13 +943,7 @@ test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page 
   await phases.dispose();
   await shot('pilot');
   await tap(page,'⏭️');
-  const capsule = screen(page,'capsule');
-  await verifyLayout(page,'capsule');
-  while (await capsule.count()) {
-    await openGacha(page);
-    await verifyLayout(page,'capsule');
-    await tap(page,'つぎへ');
-  }
+  await expect(screen(page,'capsule')).toHaveCount(0);
   await ready('.finish .home-3d');
   await verifyLayout(page,'finish');
   await shot('finish');
@@ -998,7 +979,7 @@ test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page 
   await tap(page,'⏭️');
   await ready('.pilot-3d');
   await tap(page,'⏭️');
-  await expect(capsule).toBeVisible();
+  await expect(screen(page,'finish')).toBeVisible();
   await verify(1);
 });
 
@@ -1070,7 +1051,7 @@ for (const reducedFx of [false,true]) test('CPU 3D reducedFx=' + reducedFx, asyn
   await tap(page,'⏭️');
   await expect(page.locator('.pilot canvas[data-renderer=cpu]')).toBeVisible();
   await tap(page,'⏭️');
-  await page.locator('.back').tap();
+  await tap(page,'きち');
   await tap(page,'ロボ');
   await expect(page.locator('.hangar canvas[data-renderer=cpu]')).toBeVisible();
   expect(await page.locator('html').getAttribute('data-probe')).toBe('true');
@@ -1209,20 +1190,6 @@ test('3D 全経路30周で描画資源を解放', async ({page}, info) => {
       await click('.movie-skip .tap');
       await render('.pilot-3d');
       await click('.pilot-top .tap');
-      await wait('.capsule-screen');
-      while (document.querySelector('.capsule-screen')) {
-        for(let n=0;n<3;n++){
-          const active = '.capsule-screen:is([data-phase=ready],[data-phase=unopened]) .capsule-knock';
-          await wait('.capsule-screen[data-open], '+active);
-          if(document.querySelector('.capsule-screen[data-open]')) break;
-          await click(active);
-          await new Promise(requestAnimationFrame);
-        }
-        await wait('.capsule-screen[data-open]');
-        await render('.gacha-canvas');
-        await click('.capsule-actions .gold:not(.capsule-knock)');
-        await new Promise(requestAnimationFrame);
-      }
       await render('.finish canvas');
       document.querySelector<HTMLElement>('.reward-equip')?.click();
       await click('.finish-actions .blue:not(.reward-equip)');
@@ -1234,7 +1201,7 @@ test('3D 全経路30周で描画資源を解放', async ({page}, info) => {
   });
   await verify(1);
   console.log('30 rounds', stats.samples.length, [...new Set(stats.samples)], stats.baseline);
-  expect(stats.samples.length).toBeGreaterThanOrEqual(210);
+  expect(stats.samples.length).toBeGreaterThanOrEqual(180);
   expect([...new Set(stats.samples)]).toEqual(['0,0']);
 });
 
@@ -1242,8 +1209,11 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
   test.skip(info.project.name !== 'chromium-390x844');
   test.setTimeout(150000);
   const verify = await monitorGL(page);
-  const save = {...newSave(), sound:false, limit:0, duplicateStreak:4, focus:'read',
-    owned:partCatalog.filter(part => part.key !== 'color:2').map(part => part.key)};
+  const prize=partCatalog.find(part=>part.key==='color:2')!;
+  const save:Save = {...newSave(), sound:false, limit:0, duplicateStreak:4, focus:'read',
+    owned:partCatalog.map(part => part.key),
+    sugorokuReward:{v:1,theme:1,atDistance:0,tripDistance:0,phase:'capsule',capsuleIndex:0,
+      drops:[{...prize,kind:'standard',isNew:true,upgraded:false,stars:1}],fullMovie:false,ownedBefore:[],card:null}};
   await page.addInitScript(({save,key}) => {
     localStorage.setItem(key, JSON.stringify(save));
     // Same city, same enemy position and same idle pose on both visits.
@@ -1320,6 +1290,8 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
   await tap(page,'⏭️');
   await ready('.pilot-3d');
   await tap(page,'⏭️');
+  await tap(page,'きち');
+  await tap(page,'しゅつどう');
   const open = async () => {
     await openGacha(page);
     return ready('.capsule-screen[data-open] .gacha-canvas');
@@ -1399,7 +1371,12 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
         callback(t);
         (window as any).inspectFrame?.();
       });
-    }, {key:saveKey, save:{...newSave(), sound:false, focus:'read'}});
+    }, {key:saveKey, save:(()=>{
+      const initial={...newSave(),sound:false,focus:'read' as const}, old=completeMission(initial,8,()=>.2);
+      return {...initial,owned:old.save.owned,stars:old.save.stars,
+        sugorokuReward:{v:1,theme:1,atDistance:0,tripDistance:0,phase:'capsule',capsuleIndex:0,
+          drops:old.drops,fullMovie:true,ownedBefore:old.ownedBefore,card:null}};
+    })()});
     const check = async (name: string, selector: string) => {
       const canvas = page.locator(selector + '[data-loadout]');
       await expect(canvas).toBeInViewport({ratio:.95, timeout:15000});
@@ -1434,7 +1411,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v9.0');
+    await expect(page.locator('.version')).toHaveText('3D v9.1');
     await check('home','.home-hero canvas');
     await tap(page,'ろせん');
     await tap(page,'しゅつどう');
@@ -1444,6 +1421,8 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await check('theater','.movie-3d');
     await check('pilot','.pilot-3d');
     await tap(page,'⏭️');
+    await tap(page,'きち');
+    await tap(page,'しゅつどう');
     await check('capsule','.capsule-visual canvas');
     while (await page.locator('.capsule-screen').count()) {
       await openGacha(page);

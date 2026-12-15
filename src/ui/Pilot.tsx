@@ -4,13 +4,13 @@ import { sound } from '../audio/sound';
 import { awake, sceneCue } from '../game/enemyAI';
 import { kaijuFor } from '../game/kaiju';
 import { awakenedBoss, cards, type Station } from '../game/routes';
-import { equippedStars, partStars, type Save } from '../game/save';
-import { awakenedSet } from '../game/sets';
+import { equippedStars, type Save } from '../game/save';
+import { battleStats } from '../game/progressionV91';
 import type { Arena } from '../game/stages';
 import {
-  ARMORED_HP, WANTED_CARD, assist, durations, patrolEnemy, pilotTap, readWanted,
+  ARMORED_HP, FULL_CHARGE, WANTED_CARD, assist, durations, patrolEnemy, pilotTap, readWanted,
   starReady, startPatrol, stepPatrol, stopped, windowMs,
-  type Assist, type Patrol, type PilotAction, type PilotInput, type WantedProgress,
+  type Assist, type Patrol, type PilotAction, type PilotInput, type WantedProgress, type PatrolBoost,
 } from '../game/wanted';
 import type { PickTarget } from '../three/Pilot3D';
 import { View, Pilot3D } from '../three/View';
@@ -31,7 +31,9 @@ type Props = {
   patrolSeconds?: 30;
   forceWanted?: boolean;
   register: (id: number) => void;
-  onWanted?: (progress: WantedProgress) => void;
+  patrolBoost?: PatrolBoost;
+  onWanted?: (progress: WantedProgress, nextBoost?: PatrolBoost) => void;
+  onBoostChange?: (nextBoost: PatrolBoost) => void;
   exit: () => void;
 };
 
@@ -43,6 +45,8 @@ function caption(s: Patrol) {
     case 'won': return 'やったね！';
     case 'escaped': return s.wanted ? 'にげた！ つぎは ここから！' : 'パトロール おつかれさま！';
   }
+  if (s.action === 'beam' && s.bonusHit) return '⭐ ひらめき ＋1！';
+  if (s.action === 'beam' && s.special) return '⚡ フルビーム！';
   if (s.wanted && !s.armor && s.hit === 'beam' && s.hitAt === s.since && s.now - s.since < 1400) return 'よろいが はずれた！';
   if (s.armor && s.hp <= ARMORED_HP) return 'よろいだ！ 🛡️ → ⭐';
   if (s.action === 'attack') return s.combo + ' コンボ！';
@@ -53,19 +57,19 @@ function caption(s: Patrol) {
   return 'タップで アタック！';
 }
 
-export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWanted, register, onWanted, exit }: Props) {
+export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWanted, register, onWanted, patrolBoost, onBoostChange, exit }: Props) {
   const {robot} = save;
   const learningReward = !test && !forceWanted;
-  const stars = partStars(save, 'weapon', robot.weapon) + Number(!!awakenedSet(robot));
+  const [stats] = useState(() => battleStats(save));
   const [s, render] = useState(() => {
     const notes = readWanted(save.wanted);
-    return startPatrol(!!forceWanted || trip.boss || !!patrolSeconds, notes, stars, patrolSeconds);
+    return startPatrol(!!forceWanted || trip.boss || !!patrolSeconds, notes, stats, patrolSeconds, learningReward ? patrolBoost : undefined);
   });
   // The ref, not an interval closure or an animation callback, is authoritative.
   // Profile updates immediately rerender App; never restart the fight on them.
   const current = useRef(s);
-  const callbacks = useRef({ register, onWanted, exit });
-  callbacks.current = { register, onWanted, exit };
+  const callbacks = useRef({ register, onWanted, onBoostChange, exit });
+  callbacks.current = { register, onWanted, onBoostChange, exit };
   const left = useRef(false);
   const clock = useRef({ last:0, paused:false, after:0 });
   const [after, setAfter] = useState(0);
@@ -83,7 +87,17 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
     if (next === prev || left.current) return;
     current.current = next;
     render(next);
-    if (!test && next.notes !== prev.notes) callbacks.current.onWanted?.(next.notes);
+    // Save HP and consumption together. Reopening the same board checkpoint
+    // cannot grant a second weak bonus or restore a spent starting charge.
+    const spent = learningReward && (prev.boost.charge !== next.boost.charge ||
+      prev.boost.weakBonus !== next.boost.weakBonus);
+    if (!test && next.notes !== prev.notes && callbacks.current.onWanted) {
+      callbacks.current.onWanted(next.notes, spent ? next.boost : undefined);
+    } else if (spent) callbacks.current.onBoostChange?.(next.boost);
+    // Don't interrupt a shield or star cue with the charge announcement.
+    if (prev.charge < FULL_CHARGE && next.charge === FULL_CHARGE && next.phase === 'approach') {
+      sound.say('イッパツ・フルチャージ！');
+    }
     if (next.phase === prev.phase) return;
     switch (next.phase) {
       case 'warning':
@@ -204,6 +218,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
   const warn = s.phase === 'reflect';
   const weak = s.phase === 'weak';
   const ready = starReady(s);
+  const full = s.charge === FULL_CHARGE;
   const guided = s.notes.mode === 'together';
   const remaining = Math.max(0, 1 - (s.now - s.since) / windowMs(s));
   const note = s.notes.breached ? '🛡️ → ⭐ できた！' : s.notes.reflected ? '🛡️ の あとに ⭐！' : 'わっかで 🛡️！';
@@ -211,6 +226,9 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
 
   return (
     <section className="pilot pilot-v90" data-screen="pilot"
+      data-ap={s.power} data-weapon-level={stats.weaponLv} data-shield-ms={s.shieldMs}
+      data-charge={s.charge} data-charge-step={s.chargeStep} data-special-ready={full}
+      data-weak-bonus={s.boost.weakBonus} data-bonus-hit={s.bonusHit} data-special-hit={s.special}
       data-v90-phase={s.phase} data-mode={s.notes.mode} data-wanted={s.wanted} data-armor={s.armor}
       data-paused={paused} data-card={enemy} data-rig={spec.rig} data-cue={cue} data-enemy={foe.act}
       data-hp={s.hp} data-max-hp={s.max} data-awake={awake(foe)} data-normal={foe.attack}
@@ -226,11 +244,19 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
                 aria-pressed={s.notes.mode === mode} onClick={() => select(mode)}>{label}</button>
             ))}
           </div>
-          <div className="fuel" style={{ '--battle': s.limit / 1000 + 's' } as CSSProperties}>
-            <i style={{transform:'scaleX(' + (1 - s.now/s.limit) + ')'}} />
+          <div className="pilot-instruments">
+            <div className="fuel" style={{ '--battle': s.limit / 1000 + 's' } as CSSProperties}>
+              <i style={{transform:'scaleX(' + (1 - s.now/s.limit) + ')'}} />
+            </div>
+            <b>⚔️ {s.power}</b>
+            <div className="beam-cells" role="meter" aria-label="ビーム チャージ"
+              aria-valuemin={0} aria-valuemax={FULL_CHARGE} aria-valuenow={s.charge}>
+              ⚡{Array.from({length:FULL_CHARGE},(_,i)=><i key={i} data-lit={i<s.charge}/>)}
+            </div>
+            {s.boost.weakBonus && <b className="star-bonus">⭐ +1</b>}
           </div>
         </div>
-        <Tap label={learningReward ? 'カプセルへ' : 'おわる'} onClick={leave}>⏭️</Tap>
+        <Tap label={learningReward ? patrolBoost ? 'ごほうびへ' : 'カプセルへ' : 'おわる'} onClick={leave}>⏭️</Tap>
       </div>
       <div className="pilot-stage" onPointerDownCapture={e => {
         const rect = e.currentTarget.getBoundingClientRect();
@@ -246,8 +272,8 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
         </Tap>
         <View>
           <Pilot3D onImpact={onImpact} arena={arena} reduced={reduced} pick={pick}
-            robot={robot} stars={equippedStars(save)} state={{
-              action, move, combo:s.combo, train:s.train, foe, power:ready || action === 'beam' ? 5 : 1,
+            robot={robot} stars={equippedStars(save)} weaponLevel={stats.weaponLv} state={{
+              action, move, combo:s.combo, train:s.train, foe, power:ready || (action === 'beam' && (s.special || s.bonusHit || s.hitAt === s.since)) ? 5 : 1,
               shield:s.armor ? 3 : 0, epoch:clock.current.last - foe.now * 1000, duration:durations[action],
             }}/>
         </View>
@@ -277,7 +303,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
             const prev = current.current;
             if (prev.impact || prev.cycle || stopped(prev) || prev.wanted || clock.current.paused) return;
             // Change the target before the first hit, never reset a running timer.
-            const boss = startPatrol(true, prev.notes, stars, patrolSeconds);
+            const boss = startPatrol(true, prev.notes, stats, patrolSeconds, prev.boost);
             commit(stepPatrol(boss, prev.now));
             sound.say('こうてつアームだ！');
           }}>⚙️ こうてつアームに ちょうせん</Tap>
@@ -315,9 +341,9 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
             onClick={() => input(s.train ? 'unfold' : 'ram')}>
             <span>{s.train ? '🤖' : '🚄'}</span>{s.train ? 'ロボ' : 'トレイン'}
           </Tap>
-          <Tap data-action-v9={weak ? 'weak' : 'beam'} className={'gold' + (ready ? ' charged' : '')}
+          <Tap data-action-v9={weak ? 'weak' : 'beam'} className={'gold' + (ready || (!warn && !weak && full) ? ' charged' : '')}
             disabled={weak ? !ready : guided && warn} onClick={() => input(weak ? 'weak' : 'beam')}>
-            <span>{weak ? '⭐' : '🌈'}</span>{weak ? 'じゃくてん' : 'ビーム'}
+            <span>{weak ? '⭐' : '🌈'}</span>{weak ? 'じゃくてん' : full ? 'フルビーム' : 'ビーム'}
           </Tap>
         </div>
       )}

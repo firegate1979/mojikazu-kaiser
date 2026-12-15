@@ -1,0 +1,182 @@
+/* Real layout tracks, not floating buttons over the orbit or the part grid.
+ * In landscape the strip takes the top of the parts column. */
+.app .hangar.stack[data-screen="hangar"]:has(.v91-strip) {
+  grid-template-areas:"robo" "wanted" "growth" "parts";
+  grid-template-rows:minmax(144px,1.1fr) auto auto minmax(135px,1fr);
+  gap:clamp(5px,1dvh,10px);
+}
+.hangar .v91-strip {
+  grid-area:growth;
+  display:flex;
+  align-items:center;
+  min-width:0;
+  gap:5px;
+  padding:5px;
+  border:1px solid #4279ab;
+  border-radius:15px;
+  background:linear-gradient(115deg,#152e50,#0c192e);
+  color:#edfaff;
+}
+.hangar .v91-strip > .tap {
+  flex:none;
+  min-height:51px;
+  min-width:55px;
+  padding:3px 7px;
+  font-size:14px;
+  border-radius:10px;
+  flex-direction:column;
+  gap:2px;
+  line-height:1.2;
+}
+.hangar .v91-strip > .tap small {font-size:12px}
+.v91-meters {
+  flex:1;
+  display:grid;
+  grid-template-columns:1fr 1.28fr 1fr;
+  gap:4px;
+  min-width:0;
+}
+.v91-meters > div {
+  --glow:#ffcf66;
+  text-align:center;
+  min-width:0;
+  display:grid;
+  align-content:center;
+  gap:4px;
+}
+.v91-meters > [data-meter="shield"] {--glow:#67e9fb}
+.v91-meters > [data-meter="charge"] {--glow:#d1acff}
+.v91-meters > div > span {font-size:15px;line-height:1.1;font-weight:800}
+.v91-meters strong {
+  font-variant-numeric:tabular-nums;
+  font-size:clamp(12px,3.6vw,15px);
+  color:#b6cbe7;
+  line-height:1;
+  white-space:nowrap;
+}
+.v91-meters strong span {padding-inline:2px}
+.v91-meters strong b {color:white}
+.v91-meters [data-direction="up"] strong b {color:#7dffb1}
+.v91-track {
+  width:92%;
+  height:6px;
+  margin:auto;
+  position:relative;
+  background:#041021;
+  border-radius:8px;
+  box-shadow:inset 0 0 0 1px #49607891;
+}
+.v91-track i {display:block;height:100%;background:var(--glow);border-radius:inherit}
+.v91-track em {position:absolute;top:-1px;height:8px;width:2px;transform:translateX(-1px);background:white}
+@media (orientation:landscape) {
+  .app .hangar.stack[data-screen="hangar"]:has(.v91-strip) {
+    grid-template-areas:"robo growth" "robo parts" "wanted parts";
+    grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);
+    grid-template-rows:auto minmax(0,1fr) auto;
+  }
+}
+@media (max-width:360px), (orientation:landscape) and (max-width:640px) {
+  .app .content-hangar {padding-inline:6px}
+  .hangar .v91-strip {gap:3px;padding:3px}
+  .hangar .v91-strip > .tap {padding-inline:4px;min-width:46px;font-size:12px}
+  .v91-meters strong {font-size:11px}
+  .v91-meters strong span {padding-inline:1px}
+}
+@media (orientation:landscape) and (max-height:400px), (orientation:portrait) and (max-height:530px) {
+  .app .content-hangar {padding-block:5px}
+  .hangar .v91-strip {padding-block:3px}
+  .app .hangar .hangar-controls .category-grid .tap {min-height:48px;font-size:12px}
+  .app .hangar .hangar-controls .category-grid .tap span {font-size:19px}
+  .app .hangar .part-grid .tap {min-height:58px;font-size:12px;gap:1px}
+  .app .hangar .part-grid .tap span {font-size:16px}
+}
+
+/* Keep all eight weapons and their levels in two rows. */
+.hangar .part-grid[data-category="weapon"] {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-rows:minmax(58px,1fr);
+}
+.app .hangar .part-grid[data-category="weapon"] .tap {
+  min-height:58px;
+  line-height:1.1;
+  font-size:clamp(12px,3.4vmin,16px);
+  gap:1px;
+  padding:2px;
+}
+.app .hangar .part-grid[data-category="weapon"] .tap span {font-size:clamp(16px,4.4vmin,23px)}
+@media (orientation:portrait) and (max-height:700px) {
+  .app .hangar.stack[data-screen="hangar"]:has(.v91-strip) {
+    grid-template-rows:minmax(135px,1.1fr) auto auto minmax(188px,1fr);
+  }
+}
+
+/* A single modal inspector. The live 3D renderer stays mounted behind it;
+ * close to see the new aura without allocating a second WebGL context. */
+dialog.v91-workshop {
+  color:#ecf9ff;
+  border:1px solid #71d8fa;
+  border-radius:22px;
+  padding:0;
+  width:min(94vw,435px);
+  max-width:calc(100vw - var(--safe-left) - var(--safe-right) - 12px);
+  max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 12px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  background:linear-gradient(145deg,#214777,#10233f 47%,#0a152d);
+  box-shadow:0 18px 64px #01030c99,inset 0 0 20px #6cceff15;
+}
+dialog.v91-workshop::backdrop {background:#020913cb}
+.v91-tools, .v91-bench, .v91-action {display:grid;gap:12px;align-content:center;min-width:0}
+.v91-tools {padding:14px}
+.v91-tools > header {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding-bottom:8px;
+  border-bottom:1px solid #6dcdeb55;
+  min-width:0;
+}
+.v91-tools > header strong {color:#ffe291;font-size:18px}
+.v91-tools > header small {font-weight:800;color:#b8edff}
+.v91-tools .tap {min-height:48px;padding:3px 7px;font-size:17px}
+.v91-tools > header .tap {min-width:44px;min-height:44px;margin-left:auto}
+.v91-picker {
+  display:grid;
+  grid-template-columns:46px 1fr 46px;
+  gap:6px;
+  align-items:center;
+  text-align:center;
+}
+.v91-picker strong {font-size:20px;display:grid;gap:3px}
+.v91-picker small {font-size:13px;color:#a4e2ff}
+.v91-supply, .v91-badges {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:center;
+  gap:4px 8px;
+  color:#c0ddf2;
+  font-size:13px;
+}
+.v91-supply b {color:#92f4ff;font-size:16px}
+.v91-badges {color:#ffe49f;font-weight:700}
+.v91-action {background:#061127ad;border-radius:14px;padding:12px 10px}
+.v91-action .v91-status {color:#a2fbcc;font-size:15px;font-weight:800;text-align:center}
+.v91-action .v91-meters > div > span {font-size:12px}
+.v91-action .v91-meters strong {font-size:17px}
+.v91-action .v91-meters {grid-template-columns:.82fr 1.14fr 1.04fr}
+.v91-action .v91-meters > div {gap:6px;align-content:end}
+.v91-action .tap:is(:disabled,[data-disabled]) {opacity:.88}
+@media(max-width:375px) {
+  .v91-tools {padding:9px}
+  .v91-action .v91-meters strong {font-size:14px}
+  .v91-tools > header strong {font-size:16px}
+}
+@media(orientation:landscape) and (min-width:544px) {
+  dialog.v91-workshop {width:min(96vw,760px)}
+  .v91-tools {grid-template-columns:1fr 1.14fr;gap:9px;padding:10px}
+  .v91-tools > header {grid-column:1/-1;padding-bottom:4px}
+  .v91-action {gap:8px;padding:8px}
+  .v91-action .v91-meters strong {font-size:14px}
+  .v91-picker strong {font-size:18px}
+}

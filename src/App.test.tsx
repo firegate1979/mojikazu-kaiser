@@ -3,10 +3,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { makeSugorokuRun, newSave, saveKey as legacySingleSaveKey, type Save } from './game/save';
+import { completeMission, makeSugorokuRun, newSave, saveKey as legacySingleSaveKey, type Save } from './game/save';
 import { activePilotKey, newPilotSave, persistPilotSave, pilotSaveKey, readActivePilot, readPilotSave } from './game/pilotProfiles';
 const persist=(save:Save) => persistPilotSave('ao',save);
 const readSave=() => readPilotSave('ao');
+import { progression } from './game/progressionV91';
 import { boardReducer, currentBoardChallenge, newBoard, type BoardSlotId } from './game/sugoroku';
 import * as curriculum from './learning/curriculum';
 import { sound } from './audio/sound';
@@ -89,10 +90,19 @@ function reachMovie(mode = 'かず') {
   expect(container.querySelector('[data-screen="theater"]')).toBeTruthy();
 }
 
-function reachCapsules(mode = 'かず') {
+function reachFinish(mode = 'かず') {
   reachMovie(mode);
   click('スキップ');
-  if (mode.includes('しゅつどう')) click('カプセルへ');
+  if (mode.includes('しゅつどう')) click('ごほうびへ');
+  expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
+}
+
+function reachLegacyCapsules() {
+  const before=newPilotSave('ao');
+  const {save,...reward}=completeMission(before,8,()=>.93);
+  persist({...save,sugorokuReward:{...reward,v:1,theme:1,atDistance:0,tripDistance:0,phase:'capsule',capsuleIndex:0}});
+  startApp();
+  click('しゅつどう');
   expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
 }
 
@@ -114,15 +124,15 @@ function finish() {
   expect(container.querySelector('[data-screen="capsule"]')).toBeNull();
 }
 
-describe('カプセルとフィニッシュ', () => {
-  it('抽選を開封前に一度だけ保存し、同じモードで新しい4問を始める', () => {
+describe('旧カプセルと新しいフィニッシュ', () => {
+  it('練習に新しい抽選を発行せず、同じモードで新しい4問を始める', () => {
     const createMission = vi.spyOn(curriculum, 'createMission');
     vi.spyOn(Math, 'random').mockReturnValue(0);
-    reachCapsules();
-    expect(readSave().stars['head:0']).toBe(3);
+    reachFinish();
+    expect(readSave().stars['head:0']).toBe(1);
     expect(readSave().stamps).toBe(1);
-    finish();
-    expect(readSave().stars['head:0']).toBe(3);
+    expect(readSave().sugorokuReward).toBeUndefined();
+    expect(progression(readSave())).toMatchObject({xp:0,patrols:0,vouchers:0});
     click('もういっかい！');
     expect(container.querySelector('[data-screen="break"]')).toBeNull();
     expect(createMission.mock.calls.filter(call=>call[6]===undefined).map(([mode, , play]) => [mode, play])).toEqual([['numbers', 0], ['numbers', 1]]);
@@ -131,7 +141,7 @@ describe('カプセルとフィニッシュ', () => {
 
   it('カプセルからパーツを装備し、最後に格納庫へ進める', () => {
     vi.spyOn(Math, 'random').mockReturnValue(.93);
-    reachCapsules();
+    reachLegacyCapsules();
     const drop = container.querySelector('.capsule-screen');
     openReward();
     expect(drop?.getAttribute('data-open')).toBe('true');
@@ -147,7 +157,7 @@ describe('カプセルとフィニッシュ', () => {
 
   it('開封を進めた後でも最後のパーツをフィニッシュで装備できる', () => {
     vi.spyOn(Math, 'random').mockReturnValue(.93);
-    reachCapsules();
+    reachLegacyCapsules();
     finish();
     const before = readSave().robot;
     click('そうび！');
@@ -158,8 +168,7 @@ describe('カプセルとフィニッシュ', () => {
 
   it('目安に達するとかずでも再出撃できず、格納庫とずかんは開ける', () => {
     persist({ ...newSave(), limit: 3, stamps: 2 });
-    reachCapsules();
-    finish();
+    reachFinish();
     expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
     click('もういっかい！');
     expect(container.querySelector('[data-screen="dock"]')).toBeTruthy();
@@ -176,8 +185,7 @@ describe('カプセルとフィニッシュ', () => {
 
   it('むせいげんならスタンプが多くてもパトロールを続けられる', () => {
     persist({ ...newPilotSave('ao'), limit: 0, stamps: 50, todayRuns: 50 });
-    reachCapsules('しゅつどう');
-    finish();
+    reachFinish('しゅつどう');
     click('もういっかい！');
     expect(container.textContent).toContain('テスト解答 1');
     expect(readSave()).toMatchObject({ limit: 0, stamps: 51, todayRuns: 51 });
@@ -185,8 +193,7 @@ describe('カプセルとフィニッシュ', () => {
 
   it('上限を有効にした場合は再出動前に10秒休憩する', () => {
     persist({ ...newSave(), limit: 10 });
-    reachCapsules();
-    finish();
+    reachFinish();
     click('もういっかい！');
     act(() => vi.advanceTimersByTime(9999));
     expect(container.querySelector('[data-screen="break"]')).toBeTruthy();
@@ -208,7 +215,7 @@ describe('そうじゅう', () => {
     expect(pilot.dataset).toMatchObject({move:'axe',action:'attack',combo:'2',hp:'32'});
   });
 
-  it('予告後の盾と別の星入力でHPが削れ、学習の賞品を失わずカプセルに戻る', ()=>{
+  it('予告後の盾と別の星入力でHPが削れ、長期路線の記録は残る', ()=>{
     reachMovie('しゅつどう');
     click('スキップ');
     const pilot=container.querySelector<HTMLElement>('[data-screen="pilot"]')!;
@@ -221,12 +228,12 @@ describe('そうじゅう', () => {
     tick(400);
     act(()=>pilot.querySelector<HTMLButtonElement>('[data-action-v9="weak"]')!.click());
     expect(pilot.dataset.hp).toBe('20');
-    click('カプセルへ');
-    expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
+    click('ごほうびへ');
+    expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
     expect(readSave()).toMatchObject({distance:1,stamps:1,plays:1});
   });
 
-  it('30秒放置は自動勝利にならず、学習の賞品は受け取れる', ()=>{
+  it('30秒放置は自動勝利にならず、すぐ基地へ戻れる', ()=>{
     reachMovie('しゅつどう');
     click('スキップ');
     const pilot=container.querySelector<HTMLElement>('[data-screen="pilot"]')!;
@@ -235,7 +242,7 @@ describe('そうじゅう', () => {
     expect(pilot.dataset.enemy).not.toBe('down');
     expect(pilot.dataset.action).not.toBe('beam');
     click('ごほうびへ');
-    expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
+    expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
     expect(readSave()).toMatchObject({stamps:1,plays:1});
   });
   it('テスト操縦は目安だけ消費し、スキップ後のタイマーを破棄する', ()=>{
@@ -254,7 +261,7 @@ describe('そうじゅう', () => {
 });
 
 describe('がったいシアター', () => {
-  it('初回はフル再生で参加でき、スキップはカプセルに進む', () => {
+  it('初回はフル再生で参加でき、スキップはフィニッシュに進む', () => {
     reachMovie();
     const movie = container.querySelector('[data-screen="theater"]');
     expect(movie?.getAttribute('data-full')).toBe('true');
@@ -263,16 +270,16 @@ describe('がったいシアター', () => {
     expect(movie?.getAttribute('data-participated')).toBe('true');
     click('スキップ');
     act(() => vi.advanceTimersByTime(9000));
-    expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
+    expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
     expect(readSave().stampDays).toBe(1);
   });
 
-  it('同日の次のミッションは短縮版で、放置するとカプセルに進む', () => {
+  it('同日の次のミッションは短縮版で、放置するとフィニッシュに進む', () => {
     persist({ ...newSave(), stamps: 1, stampDays: 1 });
     reachMovie();
     expect(container.querySelector('[data-full="false"]')).toBeTruthy();
     act(() => vi.advanceTimersByTime(4350));
-    expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
+    expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
   });
 
   it('上限後も格納庫でフル再生し、再鑑賞とスキップができる', () => {
@@ -304,7 +311,7 @@ describe('基地とシアターの描画機能が使えないとき', () => {
     act(() => vi.advanceTimersByTime(4950));
     expect(container.querySelector('.pilot .render-retry')).toBeTruthy();
     expect(container.querySelector('.home-3d,.movie-3d,.pilot-3d')).toBeNull();
-    click('カプセルへ');
+    click('ごほうびへ');
     expect(readSave().stamps).toBe(1);
   });
   it('参加直後のスキップで操縦を二重開始しない', () => {
@@ -348,7 +355,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v9.0');
+    expect(container.textContent).toContain('3D v9.1');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -475,7 +482,14 @@ describe('てつどう すごろく', () => {
     expect(readSave().sugoroku?.board).toMatchObject({phase:'complete',pos:42,solved:10});
     expect(vi.mocked(sound.diceCount).mock.calls.map(([mark])=>mark)).toEqual(Array.from({length:7},()=>[1,2,3,4,5,6]).flat());
     click('ごほうびを もらう');
-    expect(readSave()).toMatchObject({distance:1,plays:1,sugorokuReward:{phase:'theater'}});
+    expect(readSave()).toMatchObject({distance:1,plays:1,sugorokuReward:{phase:'theater',qualityTier:0,drops:[]}});
+    expect(progression(readSave())).toMatchObject({xp:4,cores:1,stamps:1});
+    click('スキップ');
+    click('ごほうびへ');
+    expect(container.querySelector('[data-screen="patrol-rewards"]')).toBeTruthy();
+    click('つぎへ');
+    expect(readSave().sugorokuReward).toBeUndefined();
+    expect(progression(readSave())).toMatchObject({xp:4,cores:1,stamps:1});
     expect(readPilotSave('riku').sugoroku).toBeUndefined();
   });
 

@@ -2291,10 +2291,48 @@ export function animateFlames(flames: Flames, time: number, thrust: number) {
   });
 }
 
-export function Robot3D(robot: Robot, stars = 1) {
+/** Light rails and a wake, local to the hand attachment. Even if the
+ * costume has four stars, only the selected tool's tuning drives these.
+ * Opaque rails remain visible on the no-WebGL software renderer. */
+function lightRails(fx: Effects, weapon: number, level: number) {
+  if (level < 2) return;
+  // All eight tips have a local +Y axis inside their own oriented holder.
+  const light = grp(fx.tip.parent!, [0,0,0], [0,0,0], 'tuning-rails');
+  const length = fx.tip.position.y;
+  const radius = [.18,.22,.25,.26,.25,.24,.21,.31][weapon];
+  const tint = level === 2 ? '#47dfff' : level === 3 ? '#ffb337' : '#c881ff';
+  const spine = new THREE.MeshBasicMaterial({color:new THREE.Color(tint).multiplyScalar(2.4)});
+  const halo = glowMat(tint,1.7,.29);
+  const rails = level === 4 ? 3 : 2;
+  for (let i=0; i<rails; i++) {
+    const path = new THREE.CatmullRomCurve3(Array.from({length:9},(_,j)=>{
+      const f = j/8;
+      const turn = i*TAU/rails + .35 + f*(level === 2 ? .55 : level === 3 ? PI : TAU);
+      const r = radius * (.72 + .55*Math.sin(f*PI));
+      return V(r*Math.cos(turn),.22 + (length-.23)*f,r*Math.sin(turn));
+    }));
+    mesh(new THREE.TubeGeometry(path,24,.014+.003*level,5),spine,light,undefined,undefined,null,false);
+    mesh(new THREE.TubeGeometry(path,24,.041+.009*level,5),halo,light,undefined,undefined,null,false);
+  }
+  if (level >= 3) {
+    const orbit = glowMat(level===4 ? '#7dfcff' : '#ffdc64',2.4,.85);
+    for (let i=0; i<level-2; i++) {
+      mesh(new THREE.TorusGeometry(radius*1.45,.021,5,24),orbit,light,
+        [0,length*(i === 0 ? .37 : .7),0],[PI/2+.24*(i ? 1 : -1),0,0],null,false);
+    }
+  }
+  return (time:number) => {
+    light.rotation.y = time * (level-1)*.32;
+    halo.opacity = .22 + (level-2)*.06 + .055*Math.sin(time*2.3);
+  };
+}
+
+export function Robot3D(robot: Robot, stars = 1, weaponLevel = 1) {
   const series = awakenedSet(robot);
-  const loadout = { ...robot, stars, light: series?.color ?? '#70ecff', awake: !!series };
+  weaponLevel = Number.isInteger(weaponLevel) ? Math.max(1,Math.min(4,weaponLevel)) : 1;
+  const loadout = { ...robot, stars, weaponLevel, light: series?.color ?? '#70ecff', awake: !!series };
   const rig = buildRobot(loadout);
+  const updateRails = lightRails(rig.fx,robot.weapon,weaponLevel);
   const aura = grp(rig.root);
   if (series || stars > 1) {
     const light = series?.color ?? ['', '', '#93ffff', '#ffd269', '#ff80cc'][stars];
@@ -2319,6 +2357,7 @@ export function Robot3D(robot: Robot, stars = 1) {
     rig.J.antenna.rotation.x = Math.sin(time * 3) * 0.04;
     if (rig.fx.spin) rig.fx.spin.rotation.y += dt * (pose === P.thrust ? 42 : 3);
     animateFlames(rig.fx.flames, time, thrust);
+    updateRails?.(time);
     aura.rotation.y = time * 0.55;
     aura.children.forEach((o, i) => {
       o.position.y = 0.2 + ((time * 1.7 + i * 1.81) % 3.35);

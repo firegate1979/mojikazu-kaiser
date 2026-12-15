@@ -3,6 +3,7 @@ import { trace } from './trace';
 import { solveBrain } from './layout';
 import { expect, test, type Locator } from '@playwright/test';
 import { newSave } from '../src/game/save';
+import { grantPatrol } from '../src/game/progressionV91';
 import { saveKey } from './pilot-fixture';
 
 // Real browser audio: every line must come from the recorded neural voice pack,
@@ -50,7 +51,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
       if (u.text.trim()) voice.fallback.push(u.text);
     };
-  }, { key: saveKey, data: { ...newSave(), voice: true, reducedFx: true, focus: 'read', distance: 4 } });
+  }, { key: saveKey, data: { ...grantPatrol(grantPatrol(grantPatrol(newSave(),0),0),0), voice: true, reducedFx: true, focus: 'read', distance: 4 } });
   const q = (s: string) => page.locator(s);
   const press = async (el: Locator) => el.evaluate((e) => ((e.querySelector('input') ?? e) as HTMLElement).click());
   const click = (s: string) => press(q(s));
@@ -104,7 +105,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     return;
   }
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v9.0');
+  await expect(q('.version')).toHaveText('3D v9.1');
   await click('.patrol');
   await expect(q('.sg-board')).toBeVisible();
   await hear('すごろく: 鉄道パトロール');
@@ -161,11 +162,25 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await hear('gattai movie');
   await expect(q('html')).toHaveAttribute('data-music', 'pilot', { timeout: 30000 });
   await hear('pilot start');
-  await expect(q('.enemy-alert')).toBeVisible({ timeout: 25000 });
+  await click('[data-assist=together]');
+  await expect(q('.pilot')).toHaveAttribute('data-v90-phase','reflect',{ timeout: 25000 });
   await hear('enemy special warning');
+  await click('[data-action-v9=guard]');
   await expect(q('.pilot')).toHaveAttribute('data-ready', 'true', { timeout: 22000 });
-  await hear('beam ready');
+  await hear('weak point ready');
   await click('.pilot-top .tap');
+  await expect(q('[data-screen=finish]')).toBeVisible();
+  await hear('mission clear');
+  await press(q('.finish-actions .purple'));
+  await press(q('.menu-grid .tap').nth(4));
+  await hear('hangar');
+  await click('[data-workshop-open]');
+  await hear('workshop');
+  await click('[data-workshop-close]');
+  await click('[data-hangar-voucher]');
+  await hear('voucher choice');
+  await click('[data-voucher-choice="weapon:2"]');
+  await click('[data-voucher-confirm]');
   await expect(q('html')).toHaveAttribute('data-music', 'capsule', { timeout: 20000 });
   await openGacha(page, press);
   await hear('capsule open');
@@ -173,10 +188,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     await openGacha(page, press);
     await click('.capsule-actions .gold:not(.capsule-knock)');
   }
-  await hear('mission clear');
-  await press(q('.finish-actions .purple'));
-  await press(q('.menu-grid .tap').nth(4));
-  await hear('hangar');
+  await expect(q('[data-screen=hangar]')).toBeVisible();
   await press(q('.category-grid .tap').nth(4));
   await hear('hangar category');
   await press(q('.part-grid .tap').first());

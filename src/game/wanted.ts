@@ -1,6 +1,6 @@
 /**
  * Pilot v9. One active-time state machine owns the HUD, input, and scene.
- * Only WantedProgress crosses a patrol/profile boundary. Discovery flags are
+ * Only WantedProgress carries fighting experience across patrols. Discovery flags are
  * notes for the child, never permission to hit a weak point in a new fight.
  */
 import { attackDuration, beamDuration, combos } from '../anim/moves';
@@ -39,6 +39,11 @@ export const durations = {
 };
 export type PilotAction = keyof typeof durations;
 export type Phase = 'approach' | 'warning' | 'reflect' | 'weak' | 'escaped' | 'won';
+/** v9.1. 'charge' on the loadout is the gain for a successful reflection;
+ * on a reward it is a one-time head start. Neither replaces a guard or a star. */
+export type BattleLoadout = { ap:number; shield:number; charge:number };
+export type PatrolBoost = { charge:0|1|2; weakBonus:boolean };
+export const FULL_CHARGE = 5;
 export type Patrol = {
   wanted: boolean;
   notes: WantedProgress;
@@ -49,7 +54,13 @@ export type Patrol = {
   cycle: number;
   hp: number;
   max: number;
-  power: number;
+  power: number; // actual AP, snapshotted when the child launches
+  shieldMs: number;
+  chargeStep: number;
+  charge: number;
+  boost: PatrolBoost;
+  special: boolean;
+  bonusHit: boolean;
   armor: boolean;
   combo: number;
   reflections: number;
@@ -62,14 +73,26 @@ export type Patrol = {
   hitAt: number;
 };
 
-export function startPatrol(wanted: boolean, progress: unknown, stars = 1, seconds?: number): Patrol {
+function bounded(n:number, min:number, max:number) {
+  return Number.isFinite(n) ? Math.max(min,Math.min(max,Math.floor(n))) : min;
+}
+
+export function startPatrol(wanted: boolean, progress: unknown, stats: BattleLoadout | number = 4,
+  seconds?: number, reward?: PatrolBoost): Patrol {
+  const gear = typeof stats === 'number' ? {ap:stats, shield:2400, charge:1} : stats;
+  const boost:PatrolBoost = {
+    charge: reward?.charge === 1 || reward?.charge === 2 ? reward.charge : 0,
+    // The starting charge may already have been spent before a page reload.
+    weakBonus: reward?.weakBonus === true,
+  };
   const notes = readWanted(progress);
   wanted = wanted && !notes.defeated;
   return {
     wanted, notes, now: 0, limit: (seconds ?? battleLength(wanted)) * 1000,
     phase: 'approach', since: 0, cycle: 0, armor: wanted,
     hp: wanted ? notes.hp : ORDINARY_HP, max: wanted ? WANTED_HP : ORDINARY_HP,
-    power: 4 + Math.min(3, Math.max(0, Number.isFinite(stars) ? Math.floor(stars) - 1 : 0)),
+    power: bounded(gear.ap,4,11), shieldMs: bounded(gear.shield,2400,3000),
+    chargeStep: bounded(gear.charge,1,4), charge:boost.charge, boost, special:false, bonusHit:false,
     combo: 0, reflections: 0, action: 'idle', acted: -1000, nextHit: 0, train: false,
     impact: 0, hit: 'high', hitAt: -10000,
   };
@@ -80,7 +103,7 @@ export function windowMs(s: Patrol): number {
   switch (s.phase) {
     case 'approach': return s.cycle === 0 ? 1200 : 3600;
     case 'warning': return slow ? 1300 : 800;
-    case 'reflect': return slow ? 4800 : 2400;
+    case 'reflect': return s.shieldMs * (slow ? 2 : 1);
     case 'weak': return slow ? 6000 : 3200;
     default: return Infinity;
   }
@@ -154,14 +177,21 @@ export function pilotTap(s: Patrol, input: PilotInput): Patrol {
     // consumes the current ring; only the separate star can pierce armor.
     if (s.phase !== 'reflect') return guarding;
     const notes = s.wanted && !s.notes.reflected ? { ...s.notes, reflected:true } : s.notes;
-    return impact(enter({ ...guarding, notes, reflections:s.reflections + 1 }, 'weak'), 'reflect', s.power);
+    return impact(enter({
+      ...guarding, notes, reflections:s.reflections + 1, charge:Math.min(FULL_CHARGE,s.charge+s.chargeStep),
+      special:false, bonusHit:false,
+    }, 'weak'), 'reflect', s.power);
   }
   if (input === 'weak') {
     if (!starReady(s)) return s;
     const notes = s.wanted && !s.notes.breached ? { ...s.notes, breached:true } : s.notes;
+    // The independent star tap is the only way to spend the extra point.
+    // At AP7 a clean reflect + weak pair deals 7 + 15; the 4th pair closes HP74.
+    const bonusHit = s.boost.weakBonus;
     return impact(enter({
       ...s, notes, armor:false, action:'beam', acted:s.now, train:false, nextHit:s.now + beamDuration,
-    }, 'approach'), 'beam', s.power * 3);
+      boost:bonusHit ? { ...s.boost, weakBonus:false } : s.boost, bonusHit, special:false,
+    }, 'approach'), 'beam', s.power + 8 + Number(bonusHit));
   }
   // Guided pauses are not opportunities for unlimited attacks.
   if (s.phase === 'weak' || (s.notes.mode === 'together' && s.phase === 'reflect')) return s;
@@ -172,8 +202,13 @@ export function pilotTap(s: Patrol, input: PilotInput): Patrol {
   const action = input === 'attack' && s.train ? 'ram' : input;
   const combo = s.combo + Number(action === 'attack');
   const kind = action === 'attack' ? combos[(combo - 1) % combos.length] : action;
-  const next = { ...s, combo, action, acted:s.now, train:action === 'ram', nextHit:s.now + durations[action] };
-  return impact(next, kind, Math.floor(s.power / 2) + Number(action !== 'attack'));
+  // A regular beam is always available. A full five lights turns the *next*
+  // beam press into the special. No ticking, autoplay, or stacking on reload.
+  const special = action === 'beam' && s.charge === FULL_CHARGE;
+  const charge = special ? 0 : Math.min(FULL_CHARGE,s.charge + Number(action !== 'beam'));
+  const next = { ...s, combo, action, acted:s.now, train:action === 'ram', nextHit:s.now + durations[action],
+    charge, special, bonusHit:false, boost:special && s.boost.charge ? { ...s.boost, charge:0 as const } : s.boost };
+  return impact(next, kind, special ? s.power * 2 : s.power - (action === 'attack' ? 2 : 1));
 }
 
 /** Rendering adapter only. Do not use the older AI's damage or clock for Pilot. */

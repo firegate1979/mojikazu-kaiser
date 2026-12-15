@@ -3,6 +3,7 @@ import { trace } from './trace';
 import { solveBrain } from './layout';
 import { expect, test, type Locator } from '@playwright/test';
 import { newSave } from '../src/game/save';
+import { grantPatrol } from '../src/game/progressionV91';
 import { saveKey } from './pilot-fixture';
 import { stageIds } from '../src/game/stages';
 
@@ -79,7 +80,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
         return Reflect.apply(connect, this, [d, ...args]);
       } as typeof connect;
     },
-    { key: saveKey, data: { ...newSave(), voice: false, reducedFx: true, focus: 'read', distance: 4 } },
+    { key: saveKey, data: { ...grantPatrol(grantPatrol(grantPatrol(newSave(),0),0),0), voice: false, reducedFx: true, focus: 'read', distance: 4 } },
   );
   const q = (s: string) => page.locator(s);
   const press = async (el: Locator) => el.evaluate((e) => ((e.querySelector('input') ?? e) as HTMLElement).click());
@@ -131,7 +132,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   const hasAudio = await page.evaluate(() => typeof AudioContext !== 'undefined');
   if (process.platform !== 'win32' || browserName !== 'webkit') expect(hasAudio).toBe(true);
   await check('.launch');
-  await expect(q('button,.haptic')).toHaveCount(1);
+  await expect(q('.launch')).toHaveCount(1);
   await q('.launch').tap();
   const results: Record<string, number> = {};
   async function music(id: string) {
@@ -144,7 +145,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v9.0');
+  await expect(q('.version')).toHaveText('3D v9.1');
   await check('.patrol,.menu-grid .tap,.stage-picker button');
   await press(q('.stage-picker button').nth(layoutIndex + 1));
   await expect(q('.home-3d')).toHaveAttribute('data-arena',stageIds[layoutIndex]);
@@ -227,15 +228,22 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await click('.pilot-pad .red');
   await expect(q('.pilot')).toHaveAttribute('data-combo','1');
   await click('[data-assist=together]');
-  await expect(q('.enemy-alert')).toBeVisible({timeout:12000});
+  await expect(q('.pilot')).toHaveAttribute('data-v90-phase','reflect',{timeout:12000});
   await click('.defend .blue');
   await expect(q('.pilot')).toHaveAttribute('data-counters','1');
   await expect(q('.pilot')).toHaveAttribute('data-ready','true');
   await click('[data-action-v9=weak]');
   await expect(q('.pilot')).toHaveAttribute('data-armor','false');
   await music('pilot');
-  // A child returning early keeps the already-earned capsule.
+  // Route repeats can no longer draw capsules. Use a voucher already saved
+  // by three earlier Board patrols to exercise the actual machine and music.
   await click('.pilot-top .tap');
+  await check('.finish-actions .tap');
+  await press(q('.finish-actions .purple'));
+  await press(q('.menu-grid .tap').nth(4));
+  await click('[data-hangar-voucher]');
+  await click('[data-voucher-choice="weapon:2"]');
+  await click('[data-voucher-confirm]');
   await music('capsule');
   await expect(q('.capsule-screen')).toHaveAttribute('data-phase',/^(ready|unopened)$/);
   await check('.capsule-knock');
@@ -245,9 +253,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
     await openGacha(page, press);
     await click('.capsule-actions .gold:not(.capsule-knock)');
   }
-  await check('.finish-actions .tap');
-  await press(q('.finish-actions .purple'));
-  await press(q('.menu-grid .tap').nth(4));
+  await expect(q('[data-screen=hangar]')).toBeVisible();
   await check('.category-grid .tap,.test-trigger,.theater-trigger');
   await press(q('.category-grid .tap').nth(4));
   await press(q('.part-grid .tap').first());

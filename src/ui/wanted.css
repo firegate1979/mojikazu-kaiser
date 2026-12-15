@@ -77,3 +77,21 @@
 .pilot-departure small { font-size:clamp(14px,3.5vmin,19px) }
 .app:not([data-reduced]) .pilot-departure b { animation:pilot-return .9s ease-out both }
 @keyframes pilot-return { from { transform:translate(-85%,25%) scale(1.2) } to { transform:translate(15%,-12%) scale(.86) } }
+
+/* Real combat values. The clock and the five rainbow cells are separate;
+   the star marker disappears on the first successful weak tap, not on guard. */
+.pilot-v90 .pilot-instruments {
+  display:flex; align-items:center; gap:clamp(4px,1.35vmin,10px); margin-top:4px;
+  line-height:1.25; font-size:clamp(12px,3.1vmin,16px); font-variant-numeric:tabular-nums;
+}
+.pilot-v90 .pilot-instruments .fuel { flex:1; margin:0; min-width:28px }
+.pilot-v90 .pilot-instruments b { white-space:nowrap; color:#c2f4ff }
+.pilot-v90 .pilot-instruments .star-bonus { color:#ffec9e }
+.pilot-v90 .beam-cells { display:flex; align-items:center; gap:2px; padding-right:2px }
+.pilot-v90 .beam-cells i {
+  width:clamp(8px,2.75vmin,16px); height:clamp(10px,2.8vmin,14px);
+  border:1px solid #7495c7; background:#152443; border-radius:3px; transform:skewX(-12deg);
+}
+.pilot-v90 .beam-cells i[data-lit=true] { border-color:#ffe997; background:#ffd44e; box-shadow:0 0 5px #ffa71399 }
+.pilot-v90[data-special-ready=true] .beam-cells i { border-color:#cdfffc; background:#6cffec; box-shadow:0 0 6px #59f7ffb8 }
+.app[data-reduced] .pilot-v90 .pilot-pad .charged { animation:none }

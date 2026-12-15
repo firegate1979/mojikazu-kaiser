@@ -45,3 +45,29 @@ for (const series of sets)
     },
     120000,
   );
+
+test('v9.1: the equipped tool gets its own light rails and aura, independent of armor stars',()=>{
+  for (const weapon of parts.weapon.keys()) {
+    const robot={head:0,wing:0,shield:0,color:0,emblem:'あ',weapon};
+    const basic=Robot3D(robot,4,1);
+    expect(basic.J.weapon.getObjectByName('tuning-rails')).toBeUndefined();
+    basic.dispose();
+    for (const level of [2,3,4]) {
+      const rig=Robot3D(robot,1,level);
+      const rails=rig.J.weapon.getObjectByName('tuning-rails')!;
+      expect(rails.parent).toBe(rig.fx.tip.parent);
+      expect(rails.children.length).toBe([0,0,4,5,8][level]);
+      const meshes = rails.children as Mesh[];
+      expect(meshes.some(m=>!Array.isArray(m.material)&&m.material.depthWrite)).toBe(true);
+      expect(meshes.some(m=>!Array.isArray(m.material)&&m.material.transparent)).toBe(true);
+      let clean=0;
+      for (const mesh of meshes) mesh.geometry.addEventListener('dispose',()=>clean++);
+      rig.update(0,.02,P.idle);
+      expect(rails.rotation.y).toBe(0);
+      rig.update(1,.02,P.idle);
+      expect(rails.rotation.y).toBeGreaterThan(0);
+      rig.dispose();
+      expect(clean).toBe(meshes.length);
+    }
+  }
+},30000);

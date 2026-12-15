@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { sanitizePilotLabel, withToday, type Save, updateName } from '../game/save';
+import { progression, setAcceleration } from '../game/progressionV91';
 import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
 import { brainKinds, brainLevels, type BrainKind } from '../learning/brain';
 import { dotFigures, dotsGold } from '../learning/dots';
@@ -641,6 +642,20 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
     <h1>おうちのひと</h1>
     {pilot && <PilotSettings {...{pilot,save,update}}/>}
     <ProgressPanel key={pilot?.active ?? 'default'} {...{save,update}} alias={pilot && pilotInfo[pilot.active].alias}/>
+    <section className="panel settings" data-parent-rewards="">
+      <h2>すごろくのごほうび</h2>
+      <label style={{display:'flex',alignItems:'center',minHeight:44}}>
+        <input type="checkbox" data-parent-acceleration="" checked={progression(save).acceleration}
+          style={{width:24,height:24,flexShrink:0}} onChange={event=>{
+            const enabled=event.currentTarget.checked;
+            update(previous=>setAcceleration(previous,enabled));
+          }}/>
+        ガチャ券の発行を早める {progression(save).acceleration?'ON':'OFF'}
+      </label>
+      <p>完走すると必ず機体に4 XP、整備コア1個、スタンプ1個が入ります。スタンプ3個でガチャ券が1枚届きます。券は使わずに取っておけます。</p>
+      <p>自力で解けた確認問題が4〜5枠ならコアと初期チャージを各1、6〜8枠なら各2追加。後者は最初の弱点攻撃にも1加算します。ヒントの後に別の問題を自力で解けた場合も含みます。</p>
+      <p>ONのときは、2周のひらめきボーナスが合計3以上、または手配ボスに初勝利すると、発券を1周分だけ早めます。最短でも2周です。切り替えると、短縮用のボーナスだけをリセットします。完走分のスタンプや券、コア、チャージは減りません。</p>
+    </section>
     {save.learningEngineV1&&Object.keys(save.learningEngineV1.skills).length>0&&
       <details className="panel settings" data-adaptive-observations="">
         <summary>自分で解けたことと、ヒントの記録</summary>
@@ -739,7 +754,7 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
       <label className="toggle-row">目の休憩（10秒）<input type="checkbox" disabled={save.limit === 0}
         checked={save.limit !== 0 && save.eyeBreak} onChange={event =>
         update(previous => ({ ...previous, eyeBreak: event.target.checked }))}/></label>
-      <p>目安は、かず・もじ・パトロール・テスト操縦の合計です。ごほうび操縦の追加消費はありません。ボス初勝利はセット部品確定。スタンプ7日ごとにレジェンドが届きます。通常は銀65％、金28％、虹7％。初回の特急便は金70％、虹30％です。新しいパーツが4回続けて出なかったときは次の通常カプセルで未所持が出ます（通常排出の全パーツ所持後を除く）。セットが3/4のまま5個開けると、次は最後のパーツが優先されます。同時に複数のセットが対象になった場合は順番に届きます。</p>
+      <p>目安は、かず・もじ・パトロール・テスト操縦の合計です。ごほうび操縦の追加消費はありません。</p>
     </div>
     <div className="panel">
       <h2>定着マップ</h2><p>0 これから ／ 1 練習済み ／ 2 定着</p>

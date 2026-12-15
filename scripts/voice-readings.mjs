@@ -506,6 +506,17 @@ Object.assign(exact, {
   'そうじゅう スタート！': '操縦、スタート！',
 });
 
+// v9.1 deterministic workshop and patrol rewards.
+Object.assign(exact, {
+  'ひらめきコア！': 'ひらめきコア！',
+  'ひらめきコアが ふたつ！': 'ひらめきコアが二つ！',
+  'どれに する？': 'どれにする？',
+  'コアが ふたつ！': 'コアが二つ！',
+  'ぶきを つよく しよう！': '武器を強くしよう！',
+  'ぶきが つよく なったよ！': '武器が強くなったよ！',
+  'きょうは ここまで、また あそぼうね！': '今日はここまで、また遊ぼうね！',
+});
+
 export function reading(sentence) {
   if (exact[sentence] !== undefined)
     return { ...(heroLines.has(sentence) ? hero : navigator), text: exact[sentence] };

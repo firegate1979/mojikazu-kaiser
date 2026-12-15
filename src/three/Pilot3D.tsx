@@ -29,10 +29,10 @@ type Snapshot = {
   power: number;
   duration: number;
 };
-type Props = { arena: Arena; onImpact: (word: string) => void; reduced: boolean; robot: Robot; stars: number; state: Snapshot; pick: RefObject<PickTarget> };
+type Props = { arena: Arena; onImpact: (word: string) => void; reduced: boolean; robot: Robot; stars: number; weaponLevel?: number; state: Snapshot; pick: RefObject<PickTarget> };
 const world = (o: THREE.Object3D) => o.getWorldPosition(V());
 
-export default function Pilot3D({ onImpact, arena, robot, reduced, stars, state, pick }: Props) {
+export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weaponLevel = 1, state, pick }: Props) {
   const { canvas, host, id, recovery } = useSurface('pilot-3d', robot, stars);
   const latest = useRef(state);
   useLayoutEffect(() => {
@@ -53,8 +53,9 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, state,
             onImpact(stage.impact(at,kind === 'fall' ? 2 : kind === 'ram' ? 1.3 : 1,kind === 'fall' ? 'fall' : 'land'));
           }
           const unit = grp(scene),
-            rig = Robot3D(robot, stars),
+            rig = Robot3D(robot, stars, weaponLevel),
             train = buildTrain(rig.loadout);
+          screen.dataset.weaponLevel = String(rig.loadout.weaponLevel);
           unit.add(rig.root, train.group);
           const { light } = rig.loadout;
           const ribbon = trail(scene, rig.loadout.awake ? light : robot.weapon === 0 ? '#ff6fcf' : light);
@@ -212,7 +213,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, state,
             if (action !== 'ram') pos.y += stage.altitude(now);
             unit.rotation.y = yaw;
             morph(rig, train, fold);
-            rig.update(now, dt, pose, thrust, action === 'attack' ? 32 : 14);
+            rig.update(reduced ? 0 : now, dt, pose, thrust, action === 'attack' ? 32 : 14);
             animateFlames(train.fx.flames, now, thrust);
             rig.fx.coreMat.emissiveIntensity = action === 'charge' ? 3 + s.power * 1.55 : 2.4;
             const center = pos.clone().add(V(0, 1.85 - fold * 0.8, 0));
@@ -382,7 +383,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, state,
         'stage',
         reduced, arena,
       ),
-    [id, stars, pick, recovery, reduced, arena, onImpact],
+    [id, stars, weaponLevel, pick, recovery, reduced, arena, onImpact],
   );
   return <div ref={host} style={{ display: 'contents' }} />;
 }

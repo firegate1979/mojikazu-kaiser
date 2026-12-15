@@ -10,21 +10,21 @@ import { cyl, mesh, PI } from './geometry';
 
 export default function Hangar3D({
   robot, reduced,
-  stars,
+  stars, weaponLevel = 1,
   pose,
   onPose,
 }: {
   robot: Robot; reduced: boolean;
-  stars: number;
+  stars: number; weaponLevel?: number;
   pose: number;
   onPose: () => void;
 }) {
   const {canvas, host, id, recovery} = useSurface('robot', robot, stars);
   const front = useRef(() => {});
-  const next = useRef({ robot: {...robot}, stars, pose, id });
+  const next = useRef({ robot: {...robot}, stars, weaponLevel, pose, id });
   useLayoutEffect(() => {
-    next.current = { robot: {...robot}, stars, pose, id };
-  }, [id, stars, pose]);
+    next.current = { robot: {...robot}, stars, weaponLevel, pose, id };
+  }, [id, stars, weaponLevel, pose]);
   useLayoutEffect(
     () =>
       mount(canvas.current!, recovery, ({ camera, scene, cleanup, key }) => {
@@ -88,17 +88,20 @@ export default function Hangar3D({
           controls.enableDamping = true;
         };
         front.current();
-        let current = next.current, rig = Robot3D(current.robot, current.stars);
+        let current = next.current, rig = Robot3D(current.robot, current.stars, current.weaponLevel);
+        canvas.current!.dataset.weaponLevel = String(rig.loadout.weaponLevel);
         scene.add(rig.root);
         rig.root.position.y = 0.17;
         rig.update(0, 1, P.idle);
         return (t, dt) => {
           if (current !== next.current) {
-            slot = categories.find(k => next.current.robot[k] !== current.robot[k]) ?? 'emblem';
-            if (next.current.id !== current.id || next.current.stars !== current.stars) {
+            const tuned = next.current.weaponLevel !== current.weaponLevel;
+            slot = categories.find(k => next.current.robot[k] !== current.robot[k]) ?? (tuned ? 'weapon' : 'emblem');
+            if (tuned || next.current.id !== current.id || next.current.stars !== current.stars) {
               front.current();
               rig.dispose();
-              rig = Robot3D(next.current.robot, next.current.stars);
+              rig = Robot3D(next.current.robot, next.current.stars, next.current.weaponLevel);
+              canvas.current!.dataset.weaponLevel = String(rig.loadout.weaponLevel);
               rig.root.position.y = 0.17;
               rig.update(t, 1, P.idle);
               scene.add(rig.root);

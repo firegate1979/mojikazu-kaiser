@@ -40,7 +40,14 @@ import {cleanStoryInput,storyAttemptId,storyAutoLevel,storyEvidence,storyInputSo
 import {cleanTier2Input,isTier2,tier2AttemptId,tier2AutoLevel,tier2QuestionFor,tier2Solved,newTier2Exercise,readTier2Exercise,
   readTier2Observations,recordTier2Observation,type Tier2Exercise,type Tier2Input,type Tier2Kind,type Tier2Observations} from './tier2Practice';
 
+import { grantPatrol, progression, type ProgressionV91 } from './progressionV91';
+import type { PatrolBoost } from './wanted';
+import { patrolQualityTier, newPatrolQuality, readPatrolQuality, pendingPatrolProof, commitPatrolQuality, type PatrolProof, type PatrolQuality } from './patrolQualityV91';
+
 export type Save = Profile & {
+  progressionV91?: ProgressionV91;
+  /** Selection is paid once. The presentation can safely resume after a reload. */
+  voucherRevealV91?: { serial:number; drop:CapsuleDrop };
   wanted?: WantedProgress;
   learningEngineV1?: LearningEngineV1;
   /** Optional label for a parent on this device, separate from the learner's kana name. */
@@ -84,14 +91,14 @@ export type Save = Profile & {
 };
 export type BrainStat = { seen: number; first: number };
 type DeckProfile = Pick<Profile, 'known' | 'numbers' | 'read' | 'trace' | 'brain' | 'dotsProgress' | 'tangramProgress' | 'progressSettings'>;
-type BoardAnswer = CognitiveAnswer & { index: number; charge: 1 | 2 | 4; slips?: number; slotId?: BoardSlotId; legacyMora?: true };
+type BoardAnswer = CognitiveAnswer & { proof?:PatrolProof; index: number; charge: 1 | 2 | 4; slips?: number; slotId?: BoardSlotId; legacyMora?: true };
 export type CognitiveRun = {
   v:1; kind:CognitiveKind; level:Lv4; seed:number; serial:number; index:number; id:string;
   mode:'practice'|'redo'|'answered'; avoid:string[]; forcedLevel?:Lv4; assisted?:boolean; unassessed?:boolean;
   moraVersion?:2; moraStep?:1; moraWrong?:true; moraRetired?:true;
 };
 export type SugorokuRun = {
-  learningVersion?: 1; study?:BoardStudy;
+  learningVersion?: 1; study?:BoardStudy; patrolQuality?:PatrolQuality;
   v: 1 | 2; theme: number; seed: number; atDistance: number; atPlay: number;
   profile: DeckProfile; board: BoardState; earned: number; pending?: BoardAnswer;
   cognitiveDeck?: CognitiveDeck;
@@ -116,7 +123,8 @@ export const isBoardAngle=(v:unknown):v is BoardAngle=>v===0 || v===90 || v===18
 type BoardRewardResult = { fullMovie: boolean; drops: CapsuleDrop[]; ownedBefore: string[]; card: string | null };
 export type SugorokuReward = BoardRewardResult & {
   v: 1; theme: number; atDistance: number; tripDistance: number;
-  phase: 'theater' | 'pilot' | 'capsule'; capsuleIndex: number;
+  phase: 'theater' | 'pilot' | 'capsule' | 'patrol-rewards'; capsuleIndex: number;
+  qualityTier?: 0|1|2; stampBonus?:boolean; boost?:PatrolBoost;
 };
 export const saveKey = 'mojikazu-kaiser:4';
 const focuses: Profile['focus'][] = ['patrol', 'numbers', 'read', 'trace', 'brain'];
@@ -194,13 +202,14 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
     const cognitiveResume=other?.kind!==cognitiveRun?.kind ? other : undefined;
     const volume = (v: number | undefined, fallback: number) =>
       oldMix || typeof v !== 'number' || !Number.isFinite(v) ? fallback : Math.max(0, Math.min(1, v));
-    return withToday({
+    const sanitized:Save = withToday({
       ...defaults, ...value, name, robot, owned,
       wanted:value.wanted===undefined?undefined:readWanted(value.wanted),
       learningEngineV1:readLearningEngine(value.learningEngineV1),
       parentPilotLabel: sanitizePilotLabel(value.parentPilotLabel) || undefined,
       sugoroku: readSugorokuRun(value.sugoroku),
       sugorokuReward: readSugorokuReward(value.sugorokuReward),
+      voucherRevealV91: undefined,
       cognitiveRun, cognitiveResume, cognitiveProgress, moraCourse:2,
       cognitiveSerial:Math.max(cognitiveRun?.serial ?? 0,cognitiveResume?.serial ?? 0,validSerial(value.cognitiveSerial)),
       cognitiveDaily:nonnegativeInt(value.cognitiveDaily),
@@ -244,6 +253,11 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
       numbers: value.numbers ?? {}, read: value.read ?? {}, trace: value.trace ?? {}, brain: value.brain ?? {},
       dotsProgress: cleanDots(value.dotsProgress), tangramProgress: cleanTangram(value.tangramProgress),
     });
+    const p=progression(sanitized), reveal=value.voucherRevealV91;
+    const drop=reveal&&readCapsuleDrop(reveal.drop);
+    return {...sanitized,progressionV91:p,
+      ...(drop&&reveal&&reveal.serial===p.redeemed&&reveal.serial>0&&owned.includes(drop.key)
+        ? {voucherRevealV91:{serial:reveal.serial,drop}}:{})};
   } catch {
     return initial();
   }
@@ -292,7 +306,8 @@ export function collect(save: Save, ...ids: number[]): Save {
   return { ...save, collected, cardCount: collected.length };
 }
 
-export function completeMission(previous: Save, energy: number, random = Math.random, day = dayKey(), trip?: Station) {
+export function completeMission(previous: Save, energy: number, random = Math.random, day = dayKey(), trip?: Station,
+  payout:'legacy'|'no-capsules'='legacy') {
   const save = withToday(previous, day);
   const featured = todaySeries(save, day);
   const fullMovie = save.stamps === 0;
@@ -308,7 +323,7 @@ export function completeMission(previous: Save, energy: number, random = Math.ra
   ] as const;
   const drops = [];
   let inventory = save;
-  for (const kind of kinds) {
+  for (const kind of payout==='legacy'?kinds:[]) {
     const result = drawCapsule(inventory, random, kind, kind === 'boss' && trip ? sets[trip.line] : featured);
     inventory = { ...inventory, ...result.inventory };
     drops.push(result.drop);
@@ -319,7 +334,7 @@ export function completeMission(previous: Save, energy: number, random = Math.ra
   inventory = collect(inventory, ...ids);
   return {
     save: { ...inventory, featured: featured.id, energy: save.energy + energy,
-      capsuleGauge: gauge - (bonus ? 8 : 0), distance: save.distance + Number(trip?.distance === save.distance),
+      capsuleGauge: payout==='legacy'?gauge - (bonus ? 8 : 0):save.capsuleGauge, distance: save.distance + Number(trip?.distance === save.distance),
       plays: save.plays + 1, stamps: save.stamps + 1, todayRuns: save.todayRuns + Number(!!trip), stampDays },
     fullMovie, drops, ownedBefore: save.owned,
     card: fresh === undefined ? null : cards[fresh][1],
@@ -707,25 +722,43 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
       if(run.pending&&!tier2Solved(q,run.tier2Input))run.pending=undefined;
     }
   }
+  const quality=readPatrolQuality(s.patrolQuality,run,slot=>modernDeck(run)[slot].kind);
+  if(quality) {
+    run.patrolQuality=quality;
+    if(run.pending && a?.proof) {
+      const q=currentSugorokuQuestion(run);
+      const proof=q && pendingPatrolProof(a.proof,run,q);
+      if(proof)run.pending.proof=proof;
+    }
+  }
   return run;
+}
+function readCapsuleDrop(raw:Partial<CapsuleDrop>|undefined):CapsuleDrop|undefined {
+  const p = raw && partCatalog.find(q => q.key === raw.key);
+  if (!p || !raw) return;
+  const bonusColor = raw.bonusColor && partCatalog.find(q => q.key === raw.bonusColor?.key && q.category === 'color');
+  const kind = (['standard','boss','express','legend'] as const).find(x => raw.kind === x) ?? 'standard';
+  const rarity = kind === 'legend' ? 'rainbow' : kind === 'express' && (raw.rarity === 'gold' || raw.rarity === 'rainbow') ? raw.rarity : p.rarity;
+  return {...p,kind,rarity,bonusColor,stars:Math.max(1,Math.min(4,nonnegativeInt(raw.stars))) as PartStars,
+    isNew:raw.isNew===true,upgraded:raw.upgraded===true};
 }
 function readSugorokuReward(value: unknown): SugorokuReward | undefined {
   if (!value || typeof value !== 'object') return;
   const r = value as Partial<SugorokuReward>;
-  if (r.v !== 1 || !Array.isArray(r.drops) || !r.drops.length || !['theater','pilot','capsule'].includes(r.phase ?? '')) return;
-  const drops = r.drops.slice(0, 5).flatMap(raw => {
-    const p = raw && partCatalog.find(q => q.key === raw.key);
-    if (!p) return [];
-    const bonusColor = raw.bonusColor && partCatalog.find(q => q.key === raw.bonusColor?.key && q.category === 'color');
-    const kind = (['standard','boss','express','legend'] as const).find(x => raw.kind === x) ?? 'standard';
-    const rarity = kind === 'legend' ? 'rainbow' : kind === 'express' && (raw.rarity === 'gold' || raw.rarity === 'rainbow') ? raw.rarity : p.rarity;
-    return [{ ...p, kind, rarity, bonusColor, stars:Math.max(1, Math.min(4,nonnegativeInt(raw.stars))) as PartStars, isNew:raw.isNew === true, upgraded:raw.upgraded === true }];
-  });
-  if (!drops.length) return;
+  if (r.v !== 1 || !Array.isArray(r.drops) || !r.phase) return;
+  const modern = r.qualityTier===0||r.qualityTier===1||r.qualityTier===2;
+  const phases:SugorokuReward['phase'][]=modern?['theater','pilot','patrol-rewards']:['theater','pilot','capsule'];
+  if (!phases.includes(r.phase)) return;
+  const drops = modern?[]:r.drops.slice(0,5).flatMap(raw=>readCapsuleDrop(raw)??[]);
+  if (!drops.length&&!modern) return;
+  const charge=r.boost?.charge;
+  const boost = modern&&r.phase==='pilot'&&(charge===0||charge===1||charge===2)
+    ? {charge,weakBonus:r.boost?.weakBonus===true} : undefined;
   return { v:1, theme:boardTheme(r.theme), atDistance:nonnegativeInt(r.atDistance), tripDistance:nonnegativeInt(r.tripDistance),
-    phase:r.phase!, capsuleIndex:Math.min(drops.length-1,nonnegativeInt(r.capsuleIndex)), fullMovie:r.fullMovie === true, drops,
+    phase:r.phase, capsuleIndex:modern?0:Math.min(drops.length-1,nonnegativeInt(r.capsuleIndex)), fullMovie:r.fullMovie === true, drops,
     ownedBefore:Array.isArray(r.ownedBefore) ? r.ownedBefore.filter(key => validParts.has(key)) : [],
-    card:typeof r.card === 'string' && cards.some(c => c[1] === r.card) ? r.card : null };
+    card:typeof r.card === 'string' && cards.some(c => c[1] === r.card) ? r.card : null,
+    ...(modern?{qualityTier:r.qualityTier,...(r.stampBonus===true?{stampBonus:true}:{}),...(boost?{boost}:{})}:{}) };
 }
 export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=save.sound&&save.voice, version:2|3=3,spatialEnabled:boolean|BoardSpatialVersion=6): SugorokuRun {
   const level=(kind:CognitiveKind):1|2 => progressFor(save.cognitiveProgress,kind).level===1 ? 1 : 2;
@@ -733,6 +766,7 @@ export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=
     atPlay:save.plays, atDistance:version===3&&spatialEnabled?routeLimit(save.distance,save.progressSettings):save.distance,
     profile:boardProfile(save,version===3&&spatialEnabled?boardQuestionSettings(save.progressSettings,spatialEnabled===true?1:spatialEnabled):undefined),
     board:newBoard(version), earned:0, moraVersion:2,
+    ...(version===3 && spatialEnabled===6 ? {patrolQuality:newPatrolQuality()} : {}),
     ...(version===3&&spatialEnabled?{spatialVersion:spatialEnabled===true?1:spatialEnabled,
       spatialAuto:{
         ...Object.fromEntries(spatialKinds.slice(0,spatialEnabled===1||spatialEnabled===true?2:4)
@@ -911,7 +945,9 @@ export function commitSugorokuAnswer(save: Save): Save {
     }
   }
   const charge=question.kind==='share'||question.kind==='gridMap'||question.kind==='story'||isTier2(question)?2:a.charge;
-  const finalized:SugorokuRun={ ...run, board, earned:Math.min(board.v===1?40:4*board.solved,run.earned+charge),
+  const finalized:SugorokuRun={ ...run, board,
+    ...(run.patrolQuality ? {patrolQuality:commitPatrolQuality(run,question,save.learningEngineV1?.owner)} : {}),
+    earned:Math.min(board.v===1?40:4*board.solved,run.earned+charge),
     pending:undefined,study:undefined,cognitiveAssisted:undefined,cognitiveUnassessed:undefined,mazeProgress:undefined,turntableAngle:undefined,spatialInput:undefined,shareInput:undefined,gridMapInput:undefined,storyInput:undefined,tier2Input:undefined,
     diceOrigin:diceOrigin(run.diceOrigin,board) };
   return {...next,sugoroku:run.nextProgressSettings!==undefined
@@ -929,10 +965,17 @@ export function completeSugoroku(save: Save, random = Math.random, day = dayKey(
   // A long route has a variable number of questions. Neither more rolls nor
   // faster answers can buy a better completion reward; the branch still counts.
   const base = run.board.v===1 ? Math.ceil(run.earned/3) : 5;
-  const { save: next, ...reward } = completeMission(visit(save, arena),
-    Math.min(8, base + run.board.energy + run.board.shards), random, day, trip);
+  // Existing in-flight Boards/queued capsules keep their old compatibility
+  // path. Only a newly offered v9.1 Board can produce its guaranteed grants.
+  const modern=run.board.v===3&&run.spatialVersion===6&&run.learningVersion===1&&!!run.patrolQuality;
+  const tier=modern?(save.learningEngineV1?patrolQualityTier(run,save.learningEngineV1.owner):0):undefined;
+  const { save: completed, ...reward } = completeMission(visit(save, arena),
+    Math.min(8, base + run.board.energy + run.board.shards), random, day, trip,modern?'no-capsules':'legacy');
+  const next=tier===undefined?completed:grantPatrol(completed,tier);
+  const stampBonus=tier!==undefined&&progression(save).stamps===1&&progression(next).vouchers>progression(save).vouchers;
   return { ...next, sugoroku:undefined, sugorokuReward:{ ...reward, v:1, theme:run.theme,
-    atDistance:run.atDistance, tripDistance:trip.distance, phase:'theater', capsuleIndex:0 } };
+    atDistance:run.atDistance, tripDistance:trip.distance, phase:'theater', capsuleIndex:0,
+    ...(tier===undefined?{}:{qualityTier:tier,...(stampBonus?{stampBonus:true}:{})}) } };
 }
 export function visualSugorokuBoss(reward: SugorokuReward): Station {
   const original = station(reward.tripDistance);

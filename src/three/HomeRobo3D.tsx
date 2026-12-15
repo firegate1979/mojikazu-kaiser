@@ -12,9 +12,9 @@ import { mount, useSurface } from './Stage3D';
 import { Robot3D, P } from './Robot3D';
 import { frameHero, hero, showcase } from './Hero';
 
-type Props = { arena?: Arena; battle?: Battle; reduced: boolean; focus?: Category; robot: Robot; stars: number; pose: number; };
+type Props = { arena?: Arena; battle?: Battle; reduced: boolean; focus?: Category; robot: Robot; stars: number; weaponLevel?: number; pose: number; };
 
-export default function HomeRobo3D({ arena, robot, stars, pose, focus, reduced, battle }: Props) {
+export default function HomeRobo3D({ arena, robot, stars, weaponLevel = 1, pose, focus, reduced, battle }: Props) {
   const {canvas, host, id, recovery} = useSurface(battle ? 'robot battle-3d' : 'robot home-3d', robot, stars);
   const hud = useRef(battle);
   useLayoutEffect(() => { hud.current = battle; }, [battle]);
@@ -23,7 +23,8 @@ export default function HomeRobo3D({ arena, robot, stars, pose, focus, reduced, 
   useLayoutEffect(() => mount(canvas.current!, recovery, ({ scene, camera, key }) => {
     const screen = canvas.current!;
     const stage = arena && buildStage(arena, scene, 'lite', reduced);
-    const rig = Robot3D(robot, stars);
+    const rig = Robot3D(robot, stars, weaponLevel);
+    screen.dataset.weaponLevel = String(rig.loadout.weaponLevel);
     const pad = new Mesh(new RingGeometry(1.27, 1.32, 48), new MeshBasicMaterial({color: arena ? places[arena][4] : '#52caff'}));
     pad.rotation.x = -Math.PI / 2;
     scene.add(rig.root, pad);
@@ -109,6 +110,6 @@ export default function HomeRobo3D({ arena, robot, stars, pose, focus, reduced, 
       const state = posing ? 'salute' : 'idle';
       if (screen.dataset.pose !== state) screen.dataset.pose = state;
     };
-  }, 'home', reduced, arena), [arena, id, stars, recovery, reduced, focus, battle?.variant]);
+  }, 'home', reduced, arena), [arena, id, stars, weaponLevel, recovery, reduced, focus, battle?.variant]);
   return <div ref={host} style={{display:"contents"}}/>;
 }
