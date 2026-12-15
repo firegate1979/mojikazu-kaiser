@@ -1,0 +1,337 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import {
+  currentSugorokuQuestion, type Save, type SugorokuRun,
+} from '../src/game/save';
+import { activePilotKey, newPilotSave, pilotSaveKey, type PilotId } from '../src/game/pilotProfiles';
+import {
+  boardReducer, currentBoardChallenge, type BoardAction, type BoardSlotId,
+} from '../src/game/sugoroku';
+import type { ShareQuestion } from '../src/learning/share';
+import { isBrain } from '../src/learning/curriculum';
+import { isComposeAnswer } from '../src/learning/compose';
+import { bridgeHint, bridgeMatches, editBridge } from '../src/learning/spatial';
+import { strokes } from '../src/learning/strokes';
+import { dotPoints, mazeRoute, solveBrain } from './layout';
+import { tracePaths } from './trace';
+import type { GridMapQuestion } from '../src/learning/gridMap';
+
+export const screen = (page: Page, name: string) => page.locator('[data-screen="' + name + '"]');
+export const home = (page: Page) => screen(page, 'home');
+const board = (page: Page) => screen(page, 'sugoroku');
+export const stored = (page: Page, id: PilotId = 'ao'): Promise<Save | null> =>
+  page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null'), pilotSaveKey(id));
+export const empty = (id: PilotId): Save => ({
+  ...newPilotSave(id), sound: false, voice: false, bgmOn: false, seOn: false, reducedFx: true,
+});
+
+export async function enter(page: Page) {
+  // Headless WebKit can miss the tap acknowledgement while the home scene
+  // replaces the title. Only the title uses the keyboard; play remains touch.
+  const launch = screen(page, 'title').locator('.launch');
+  if (page.context().browser()?.browserType().name() === 'webkit') await launch.press('Enter', { timeout: 60000 });
+  else await launch.tap();
+  await expect(home(page)).toBeVisible();
+}
+export async function prepare(page: Page, save: Save, cpu: boolean, riku?: Save) {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.emulateMedia({ reducedMotion: save.reducedFx ? 'reduce' : 'no-preference' });
+  await page.addInitScript(({ ao, rk, aoId, rkId, cpu }) => {
+    if (!localStorage.getItem(aoId)) localStorage.setItem(aoId, JSON.stringify(ao));
+    if (rk && !localStorage.getItem(rkId)) localStorage.setItem(rkId, JSON.stringify(rk));
+    if (!cpu) return;
+    // Force absence of WebGL2 only. The actual product draws and grades SVG.
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, name: string, ...rest: unknown[]) {
+      return name === 'webgl2' ? null : Reflect.apply(get, this, [name, ...rest]);
+    } as typeof get;
+  }, { ao: save, rk: riku, aoId: pilotSaveKey('ao'), rkId: pilotSaveKey('riku'), cpu });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await enter(page);
+  return errors;
+}
+export async function toHome(page: Page) {
+  const back = page.locator('.topbar .back');
+  if (!await home(page).isVisible()) await back.press('Enter');
+  const menu = screen(page, 'brain');
+  await expect(home(page).or(menu)).toBeVisible();
+  if (await menu.isVisible()) await back.press('Enter');
+  await expect(home(page)).toBeVisible();
+}
+export async function parent(page: Page) {
+  await page.locator('.topbar .gear').press('Enter');
+  const gate = screen(page, 'gate');
+  await expect(gate).toBeVisible();
+  const factors = (await gate.locator('.gate label').innerText()).match(/\d+/g);
+  if (!factors || factors.length !== 2) throw Error('Expected parent gate multiplication');
+  await gate.locator('#gate-answer').fill(String(Number(factors[0]) * Number(factors[1])));
+  await gate.locator('.gate button').press('Enter');
+  const settings = screen(page, 'settings');
+  await expect(settings.locator('[data-parent-progress]')).toBeVisible();
+  return settings;
+}
+export async function choosePilot(page: Page, id: PilotId) {
+  const button = home(page).locator('[data-pilot-choice="' + id + '"]');
+  await button.tap();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(key => localStorage.getItem(key), activePilotKey)).toBe(id);
+}
+export async function run(page: Page): Promise<SugorokuRun> {
+  const value = (await stored(page))?.sugoroku;
+  if (!value) throw Error('expected a stored board');
+  return value;
+}
+export function seek(run: SugorokuRun, goal: BoardSlotId) {
+  let board = run.board;
+  for (let i = 0; i < 115; i++) {
+    if (board.v !== 3) throw Error('fixture cannot replace v3 run with another board');
+    const here = currentBoardChallenge(board);
+    if (here?.slotId === goal) return { ...run, board };
+    let action: BoardAction;
+    if (board.phase === 'idle') action = { type: 'roll', value: 6 };
+    else if (board.phase === 'moving') action = { type: 'step', pos: board.pos, turn: board.turn };
+    else if (board.phase === 'branch') action = { type: 'choose', branch: 'reward' };
+    else if (here) action = { type: 'solve', index: board.solved, slotId: here.slotId };
+    else throw Error('board could not reach ' + goal);
+    const next = boardReducer(board, action);
+    if (next === board) throw Error('reducer rejected legal fixture event');
+    board = next;
+  }
+  throw Error('could not reach ' + goal);
+}
+
+const mandatory = [
+  ['departure', 0], ['power', 6], ['switch', 12], ['maze', 18],
+  ['middle-scan', 24], ['middle-link', 24], ['rescue', 30], ['outfit', 36],
+  ['final-scan', 42], ['final-charge', 42],
+] as const satisfies readonly (readonly [BoardSlotId, number])[];
+export const questionSlot = (field: Locator) => field.locator('.battle-mission[data-question-slot]');
+const firstSide = ['power', 'rescue', 'outfit'] as const;
+
+async function rollSix(field: Locator, target: number) {
+  const dice = field.getByLabel('さいころを ふる');
+  await expect(dice).toBeInViewport({ ratio: .95 });
+  await expect(field).toHaveAttribute('data-dice-limit', '6');
+  const page = field.page(), before = (await run(page)).board;
+  if (before.v !== 3) throw Error('Expected the v3 dice state');
+  const boardProgress = await field.evaluateHandle(root => {
+    const frames: string[] = [];
+    const inspect = () => {
+      const frame = root.getAttribute('data-phase') + ':' + root.getAttribute('data-pos');
+      if (frame !== frames.at(-1)) frames.push(frame);
+    };
+    const watch = new MutationObserver(inspect);
+    watch.observe(root, { attributes: true, attributeFilter: ['data-phase', 'data-pos'] });
+    inspect();
+    return () => { watch.disconnect(); return frames; };
+  });
+  // Only the result of the real synchronous dice control is deterministic.
+  // No step, animation, progress, reward, or drawing callback is replaced.
+  await dice.evaluate(node => {
+    const original = Math.random;
+    Math.random = () => .999;
+    try {
+      const control = node.querySelector('input') ?? node as HTMLElement;
+      control.click();
+      control.click();
+    } finally { Math.random = original; }
+  });
+  expect((await run(page)).board).toMatchObject({ roll: 6, remaining: 6, turn: before.turn + 1 });
+  await expect(field).toHaveAttribute('data-phase', /^(branch|question)$/, { timeout: 32000 });
+  await expect(field).toHaveAttribute('data-pos', String(target));
+  const frames = await boardProgress.evaluate(end => end());
+  await boardProgress.dispose();
+  expect(frames[0]).toBe('idle:' + (target - 6));
+  expect(frames.filter(frame => /^(branch|question):/.test(frame))).toEqual([await field.getAttribute('data-phase') + ':' + target]);
+  expect(frames).toEqual(expect.arrayContaining(Array.from({ length: 6 }, (_, i) => 'moving:' + (target - 6 + i))));
+}
+
+export async function genuineTarget(target: Locator) {
+  await expect(target).toBeVisible();
+  const actual = await target.evaluate(el => {
+    const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const intersect = Math.max(0, Math.min(innerWidth, r.right) - Math.max(0, r.left)) *
+      Math.max(0, Math.min(innerHeight, r.bottom) - Math.max(0, r.top));
+    return { x, y, width: r.width, height: r.height,
+      cover: intersect / (r.width * r.height), receives: el.contains(document.elementFromPoint(x, y)) };
+  });
+  expect(actual.width, 'distinct targets must offer at least 48 CSS px').toBeGreaterThanOrEqual(47.8);
+  expect(actual.height, 'distinct targets must offer at least 48 CSS px').toBeGreaterThanOrEqual(47.8);
+  expect(actual.cover).toBeGreaterThanOrEqual(.95);
+  expect(actual.receives, 'touch point must hit the actual visible control, not an overlay').toBe(true);
+  return actual;
+}
+export async function tap(target: Locator) {
+  await expect(target).toBeEnabled();
+  const at = await genuineTarget(target);
+  await target.page().touchscreen.tap(at.x, at.y);
+}
+
+type Tier1Solver = (question: ShareQuestion | GridMapQuestion) => Promise<void>;
+async function solveBoard(field: Locator, browserName: string, solveTier1: Tier1Solver) {
+  const page = field.page(), prev = await run(page);
+  const q = currentSugorokuQuestion(prev);
+  if (!q || prev.board.v !== 3) throw Error('Expected a legal v3 question');
+  const slot = currentBoardChallenge(prev.board)?.slotId;
+  if (!slot) throw Error('Missing stable board slot');
+  const idx = prev.board.solved;
+  const solved = async () => (await run(page)).board.solved === idx + 1;
+  if (q.kind === 'share' || q.kind === 'gridMap') {
+    await solveTier1(q);
+  } else if (q.kind === 'turntable' || q.kind === 'cargo') {
+    const mission = field.locator('.spatial-mission[data-spatial-kind="' + q.kind + '"]');
+    await expect(field).toHaveAttribute('data-spatial-active', 'true');
+    await expect(mission.locator('[data-spatial-presentation]')).toHaveAttribute('data-spatial-renderer', 'fallback');
+    await expect(mission).toHaveAttribute('data-spatial-level', '4');
+    await mission.locator('[data-spatial-choice="' + q.answer + '"]').tap();
+  } else if (q.kind === 'bridge') {
+    const mission = field.locator('.spatial-mission[data-spatial-kind=bridge]');
+    let house = q.initial;
+    for (let i = 0; i < 18 && !bridgeMatches(q, house); i++) {
+      const next = bridgeHint(q, house);
+      if (!next) throw Error('A valid bridge needs an edit');
+      await mission.locator(next.edit.type === 'remove' ? '[data-bridge-tool=remove]' : '[data-block-color="' + next.edit.color + '"]').tap();
+      await mission.locator('[data-spatial-cell="' + next.cell + '"]').tap();
+      house = editBridge(q, house, next.cell, next.edit);
+    }
+    expect(house).toEqual(q.target);
+    await expect(mission).toHaveAttribute('data-matched', 'true');
+    await mission.locator('[data-bridge-tool=check]').tap();
+  } else if (q.kind === 'camera') {
+    const mission = field.locator('.spatial-mission[data-spatial-kind=camera]');
+    await mission.locator(`[data-spatial-choice="${q.answer}"]`).tap();
+  } else if (q.kind === 'compose') {
+    const value = q.choices.find(choice => isComposeAnswer(q, choice));
+    expect(value).toBeDefined();
+    const label = typeof value === 'number' ? String(value) : (value as readonly number[]).join('+');
+    const mission = field.locator('[data-compose]');
+    await mission.locator('[data-compose-value="' + label + '"] .tap').tap();
+    if (q.level === 3) await mission.locator('[data-compose-continue] .tap').tap();
+  } else if (q.kind === 'mora') {
+    const mission = field.locator('[data-screen=mora]');
+    const values = q.task === 'chain' ? q.route.slice(1) : [q.answer];
+    for (const value of values) await mission.locator('.mora-pick[data-option="' + value + '"]').tap();
+  } else if (q.kind === 'trace') {
+    const canvas = field.locator('.trace-pad canvas');
+    const glyph = (await canvas.getAttribute('data-glyph'))!;
+    await tracePaths(page, browserName, strokes[glyph].map(path => [path]));
+  } else if (q.kind === 'maze') {
+    const maze = field.locator('[data-screen=maze]');
+    await expect(maze).toHaveAttribute('data-resumable', 'true');
+    const svg = maze.locator('svg.maze-board');
+    await expect(svg).toBeInViewport({ ratio: .97 });
+    const cols = Number(await svg.getAttribute('data-cols'));
+    const path = await mazeRoute(maze);
+    expect(path.length).toBeGreaterThan(3);
+    for (let i = 1; i < path.length; i++) {
+      const delta = path[i] - path[i - 1];
+      const key = delta === 1 ? 'ArrowRight' : delta === -1 ? 'ArrowLeft' :
+        delta === cols ? 'ArrowDown' : delta === -cols ? 'ArrowUp' : null;
+      if (!key) throw Error('Maze path must move one adjacent segment');
+      await svg.press(key);
+      if (i < path.length - 1) await expect(maze).toHaveAttribute('data-cell', String(path[i]));
+    }
+  } else if (q.kind === 'dots' && browserName === 'webkit') {
+    const mission = field.locator('.mission-dots');
+    const svg = mission.locator('svg.dots-board');
+    const dots = (await dotPoints(mission)).length;
+    for (let i = 0; i < dots; i++) {
+      await expect(mission).toHaveAttribute('data-idx', String(i));
+      const point = (await dotPoints(mission))[i];
+      expect(await svg.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), point)).toBe(true);
+      await page.touchscreen.tap(point.x, point.y);
+      if (i < dots - 1) {
+        await expect(mission).toHaveAttribute('data-idx', String(i + 1));
+        await page.waitForTimeout(280);
+      }
+    }
+  } else if (isBrain(q)) {
+    await solveBrain(field.locator('.mission-' + q.kind));
+  } else if (q.kind === 'load') {
+    const mission = field.locator('.mission-load');
+    for (let i = 1; i <= q.value; i++) await mission.getByLabel('コア ' + i, { exact: true }).tap();
+    await mission.locator('.charge-launch').tap();
+  } else if (q.kind === 'pods') {
+    await field.getByLabel('ポッド ' + (1 + q.options.indexOf(q.value)), { exact: true }).tap();
+  } else {
+    for (const value of q.kind === 'word' ? [...q.value] : [String(q.value)]) {
+      await field.getByLabel(value, { exact: true }).tap();
+    }
+  }
+  await expect.poll(solved, { timeout: 30000 }).toBe(true);
+  const after = await run(page);
+  expect(after.pending).toBeUndefined();
+  expect(after.board.v).toBe(3);
+  if (after.board.v === 3) expect(after.board.completedSlots).toEqual([...prev.board.completedSlots, slot]);
+  return q.kind;
+}
+
+export async function launchBoard(page: Page, stableDraw?: number) {
+  const launch = home(page).locator('.patrol');
+  if (stableDraw === undefined) await launch.tap();
+  else {
+    // Fix only the seed on the genuine, synchronous new-patrol command.
+    // Do not create a pre-filled board or replace any product transition.
+    await launch.evaluate((node, value) => {
+      const original = Math.random;
+      try {
+        Math.random = () => value;
+        (node.querySelector('input') ?? node as HTMLElement).click();
+      } finally { Math.random = original; }
+    }, stableDraw);
+  }
+  const field = board(page);
+  await expect(field).toBeVisible();
+  await expect(field).toHaveAttribute('data-version', '3');
+  return field;
+}
+
+/** Exercise an ordinary new patrol. Freeze only its initial draw and each die. */
+export async function allSix(page: Page, browserName: string, save: Save, stableDraw: number,
+  lesson: 'share' | 'gridMap', expectedSlot: BoardSlotId, solveTier1: Tier1Solver) {
+  const errors = await prepare(page, save, true);
+  const field = await launchBoard(page, stableDraw);
+  const fresh = await run(page);
+  expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 4 });
+  let pos = 0;
+  const themes = new Map<string, BoardSlotId>();
+  for (const [i, [slot, target]] of mandatory.entries()) {
+    if (target !== pos) {
+      await rollSix(field, target);
+      pos = target;
+    }
+    if (slot === 'switch') await field.getByLabel('ごほうびせん').tap();
+    await expect(field).toHaveAttribute('data-phase', 'question');
+    await expect(field).toHaveAttribute('data-pos', String(target));
+    await expect(questionSlot(field)).toHaveAttribute('data-question-slot', slot);
+    await expect(questionSlot(field)).toHaveAttribute('data-question-ordinal', String(i));
+    const kind = await solveBoard(field, browserName, solveTier1);
+    if (kind === lesson || kind === 'turntable' || kind === 'cargo') expect(firstSide).toContain(slot);
+    if ([lesson, 'turntable', 'cargo', 'maze', 'camera', 'bridge'].includes(kind)) {
+      expect(themes.get(kind)).toBeUndefined();
+      themes.set(kind, slot);
+    }
+    if (slot === 'maze') expect(kind).toBe('maze');
+    if (slot === 'middle-link') expect(kind).toBe('bridge');
+    if (slot === 'final-scan') expect(kind).toBe('camera');
+  }
+  expect([...themes.keys()].sort()).toEqual(['bridge', 'camera', 'cargo', 'maze', lesson, 'turntable'].sort());
+  expect(themes.get(lesson)).toBe(expectedSlot);
+  await expect(field).toHaveAttribute('data-phase', 'complete');
+  expect((await run(page)).board).toMatchObject({ v: 3, solved: 10, remaining: 0,
+    rolls: [6, 6, 6, 6, 6, 6, 6], completedSlots: mandatory.map(([slot]) => slot) });
+  await field.locator('.sg-goal').tap();
+  await expect(screen(page, 'theater')).toBeVisible();
+  const scored = await stored(page);
+  expect(scored).toMatchObject({ plays: 1, distance: 1, stamps: 1,
+    sugorokuReward: { phase: 'theater', capsuleIndex: 0 },
+    spatialScores: { bridge: { seen: 1 }, camera: { seen: 1 }, cargo: { seen: 1 }, turntable: { seen: 1 } } });
+  expect(scored?.sugoroku).toBeUndefined();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const saved = await stored(page);
+  expect(saved?.shareProgress).toEqual(scored?.shareProgress);
+  expect(saved?.gridMapProgress).toEqual(scored?.gridMapProgress);
+  expect(await stored(page)).toMatchObject({ plays: 1, distance: 1, stamps: 1 });
+  expect(errors).toEqual([]);
+  return scored;
+}

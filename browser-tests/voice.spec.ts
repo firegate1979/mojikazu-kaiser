@@ -104,7 +104,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     return;
   }
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v8.1');
+  await expect(q('.version')).toHaveText('3D v8.2');
   await click('.patrol');
   await expect(q('.sg-board')).toBeVisible();
   await hear('すごろく: 鉄道パトロール');
@@ -193,5 +193,60 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     peak: await page.evaluate(() => Reflect.get(window, 'voice').peak) }));
   expect(status.length).toBeGreaterThan(15);
   expect(status.filter((s) => s !== 200)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+// A fetched file alone is not playback: replay, hint, and arrival must start
+// real decoded sources even when the music and effects buses are disabled.
+test('v8.2 しれいの声：きく・ヒント・到着の録音を再生', async ({ page }, info) => {
+  test.skip(info.project.name !== 'chromium-375x667', '実音声の確認はChromiumの小型縦');
+  test.setTimeout(110000);
+  const { voiceManifest } = await import('../src/audio/voiceManifest');
+  const { gridMapQuestionFor } = await import('../src/game/gridMapPractice');
+  const { empty, home, prepare, stored, tap } = await import('./tier1');
+  const save = empty('ao');
+  save.sound = save.voice = true;
+  save.progressSettings = { preset: 'auto', perTheme: { gridMap: 3 } };
+  const clips = new Set<string>();
+  page.on('response', r => {
+    const id = r.url().match(/\/voices\/([0-9a-f]{12})\.mp3$/)?.[1];
+    if (r.status() === 200 && id) clips.add(id);
+  });
+  await page.addInitScript(() => {
+    const played: number[] = [];
+    Object.assign(window, { gridPlayed: played });
+    const buffers = new WeakSet<AudioBuffer>();
+    const decode = BaseAudioContext.prototype.decodeAudioData;
+    BaseAudioContext.prototype.decodeAudioData = function (this: BaseAudioContext, ...args: unknown[]) {
+      const promise = Reflect.apply(decode, this, args) as Promise<AudioBuffer>;
+      void promise.then(buffer => buffers.add(buffer)).catch(() => {});
+      return promise;
+    } as typeof decode;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...args: number[]) {
+      const result = Reflect.apply(start, this, args);
+      if (this.buffer && buffers.has(this.buffer) && this.context.state === 'running') played.push(this.buffer.duration);
+      return result;
+    } as typeof start;
+  });
+  const errors = await prepare(page, save, true);
+  await home(page).locator('.brain-link').tap();
+  await tap(page.locator('[data-gridmap-launch]'));
+  const trial = (await stored(page))?.gridMapExercise;
+  if (!trial) throw Error('Expected active map practice');
+  const q = gridMapQuestionFor(trial);
+  for (const line of [q.voice, q.hint, q.win]) {
+    const id = voiceManifest[line];
+    expect(id, line).toBeTruthy();
+    await expect.poll(() => clips.has(id), { message: line }).toBe(true);
+  }
+  const count = () => page.evaluate(() => (Reflect.get(window, 'gridPlayed') as number[]).filter(d => d > .1).length);
+  for (const control of ['[data-gridmap-listen]', '[data-gridmap-hint]', '[data-gridmap-cell="' + q.answer + '"]']) {
+    const before = await count();
+    await tap(page.locator(control));
+    await expect.poll(count, { message: control, timeout: 10000 }).toBeGreaterThan(before);
+  }
+  await expect(page.locator('[data-screen=gridmap-practice]')).toHaveAttribute('data-gridmap-mode', 'answered');
+  expect((await stored(page))?.gridMapProgress?.[3]).toMatchObject({ independent: 0, supported: 1 });
   expect(errors).toEqual([]);
 });

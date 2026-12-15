@@ -45,7 +45,13 @@ import { shareAttemptId, shareInputSolved, shareQuestionFor, type ShareInput } f
 import { advanceSharePractice, finishSharePractice, latchSharePractice, saveSharePracticeInput,
   startSharePractice, storeSugorokuShare } from './game/save';
 
-type Screen = 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+import { GridMapMission } from './ui/GridMapMission';
+import { isGridMap } from './learning/gridMap';
+import { gridMapAttemptId, gridMapInputSolved, gridMapQuestionFor, type GridMapInput } from './game/gridMapPractice';
+import { advanceGridMapPractice, finishGridMapPractice, latchGridMapPractice, saveGridMapPracticeInput,
+  startGridMapPractice, storeSugorokuGridMap } from './game/save';
+
+type Screen = 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'>;
 const sameBoard = (a:BoardRunKey,b:BoardRunKey) => a.v===b.v && a.seed===b.seed && a.atPlay===b.atPlay && a.atDistance===b.atDistance;
@@ -288,7 +294,7 @@ export default function App() {
     const questions = createMission(mode, current, current.plays, Math.random, line, trip?.boss);
     if (glyph) {
       const prompt = lines.trace(glyph);
-      const existing = questions.findIndex(question => !isCognitive(question) && !isSpatial(question) && !isShare(question) && question.value === glyph);
+      const existing = questions.findIndex(question => !isCognitive(question) && !isSpatial(question) && !isShare(question) && !isGridMap(question) && question.value === glyph);
       if (existing >= 0) [questions[0], questions[existing]] = [questions[existing], questions[0]];
       else questions[0] = { kind: 'trace', value: glyph, prompt, voice: prompt };
     }
@@ -330,7 +336,7 @@ export default function App() {
     const deck = questionsForSugoroku(run);
     sound.prefetch([...Object.values(sugorokuLines), ...diceTexts, ...deck.map(q => q.voice),
       ...deck.flatMap(q => isCognitive(q) ? cognitiveVoices[q.kind]()
-        : isShare(q) ? shareVoices() : isSpatial(q) ? [q.hint,q.win] : isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
+        : isGridMap(q) ? [q.hint,q.win] : isShare(q) ? shareVoices() : isSpatial(q) ? [q.hint,q.win] : isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
     go('sugoroku', pilotLines.launch(activePilot) + ' ' + sugorokuLines.launch, false, stageForSugoroku(run.theme,run.atDistance));
   }
 
@@ -349,9 +355,10 @@ export default function App() {
       const run = previous.sugoroku;
       if (!run || !sameBoard(run,expected) || run.pending || run.board.phase !== 'question' || run.board.solved !== index ||
         currentBoardChallenge(run.board)?.slotId!==slotId) return previous;
-      if(run.spatialVersion===3) {
+      if(run.spatialVersion===3||run.spatialVersion===4) {
         const q=currentSugorokuQuestion(run);
-        if(q?.kind==='share'&&!shareInputSolved(q,run.shareInput))return previous;
+        if((q?.kind==='share'&&!shareInputSolved(q,run.shareInput))||
+          (q?.kind==='gridMap'&&!gridMapInputSolved(q,run.gridMapInput)))return previous;
       }
       return { ...previous, sugoroku:{ ...run, moraVersion:2, pending:{ index, first, charge, slips, ...(slotId ? {slotId} : {}), ...(eligible === undefined ? {} : {eligible}) } } };
     });
@@ -386,6 +393,15 @@ export default function App() {
       const run=previous.sugoroku;
       if(!run||!sameBoard(run,expected)||run.board.solved!==index)return previous;
       const next=storeSugorokuShare(run,progress);
+      return next===run?previous:{...previous,sugoroku:next};
+    });
+  }
+
+  function updateBoardGridMap(expected:BoardRunKey,index:number,progress:GridMapInput) {
+    update(previous=>{
+      const run=previous.sugoroku;
+      if(!run||!sameBoard(run,expected)||run.board.solved!==index)return previous;
+      const next=storeSugorokuGridMap(run,progress);
       return next===run?previous:{...previous,sugoroku:next};
     });
   }
@@ -458,6 +474,27 @@ export default function App() {
     if(trial&&trial!==old)speak(shareQuestionFor(trial).voice);
   }
 
+  function openGridMap() {
+    if(dailyLimitReached(saveRef.current)){openDock();return;}
+    const next=update(s=>startGridMapPractice(s));
+    if(dailyLimitReached(next)){openDock(next);return;}
+    const trial=next.gridMapExercise;
+    if(!trial)return;
+    const q=gridMapQuestionFor(trial);
+    sound.prefetch([q.voice,q.hint,q.win]);
+    go('gridmap-practice',trial.answered?'':q.voice);
+  }
+  function nextGridMap(id:string) {
+    if(dailyLimitReached(saveRef.current)){openDock();return;}
+    const old=saveRef.current.gridMapExercise;
+    const trial=update(s=>advanceGridMapPractice(s,id)).gridMapExercise;
+    if(trial&&trial!==old){
+      const q=gridMapQuestionFor(trial);
+      sound.prefetch([q.voice,q.hint,q.win]);
+      speak(q.voice);
+    }
+  }
+
   function openCognitive(kind: CognitiveKind, back: 'numbers'|'letters'|'brain') {
     const previous = saveRef.current;
     if (dailyLimitReached(previous)) { openDock(previous); return; }
@@ -522,7 +559,7 @@ export default function App() {
       });
       return;
     }
-    if (question.kind === 'word' || isCognitive(question) || isSpatial(question) || isShare(question)) return;
+    if (question.kind === 'word' || isCognitive(question) || isSpatial(question) || isShare(question) || isGridMap(question)) return;
     const domain = question.kind === 'trace' ? 'trace' : typeof question.value === 'number' ? 'numbers' : 'read';
     const key = question.kind === 'complement' ? 'to10-' + question.value : String(question.value);
     update(previous => {
@@ -580,6 +617,9 @@ export default function App() {
   const shareTrial=save.shareExercise;
   const shareQuestion=useMemo(()=>screen==='share-practice'&&shareTrial ? shareQuestionFor(shareTrial) : undefined,
     [screen,shareTrial?.seed,shareTrial?.level,shareTrial?.avoid]);
+  const gridMapTrial=save.gridMapExercise;
+  const gridMapQuestion=useMemo(()=>screen==='gridmap-practice'&&gridMapTrial ? gridMapQuestionFor(gridMapTrial) : undefined,
+    [screen,gridMapTrial?.seed,gridMapTrial?.level,gridMapTrial?.avoid]);
   const cognitiveRun = save.cognitiveRun;
   const cognitiveQuestion = screen === 'cognitive' ? questionForCognitive(cognitiveRun) : undefined;
   const boardRun = save.sugoroku;
@@ -659,7 +699,7 @@ export default function App() {
     {screen !== 'title' && screen !== 'finish' && <header className="topbar">
       <div className="top-left">
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
-          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : screen === 'cognitive' || screen === 'spatial-practice' || screen==='share-practice' ? 'あそびを えらぶ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : screen==='spatial-practice'||screen==='share-practice' ? 'brain' : 'home')}>{screen === 'practice' ? '↩️' : '🏠'}</button>}
+          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : screen === 'cognitive' || screen === 'spatial-practice' || (screen==='share-practice'||screen==='gridmap-practice') ? 'あそびを えらぶ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : screen==='spatial-practice'||(screen==='share-practice'||screen==='gridmap-practice') ? 'brain' : 'home')}>{screen === 'practice' ? '↩️' : '🏠'}</button>}
       </div>
       {screen === 'home' && <strong>⭐ ×{todayRuns}</strong>}
       {screen === 'hangar' && <Tap className="theater-trigger" onClick={() => openTheater(true)}>🎬 ガッタイ</Tap>}
@@ -690,7 +730,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v8.1</small>
+        <small className="version">3D v8.2</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'numbers' && <section className="stack" data-screen="numbers">
@@ -729,6 +769,9 @@ export default function App() {
           <Tap className="teal" data-share-launch="" label="わけっこ しゃこ" onClick={openShare}>
             <span><i aria-hidden="true">🚃</i> わけっこ しゃこ</span>
           </Tap>
+          <Tap className="blue" data-gridmap-launch="" label="しれい マップえき" onClick={openGridMap}>
+            <span><i aria-hidden="true">🗺️</i> しれい マップえき</span>
+          </Tap>
         </div>
       </section>}
       {screen==='share-practice' && shareTrial && shareQuestion && <section className="stack cog-session share-practice"
@@ -740,6 +783,16 @@ export default function App() {
           onProgress={input=>update(s=>saveSharePracticeInput(s,shareAttemptId(shareTrial),input))}
           onCommit={first=>update(s=>latchSharePractice(s,shareAttemptId(shareTrial),first))}
           onSolve={()=>update(s=>finishSharePractice(s,shareAttemptId(shareTrial)))}/>}
+      </section>}
+      {screen==='gridmap-practice' && gridMapTrial && gridMapQuestion && <section className="stack cog-session gridmap-practice"
+        data-screen="gridmap-practice" data-gridmap-mode={gridMapTrial.answered?'answered':'practice'} data-level={gridMapTrial.level}>
+        {gridMapTrial.answered ? <section className="panel cog-result"><h2>⭐ できた！</h2><div className="cog-result-actions">
+          <Tap className="gold" onClick={()=>nextGridMap(gridMapAttemptId(gridMapTrial))}>つぎの もんだい</Tap>
+        </div></section> : <GridMapMission key={gridMapAttemptId(gridMapTrial)} question={gridMapQuestion} progress={gridMapTrial.progress}
+          voiceAllowed={save.sound&&save.voice} reduced={reduced}
+          onProgress={input=>update(s=>saveGridMapPracticeInput(s,gridMapAttemptId(gridMapTrial),input))}
+          onCommit={first=>update(s=>latchGridMapPractice(s,gridMapAttemptId(gridMapTrial),first))}
+          onSolve={()=>update(s=>finishGridMapPractice(s,gridMapAttemptId(gridMapTrial)))}/>}
       </section>}
       {screen === 'spatial-practice' && spatialTrial && spatialQuestion && <section className="stack cog-session spatial-practice"
         data-screen="spatial-practice" data-spatial-kind={spatialKind} data-level={spatialTrial.level}
@@ -787,7 +840,7 @@ export default function App() {
         </div>)}
       </section>}
       {screen === 'sugoroku' && boardRun && board &&
-        <SugorokuBoard spatialActive={isSpatial(boardQuestion)} shareActive={isShare(boardQuestion)} state={board} theme={boardRun.theme} save={save} reduced={reduced} opponent={boardOpponent}
+        <SugorokuBoard spatialActive={isSpatial(boardQuestion)} shareActive={isShare(boardQuestion)} gridMapActive={isGridMap(boardQuestion)} state={board} theme={boardRun.theme} save={save} reduced={reduced} opponent={boardOpponent}
           dispatch={action => dispatchSugoroku(boardRun,action)} onTheme={(theme: number) => update(previous => {
             const run=previous.sugoroku;
             return run && sameBoard(run,boardRun) && !run.pending && Number.isInteger(theme) && theme>=0 && theme<=4 &&
@@ -797,7 +850,8 @@ export default function App() {
           {boardQuestion && boardLength && <BattleMission arena={boardArena} key={board.v !== 1 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
             slotId={boardSlot} ordinal={board.solved} spatialInput={boardRun.spatialInput}
             onSpatialProgress={input=>updateBoardSpatial(boardRun,board.solved,input)} shareInput={boardRun.shareInput}
-            onShareProgress={input=>updateBoardShare(boardRun,board.solved,input)} mazeProgress={boardRun.mazeProgress}
+            onShareProgress={input=>updateBoardShare(boardRun,board.solved,input)}
+            gridMapInput={boardRun.gridMapInput} onGridMapProgress={input=>updateBoardGridMap(boardRun,board.solved,input)} mazeProgress={boardRun.mazeProgress}
             onMazeProgress={boardSlot==='maze' ? p => updateBoardMaze(boardRun,board.solved,p) : undefined}
             turntableAngle={boardRun.turntableAngle} onTurntableAngle={a=>turnBoard(boardRun,board.solved,a)}
             index={boardIndex} segmentLength={boardLength} variant={boardOpponent}

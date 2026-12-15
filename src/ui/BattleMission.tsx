@@ -15,6 +15,8 @@ import { isCognitive } from '../learning/cognitive';
 import { isSpatial } from '../learning/spatial';
 import type { SpatialInput } from '../game/spatialPractice';
 import { SpatialMission } from './SpatialMission';
+import { GridMapMission } from './GridMapMission';
+import type {GridMapInput} from '../game/gridMapPractice';
 import { ShareMission } from './ShareMission';
 import type { ShareInput } from '../game/sharePractice';
 import { CognitivePuzzle } from './CognitivePuzzle';
@@ -32,6 +34,7 @@ import { BoardTurntable } from './BoardTurntable';
 type Props = {
   arena: Arena;
   spatialInput?:SpatialInput; onSpatialProgress?:(p:SpatialInput)=>void;
+  gridMapInput?:GridMapInput; onGridMapProgress?:(p:GridMapInput)=>void;
   shareInput?:ShareInput; onShareProgress?:(p:ShareInput)=>void;
   slotId?:BoardSlotId; ordinal?:number; mazeProgress?:MazeProgress; onMazeProgress?:(p:MazeProgress)=>void;
   turntableAngle?:BoardAngle; onTurntableAngle?:(v:BoardAngle)=>void;
@@ -44,7 +47,7 @@ type Props = {
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
-export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice, onCognitiveMiss, slotId, ordinal, mazeProgress, onMazeProgress, turntableAngle, onTurntableAngle, spatialInput, onSpatialProgress, shareInput, onShareProgress }: Props) {
+export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice, onCognitiveMiss, slotId, ordinal, mazeProgress, onMazeProgress, turntableAngle, onTurntableAngle, spatialInput, onSpatialProgress, shareInput, onShareProgress, gridMapInput, onGridMapProgress }: Props) {
   const move = missionMoves[index];
   const awakened = awakenedSet(robot);
   const total = segmentLength ?? (isBoss(variant) ? 5 : 4);
@@ -193,7 +196,10 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
       <Tap className="gold full beam-trigger" disabled={phase === 'beam'} onClick={charge}>
         {phase === 'beam' ? '🌈 ビーム！' : '👆 れんだ！！'}
       </Tap>
-    </section> : question.kind==='share'
+    </section> : question.kind==='gridMap'
+      ? <GridMapMission key={question.id} question={question} progress={gridMapInput} onProgress={onGridMapProgress}
+          voiceAllowed={voiceAllowed} reduced={reduced} onCommit={onSolve} onSolve={attack}/>
+      : question.kind==='share'
       ? <ShareMission key={question.id} question={question} progress={shareInput} onProgress={onShareProgress}
           voiceAllowed={voiceAllowed} reduced={reduced} onCommit={onSolve} onSolve={attack}/>
       : isSpatial(question)

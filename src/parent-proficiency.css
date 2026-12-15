@@ -20,7 +20,8 @@
   display:grid;
   gap:6px;
 }
-.proficiency-card[data-proficiency-kind="mora"] {
+.proficiency-card[data-proficiency-kind="mora"],
+[data-grid-map-observations] .proficiency-card {
   --theme:#90eaff;
   --theme-wash:#90eaff15;
   --theme-line:#345567;
@@ -90,6 +91,32 @@
   overflow-wrap:anywhere;
 }
 .parent-proficiency .proficiency-note { font-size:12px }
+.learning-observations {
+  --observation-accent:#ffdc86;
+  grid-template-columns:minmax(0,1fr);
+  overflow-wrap:anywhere;
+}
+[data-grid-map-observations] { --observation-accent:#90eaff }
+.learning-observations h2 { line-height:1.4; text-wrap:balance }
+.learning-observations h2 > span {
+  display:block;
+  margin-bottom:4px;
+  font-size:12px;
+  color:var(--observation-accent);
+  letter-spacing:.08em;
+}
+.learning-observations .proficiency-card { grid-template-rows:auto 1fr auto }
+.learning-home-tip {
+  min-width:0;
+  display:grid;
+  gap:5px;
+  padding:10px 12px;
+  border-inline-start:3px solid var(--observation-accent);
+  border-radius:4px 10px 10px 4px;
+  background:#0b172d;
+}
+.learning-home-tip h3 { color:var(--observation-accent); font-size:14px }
+.learning-home-tip p { color:#deecff }
 @media (max-width:460px) {
   .proficiency-grid { grid-template-columns:minmax(0,1fr); gap:7px }
 }

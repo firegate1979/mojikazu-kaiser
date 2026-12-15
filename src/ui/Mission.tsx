@@ -6,6 +6,7 @@ import { connectCar, frame, numberFeedback, picture, type Question } from '../le
 import type { CognitiveQuestion } from '../learning/cognitive';
 import type { SpatialQuestion } from '../learning/spatial';
 import type { ShareQuestion } from '../learning/share';
+import type { GridMapQuestion } from '../learning/gridMap';
 import { badgeOf } from '../learning/badges';
 import { HapticButton } from './HapticButton';
 import { QBadge } from './QBadge';
@@ -30,7 +31,7 @@ function Stars({ value }: { value: number }) {
 }
 
 type Props = {
-  question: Exclude<Question,CognitiveQuestion|SpatialQuestion|ShareQuestion>;
+  question: Exclude<Question,CognitiveQuestion|SpatialQuestion|ShareQuestion|GridMapQuestion>;
   onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
   onMiss: () => void;
   onLoadMiss?: () => void;

@@ -268,6 +268,7 @@ const progressNames: Record<ProgressTheme, {label:string; icon:string}> = {
   numbers:{label:'かず（かぞえる・くらべる）',icon:'🔢'},
   compose:{label:'かずの くみあわせ',icon:'🚃'},
   share:{label:'わけっこ しゃこ',icon:'🚃'},
+  gridMap:{label:'しれい マップえき',icon:'🗺️'},
   letters:{label:'もじ（よむ・なぞる）',icon:'✏️'},
   mora:{label:'えきめい・しりとり',icon:'🔊'},
   maze:{label:'めいろ',icon:'🌀'},
@@ -319,38 +320,57 @@ const shareTopics = {
   3:{ label:'保存', describe:'並べ方と数', tip:'同じ本数のスプーンを2列に並べ、片方だけ間を広げます。「数は変わったかな？」と聞いてみましょう。' },
   4:{ label:'等分', describe:'同じ数ずつ分ける', tip:'スプーン6本を2枚のお皿に同じ数ずつ分け、「同じ数になった」とどう確かめるか見せてもらいましょう。' },
 } as const;
-const shareObservationText = {
+const gridMapTopics = {
+  1:{ label:'順番と隣', describe:'目印から数える', tip:'下の段を隠し、左端の駅に星を置きます。「星の隣はどこ？」「左から3番目は？」と聞いてみましょう。' },
+  2:{ label:'段と列', describe:'交わる駅を探す', tip:'「上から2段目、左から3列目に電車を置いてね」。上と左から指でたどって確かめましょう。' },
+  3:{ label:'2手の移動', describe:'着く駅を予想する', tip:'左下から「上、右」と進むとどこに着くか、先に指さしてもらいます。電車を1マスずつ動かしてみましょう。' },
+  4:{ label:'3手の移動', describe:'行き先や指令を選ぶ', tip:'左下から右上へ行くには「→ ↑ →」と「↑ → ↓」のどちら？ 選んだ順に電車を動かしてみましょう。' },
+} as const;
+const observationThemes = {
+  share:{ title:'数と分け方（わけっこ しゃこ）', tag:'わけっこ', topics:shareTopics,
+    review:'お皿を3枚にして、スプーン6本を同じ数ずつ。分け方を見せてもらいましょう。' },
+  gridMap:{ title:'位置と移動（しれいマップえき）', tag:'位置と移動', topics:gridMapTopics,
+    review:'今度はお子さんが指令を出す番です。大人が電車を動かし、思った駅に着いたか聞いてみましょう。' },
+} as const;
+const observationText = {
   unobserved:'未観察', supported:'手がかりでできた', independent:'ひとりでできた',
 } as const;
 
 /** This reports observed play, not a grade or a measure of the child's ability. */
-function ShareObservations({progress}:{progress:Save['shareProgress']}) {
+function LearningObservations({theme,progress}:{
+  theme:keyof typeof observationThemes; progress:Save['shareProgress'|'gridMapProgress'];
+}) {
   const id=useId();
+  const map=theme==='gridMap';
+  const {title,tag,topics,review}=observationThemes[theme];
   const observations=progressLevels.map(level=>{
     const record=progress?.[level];
-    const status:keyof typeof shareObservationText=record && record.completed>0 && record.independent>0 ? 'independent'
+    const status:keyof typeof observationText=record && record.completed>0 && record.independent>0 ? 'independent'
       : record && record.completed>0 && record.supported>0 ? 'supported' : 'unobserved';
-    return {level,status,...shareTopics[level]};
+    return {level,status,...topics[level]};
   });
   const next=observations.find(o=>o.status==='supported') ?? observations.find(o=>o.status==='unobserved');
-  return <section className="panel parent-proficiency" data-share-observations="" aria-labelledby={id}>
-    <h2 id={id}>学びの観察カード</h2>
-    <p>「わけっこ しゃこ」で、最後まで遊んだときの記録です。途中の問題や家庭での遊びはここに入りません。</p>
+  const tipLevel=next?.level ?? 'review';
+  return <section className="panel parent-proficiency learning-observations" aria-labelledby={id}
+    data-share-observations={map ? undefined : ''} data-grid-map-observations={map ? '' : undefined}>
+    <h2 id={id}><span>学びの観察カード</span>{title}</h2>
+    <p>最後まで遊んだ問題の記録です。途中の問題や家庭での遊びはここに入りません。</p>
     <div className="proficiency-grid">
       {observations.map(({level,status,label,describe})=>{
         const topicId=id+'-'+level;
         return <article key={level} className="proficiency-card" aria-labelledby={topicId}
-          data-share-observation-level={level} data-share-observation-status={status}>
-          <div className="proficiency-tag"><span>わけっこ</span><b>Lv{level}</b></div>
+          data-share-observation-level={map ? undefined : level} data-share-observation-status={map ? undefined : status}
+          data-grid-map-observation-level={map ? level : undefined} data-grid-map-observation-status={map ? status : undefined}>
+          <div className="proficiency-tag"><span>{tag}</span><b>Lv{level}</b></div>
           <h3 id={topicId}>{label}：{describe}</h3>
-          <p className="proficiency-status">{shareObservationText[status]}</p>
+          <p className="proficiency-status">{observationText[status]}</p>
         </article>;
       })}
     </div>
-    <p className="proficiency-note">一度でも自分でできた記録があれば「ひとりでできた」と表示します。「未観察」は、まだ完了の記録がないという意味です。</p>
-    <div data-share-home-tip={next?.level ?? 'review'}>
-      <h3>おうちでの一言</h3>
-      <p>{next?.tip ?? 'お皿を3枚にして、スプーン6本を同じ数ずつ。分け方を見せてもらいましょう。'}</p>
+    <p className="proficiency-note">ヒントなしで最初に正解したことがあれば「ひとりでできた」、ヒントややり直しで正解した記録だけなら「手がかりでできた」、まだ記録がなければ「未観察」です。</p>
+    <div className="learning-home-tip" data-share-home-tip={map ? undefined : tipLevel} data-grid-map-home-tip={map ? tipLevel : undefined}>
+      <h3>{map ? 'おうちで運転手ごっこ' : 'おうちでの一言'}</h3>
+      <p>{map && '床や紙に2×3マス（横に3駅）を作り、積み木を電車に見立てます。'}{next?.tip ?? review}</p>
     </div>
   </section>;
 }
@@ -524,7 +544,8 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
     </div>
     <ProficiencyCards progress={save.cognitiveProgress}/>
     <SpatialScoreCards scores={save.spatialScores}/>
-    <ShareObservations progress={save.shareProgress}/>
+    <LearningObservations theme="share" progress={save.shareProgress}/>
+    <LearningObservations theme="gridMap" progress={save.gridMapProgress}/>
     <div className="panel settings">
       <h2>おなまえヒーロー</h2>
       <IdentityInput key={(pilot?.active ?? 'default')+':'+save.name} kind="kana" value={save.name}

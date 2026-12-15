@@ -308,17 +308,18 @@ describe('保護者パイロット管理',()=>{
     return earned;
   };
 
-  it('ゲート内の3つの全体プリセットと16テーマ。個別の自動はプリセットを上書き',()=>{
+  it('ゲート内の3つの全体プリセットと17テーマ。個別の自動はプリセットを上書き',()=>{
     act(()=>root.render(<Setup/>));
     expect(select('[data-parent-progress]')).toBeNull();
     gate();
     expect(host.querySelectorAll('[data-progress-preset]')).toHaveLength(3);
     expect(select('[data-progress-preset=auto]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(host.querySelectorAll('[data-progress-theme]')).toHaveLength(16);
+    expect(host.querySelectorAll('[data-progress-theme]')).toHaveLength(17);
     expect([...theme('bridge').options].map(o=>o.value)).toEqual(['auto','1','2','3','4']);
     expect(theme('bridge').closest('label')?.textContent).toContain('はしを なおそう');
     expect(theme('camera').closest('label')?.textContent).toContain('えきの カメラ');
-    for(const [key,label] of [['turntable','3D くるりん てんしゃだい！'],['cargo','3D かくれた にもつ ぶろっく！'],['share','わけっこ しゃこ']]) {
+    for(const [key,label] of [['turntable','3D くるりん てんしゃだい！'],['cargo','3D かくれた にもつ ぶろっく！'],
+      ['share','わけっこ しゃこ'],['gridMap','しれい マップえき']]) {
       expect(theme(key).closest('label')?.textContent).toContain(label);
       expect([...theme(key).options].map(o=>o.value)).toEqual(['auto','1','2','3','4']);
     }
@@ -335,6 +336,7 @@ describe('保護者パイロット管理',()=>{
     expect(theme('turntable').value).toBe('1');
     expect(theme('cargo').value).toBe('1');
     expect(theme('share').value).toBe('1');
+    expect(theme('gridMap').value).toBe('1');
     setTheme('turntable','4');
     setTheme('cargo','auto');
     expect(theme('turntable').value).toBe('4');
@@ -348,6 +350,7 @@ describe('保護者パイロット管理',()=>{
     expect(theme('turntable').value).toBe('2');
     expect(theme('cargo').value).toBe('2');
     expect(theme('share').value).toBe('2');
+    expect(theme('gridMap').value).toBe('2');
     click('[data-progress-preset=auto]');
     expect(theme('numbers').value).toBe('auto');
     expect(theme('maze').value).toBe('auto');
@@ -394,6 +397,82 @@ describe('保護者パイロット管理',()=>{
     node=>[node.dataset.shareObservationLevel,node.dataset.shareObservationStatus,node.querySelector('.proficiency-status')?.textContent]);
   const tip=()=>select('[data-share-home-tip]');
   const shareRecord=(independent:number,supported:number,recent:boolean[])=>({independent,supported,completed:independent+supported,recent});
+  const mapObservation=()=>select('[data-grid-map-observations]');
+  const mapStatuses=()=>Array.from(mapObservation().querySelectorAll<HTMLElement>('[data-grid-map-observation-level]'),
+    node=>[node.dataset.gridMapObservationLevel,node.dataset.gridMapObservationStatus,node.querySelector('.proficiency-status')?.textContent]);
+  const mapTip=()=>select('[data-grid-map-home-tip]');
+
+  it('位置と移動はゲート内だけ。旧保存のわけっこの記録や出題指定は未観察のままにする',()=>{
+    state.ao={...state.ao,shareProgress:{1:shareRecord(1,0,[true])},progressSettings:{preset:'challenge',perTheme:{gridMap:4}}};
+    const before=state.ao;
+    act(()=>root.render(<Setup/>));
+    expect(mapObservation()).toBeNull();
+    expect(mapTip()).toBeNull();
+    gate();
+    expect(theme('gridMap').value).toBe('4');
+    expect(mapObservation().textContent).toContain('位置と移動（しれいマップえき）');
+    for(const name of ['順番と隣','段と列','2手の移動','3手の移動'])expect(mapObservation().textContent).toContain(name);
+    expect(mapStatuses()).toEqual(['1','2','3','4'].map(l=>[l,'unobserved','未観察']));
+    expect(observationStatuses()[0]).toEqual(['1','independent','ひとりでできた']);
+    expect(mapObservation().querySelector('[data-share-observation-level]')).toBeNull();
+    expect(observation().querySelector('[data-grid-map-observation-level]')).toBeNull();
+    expect(mapTip().dataset.gridMapHomeTip).toBe('1');
+    expect(mapTip().textContent).toContain('2×3マス');
+    expect(mapTip().textContent).toContain('星の隣');
+    expect(state.ao).toBe(before);
+  });
+
+  it('位置と移動の設定、完了した段階、実物遊びの提案を閲覧中のパイロットごとに切り替える',()=>{
+    state.ao={...state.ao,gridMapProgress:{1:shareRecord(1,1,[true,false]),2:shareRecord(0,0,[]),3:shareRecord(0,1,[false])},
+      progressSettings:{preset:'first',route:13,perTheme:{share:4}}};
+    state.riku={...state.riku,gridMapProgress:{2:shareRecord(1,0,[true]),4:shareRecord(0,1,[false])}};
+    const a=state.ao,b=state.riku;
+    act(()=>root.render(<Setup/>));
+    gate();
+    const first=[['1','independent','ひとりでできた'],['2','unobserved','未観察'],
+      ['3','supported','手がかりでできた'],['4','unobserved','未観察']];
+    expect(mapStatuses()).toEqual(first);
+    expect(mapTip().dataset.gridMapHomeTip).toBe('3');
+    expect(mapTip().textContent).toContain('先に指さして');
+    expect(mapObservation().textContent).not.toMatch(/あおいろ|そらいろ|ラベル[AB]|ランキング|順位|平均|%|％/);
+    for(const x of ['1','2','3','4','auto']){
+      setTheme('gridMap',x);
+      expect(theme('gridMap').value).toBe(x);
+      expect(theme('share').value).toBe('4');
+      expect(state.ao.progressSettings?.perTheme?.gridMap).toBe(x==='auto' ? x : Number(x));
+      expect(state.ao.progressSettings?.route).toBe(13);
+      expect(state.ao.gridMapProgress).toBe(a.gridMapProgress);
+      expect(mapStatuses()).toEqual(first);
+      expect(state.riku).toBe(b);
+    }
+    const updated=state.ao;
+    switchTo('riku');
+    expect(mapStatuses()).toEqual([['1','unobserved','未観察'],['2','independent','ひとりでできた'],
+      ['3','unobserved','未観察'],['4','supported','手がかりでできた']]);
+    expect(mapTip().dataset.gridMapHomeTip).toBe('4');
+    expect(mapTip().textContent).toContain('→ ↑ →');
+    setTheme('gridMap','3');
+    expect(state.riku.progressSettings?.perTheme?.gridMap).toBe(3);
+    expect(state.riku.gridMapProgress).toBe(b.gridMapProgress);
+    expect(state.ao).toBe(updated);
+    switchTo('ao');
+    expect(theme('gridMap').value).toBe('auto');
+    expect(mapStatuses()).toEqual(first);
+    expect(mapTip().dataset.gridMapHomeTip).toBe('3');
+  });
+
+  it('全段階でひとりでできた後も得点化せず、運転手ごっこの役割交代をひとつ提案する',()=>{
+    const done=shareRecord(1,0,[true]);
+    state.ao={...state.ao,gridMapProgress:{1:done,2:done,3:done,4:done}};
+    act(()=>root.render(<Setup/>));
+    gate();
+    expect(mapStatuses()).toEqual(['1','2','3','4'].map(l=>[l,'independent','ひとりでできた']));
+    expect(mapObservation().textContent).not.toMatch(/100%|満点|達人|ランキング/);
+    expect(mapObservation().querySelectorAll('[data-grid-map-home-tip]')).toHaveLength(1);
+    expect(mapTip().dataset.gridMapHomeTip).toBe('review');
+    expect(mapTip().textContent).toContain('指令を出す番');
+    expect(tip().dataset.shareHomeTip).toBe('1');
+  });
 
   it('旧保存から観察を推定せず、段階別の未観察と家庭の一言をゲートの先で表示する',()=>{
     state.ao={...state.ao,numbers:{'1':2,'2':2,'3':2},distance:35};

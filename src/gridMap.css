@@ -1,0 +1,278 @@
+/* A railway map, not a camera view. The map has a single immutable top-left
+   origin. Only the surrounding prompt and control groups can reflow. */
+.gm-mission {
+  container-type:inline-size;
+  --gm-gap:clamp(5px,1dvh,12px);
+  --gm-height:min(49dvh,475px);
+  display:grid;
+  width:100%;
+  min-width:0;
+  align-content:center;
+  justify-items:center;
+  align-items:center;
+  gap:var(--gm-gap);
+  grid-template:"heading" auto "cue" auto "map" auto "feedback" auto / minmax(0,1fr);
+  color:#ecf9ff;
+  font-weight:850;
+  text-align:center;
+  direction:ltr;
+}
+.gm-mission[data-gridmap-mode=reverse] { grid-template-areas:"heading" "map" "cue" "feedback" }
+.sg-board .gm-mission { --gm-height:min(39dvh,430px) }
+.gm-heading {
+  grid-area:heading;
+  display:grid;
+  width:100%;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+}
+.gm-mission .gm-heading h1 {
+  margin:0;
+  line-height:1.3;
+  text-align:left;
+  font-size:clamp(15px,4.7vmin,26px);
+  letter-spacing:.015em;
+  color:#fff3bb;
+  text-wrap:balance;
+  overflow-wrap:anywhere;
+}
+.gm-heading h1 > span { display:inline-block; max-width:100% }
+.gm-mission button {
+  cursor:pointer;
+  position:relative;
+  display:inline-grid;
+  place-items:center;
+  min-width:48px;
+  min-height:48px;
+  padding:0;
+  border:0;
+  margin:0;
+  color:inherit;
+  background:none;
+  line-height:1;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+  -webkit-appearance:none;
+  appearance:none;
+}
+.gm-mission button:disabled { cursor:default; opacity:1 }
+.gm-mission button:focus-visible { outline:3px solid white; outline-offset:0; z-index:3 }
+.gm-help { display:flex; gap:5px }
+.gm-help button,.gm-options button {
+  border-radius:12px;
+  border:1px solid #83bcdc;
+  border-bottom:3px solid #52789a;
+  background:linear-gradient(#285875,#1b395c);
+  color:white;
+  font-size:21px;
+}
+.gm-help button:disabled { opacity:.56 }
+.gm-options button:not(:disabled):active,.gm-help button:not(:disabled):active { transform:translateY(1px) }
+.gm-cue,.gm-options {
+  grid-area:cue;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(4px,1.3cqw,10px);
+  min-width:0;
+  width:100%;
+}
+.gm-arrow { display:block; width:1em; height:1em; flex:none }
+.gm-cue { font-size:clamp(28px,7vmin,44px); min-height:48px; color:#e6f9ff }
+.gm-cue > .gm-star { width:1.15em; height:1.15em }
+.gm-cue > b { color:#f7e690; min-width:1em }
+.gm-command {
+  display:inline-grid;
+  place-items:center;
+  border-radius:22%;
+  width:1.23em;
+  height:1.23em;
+  background:linear-gradient(#effdff,#a6e0fd);
+  color:#144278;
+  box-shadow:inset 0 -2px #68b1d0;
+}
+.gm-command[data-follow=now] { color:#1c395c; background:#fff38c; box-shadow:0 0 0 2px #ffc54c }
+.gm-command[data-follow=past] { color:#1d6261; background:#9eebc6; box-shadow:inset 0 -2px #68bf9e }
+.gm-options button {
+  grid-auto-flow:column;
+  justify-content:center;
+  gap:clamp(2px,.8cqw,6px);
+  flex:1;
+  max-width:192px;
+  font-size:clamp(16px,5.65cqw,34px);
+  height:clamp(48px,8dvh,80px);
+}
+.gm-options button[data-picked] { background:#246768; border-color:#a8f5ca }
+.gm-options button[data-retry] { border-color:#ffb684; background:#75473a }
+.gm-ticket {
+  display:inline-flex;
+  gap:.25em;
+  align-items:center;
+  padding:.1em .32em;
+  border:1.5px solid currentColor;
+  border-radius:13px;
+  background:#132948;
+}
+.gm-mission [data-axis=x] { color:#8ceaff }
+.gm-mission [data-axis=y] { color:#ffd687 }
+.gm-count {
+  display:inline-flex;
+  flex-direction:column;
+  align-items:center;
+  line-height:1;
+  gap:.08em;
+  font-variant-numeric:tabular-nums;
+}
+.gm-count > span { display:flex; gap:.08em }
+.gm-count i { width:.22em; height:.22em; border-radius:50%; background:currentColor }
+.gm-map {
+  grid-area:map;
+  --gm-side:min(100cqw,var(--gm-budget,100cqw));
+  --gm-label:clamp(24px,4.3vmin,36px);
+  --gm-cell:clamp(48px,min(
+    (var(--gm-side) - var(--gm-label) - 16px) / var(--gm-cols),
+    (var(--gm-height) - var(--gm-label) - 16px) / var(--gm-rows)
+  ),115px);
+  width:max-content;
+  padding:5px;
+  display:grid;
+  grid-template-columns:var(--gm-label) auto;
+  grid-template-rows:var(--gm-label) auto;
+  gap:2px;
+  place-content:center;
+  align-self:center;
+  border-radius:18px;
+  border:1.5px solid #5688a7;
+  background:linear-gradient(145deg,#20415a,#10253c);
+  box-shadow:inset 0 1px 0 #92d2ed44,0 4px 8px #030c1e4a;
+}
+.gm-axis {
+  position:relative;
+  display:grid;
+  font-size:clamp(14px,3vmin,20px);
+}
+.gm-axis .gm-count { font-weight:900 }
+.gm-axis > span { display:grid; place-items:center; border-radius:10px }
+.gm-axis-x { grid-area:1 / 2; grid-template-columns:repeat(var(--gm-cols),var(--gm-cell)) }
+.gm-axis-y { grid-area:2 / 1; grid-template-rows:repeat(var(--gm-rows),var(--gm-cell)) }
+.gm-axis > .gm-arrow { position:absolute; width:var(--gm-label); height:var(--gm-label) }
+.gm-axis-x > .gm-arrow { top:0; right:100%; transform:translate(18%,-21%) scale(.57) }
+.gm-axis-y > .gm-arrow { bottom:100%; left:0; transform:translate(-21%,18%) scale(.57) }
+.gm-mission[data-line] .gm-axis > .gm-arrow { transform:none }
+.gm-axis > span[data-tell] { background:#634c25; outline:2px dashed currentColor }
+.gm-cells {
+  grid-area:2 / 2;
+  display:grid;
+  isolation:isolate;
+  position:relative;
+  grid-template-columns:repeat(var(--gm-cols),var(--gm-cell));
+  grid-template-rows:repeat(var(--gm-rows),var(--gm-cell));
+  border-radius:12px;
+  background:
+    linear-gradient(#abcdd044 1px,transparent 1px) 0 0/100% var(--gm-cell),
+    linear-gradient(90deg,#abcdd044 1px,transparent 1px) 0 0/var(--gm-cell) 100%,
+    radial-gradient(95% 95% at 15% 5%,#438677,#235566);
+}
+.gm-rails { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.gm-cells .gm-cell { border-radius:12px; width:var(--gm-cell); height:var(--gm-cell) }
+.gm-cell .gm-platform {
+  position:absolute;
+  inset:11%;
+  display:grid;
+  place-items:center;
+  border-radius:28%;
+  background:linear-gradient(#f1fff8,#acdecc);
+  box-shadow:0 2px 0 1px #144658,0 0 0 1px #faffec;
+}
+.gm-cell[data-gridmap-start] .gm-platform { background:linear-gradient(#fff7b4,#ffca44); box-shadow:0 2px 0 1px #73432c,0 0 0 2px #ffdd7e }
+.gm-cell[data-gridmap-goal] .gm-platform { background:linear-gradient(#ffe9d5,#ffae97); box-shadow:0 2px 0 1px #783839,0 0 0 2px #ffede0 }
+.gm-cell:not(:disabled):active .gm-platform { transform:translateY(2px) }
+.gm-cell[data-tell] { outline:2px dashed #fff4b6; outline-offset:-2px }
+.gm-cell[data-retry] .gm-platform { background:#fcd2ab; outline:3px dashed #ff934d }
+.gm-cell[data-picked] .gm-platform { background:#fff795; box-shadow:0 0 0 3px #ffffec,0 0 14px 5px #ffec7c }
+.gm-cell[data-visited]:not([data-picked]) .gm-platform { box-shadow:0 0 0 3px #fff37b }
+.gm-station,.gm-flag { position:absolute; width:88%; height:88%; inset:6% }
+.gm-platform .gm-star {
+  position:absolute;
+  top:-14%;
+  left:-14%;
+  width:58%;
+  height:58%;
+  z-index:2;
+  filter:drop-shadow(0 1px 1px white);
+}
+.gm-train {
+  position:absolute;
+  pointer-events:none;
+  /* The frame loop moves the train. A globally shortened CSS transition
+     can otherwise paint its previous station on the first WebKit frame. */
+  transition-property:none !important;
+  top:0;
+  left:0;
+  width:var(--gm-cell);
+  height:var(--gm-cell);
+  display:grid;
+  place-items:center;
+  z-index:1;
+}
+.gm-engine { width:76%; height:76%; filter:drop-shadow(0 2px 2px #16325b60) }
+.gm-feedback {
+  grid-area:feedback;
+  width:100%;
+  min-height:2.5em;
+  font-size:clamp(13px,3.5vmin,19px);
+  line-height:1.25;
+  text-wrap:balance;
+  color:#e2f4ff;
+}
+.gm-mission:not([data-gridmap-phase=play]) .gm-feedback { color:#ffea99 }
+@media (orientation:landscape) {
+  .gm-mission:not([data-line=horizontal]) {
+    --gm-height: min(var(--play-height,76dvh),475px);
+    --gm-budget:54cqw;
+    grid-template:
+      "map heading" auto
+      "map cue" auto
+      "map feedback" auto / minmax(0,54fr) minmax(0,46fr);
+    align-content:center;
+  }
+  .gm-mission:not([data-line=horizontal]) .gm-heading { grid-template-columns:minmax(0,1fr); justify-items:center }
+  .gm-mission:not([data-line=horizontal]) .gm-heading h1 { text-align:center }
+  .gm-options { flex-direction:column }
+  .gm-options button { flex:none; width:100%; max-width:218px; height:clamp(48px,10dvh,72px); font-size:clamp(21px,6.5vmin,35px) }
+  .gm-mission[data-line=horizontal] { --gm-height:clamp(86px,30dvh,155px) }
+  .gm-mission[data-line=horizontal] .gm-cue { min-height:38px; font-size:clamp(22px,6vmin,36px) }
+}
+@media (orientation:landscape) and (max-height:430px) {
+  .gm-mission:not([data-line=horizontal]) { --gm-gap:4px; --gm-budget: min(52cqw,300px) }
+  .gm-mission .gm-heading h1 { font-size:clamp(14px,3.9vmin,17px); line-height:1.15 }
+  .gm-mission[data-gridmap-mode=reverse]:not([data-line]) {
+    --gm-height:min(calc(var(--play-height,76dvh) - 53px),305px);
+    grid-template-areas:"heading heading" "map cue" "map feedback";
+  }
+  .gm-mission[data-gridmap-mode=reverse] .gm-heading { grid-template-columns:minmax(0,1fr) auto }
+  .gm-feedback { font-size:12px }
+  .gm-options { gap:3px }
+  .gm-help { gap:3px }
+  .gm-cue { font-size:clamp(23px,6.8vmin,30px) }
+  .gm-ticket { padding:.1em .17em; gap:.1em }
+}
+@media (orientation:portrait) and (max-height:625px) {
+  .gm-mission { --gm-gap:5px }
+  .gm-mission .gm-heading h1 { font-size:15px; line-height:1.15 }
+  .gm-cue { font-size:27px; min-height:39px }
+  .gm-feedback { font-size:12px }
+}
+
+@media (orientation:portrait) and (max-height:535px) {
+  .gm-mission .gm-feedback { min-height:1.25em }
+  .gm-mission[data-line=vertical] {
+    --gm-height:54dvh;
+    --gm-budget:45cqw;
+    grid-template:"map heading" auto "map cue" auto "map feedback" auto / minmax(0,46fr) minmax(0,54fr);
+  }
+  .gm-mission[data-line=vertical] .gm-heading { grid-template-columns:1fr; justify-items:center }
+  .gm-mission[data-line=vertical] .gm-heading h1 { text-align:center }
+}

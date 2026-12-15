@@ -88,7 +88,7 @@ describe('v8.1盤の「おなじ・わける」',()=>{
   });
 
   it('実際のセーブを全5景で再読込しても現在のShare、選択肢と未消費の解答が同じ',()=>{
-    const fresh=makeSugorokuRun(newSave(),()=>.03,false);
+    const fresh=makeSugorokuRun(newSave(),()=>.03,false,3,3);
     expect(fresh.spatialVersion).toBe(3);
     const deck=questionsForSugoroku(fresh);
     const slot='power' as const, selected=deck[BOARD_SLOT_IDS.indexOf(slot)];

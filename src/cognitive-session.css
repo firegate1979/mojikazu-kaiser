@@ -13,19 +13,19 @@
 .cog-result > * { margin:0; }
 .cog-result-actions { display:grid; grid-template-columns: 1fr 1fr; gap:.55rem; width: 100%; }
 .cog-result-actions button { min-width:0; overflow-wrap:anywhere; }
-.cog-menu-links [data-spatial-launch] span {
+.cog-menu-links :is([data-spatial-launch],[data-share-launch],[data-gridmap-launch]) span {
   word-break:keep-all;
   overflow-wrap:anywhere;
   text-wrap:balance;
   line-height:1.12;
 }
-.cog-menu-links [data-spatial-launch] i {
+.cog-menu-links :is([data-spatial-launch],[data-share-launch],[data-gridmap-launch]) i {
   font-style:normal;
   font-size:clamp(20px, min(7vw, 3.7dvh), 34px);
   line-height:1;
   vertical-align:middle;
 }
-/* Nine portrait rows including the full-width share workshop. */
+/* The two workshop entries share the final portrait row. */
 @media (orientation:portrait) {
   .content-brain [data-screen=brain].stack,
   .content-brain [data-screen=brain] .brain-grid,
@@ -59,9 +59,4 @@
   .content-brain [data-screen=brain] .brain-grid,
   .content-brain [data-screen=brain] .cog-menu-links { row-gap:4px; }
   .content-brain [data-screen=brain] .cog-menu-links .tap { padding:2px 5px; }
-}
-
-.cog-menu-links [data-share-launch] { grid-column:1 / -1; }
-@media (orientation:landscape) {
-  .cog-menu-links [data-share-launch] { grid-column:auto; }
 }

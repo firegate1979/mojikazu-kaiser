@@ -389,9 +389,22 @@ c3ea5d23a31e	ja-JP-NanamiNeural	いわだ！	岩だ！
 5ad6fece1af9	ja-JP-NanamiNeural	ぅ、そうび！	小さい「ウ」、装備！
 3698791194f2	ja-JP-NanamiNeural	ぅの「ぅ」は どれかな？	小さい「ウ」は、どれかな？
 198d1ddfa550	ja-JP-NanamiNeural	う、そうび！	「ウ」、装備！
+1844a0f83610	ja-JP-NanamiNeural	うえから 1だんめ、ひだりから 1れつめ！	上から、いちだんめ、左から、いちれつめ！
+4dd55de72170	ja-JP-NanamiNeural	うえから 1だんめ、ひだりから 2れつめ！	上から、いちだんめ、左から、にれつめ！
+eb78b41157fa	ja-JP-NanamiNeural	うえから 1だんめ、ひだりから 3れつめ！	上から、いちだんめ、左から、さんれつめ！
+64313a5db672	ja-JP-NanamiNeural	うえから 1ばんめは どこ？	上から、いちばんめは、どこ？
 cf644235f7e9	ja-JP-NanamiNeural	うえから 1ばんめは どれ？	上から、いちばんめは、どれ？
+dd805d2f6b81	ja-JP-NanamiNeural	うえから 2だんめ、ひだりから 1れつめ！	上から、にだんめ、左から、いちれつめ！
+9b3b9b887fbc	ja-JP-NanamiNeural	うえから 2だんめ、ひだりから 2れつめ！	上から、にだんめ、左から、にれつめ！
+4fd045519a06	ja-JP-NanamiNeural	うえから 2だんめ、ひだりから 3れつめ！	上から、にだんめ、左から、さんれつめ！
+861b536958df	ja-JP-NanamiNeural	うえから 2ばんめは どこ？	上から、にばんめは、どこ？
 8ca6e0aba96b	ja-JP-NanamiNeural	うえから 2ばんめは どれ？	上から、にばんめは、どれ？
+812d4ad6994e	ja-JP-NanamiNeural	うえから 3だんめ、ひだりから 1れつめ！	上から、さんだんめ、左から、いちれつめ！
+7232339d6466	ja-JP-NanamiNeural	うえから 3だんめ、ひだりから 2れつめ！	上から、さんだんめ、左から、にれつめ！
+8c60ffaa2f52	ja-JP-NanamiNeural	うえから 3だんめ、ひだりから 3れつめ！	上から、さんだんめ、左から、さんれつめ！
+4aa142fec347	ja-JP-NanamiNeural	うえから 3ばんめは どこ？	上から、さんばんめは、どこ？
 74f194ec83b7	ja-JP-NanamiNeural	うえから 3ばんめは どれ？	上から、さんばんめは、どれ？
+4d3ed5b769cc	ja-JP-NanamiNeural	うえから 4ばんめは どこ？	上から、よんばんめは、どこ？
 c9ed80d618fd	ja-JP-NanamiNeural	うえから 4ばんめは どれ？	上から、よんばんめは、どれ？
 a3409fbb4a40	ja-JP-NanamiNeural	うえから かぞえよう！	上から、数えよう！
 3db5271c5852	ja-JP-NanamiNeural	うえの はこの したにも、はこが あるよ！	上の箱の下にも、箱があるよ！
@@ -412,6 +425,7 @@ d03bb21830e7	ja-JP-NanamiNeural	ぇ、そうび！	小さい「エ」、装備�
 20c3059fb772	ja-JP-NanamiNeural	ぇの「ぇ」は どれかな？	小さい「エ」は、どれかな？
 ee87b5b0b5a7	ja-JP-NanamiNeural	え、そうび！	「エ」、装備！
 8c7bce1cca22	ja-JP-NanamiNeural	えきの「え」は どれかな？	駅の「エ」は、どれかな？
+7733e334fea8	ja-JP-NanamiNeural	えきを みつけたね！	駅を見つけたね！
 8f266cf37ca7	ja-JP-NanamiNeural	えきを タップ！	駅を、タップ！
 225377a39436	ja-JP-KeitaNeural	えんとつの いえ かんせい！	煙突の家、完成！
 ff6b37f492c6	ja-JP-NanamiNeural	ぉ、そうび！	小さい「オ」、装備！
@@ -601,6 +615,7 @@ b1df880165b3	ja-JP-NanamiNeural	ぞの「ぞ」は どれかな？	「ゾ」は�
 85c03eb5f96b	ja-JP-NanamiNeural	たこの「た」は どれかな？	タコの「タ」は、どれかな？
 f5258d36d5e8	ja-JP-KeitaNeural	たちつてと ハウス かんせい！	たちつてと、ハウス、完成！
 20e7f5695a30	ja-JP-NanamiNeural	たて	盾
+1daff21b57c8	ja-JP-NanamiNeural	たてと よこが あう ところだよ！	たてと横が合うところだよ！
 964f3fd0984c	ja-JP-NanamiNeural	たまご。	たまご。
 8d476a6afa14	ja-JP-NanamiNeural	だ、そうび！	「ダ」、装備！
 767cbee69998	ja-JP-KeitaNeural	だいしょうり！	やったあ！大勝利！
@@ -702,6 +717,7 @@ d0992c4b4d9f	ja-JP-NanamiNeural	てんつなぎ！	点つなぎ！
 f2503f75ed60	ja-JP-NanamiNeural	で、そうび！	「デ」、装備！
 26724e27fff2	ja-JP-NanamiNeural	での「で」は どれかな？	「デ」は、どれかな？
 3be60f3b256c	ja-JP-NanamiNeural	と、そうび！	「ト」、装備！
+ad5fd546ecda	ja-JP-NanamiNeural	とうちゃく！	到着！
 ae15c2faceb2	ja-JP-NanamiNeural	とくべつないろも ゲット！	特別な色も、ゲット！
 d92e060a9ab8	ja-JP-NanamiNeural	とりの「と」は どれかな？	鳥の「ト」は、どれかな？
 fec5c81942ae	ja-JP-NanamiNeural	ど、そうび！	「ド」、装備！
@@ -739,6 +755,7 @@ def94d98449f	ja-JP-NanamiNeural	はこを ひとつずつ かぞえよう！	箱
 a987bebe7e5b	ja-JP-NanamiNeural	はしが なおったよ！	橋が直ったよ！
 95f12a7557b4	ja-JP-NanamiNeural	はしを そろえて くらべよう！	端をそろえて、比べよう！
 e4ffb377fee8	ja-JP-NanamiNeural	はじめの ひかりを おいかけて はしるよ。	始まりの光を、追いかけて走るよ。
+c1151be1f97b	ja-JP-NanamiNeural	はたに つく やじるしは どれ？	旗に着く矢印は、どれ？
 9cb3d282c8cd	ja-JP-NanamiNeural	はち！	はち！
 ec88ef2225b8	ja-JP-KeitaNeural	はっしゃ オーライ！	発車、オーライ！
 9922844812ac	ja-JP-NanamiNeural	はなの「は」は どれかな？	花の「ハ」は、どれかな？
@@ -761,12 +778,17 @@ d582a003545e	ja-JP-NanamiNeural	ひかる コアは いくつ？	光るコアは
 1bb456e3d16e	ja-JP-NanamiNeural	ひかる コアは ぜんぶで いくつ？	光るコアは全部でいくつ？
 f7a2675dca8b	ja-JP-NanamiNeural	ひかる コアを もういちど みよう！	光るコアを、もう一度見よう！
 81453d5b8f8f	ja-JP-KeitaNeural	ひかる スター かんせい！	光るスター、完成！
+11497618dd58	ja-JP-NanamiNeural	ひだりから 1ばんめは どこ？	左から、いちばんめは、どこ？
+4bab291452b3	ja-JP-NanamiNeural	ひだりから 2ばんめは どこ？	左から、にばんめは、どこ？
+dda235065691	ja-JP-NanamiNeural	ひだりから 3ばんめは どこ？	左から、さんばんめは、どこ？
+601c3ea5efd2	ja-JP-NanamiNeural	ひだりから 4ばんめは どこ？	左から、よんばんめは、どこ？
 986f7e086aa5	ja-JP-NanamiNeural	ひっさつ こうせん！	必殺光線！
 f7cc6901bd91	ja-JP-NanamiNeural	ひっさつ、ウルトラきょだいか こうせん！	必殺、ウルトラ巨大化光線！
 d2c4325910a0	ja-JP-NanamiNeural	ひっさつ、シンカ超特急ぎり！	必殺、シンカ超特急斬り！
 02d156cb4c21	ja-JP-NanamiNeural	ひっさつ、ゼニス・バスターレイ！	必殺、ゼニス・バスターレイ！
 cdb6fe42c562	ja-JP-NanamiNeural	ひっさつ、ライジング・カイザーキック！	必殺、ライジング・カイザーキック！
 cda7eb4a84a0	ja-JP-NanamiNeural	ひとつずつ じゅんばんに わけてみよう！	一つずつ順番に分けてみよう！
+5873279c9977	ja-JP-NanamiNeural	ひとつずつ はたまで たどろう！	ひとつずつ、旗までたどろう！
 cf805e230b6f	ja-JP-NanamiNeural	ひとつだけ ちがうのは どれ？	ひとつだけ違うのは、どれ？
 0c6509d69f39	ja-JP-NanamiNeural	ひとりに ひとつ ざせきを みつけよう！	一人に一つ、座席を見つけよう！
 b611079d0e7d	ja-JP-NanamiNeural	ひみつだよ！	ひみつだよ！
@@ -804,6 +826,54 @@ a3450f452895	ja-JP-NanamiNeural	ほ、そうび！	「ホ」、装備！
 9b98df83c833	ja-JP-NanamiNeural	ほうきの しっぽで うちゅうを おそうじ！	ほうきのしっぽで、宇宙をおそうじ！
 f7cb0549d9b2	ja-JP-KeitaNeural	ほくとしちせい かんせい！	北斗七星、完成！
 2dcd7c2e407c	ja-JP-NanamiNeural	ほし。	ほし。
+78387f7254d4	ja-JP-NanamiNeural	ほしから うえ、うえ、どこに つく？	星から、うえ、うえ、どこに着く？
+0bab7e702772	ja-JP-NanamiNeural	ほしから うえ、うえ、ひだり、どこに つく？	星から、うえ、うえ、ひだり、どこに着く？
+6e0c78f8e056	ja-JP-NanamiNeural	ほしから うえ、うえ、みぎ、どこに つく？	星から、うえ、うえ、みぎ、どこに着く？
+9135e0d88068	ja-JP-NanamiNeural	ほしから うえ、ひだり、うえ、どこに つく？	星から、うえ、ひだり、うえ、どこに着く？
+cce8ad97b42a	ja-JP-NanamiNeural	ほしから うえ、ひだり、した、どこに つく？	星から、うえ、ひだり、した、どこに着く？
+76a6ce21608f	ja-JP-NanamiNeural	ほしから うえ、ひだり、どこに つく？	星から、うえ、ひだり、どこに着く？
+1df272f93543	ja-JP-NanamiNeural	ほしから うえ、ひだり、ひだり、どこに つく？	星から、うえ、ひだり、ひだり、どこに着く？
+1d476668ce07	ja-JP-NanamiNeural	ほしから うえ、みぎ、うえ、どこに つく？	星から、うえ、みぎ、うえ、どこに着く？
+f2faa821f6b7	ja-JP-NanamiNeural	ほしから うえ、みぎ、した、どこに つく？	星から、うえ、みぎ、した、どこに着く？
+4604be11aad9	ja-JP-NanamiNeural	ほしから うえ、みぎ、どこに つく？	星から、うえ、みぎ、どこに着く？
+c80c11fa3149	ja-JP-NanamiNeural	ほしから うえ、みぎ、みぎ、どこに つく？	星から、うえ、みぎ、みぎ、どこに着く？
+121a59ce815f	ja-JP-NanamiNeural	ほしから した、した、どこに つく？	星から、した、した、どこに着く？
+2e1c7f0c62e6	ja-JP-NanamiNeural	ほしから した、した、ひだり、どこに つく？	星から、した、した、ひだり、どこに着く？
+8e47148b4b49	ja-JP-NanamiNeural	ほしから した、した、みぎ、どこに つく？	星から、した、した、みぎ、どこに着く？
+4f7b22d40b0f	ja-JP-NanamiNeural	ほしから した、ひだり、うえ、どこに つく？	星から、した、ひだり、うえ、どこに着く？
+3b9f9330138f	ja-JP-NanamiNeural	ほしから した、ひだり、した、どこに つく？	星から、した、ひだり、した、どこに着く？
+83abb818c84a	ja-JP-NanamiNeural	ほしから した、ひだり、どこに つく？	星から、した、ひだり、どこに着く？
+64a32f687f70	ja-JP-NanamiNeural	ほしから した、ひだり、ひだり、どこに つく？	星から、した、ひだり、ひだり、どこに着く？
+d0073d33723b	ja-JP-NanamiNeural	ほしから した、みぎ、うえ、どこに つく？	星から、した、みぎ、うえ、どこに着く？
+44bc6b8ef722	ja-JP-NanamiNeural	ほしから した、みぎ、した、どこに つく？	星から、した、みぎ、した、どこに着く？
+8f5387dbbfa2	ja-JP-NanamiNeural	ほしから した、みぎ、どこに つく？	星から、した、みぎ、どこに着く？
+9b506f36452c	ja-JP-NanamiNeural	ほしから した、みぎ、みぎ、どこに つく？	星から、した、みぎ、みぎ、どこに着く？
+f00e94f2e39b	ja-JP-NanamiNeural	ほしから ひだり、うえ、うえ、どこに つく？	星から、ひだり、うえ、うえ、どこに着く？
+b412e0fc8ccb	ja-JP-NanamiNeural	ほしから ひだり、うえ、どこに つく？	星から、ひだり、うえ、どこに着く？
+6ab9bd4bcecd	ja-JP-NanamiNeural	ほしから ひだり、うえ、ひだり、どこに つく？	星から、ひだり、うえ、ひだり、どこに着く？
+ac8ecc7f45bf	ja-JP-NanamiNeural	ほしから ひだり、うえ、みぎ、どこに つく？	星から、ひだり、うえ、みぎ、どこに着く？
+2693a7d6380b	ja-JP-NanamiNeural	ほしから ひだり、した、した、どこに つく？	星から、ひだり、した、した、どこに着く？
+820f3d9f7ed9	ja-JP-NanamiNeural	ほしから ひだり、した、どこに つく？	星から、ひだり、した、どこに着く？
+9a280fdec2d9	ja-JP-NanamiNeural	ほしから ひだり、した、ひだり、どこに つく？	星から、ひだり、した、ひだり、どこに着く？
+df33bbb54bba	ja-JP-NanamiNeural	ほしから ひだり、した、みぎ、どこに つく？	星から、ひだり、した、みぎ、どこに着く？
+02dfd3afb7bb	ja-JP-NanamiNeural	ほしから ひだり、ひだり、うえ、どこに つく？	星から、ひだり、ひだり、うえ、どこに着く？
+21671b9823cc	ja-JP-NanamiNeural	ほしから ひだり、ひだり、した、どこに つく？	星から、ひだり、ひだり、した、どこに着く？
+ddcfc325b188	ja-JP-NanamiNeural	ほしから ひだり、ひだり、どこに つく？	星から、ひだり、ひだり、どこに着く？
+740bc06a578f	ja-JP-NanamiNeural	ほしから ひとますずつ すすもう！	星から、ひとますずつ進もう！
+9e6334dc71ea	ja-JP-NanamiNeural	ほしから みぎ、うえ、うえ、どこに つく？	星から、みぎ、うえ、うえ、どこに着く？
+fdb68df3f0fd	ja-JP-NanamiNeural	ほしから みぎ、うえ、どこに つく？	星から、みぎ、うえ、どこに着く？
+1fcaf764734f	ja-JP-NanamiNeural	ほしから みぎ、うえ、ひだり、どこに つく？	星から、みぎ、うえ、ひだり、どこに着く？
+91dd897f119a	ja-JP-NanamiNeural	ほしから みぎ、うえ、みぎ、どこに つく？	星から、みぎ、うえ、みぎ、どこに着く？
+297c6df9c0db	ja-JP-NanamiNeural	ほしから みぎ、した、した、どこに つく？	星から、みぎ、した、した、どこに着く？
+e7b72a004751	ja-JP-NanamiNeural	ほしから みぎ、した、どこに つく？	星から、みぎ、した、どこに着く？
+0a3019d7a1a0	ja-JP-NanamiNeural	ほしから みぎ、した、ひだり、どこに つく？	星から、みぎ、した、ひだり、どこに着く？
+a12f8a632f19	ja-JP-NanamiNeural	ほしから みぎ、した、みぎ、どこに つく？	星から、みぎ、した、みぎ、どこに着く？
+5a7c81d5c24e	ja-JP-NanamiNeural	ほしから みぎ、みぎ、うえ、どこに つく？	星から、みぎ、みぎ、うえ、どこに着く？
+c88eb1b9169a	ja-JP-NanamiNeural	ほしから みぎ、みぎ、した、どこに つく？	星から、みぎ、みぎ、した、どこに着く？
+11423e6ae45d	ja-JP-NanamiNeural	ほしから みぎ、みぎ、どこに つく？	星から、みぎ、みぎ、どこに着く？
+dd123bcacdb3	ja-JP-NanamiNeural	ほしが いちばんめだよ！	星が、いちばんめだよ！
+43636edefc1b	ja-JP-NanamiNeural	ほしの すぐ そばだよ！	星のすぐそばだよ！
+0ef274dd5e08	ja-JP-NanamiNeural	ほしの となりは どこ？	星のとなりは、どこ？
 3012d7379e2c	ja-JP-NanamiNeural	ほしの「ほ」は どれかな？	星の「ホ」は、どれかな？
 c5863a4a9798	ja-JP-NanamiNeural	ぼ、そうび！	「ボ」、装備！
 7e607936aa9c	ja-JP-NanamiNeural	ぼの「ぼ」は どれかな？	「ボ」は、どれかな？

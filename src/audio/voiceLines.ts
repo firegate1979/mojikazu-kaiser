@@ -17,6 +17,7 @@ import { tangramVoices } from '../learning/tangram';
 import { composeVoices } from '../learning/compose';
 import { moraVoices } from '../learning/mora';
 import { spatialVoices } from '../learning/spatial';
+import { gridMapVoices } from '../learning/gridMap';
 import { shareVoices } from '../learning/share';
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -42,7 +43,7 @@ export function spokenTexts(): string[] {
   const out: string[] = [...fixedLines, ...Object.values(sugorokuLines), ...pilotTexts];
   const add = (...texts: string[]) => out.push(...texts);
   // Both version-one stop announcements and the full v2 throw and step recordings.
-  add(...diceTexts, ...composeVoices(), ...moraVoices(), ...spatialVoices(), ...shareVoices());
+  add(...diceTexts, ...composeVoices(), ...moraVoices(), ...spatialVoices(), ...shareVoices(), ...gridMapVoices());
   const awakened = sets.map(awakenedName);
   for (const series of sets) add(lines.dock(series.name));
   for (const name of awakened) add(lines.awaken(name), lines.awakenTitle(name));

@@ -28,7 +28,7 @@ it('cleans unsafe values and ignores unknown themes and forged stations',()=>{
 
 it('resolves both new spatial themes under presets, all explicit levels and genuine automatic mode',()=>{
   const themes=['turntable','cargo'] as const;
-  expect(PROGRESS_THEMES).toHaveLength(16);
+  expect(PROGRESS_THEMES).toHaveLength(17);
   for(const theme of themes) {
     for(const [preset,expected] of [['first',1],['challenge',2],['auto','auto']] as const) {
       const initial=setProgressRoute(setProgressPreset(undefined,preset),27);
