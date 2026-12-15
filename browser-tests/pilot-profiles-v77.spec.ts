@@ -61,7 +61,7 @@ async function choose(page: Page, place: Placement, id: PilotId) {
 async function scene(page: Page, name: 'title'|'home', id: PilotId) {
   const view=screen(page,name);
   await expect(view).toBeVisible();
-  const canvas=view.locator('canvas[data-shared-webgl]');
+  const canvas=view.locator('canvas.robot');
   await expect(canvas).toBeVisible();
   await expect(canvas).toHaveAttribute('data-renderer',/^(webgl|bloom|cpu)$/);
   await expect(canvas).toHaveAttribute('data-emblem',initial[id]);
@@ -96,7 +96,7 @@ async function base(page: Page,id: PilotId) {
   await screen(page,'title').locator('.launch').tap();
   await selected(page,'home',id);
   await scene(page,'home',id);
-  await expect(screen(page,'home').locator('.version')).toHaveText('3D v9.2');
+  await expect(screen(page,'home').locator('.version')).toHaveText('3D v9.3');
 }
 
 async function back(page:Page) {

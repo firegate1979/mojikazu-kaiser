@@ -1,7 +1,7 @@
 import type { Vector3 } from 'three';
-import { fitBadge, oceanCamera, overlaps, type MarkerBox, type ScreenPoint } from '../RailOceanCamera';
+import { fitBadge, oceanCamera, type MarkerBox, type ScreenPoint } from '../RailOceanCamera';
 
-/** Reserve the die's corner before the first number appears. The projection
+/** Reserve the die's corner during the initial roll. The projection
  * expands into the reserved strip rather than translating any scenery or icon.
  * Orthographic scale remains identical on the two axes. */
 export function frameRail(view:ReturnType<typeof oceanCamera>, points:Vector3[],
@@ -31,27 +31,6 @@ export function frameRail(view:ReturnType<typeof oceanCamera>, points:Vector3[],
     camera.top*=factor;camera.bottom*=factor;
     camera.updateProjectionMatrix();
   }
-}
-
-/** Leave every origin exactly on the projected rail. When a tight curve or a
- * tiny screen exhausts the eight preferred bearings, find the nearest free
- * badge site. Decorative station dots may disappear, a counted die may not. */
-export function fitRing(xy:ScreenPoint,normal:ScreenPoint,w:number,h:number,blocks:MarkerBox[]) {
-  const placed=fitBadge(xy,normal,16,w,h,blocks);
-  if(placed) return placed;
-  let result:ScreenPoint|undefined, best=Infinity;
-  for(let y=19;y<=h-19;y+=7) for(let x=19;x<=w-19;x+=7) {
-    const d=(x-xy[0])**2+(y-xy[1])**2;
-    if(d>=best) continue;
-    const box:MarkerBox=[x-18,y-18,x+18,y+18];
-    if(blocks.some(b=>overlaps(b,box))) continue;
-    best=d;result=[x,y];
-  }
-  if(result) {
-    const [x,y]=result;
-    blocks.push([x-18,y-18,x+18,y+18]);
-  }
-  return result;
 }
 
 // Keep the two route flags in the same reading order as the choice buttons.

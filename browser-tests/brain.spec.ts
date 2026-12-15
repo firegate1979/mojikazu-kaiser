@@ -70,7 +70,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
     expect(b.height).toBeGreaterThanOrEqual(47);
     expect(b.bottom).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   }
-  await expect(page.locator('.version')).toHaveText('3D v9.2');
+  await expect(page.locator('.version')).toHaveText('3D v9.3');
   await shot('home');
 
   await press(page.locator('.brain-link'));
@@ -235,15 +235,20 @@ test('v6.4 every かたち and パターン level fits, before and during hints'
       await press(screen(page, 'brain').locator('.tap', { hasText: kind === 'shape' ? 'かたち' : 'パターン' }));
       for (let left = 3; left >= 0; left--) {
         const q = page.locator(`.brain-mission[data-screen="${kind}"]:not(.is-solved)`);
-        await expect(q.locator('.choice:has([data-correct])')).toBeEnabled({ timeout: 8000 });
+        await expect(q).toBeVisible({timeout:8000});
+        const turning=await q.getAttribute('data-task')==='rotate';
+        if(!turning) await expect(q.locator('.choice:has([data-correct])')).toBeEnabled({ timeout: 8000 });
         seen.push(`${kind}:${await q.getAttribute('data-level')}:${await q.getAttribute('data-task')}`);
         await verifyLayout(page, kind);
-        await press(q.locator('.choice:not(:has([data-correct]))').first());
+        if(turning) {
+          await q.locator('[data-turntable-dial]').tap();
+          await q.locator('[data-turntable-fit]').tap();
+        } else await press(q.locator('.choice:not(:has([data-correct]))').first());
         await expect(page.locator('[data-answer-hint]')).toBeVisible();
         await verifyLayout(page, kind);
         await expect(page.locator('[data-answer-scaffold]')).toHaveAttribute('data-phase','ready');
         await verifyLayout(page, kind);
-        await press(q.locator('.choice:has([data-correct])'));
+        await solveBrain(q);
         await expect(page.getByLabel(`バリア のこり ${left}まい`)).toBeVisible();
       }
       await expect(screen(page, 'special')).toBeVisible({ timeout: 8000 });

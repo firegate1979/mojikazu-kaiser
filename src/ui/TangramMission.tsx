@@ -11,7 +11,7 @@ import {
   prepare, puzzleById, rotPt, snapRadius, tangramBoard, tangramColors, tangramFit, tangramStep, type Slot, type TangramQuestion,
 } from '../learning/tangram';
 import { HapticButton } from './HapticButton';
-import { QBadge } from './QBadge';
+import { QBadge, missionMark } from './QBadge';
 
 type Props = {
   question: TangramQuestion;
@@ -248,7 +248,7 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
               {step > 0 && pc.slot < 0 && <text y="0.2" className="tangram-turn" style={{ transform: `rotate(${-pc.rot}deg)` }}>↻</text>}
             </g>)}
           </svg>
-          {won && <span className="board-win" aria-hidden="true">{puzzle.icon}</span>}
+          {won && <span className="board-win" aria-hidden="true">{missionMark(puzzle.icon)}</span>}
         </div>
         <div className="mission-feedback" role="status">{won ? `⭐ +${bonus}` : ''}</div>
       </div>

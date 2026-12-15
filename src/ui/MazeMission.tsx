@@ -1,3 +1,4 @@
+import { MissionOperand3D } from '../three/MissionOperand3D';
 // 🌀 シンカレール・めいろ inside the battle (v6.7). Put a finger on the 🚄 and trace the road:
 // the train stays on the centre line (magnet snap), lays a glowing シンカ・レーザーレール and
 // never fails on a wall. A dead end bounces gently, going back rewinds the rail, a tap on the
@@ -26,7 +27,7 @@ type Props = {
 type P = { x: number; y: number };
 /** No move for this long: the ring on the right road glows (and the clear is no longer イッパツ). */
 export const mazeIdleMs = 8000;
-const itemIcon = { star: '⭐', rock: '🪨', kaiju: '🦖', cone: '🚧', core: '⚡' } as const;
+const itemIcon = { star: '⭐', rock: '🪨', cone: '🚧', core: '⚡' } as const;
 const dist = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export function MazeMission(props:Props) {
@@ -315,7 +316,8 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
               }
               return <g key={key} className={'maze-item item-' + item.t}>
                 {item.t === 'core' && <circle cx={P.x} cy={P.y} r="27" className="core-glow"/>}
-                <text x={P.x} y={P.y + 15} className="maze-emoji" fontSize={item.t === 'star' ? 40 : 44}>{itemIcon[item.t]}</text>
+                {item.t==='kaiju'?<MissionOperand3D model="enemy" at={P}/>
+                  :<text x={P.x} y={P.y + 15} className="maze-emoji" fontSize={item.t === 'star' ? 40 : 44}>{itemIcon[item.t]}</text>}
                 {item.t === 'kaiju' && <text x={P.x + 24} y={P.y - 14} className="maze-emoji" fontSize="22">💤</text>}
               </g>;
             })}

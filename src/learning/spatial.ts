@@ -35,6 +35,7 @@ const newSpatialCopy = {
   turntable:{prompt:'くるっと まわすと どれ？', voice:'やじるしの ほうへ まわすと、どれに なるかな？',hint:'さきっぽを おってみよう。うらがえさないよ！',win:'まわしたら ぴったり！'},
   cargo:{prompt:'はこは ぜんぶで いくつ？',voice:'かくれた はこも あわせて、ぜんぶで いくつ？',hint:'うえの はこの したにも、はこが あるよ！',win:'かくれた はこが みえたね！'},
 } as const;
+export const bridgeIntroVoice='つみきを ゆびで はこんで、みほんと おなじ はしを つくろう！';
 const spatialCopy = {
   bridge:{prompt:'みほんと おなじ はしを つくろう！', hint:'いろと たかさを くらべてみよう！', win:'はしが なおったよ！'},
   camera:{
@@ -108,6 +109,7 @@ export const projectionKey=(p:Projection)=>
 export const sameProjection=(a:Projection,b:Projection)=>projectionKey(a)===projectionKey(b);
 
 export type BridgeEdit = {type:'place';color:BlockColor} | {type:'remove'};
+export type BridgeAction = BridgeEdit | {type:'move';from:number};
 export type BridgeHint = {cell:number;edit:BridgeEdit};
 
 function validBridgeLayout(q:BridgeQuestion,current:unknown):current is BlockHouse {
@@ -130,9 +132,20 @@ export function readBridgeProgress(q:BridgeQuestion,current:unknown):BlockHouse|
   return {cols:current.cols,rows:current.rows,stacks:current.stacks.map(stack=>[...stack])};
 }
 
-export function editBridge(q:BridgeQuestion,current:BlockHouse,cell:number,edit:BridgeEdit):BlockHouse {
+export function editBridge(q:BridgeQuestion,current:BlockHouse,cell:number,edit:BridgeAction):BlockHouse {
   if(!validBridgeLayout(q,current) || !Number.isInteger(cell) || cell<0 || cell>=current.stacks.length) return current;
   const stack=current.stacks[cell],fixed=q.initial.stacks[cell].length;
+  if(edit.type==='move') {
+    // Atomic transfer. A cancelled/outside/full drop cannot lift or lose
+    // anything, and a valid drag creates only one undo/save boundary.
+    const from=edit.from;
+    if(!Number.isInteger(from) || from<0 || from>=current.stacks.length ||
+      from===cell || stack.length>=q.maxHeight) return current;
+    const source=current.stacks[from];
+    if(source.length<=q.initial.stacks[from].length) return current;
+    const color=source[source.length-1];
+    return {...current,stacks:current.stacks.map((s,i)=>i===from ? s.slice(0,-1) : i===cell ? [...s,color] : s)};
+  }
   const next=edit.type==='place'
     ? stack.length<q.maxHeight && q.palette.includes(edit.color) ? [...stack,edit.color] : undefined
     : edit.type==='remove' && stack.length>fixed ? stack.slice(0,-1) : undefined;

@@ -4,7 +4,7 @@ import { saveKey } from './pilot-fixture';
 import { voiceManifest } from '../src/audio/voiceManifest';
 import { splitSpeech } from '../src/audio/voiceText';
 import { brainLines, lines } from '../src/audio/lines';
-import { dragMaze, mazePoint, mazeRoute, solveMaze, verifyLayout } from './layout';
+import { dragMaze, mazePoint, mazeRoute, solveMaze, solveBrain, verifyLayout } from './layout';
 
 // 3D v6.7 🌀 シンカレール・めいろ Lv1–3 (finger trace, dead-end bounce and rewind, tap rings,
 // イッパツ・ルート) and the v6.6 question cues of 🔷 かたち and 🚄 パターン.
@@ -148,8 +148,8 @@ test('v6.6 🔷 かたち and 🚄 パターン: badges and moving cues for が�
   const cues: Record<string, string[]> = {
     silhouette: ['.brain-socket'],
     compose: ['.compose-preview .merge-0', '.compose-preview .merge-1', '.compose-arrow', '.socket-mark'],
-    rotate: ['.turn-ghost', '.turn-mark'],
-    mirror: ['.fold-ghost', '.mirror-axis', '.brain-option .half-frame'],
+    rotate: ['[data-turntable-dial]', '[data-turntable-socket]'],
+    mirror: ['.mirror-axis', '.brain-option .half-frame'],
   };
   const icons: Record<string, string> = { silhouette: '🧩', compose: '🧩', rotate: '🔄', mirror: '🦋' };
   for (const level of [1, 2, 3, 3, 3]) {
@@ -157,8 +157,9 @@ test('v6.6 🔷 かたち and 🚄 パターン: badges and moving cues for が�
     await open(page, lv(['shape'], level - 1), 'かたち');
     for (let left = 3; left >= 0; left--) {
       const q = page.locator('.brain-mission[data-screen="shape"]:not(.is-solved)');
-      await expect(q.locator('.choice:has([data-correct])')).toBeEnabled({ timeout: 8000 });
+      await expect(q).toBeVisible({timeout:8000});
       const task = (await q.getAttribute('data-task'))!;
+      if(task!=='rotate') await expect(q.locator('.choice:has([data-correct])')).toBeEnabled({ timeout: 8000 });
       await expect(q.locator('.q-badge .q-icon')).toHaveText(icons[task]);
       for (const cue of cues[task]) await expect(q.locator(cue).first()).toBeVisible();
       if (!seen.has(task)) {
@@ -166,7 +167,7 @@ test('v6.6 🔷 かたち and 🚄 パターン: badges and moving cues for が�
         await verifyLayout(page, 'shape');
         await shot(`shape-${task}`);
       }
-      await press(q.locator('.choice:has([data-correct])'));
+      await solveBrain(q);
       await expect(page.getByLabel(`バリア のこり ${left}まい`)).toBeVisible();
     }
     await expect(screen(page, 'special')).toBeVisible({ timeout: 8000 });

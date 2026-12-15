@@ -26,7 +26,7 @@ const gateLooks = {
   power: {icon:'あ', label:'もじの えき', color:0x87ddff},
   switch:{icon:'🎵', label:'しりとりの えき', color:0xf5a5ff},
   maze:  {icon:'🌀', label:'めいろの えき', color:0x8de2b2},
-  middle:{icon:'👾', label:'なかボス', color:0xff9891},
+  middle:{icon:'⚡', label:'なかボス', color:0xff9891},
   rescue:{icon:'▤', label:'しゃこ', color:0xffd675},
   outfit:{icon:'🔧', label:'せいびの えき', color:0xafd0ff},
   final: {icon:'🏁', label:'しゅうてん', color:0xffd675},
@@ -49,7 +49,7 @@ export const stationIcon = (n: number, branch: Branch | null, v:BoardState['v']=
     case 8: return '⑂';
     case 13: return '🔀';
     case 14: case 15: return branch === 'thrill' ? '◆' : '★';
-    case 16: return '👾';
+    case 16: return '⚡';
     case 18: return '☁';
     case 24: return '🎁';
     case 32: return '🚉';

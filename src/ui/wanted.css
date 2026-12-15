@@ -87,13 +87,6 @@
 .pilot-v90 .pilot-instruments .fuel { flex:1; margin:0; min-width:28px }
 .pilot-v90 .pilot-instruments b { white-space:nowrap; color:#c2f4ff }
 .pilot-v90 .pilot-instruments .star-bonus { color:#ffec9e }
-.pilot-v90 .beam-cells { display:flex; align-items:center; gap:2px; padding-right:2px }
-.pilot-v90 .beam-cells i {
-  width:clamp(8px,2.75vmin,16px); height:clamp(10px,2.8vmin,14px);
-  border:1px solid #7495c7; background:#152443; border-radius:3px; transform:skewX(-12deg);
-}
-.pilot-v90 .beam-cells i[data-lit=true] { border-color:#ffe997; background:#ffd44e; box-shadow:0 0 5px #ffa71399 }
-.pilot-v90[data-special-ready=true] .beam-cells i { border-color:#cdfffc; background:#6cffec; box-shadow:0 0 6px #59f7ffb8 }
 .app[data-reduced] .pilot-v90 .pilot-pad .charged { animation:none }
 
 /* Three persistent plates, separate from each sortie's shield timing lock. */
@@ -108,4 +101,33 @@
 .pilot.pilot-v90 .pilot-pad[data-warn] .defend .tap { transform:none }
 .app:not([data-reduced]) .pilot-v90 .pilot-pad[data-warn] .defend .tap {
   animation:signal .6s ease-in-out infinite alternate;
+}
+
+/* The first frame is already the exact, unspent charge. No count-up and
+   no flashing target while a child is trying to reach the shield button. */
+.pilot-v90 .beam-cells {display:flex;align-items:center;gap:4px;padding-right:2px}
+.pilot-v90 .beam-cells i {
+  width:clamp(15px,4.8vmin,23px);height:auto;aspect-ratio:1;transform:none;border-radius:50%;
+  background:#071632;border:2px solid #607fae;box-shadow:inset 0 3px 3px #030b21;
+}
+.pilot-v90 .beam-cells i[data-lit=true] {
+  border-color:#fff3c6;box-shadow:0 0 9px #ffae2d;
+  background:radial-gradient(circle at 30% 21%,#fff,#fff894 23%,#ffc622 55%,#fc7305 98%);
+}
+.pilot-v90[data-special-ready=true] .beam-cells i[data-lit=true] {
+  background:radial-gradient(circle at 30% 21%,white,#83fff0 26%,#0dceff 63%,#4159fa 98%);
+  border-color:#efffff;box-shadow:0 0 9px #5bfffb;
+}
+.app:not([data-reduced]) .pilot-v90[data-paused=false] .beam-cells i[data-lit=true] {
+  animation:beam-ready93 1.15s infinite ease-in-out alternate;
+}
+@keyframes beam-ready93 {to {filter:brightness(1.24) drop-shadow(0 0 3px #fffacd)}}
+.pilot-v90 .pilot-stage .show93 {
+  position:absolute;inset:var(--hud) 0 0;gap:0;pointer-events:none;
+}
+.pilot-stage .show93-ticket {width:min(63%,260px);padding-block:2px}
+.pilot-stage .show93-ticket i {width:min(21%,48px)}
+@media(max-width:360px),(orientation:landscape) and (max-width:700px) {
+  .pilot-v90 .pilot-call .enemy-status {gap:3px;font-size:11px}
+  .pilot-v90 .pilot-call .enemy-bars {min-width:13px}
 }

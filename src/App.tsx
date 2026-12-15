@@ -14,6 +14,7 @@ import { stageFor, stageForSugoroku, places, visit, type Arena } from './game/st
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { sound } from './audio/sound';
+import { missionVoice } from './learning/missionVoice';
 import { brainKey, createMission, isBrain, numberFeedback, ranks, type Mode, type Question } from './learning/curriculum';
 import { brainLabel, brainMenu, brainMenuIds, brainVoices, isBrainKind, menuOf } from './learning/brain';
 import { recordDots } from './learning/dots';
@@ -27,6 +28,7 @@ import { HapticButton as Tap } from './ui/HapticButton';
 import { PilotSwitch } from './ui/PilotSwitch';
 import { persistPilotSave, readActivePilot, readPilotSave, resetPilotSave, selectPilot, type PilotId } from './game/pilotProfiles';
 import { BattleMission } from './ui/BattleMission';
+import { PracticePair } from './three/MissionPair';
 import { CognitivePuzzle } from './ui/CognitivePuzzle';
 import { MoraResult } from './ui/MoraMission';
 import { isCognitive, type CognitiveKind } from './learning/cognitive';
@@ -142,6 +144,7 @@ export default function App() {
   const [result, setResult] = useState<Pick<SugorokuReward, 'fullMovie' | 'drops' | 'ownedBefore' | 'card'>>();
   const [movie, setMovie] = useState({ gallery: false, run: 0 });
   const [capsuleIndex, setCapsuleIndex] = useState(0);
+  const replayReceipt=useRef(false);
   const voucherReturn=useRef<'hangar'|'patrol-rewards'>('hangar');
   const capsuleCursor = useRef(0);
   const capsuleEquipped = useRef(false);
@@ -287,6 +290,14 @@ export default function App() {
   function go(destination: Screen, announcement = '', boss = false, arena = mission?.arena) {
     if (!isCurrentPilot()) return;
     if(destination!=='wanted')enteringWanted.current=false;
+    if(destination==='patrol-rewards'){
+      const earned=saveRef.current.sugorokuReward;
+      replayReceipt.current=!!earned?.receipt;
+      // Commit only the presentation marker. The ledger was paid by the
+      // board or the real boss victory, never by a timer or this screen.
+      if(earned?.phase==='patrol-rewards'&&!earned.receipt)
+        update(previous=>({...previous,sugorokuReward:{...earned,receipt:'seen'}}));
+    }
     if (destination !== 'capsule' && destination !== 'voucher-capsule') sound.stopVoice();
     sound.stopLaser();
     // Theater starts its one-shot on mount using the same clock as the 3D cues.
@@ -337,7 +348,7 @@ export default function App() {
       else questions[0] = { kind: 'trace', value: glyph, prompt, voice: prompt };
     }
     // ひらめき answers are strings or shape keys: never prefetch number feedback for them.
-    sound.prefetch([...questions.map(question => question.voice),
+    sound.prefetch([...questions.map(missionVoice),
       ...questions.flatMap(question => isBrain(question) ? brainVoices(question)
         : typeof question.value === 'number' ? [numberFeedback(question.value)] : [])]);
     const arena = stageFor(current, trip);
@@ -359,7 +370,7 @@ export default function App() {
     setRewardCursor(reward.capsuleIndex);
     setResult({ fullMovie:reward.fullMovie, drops:reward.drops, ownedBefore:reward.ownedBefore, card:reward.card });
     if (reward.phase === 'theater') setMovie(previous => ({ gallery:false, run:previous.run+1 }));
-    go(reward.phase,reward.phase==='patrol-rewards'?patrolRewardVoice(reward.qualityTier):'',true,arena);
+    go(reward.phase,'',true,arena);
   }
 
   function startSugoroku() {
@@ -371,7 +382,7 @@ export default function App() {
       : { ...previous, sugoroku:{...makeSugorokuRun(previous),learningVersion:1} });
     const run = resumed.sugoroku!;
     const deck = questionsForSugoroku(run);
-    sound.prefetch([...Object.values(sugorokuLines), ...diceTexts, ...deck.flatMap(q => isStory(q) ? [...q.lines] : [q.voice]),
+    sound.prefetch([...Object.values(sugorokuLines), ...diceTexts, ...deck.flatMap(q => isStory(q) ? [...q.lines] : [missionVoice(q)]),
       ...deck.flatMap(q => isCognitive(q) ? cognitiveVoices[q.kind]()
         : isStory(q) ? [] : (isGridMap(q)||isTier2(q)) ? [q.hint,q.win] : isShare(q) ? shareVoices() : isSpatial(q) ? [q.hint,q.win] : isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
     go('sugoroku', pilotLines.launch(activePilot) + ' ' + sugorokuLines.launch, false, stageForSugoroku(run.theme,run.atDistance));
@@ -526,8 +537,6 @@ export default function App() {
     });
   }
 
-  const patrolRewardVoice=(tier:0|1|2|undefined)=>tier===2?'ひらめきコアが ふたつ！':tier===1?'ひらめきコア！':'パトロール おつかれさま！';
-
   function updatePatrolBattle(wanted?:WantedProgress,boost?:PatrolBoost) {
     update(previous=>{
       let next=previous;
@@ -558,7 +567,11 @@ export default function App() {
     const next=update(current=>{
       if(current.voucherRevealV91)return current;
       const granted=redeemVoucher(current,choice);
-      return granted===current||!drop?granted:{...granted,voucherRevealV91:{serial:choice.serial,drop}};
+      if(granted===current)return current;
+      const pending=granted.sugorokuReward;
+      const redeemed:Save=pending?.qualityTier!==undefined && progression(granted).stamps===0
+        ? {...granted,sugorokuReward:{...pending,receipt:'used'}}:granted;
+      return drop?{...redeemed,voucherRevealV91:{serial:choice.serial,drop}}:redeemed;
     });
     if(progression(previous).redeemed===progression(next).redeemed)return;
     go(drop?'voucher-capsule':'core-receipt',drop?'':progression(next).foils>progression(previous).foils?'やったね！':'コアが ふたつ！');
@@ -582,9 +595,10 @@ export default function App() {
     const trial=next.spatialExercises?.[kind];
     if(!trial) return;
     const q=spatialQuestionFor(kind,trial);
-    sound.prefetch([q.voice,q.hint,q.win]);
+    const voice=missionVoice(q);
+    sound.prefetch([voice,q.hint,q.win]);
     setSpatialKind(kind);
-    go('spatial-practice',trial.answered?'':q.voice);
+    go('spatial-practice',trial.answered?'':voice);
   }
   function nextSpatial(kind:SpatialKind,id:string) {
     if(dailyLimitReached(saveRef.current)){openDock();return;}
@@ -592,8 +606,9 @@ export default function App() {
     const trial=update(s=>advanceSpatialPractice(s,kind,id)).spatialExercises?.[kind];
     if(trial && trial!==prev){
       const q=spatialQuestionFor(kind,trial);
-      sound.prefetch([q.voice,q.hint,q.win]);
-      speak(q.voice);
+      const voice=missionVoice(q);
+      sound.prefetch([voice,q.hint,q.win]);
+      speak(voice);
     }
   }
 
@@ -898,7 +913,7 @@ export default function App() {
     : boardKind === 'middle' ? board?.v===3 ? sugorokuLines.deploy : sugorokuLines.monster
     : board?.v === 1 && boardLength === 2 ? sugorokuLines.lock : '';
   const boardVoice = screen !== 'sugoroku' || !board ? '' : boardQuestion
-    ? voiceOwnsPrompt(boardQuestion) ? '' : [stationCall, boardQuestion.voice].filter(Boolean).join(' ')
+    ? voiceOwnsPrompt(boardQuestion) ? '' : [stationCall, missionVoice(boardQuestion)].filter(Boolean).join(' ')
     : (board.phase === 'branch' ? sugorokuLines.branch
       : board.phase === 'rock' ? sugorokuLines.rock
       : board.phase === 'repair' ? sugorokuLines.repair
@@ -937,7 +952,7 @@ export default function App() {
     return equivalentQuestion(offeredMissionQuestion,studySeed(missionStudyId),missionGate.revision,save);
   },[offeredMissionQuestion,missionStudyId,missionGate?.revision]);
   useEffect(()=>{
-    if(displayMissionQuestion&&!voiceOwnsPrompt(displayMissionQuestion))speak(displayMissionQuestion.voice);
+    if(displayMissionQuestion&&!voiceOwnsPrompt(displayMissionQuestion))speak(missionVoice(displayMissionQuestion));
   },[displayMissionQuestion]);
 
   const todayRuns = save.day === dayKey() ? save.todayRuns : 0;
@@ -972,7 +987,7 @@ export default function App() {
           if (!test) {
             if (boardReward?.qualityTier!==undefined) {
               moveSugorokuReward('patrol-rewards',0);
-              go('patrol-rewards',patrolRewardVoice(boardReward.qualityTier));
+              go('patrol-rewards');
             } else if (boardReward) {moveSugorokuReward('capsule',0);go('capsule');}
             else go(quiet?'finish':'capsule',quiet?'ミッション クリア！':'');
           }
@@ -994,6 +1009,8 @@ export default function App() {
       }} onReplay={() => openTheater(true)}/>
   </div>;
 
+  const pairProps={ robot:save.robot,stars:equippedStars(save),weaponLevel:battleStats(save).weaponLv,
+    reduced,arena:stageFor(save),variant:[2,4,6,8][save.plays%4] };
   const fromHirameki=screen==='spatial-practice'||screen==='share-practice'||screen==='gridmap-practice'||screen==='story-practice'||screen==='tier2-practice';
   const fromVoucher=screen==='voucher'||screen==='voucher-capsule'||screen==='core-receipt';
   return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
@@ -1032,7 +1049,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v9.2</small>
+        <small className="version">3D v9.3</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'numbers' && <section className="stack" data-screen="numbers">
@@ -1089,6 +1106,7 @@ export default function App() {
       </section>}
       {screen==='tier2-practice' && tier2Trial && tier2Question && tier2Id && <section className="stack cog-session tier2-practice"
         data-screen="tier2-practice" data-tier2-kind={tier2Kind} data-tier2-mode={tier2Trial.answered?'answered':'practice'} data-level={tier2Trial.level}>
+        <PracticePair {...pairProps} kind={tier2Question.kind} spatial={false} answered={!!tier2Trial.answered}>
         {tier2Trial.answered ? <section className="panel cog-result"><h2>⭐ できた！</h2><div className="cog-result-actions">
           <Tap className="gold" onClick={()=>nextTier2(tier2Kind,tier2Id)}>つぎの もんだい</Tap>
         </div></section> : wrapPractice(tier2Question,tier2Id,<Tier2Mission key={tier2Question.id + '/' + tier2Id} question={tier2Question} progress={tier2Trial.progress}
@@ -1096,9 +1114,11 @@ export default function App() {
           onProgress={input=>update(s=>saveTier2PracticeInput(s,tier2Kind,tier2Id,input))}
           onCommit={first=>recordPractice(tier2Question,tier2Id,first,true,(s,f)=>latchTier2Practice(s,tier2Kind,tier2Id,f))}
           onSolve={()=>update(s=>finishTier2Practice(s,tier2Kind,tier2Id))}/>)}
+        </PracticePair>
       </section>}
       {screen==='share-practice'  && shareTrial && shareQuestion && <section className="stack cog-session share-practice"
         data-screen="share-practice" data-share-mode={shareTrial.answered?'answered':'practice'} data-level={shareTrial.level}>
+        <PracticePair {...pairProps} kind={shareQuestion.kind} spatial={false} answered={!!shareTrial.answered}>
         {shareTrial.answered ? <section className="panel cog-result"><h2>⭐ できた！</h2><div className="cog-result-actions">
           <Tap className="gold" onClick={()=>nextShare(shareAttemptId(shareTrial))}>つぎの もんだい</Tap>
         </div></section> : wrapPractice(shareQuestion,shareAttemptId(shareTrial),<ShareMission key={shareQuestion.id + '/' + shareAttemptId(shareTrial)} question={shareQuestion} progress={shareTrial.progress}
@@ -1106,9 +1126,11 @@ export default function App() {
           onProgress={input=>update(s=>saveSharePracticeInput(s,shareAttemptId(shareTrial),input))}
           onCommit={first=>recordPractice(shareQuestion,shareAttemptId(shareTrial),first,true,(s,f)=>latchSharePractice(s,shareAttemptId(shareTrial),f))}
           onSolve={()=>update(s=>finishSharePractice(s,shareAttemptId(shareTrial)))}/>)}
+        </PracticePair>
       </section>}
       {screen==='story-practice' && storyTrial && storyQuestion && <section className="stack cog-session story-practice"
         data-screen="story-practice" data-story-mode={storyTrial.answered?'answered':'practice'} data-level={storyTrial.level}>
+        <PracticePair {...pairProps} kind={storyQuestion.kind} spatial={false} answered={!!storyTrial.answered}>
         {storyTrial.answered ? <section className="panel cog-result"><h2>⭐ できた！</h2><div className="cog-result-actions">
           <Tap className="gold" onClick={()=>nextStory(storyAttemptId(storyTrial))}>つぎの もんだい</Tap>
         </div></section> : wrapPractice(storyQuestion,storyAttemptId(storyTrial),<StoryMission key={storyQuestion.id + '/' + storyAttemptId(storyTrial)} question={storyQuestion} progress={storyTrial.progress}
@@ -1116,9 +1138,11 @@ export default function App() {
           onProgress={input=>update(s=>saveStoryPracticeInput(s,storyAttemptId(storyTrial),input))}
           onCommit={(first,_energy,_slips,eligible)=>recordPractice(storyQuestion,storyAttemptId(storyTrial),first,eligible===true,(s,f)=>latchStoryPractice(s,storyAttemptId(storyTrial),f,eligible===true))}
           onSolve={()=>update(s=>finishStoryPractice(s,storyAttemptId(storyTrial)))}/>)}
+        </PracticePair>
       </section>}
       {screen==='gridmap-practice' && gridMapTrial && gridMapQuestion && <section className="stack cog-session gridmap-practice"
         data-screen="gridmap-practice" data-gridmap-mode={gridMapTrial.answered?'answered':'practice'} data-level={gridMapTrial.level}>
+        <PracticePair {...pairProps} kind={gridMapQuestion.kind} spatial={false} answered={!!gridMapTrial.answered}>
         {gridMapTrial.answered ? <section className="panel cog-result"><h2>⭐ できた！</h2><div className="cog-result-actions">
           <Tap className="gold" onClick={()=>nextGridMap(gridMapAttemptId(gridMapTrial))}>つぎの もんだい</Tap>
         </div></section> : wrapPractice(gridMapQuestion,gridMapAttemptId(gridMapTrial),<GridMapMission key={gridMapQuestion.id + '/' + gridMapAttemptId(gridMapTrial)} question={gridMapQuestion} progress={gridMapTrial.progress}
@@ -1126,11 +1150,13 @@ export default function App() {
           onProgress={input=>update(s=>saveGridMapPracticeInput(s,gridMapAttemptId(gridMapTrial),input))}
           onCommit={first=>recordPractice(gridMapQuestion,gridMapAttemptId(gridMapTrial),first,true,(s,f)=>latchGridMapPractice(s,gridMapAttemptId(gridMapTrial),f))}
           onSolve={()=>update(s=>finishGridMapPractice(s,gridMapAttemptId(gridMapTrial)))}/>)}
+        </PracticePair>
       </section>}
       {screen === 'spatial-practice' && spatialTrial && spatialQuestion && <section className="stack cog-session spatial-practice"
         data-screen="spatial-practice" data-spatial-kind={spatialKind} data-level={spatialTrial.level}
         data-spatial-mode={spatialTrial.answered?'answered':'practice'}>
         <header><h1>{spatialStations[spatialKind]}</h1><span className="cog-level">レベル {spatialTrial.level}</span></header>
+        <PracticePair {...pairProps} kind={spatialKind} spatial={true} answered={!!spatialTrial.answered}>
         {spatialTrial.answered ? <section className="panel cog-result"><h2>⭐ できた！</h2><div className="cog-result-actions">
           <Tap className="gold" onClick={() => nextSpatial(spatialKind,spatialAttemptId(spatialKind,spatialTrial))}>つぎの もんだい</Tap>
         </div></section> :
@@ -1140,10 +1166,12 @@ export default function App() {
             onProgress={value=>update(s=>saveSpatialPracticeInput(s,spatialKind,spatialAttemptId(spatialKind,spatialTrial),value))}
             onCommit={first=>recordPractice(spatialQuestion,spatialAttemptId(spatialKind,spatialTrial),first,true,(s,f)=>latchSpatialPractice(s,spatialKind,spatialAttemptId(spatialKind,spatialTrial),f))}
             onSolve={() => update(s=>finishSpatialPractice(s,spatialKind,spatialAttemptId(spatialKind,spatialTrial)))}/>)}
+        </PracticePair>
       </section>}
       {screen === 'cognitive' && cognitiveRun && cognitiveQuestion && <section className="stack cog-session" data-screen="cognitive"
         data-theme={cognitiveRun.kind} data-level={cognitiveRun.level} data-mode={cognitiveRun.mode}>
         <header><h1>{cognitiveLabels[cognitiveRun.kind]}</h1><span className="cog-level">レベル {cognitiveRun.level}</span></header>
+        <PracticePair {...pairProps} kind={cognitiveRun.kind} spatial={false} answered={cognitiveRun.mode==='answered'}>
         {cognitiveRun.mode === 'answered' ? <section className="panel cog-result">
           <h2>⭐ できた！</h2>
           {cognitiveQuestion.kind==='mora' && !cognitiveRun.moraRetired && <MoraResult question={cognitiveQuestion}/>}
@@ -1164,6 +1192,7 @@ export default function App() {
             onSolve={first=>recordPractice(cognitiveQuestion,cognitiveRun.id,first,true,(s,f)=>commitCognitiveAnswer(s,cognitiveRun.id,{first:f,eligible:true}),cognitiveRun.mode)}
             onPracticeComplete={()=>recordPractice(cognitiveQuestion,cognitiveRun.id,false,false,s=>commitCognitiveAnswer(s,cognitiveRun.id,{first:false,eligible:false}),cognitiveRun.mode)}/>)}
         </>}
+        </PracticePair>
       </section>}
       {screen === 'practice' && <section className="stack" data-screen="practice">
         <h1>✏️ もじ</h1>
@@ -1180,7 +1209,7 @@ export default function App() {
               (run.board.phase==='idle' || currentBoardChallenge(run.board)?.slotId==='departure')
               ? {...previous,sugoroku:{...run,theme}} : previous;
           })} onFinish={() => finishSugorokuBoard(boardRun)}>
-          {boardQuestion && boardLength && <BattleMission arena={boardArena} key={board.v !== 1 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
+          {boardQuestion && boardLength && <BattleMission weaponLevel={pairProps.weaponLevel} arena={boardArena} key={board.v !== 1 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
             lessonKey={boardGateId?boardGateId+':'+(boardRun.study?.revision??0):undefined}
             wrapLesson={boardGateId?(child=><AnswerScaffold key={boardGateId} question={boardQuestion}
               guide={boardRun.study?.guide} initial={boardGate} onChange={g=>boardGateChange(boardRun,board.solved,g)}>{child}</AnswerScaffold>):undefined}
@@ -1200,7 +1229,7 @@ export default function App() {
             onSolve={(first, charge, slips, eligible) => recordSugorokuAnswer(boardRun,board.solved,boardSlot, first, charge, slips, eligible)}
             next={() => advanceSugorokuAnswer(boardRun,board.solved,boardSlot)} finish={() => advanceSugorokuAnswer(boardRun,board.solved,boardSlot)}/>}
         </SugorokuBoard>}
-      {screen === 'mission' && mission && displayMissionQuestion && <BattleMission arena={mission.arena} key={mission.id} question={displayMissionQuestion}
+      {screen === 'mission' && mission && displayMissionQuestion && <BattleMission weaponLevel={pairProps.weaponLevel} arena={mission.arena} key={mission.id} question={displayMissionQuestion}
         lessonKey={missionStudyId?missionStudyId+':'+(missionGate?.revision??0):undefined}
         wrapLesson={missionStudyId&&offeredMissionQuestion?(child=><AnswerScaffold key={missionStudyId} question={displayMissionQuestion}
           guide={missionOffer?.guide} initial={missionGate} onChange={g=>update(s=>updateStudyAttempt(s,activePilot,missionStudyId,offeredMissionQuestion,g,
@@ -1209,7 +1238,7 @@ export default function App() {
         onSolve={solve} next={advance} finish={finishBattle} voiceAllowed={save.sound && save.voice}
         reduced={reduced}/>}
       {screen==='patrol-rewards'&&save.sugorokuReward?.qualityTier!==undefined&&
-        <PatrolRewardsV91 save={save} tier={save.sugorokuReward.qualityTier} stampBonus={save.sugorokuReward.stampBonus}
+        <PatrolRewardsV91 save={save} reduced={reduced} replay={replayReceipt.current} tier={save.sugorokuReward.qualityTier} stampBonus={save.sugorokuReward.stampBonus}
           onVoucher={()=>openVoucher('patrol-rewards')} onContinue={finishPatrolRewards}/>}
       {screen==='voucher'&&<VoucherPickerV91 save={save} onRedeem={redeem} onBack={()=>go(voucherReturn.current)}/>}
       {screen==='core-receipt'&&<CoreReceiptV91 save={save} onContinue={()=>go(voucherReturn.current)}/>}
@@ -1323,7 +1352,7 @@ export default function App() {
                   {!unlocked ? '🔒' : category === 'color' ? '●' : categoryIcons[category]}
                 </span>
                 {category === 'emblem' ? name : shortParts[category][partIndex]}
-                {unlocked && <small className="part-stars">{category==='weapon'?`Lv${progression(save).weaponLevels['weapon:'+partIndex]??1}`:'★'.repeat(stars)}</small>}
+                {unlocked && <small className="part-stars">{'★'.repeat(category==='weapon'?progression(save).weaponLevels['weapon:'+partIndex]??1:stars)}</small>}
               </Tap>;
             })}
           </div>

@@ -35,7 +35,7 @@ async function enter(page:Page, options:{deny?:boolean;reduced?:boolean}={}) {
   },{key:saveKey, initial,deny:options.deny});
   async function fromTitle() {
     await page.getByRole('button',{name:/はっしん！/}).press('Enter');
-    const home=page.locator('.home-screen '+canvas);
+    const home=page.locator('.home-screen canvas.home-3d');
     await expect(home).toHaveAttribute('data-renderer',/^(webgl|bloom|cpu)$/,{timeout:22000});
     const actual=(await home.getAttribute('data-renderer'))!=='cpu';
     const object=actual ? await home.elementHandle() : null;

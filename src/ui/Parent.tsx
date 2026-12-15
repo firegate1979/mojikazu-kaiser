@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { sanitizePilotLabel, withToday, type Save, updateName } from '../game/save';
-import { progression, setAcceleration } from '../game/progressionV91';
+import { battleStats, progression, setAcceleration, tuningCost } from '../game/progressionV91';
 import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
 import { brainKinds, brainLevels, type BrainKind } from '../learning/brain';
 import { dotFigures, dotsGold } from '../learning/dots';
@@ -639,6 +639,10 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
       {hint && <p role="status">もう一度お試しください。</p>}
     </form>
   </section>;
+  const paid=progression(save), stats=battleStats(save);
+  const dedicated=paid.weaponCores['weapon:'+save.robot.weapon]??0;
+  const cost=tuningCost(stats.weaponLv);
+  const reward=save.sugorokuReward;
   return <section className="stack parent" data-screen="settings" data-parent-pilot={pilot?.active}>
     <h1>おうちのひと</h1>
     {pilot && <PilotSettings {...{pilot,save,update}}/>}
@@ -646,6 +650,16 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
     <ProgressPanel key={pilot?.active ?? 'default'} {...{save,update}} alias={pilot && pilotInfo[pilot.active].alias}/>
     <section className="panel settings" data-parent-rewards="">
       <h2>すごろくのごほうび</h2>
+      <div data-parent-ledger="">
+        <p>完走 {paid.patrols}周 ／ 機体 Lv{stats.mechLv}（{paid.xp} XP） ／ 装備中の武器 Lv{stats.weaponLv}</p>
+        <p>整備コア {paid.cores}個 ＋ 装備中の武器専用 {dedicated}個
+          {cost?'（次の強化に計'+cost+'個必要）':'（強化済み）'}</p>
+        <p>スタンプ {paid.stamps} / 3 ／ ガチャ券 {paid.vouchers}枚 ／ キラキラバッジ {paid.foils}個</p>
+        <p>攻撃力 {stats.ap} ／ 通常時の盾受付 {(stats.shield/1000).toFixed(1)}秒 ／ 反射時チャージ ＋{stats.charge}</p>
+        {reward?.qualityTier!==undefined && <p>今回の完走分：4 XP、整備コア {1+reward.qualityTier}個、
+          初期チャージ ＋{reward.qualityTier}{reward.qualityTier===2?'、最初の弱点攻撃 ＋1':''}
+          {reward.stampBonus?'。追加スタンプで発券済み。':''}</p>}
+      </div>
       <label style={{display:'flex',alignItems:'center',minHeight:44}}>
         <input type="checkbox" data-parent-acceleration="" checked={progression(save).acceleration}
           style={{width:24,height:24,flexShrink:0}} onChange={event=>{

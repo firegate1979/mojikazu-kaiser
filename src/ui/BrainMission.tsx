@@ -1,13 +1,16 @@
 // 🔷 ひらめき questions inside the battle: big shapes, coloured cars with marks, motion,
 // the recorded voice and (v6.6) a pictogram badge per task. Same contract as Mission:
 // onSolve(first, energy) drives the 3D combo and barrier, onMiss() the auto shield.
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
+import { BoardTurntable } from './BoardTurntable';
+import { ShapeArt } from './ShapeArt';
+export { ShapeArt } from './ShapeArt';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { brainLines } from '../audio/lines';
 import type { BrainQuestion } from '../learning/brain';
-import { parsePart, partTransform, shapeDefs, type ShapeQuestion } from '../learning/shapes';
+import { parsePart, shapeDefs, type ShapeQuestion } from '../learning/shapes';
 import { parseCar, type PatternQuestion } from '../learning/patterns';
 import { HapticButton } from './HapticButton';
 import { MemoryMission } from './MemoryMission';
@@ -24,31 +27,12 @@ type Props = {
   onSolve: (first: boolean, energy: 1 | 2 | 4, slips?: number) => void;
   onMiss: () => void;
   reduced: boolean;
+  voiceAllowed?:boolean;
   mazeProgress?: MazeProgress;
   onMazeProgress?: (progress:MazeProgress) => void;
 };
 // Option tints: the shape is the cue, colour only tells the buttons apart.
 const tints = ['#ffd54a', '#4dc3ff', '#ff9d2e', '#b69cff', '#59e0a0', '#ff7fa8'];
-
-/**
- * One part in a 100×100 box. `centre` slides a half to the middle; `frame` keeps a half where
- * it belongs and draws the missing half as a dashed outline (かがみ answers).
- */
-export function ShapeArt({ part, fill, ghost, shadow, centre, frame, className, style }: {
-  part: string; fill?: string; ghost?: boolean; shadow?: boolean; centre?: boolean; frame?: boolean; className?: string; style?: CSSProperties;
-}) {
-  const clip = useId().replace(/:/g, '');
-  const p = parsePart(part);
-  const transform = partTransform(p, centre);
-  return <svg viewBox="0 0 100 100" aria-hidden="true" className={className} style={style}>
-    {p.half && <defs><clipPath id={clip}><rect x={p.half === 'L' ? 0 : 50} y="0" width="50" height="100"/></clipPath></defs>}
-    {frame && p.half && <rect className="half-frame" x={p.half === 'L' ? 52 : 4} y="5" width="44" height="90" rx="8"/>}
-    <g transform={transform}>
-      <path d={shapeDefs[p.shape].d} clipPath={p.half ? `url(#${clip})` : undefined} fillRule="evenodd"
-        className={shadow ? 'shape-shadow' : ghost ? 'shape-ghost' : 'shape-solid'} fill={shadow || ghost ? undefined : fill}/>
-    </g>
-  </svg>;
-}
 
 export function CarArt({ car, slot, className, style }: { car?: string; slot?: boolean; className?: string; style?: CSSProperties }) {
   if (slot || !car) return <span className={'brain-car slot ' + (className ?? '')} style={style} aria-hidden="true"><b>？</b></span>;
@@ -79,12 +63,11 @@ function ShapeStage({ q, hint, picked, solved }: {
           ? <><ShapeArt part={q.target} fill={tints[4]}/><span className="half-slot"/>
             <span className="mirror-axis" aria-hidden="true"/></>
           : <ShapeArt part={q.target} shadow/>}
-        {q.task === 'rotate' && !solved && <b className="turn-mark" aria-hidden="true">↻</b>}
         {hint > 0 && q.task === 'silhouette' && <svg viewBox="0 0 100 100" className="corner-dots" aria-hidden="true" key={hint}>
           {corners.length ? corners.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="6" style={{ animationDelay: i * 0.28 + 's' }}/>)
             : <path d={shapeDefs[parsePart(q.target).shape].d} className="outline-glow"/>}
         </svg>}
-        {solved && picked && <ShapeArt part={q.task === 'rotate' ? q.target : picked} fill={tint} className="snap"/>}
+        {solved && picked && <ShapeArt part={picked} fill={tint} className="snap"/>}
       </>}
   </div>;
   return <div className="brain-stage shape-stage" data-task={q.task}>
@@ -96,7 +79,7 @@ function ShapeStage({ q, hint, picked, solved }: {
         </div>
         <b className="compose-arrow" aria-hidden="true">➡</b>
       </>
-      : <span className="socket-robo" aria-hidden="true">🤖</span>}
+      : null}
     {socket}
   </div>;
 }
@@ -120,6 +103,8 @@ function PatternStage({ q, hint, picked, solved }: { q: PatternQuestion; hint: n
 
 export function BrainMission(props: Props) {
   const q = props.question;
+  if(q.kind==='shape' && q.task==='rotate') return <BoardTurntable practice question={q}
+    reduced={props.reduced} voiceAllowed={props.voiceAllowed} onSolve={props.onSolve} onMiss={props.onMiss}/>;
   return q.kind === 'memory' ? <MemoryMission {...props} question={q}/>
     : q.kind === 'maze' ? <MazeMission {...props} question={q}/>
     : q.kind === 'dots' ? <DotsMission {...props} question={q}/>
@@ -192,15 +177,15 @@ function ChoiceMission({ question, onSolve, onMiss, reduced }: Props & { questio
     if (gate.active) return;
     setWrong(previous => [...previous, option]);
     // Pre-v9 saved slots retain their old hint sequence.
-    const mirrored = q.kind === 'shape' && q.task === 'rotate' && option.endsWith('~m');
-    said.current = miss.current >= 2 ? brainLines.glow : mirrored ? brainLines.mirrored : q.hint;
+    said.current = miss.current >= 2 ? brainLines.glow : q.hint;
     sound.say(said.current);
   }
 
   const hint = gate.active ? 0 : Math.min(miss.current, 2);
   const glow = !gate.active && miss.current >= 2 && !solved;
   const scan = q.kind !== 'shape' && q.kind !== 'pattern';
-  const badge = <div className="question-bar"><QBadge badge={q.badge}>
+  const displayedBadge=q.kind==='order' && q.badge.icon==='🤖' ? {...q.badge,icon:q.from==='right'?'➡️':'↔'} : q.badge;
+  const badge = <div className="question-bar"><QBadge badge={displayedBadge}>
     {solved && scan && <span className="lock-on" aria-hidden="true">🎯</span>}
   </QBadge></div>;
   const feedback = <div className="mission-feedback" role="status">{solved ? `⭐ +${bonus}` : hint ? '👀' : ''}</div>;

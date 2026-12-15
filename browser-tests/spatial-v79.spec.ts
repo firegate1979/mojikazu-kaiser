@@ -496,7 +496,8 @@ test('v7.9 盤の立体は共有3D一枚、解いたら実レールへ戻る',as
   await ready(page).tap();
   const field=rail(page), mission=panel(page,'bridge');
   await expect(field).toHaveAttribute('data-spatial-active','true');
-  await expect(field.locator('.sg-map [data-rail-stage=fallback] svg').first()).toBeVisible();
+  await expect(field.locator('.sg-map [data-rail-stage]')).toHaveCount(0);
+  await expect(field.locator('canvas[data-mission-pair]')).toHaveAttribute('data-mission-pair','split');
   const art=await assertRenderer(mission,false);
   await expect(art.locator('canvas[data-shared-webgl]')).toHaveCount(1);
   await fillBridge(mission,q,q.initial);

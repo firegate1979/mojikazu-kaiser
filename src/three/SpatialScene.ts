@@ -1,3 +1,6 @@
+import { turntableTrain } from './TurntableTrain';
+import { bridgeCell, bridgeEdge, bridgeFrame, bridgeLayout, bridgeRailZ } from './BridgeLayout';
+export { bridgeEdge } from './BridgeLayout';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { BlockColor, BlockHouse, SpatialKind as LearningSpatialKind, SpatialPlane } from '../learning/spatial';
 
@@ -5,9 +8,9 @@ export type SpatialKind = LearningSpatialKind;
 export type SpatialView = 'iso' | SpatialPlane;
 export type Vec = readonly [number, number, number];
 export type SpatialBox = {
-  at:Vec; size:Vec; color:string; part?:'block'|'focus'|'deck'|'train'|'front'|'wagon'|'wheel';
+  at:Vec; size:Vec; color:string; part?:'block'|'focus'|'deck'|'train'|'front'|'wagon'|'wheel'|'river';
   profile?:'roundY'|'wheelZ';
-  mark?:BlockColor; rotor?:true; cargoLayer?:number;
+  mark?:BlockColor; frontMark?:true; rotor?:true; cargoLayer?:number;
 };
 export type CargoVisibleCube = Readonly<{cell:number;layer:number}>;
 export const cargoLayerGap=1.02;
@@ -25,7 +28,7 @@ export const spatialCell = (house:BlockHouse, index:number) => [
 ] as const;
 const box = (at:Vec, size:Vec, color:string, part?:SpatialBox['part']):SpatialBox => ({at,size,color,part});
 export const spatialAim = (kind:SpatialKind,house?:BlockHouse,cargoProgress=0) => new Vector3(
-  0,kind==='bridge' ? .96 : kind==='turntable' ? .72
+  0,kind==='bridge' ? bridgeLayout.aimY : kind==='turntable' ? .72
     : kind==='cargo' && house ? cargoTop(house,cargoProgress)*.5-.25 : .9,0,
 );
 export const spatialTurntableYaw=(quarters:1|2|3,progress=1)=>-quarters*Math.PI/2*progress;
@@ -34,7 +37,7 @@ export const spatialViewFor=(kind:SpatialKind,view:SpatialView,solved:boolean):S
 
 export function spatialPose(view:SpatialView, inspect?:SpatialPlane, kind?:SpatialKind) {
   const positions: Record<SpatialView,Vec> = {
-    iso: kind==='turntable' ? [.83,1.52,1.28] : kind==='cargo' ? [.82,.85,1.55] : inspect==='top' ? [.65,1.61,.9] : inspect==='front' ? [.38,.82,1.49]
+    iso: kind==='bridge' ? [0,bridgeLayout.pitch,1] : kind==='turntable' ? [.83,1.52,1.28] : kind==='cargo' ? [.82,.85,1.55] : inspect==='top' ? [.65,1.61,.9] : inspect==='front' ? [.38,.82,1.49]
       : inspect==='right' ? [1.47,.82,.41] : [1.08,.88,1.46],
     front:[0,0,1], right:[1,0,0], top:[0,1,0],
   };
@@ -58,7 +61,7 @@ export function spatialCargoVisible(house:BlockHouse):CargoVisibleCube[] {
 
 // Real 3D world boxes feed both the shared WebGL renderer and the SVG fallback.
 export function spatialBoxes(house:BlockHouse,kind:SpatialKind,view:SpatialView,solved:boolean,focusCell?:number,
-  cargoVisible?:readonly CargoVisibleCube[]) {
+  cargoVisible?:readonly CargoVisibleCube[], station?:BlockHouse) {
   const boxes:SpatialBox[]=[];
   const span=Math.max(house.cols,house.rows);
   if(kind==='turntable') {
@@ -109,31 +112,67 @@ export function spatialBoxes(house:BlockHouse,kind:SpatialKind,view:SpatialView,
     return boxes;
   }
   if(kind==='bridge') {
-    const edge=bridgeEdge(house), z=bridgeRailZ(house), width=edge+.57;
-    boxes.push(box([0,-.23,.02],[width*2,.25,house.rows+1.04],'#247eaf'));
-    for(let i=0;i<7;i++) {
-      const x=(i-3)*width*.25;
-      boxes.push(box([x,-.097,.38 + (i%2)*.28],[.46+(i%3)*.11,.013,.035],i%2 ? '#62bedd' : '#acdeed'));
+    const edge=bridgeEdge(house), z=bridgeRailZ(house);
+    const {width,depth,dy,dx,dz}=bridgeLayout;
+    const bank=house.cols*dx;
+    // Same railway, river and sleeper landmarks on the sample and work
+    // sides. The rear supports stay behind the placement targets.
+    boxes.push(box([0,-.18,-.32],[bank,.18,(house.rows-1)*dz+1.94],'#1e78a5','river'));
+    for(let row=0;row<house.rows;row++) {
+      const [,zz]=bridgeCell(house,row*house.cols);
+      boxes.push(box([0,-.074,zz],[bank,.104,.92],'#244c69'));
+      boxes.push(box([0,-.058,zz+.44],[bank,.06,.05],'#7ecaec'));
+      for(let i=0;i<house.cols*2;i++) {
+        const x=(i+.5)*dx/2-bank/2;
+        boxes.push(box([x,-.076,zz-.68-(i%3)*.08],[.31+(i%2)*.21,.014,.043],
+          i%2?'#5cb7d9':'#91d5eb','river'));
+      }
+      for(let i=0;i<house.cols;i++) {
+        const [x]=bridgeCell(house,i);
+        boxes.push(box([x,-.076,zz+.55],[.76,.014,.038],'#8edbea','river'));
+      }
     }
     for(const side of [-1,1] as const) {
-      const lead=side*(edge+.08);
-      boxes.push(box([lead,.01,z],[.77,.48,1.28],'#728ca5'));
-      boxes.push(box([lead,.34,z],[.77,.24,1.26],'#9cbb90'));
-      boxes.push(box([lead,.68,z],[.47,.58,.55],'#7895a5'));
+      const lead=side*edge;
+      boxes.push(box([lead,.44,z],[.56,1.08,.43],'#83b4ba'));
       boxes.push(box([lead,1.14,z],[.40,.43,.45],'#748995'));
       boxes.push(box([lead,1.44,z],[.62,.19,.59],'#466880','deck'));
+      boxes.push(box([lead,1.14,z+.24],[.23,.14,.024],'#fbe48d'));
     }
     if(solved) {
       boxes.push(box([0,1.44,z],[edge*2,.17,.61],'#bf8142','deck'));
       for(const offset of [-.16,.16]) boxes.push(box([0,1.56,z+offset],[edge*2,.038,.04],'#d5e9f6','deck'));
       for(let i=1;i<9;i++) boxes.push(box([(i/9-.5)*edge*2,1.54,z],[.025,.045,.49],'#253f54','deck'));
     } else {
-      // Broken rail ends, not a tinted outline of the correct answer.
       for(const side of [-1,1]) {
         for(const offset of [-.16,.16]) boxes.push(box([side*(edge-.03),1.56,z+offset],[.62,.038,.04],'#dae9ef','deck'));
         boxes.push(box([side*(edge-.41),1.63,z],[.065,.16,.49],'#f9bb69','deck'));
       }
     }
+    for(const [index,stack] of house.stacks.entries()) {
+      const [x,zz]=bridgeCell(house,index);
+      const focus=index===focusCell;
+      boxes.push(box([x,-.032,zz],[width+.06,.06,depth+.12],focus?'#ffe17e':'#799bad'));
+      for(const [level,color] of stack.entries()) {
+        const y=(level+1)*dy, paint=spatialColors[color];
+        boxes.push({...box([x,y-dy/2,zz],[width,dy-.026,depth],
+          paint,'block'),mark:color,frontMark:true});
+        // One symbol per storey. Twin studs and a pale rim identify the
+        // exposed top face without being mistaken for another whole block.
+        if(level===stack.length-1) {
+          boxes.push(box([x,y-.012,zz+depth/2],[width-.02,.034,.035],'#fff3d6'));
+          for(const side of [-1,1]) {
+            boxes.push({...box([x+side*.36,y+.033,zz],[.32,.091,.32],paint),profile:'roundY'});
+          }
+        }
+      }
+      if(focus) for(const side of [-1,1]) {
+        const y=stack.length*dy-.04;
+        boxes.push(box([x+side*width/2,y,zz],[.044,.07,depth+.06],'#ffed88','focus'));
+        boxes.push(box([x,y,zz+side*depth/2],[width+.04,.07,.044],'#ffed88','focus'));
+      }
+    }
+    return boxes;
   } else if(view==='iso' && kind!=='turntable') {
     boxes.push(box([0,-.165,0],[house.cols+.30,.20,house.rows+.30],'#2e5375'));
     // Paired landmarks set front and right without copying a possible answer.
@@ -147,11 +186,10 @@ export function spatialBoxes(house:BlockHouse,kind:SpatialKind,view:SpatialView,
     const z=kind==='turntable' ? -cellZ : cellZ;
     if(kind==='turntable') {
       boxes.push({...box([x,-.035,z],[.955,.029,.955],'#476f8c','deck'),rotor:true});
-    } else if(view==='iso' || kind==='bridge') {
+    } else if(view==='iso') {
       const selected=i===focusCell;
       if(selected) boxes.push(box([x,-.085,z],[.995,.09,.995],'#ffdd70','focus'));
-      boxes.push(box([x,-.04,z],[.925,.10,.925],selected ? '#a18440'
-        : kind==='bridge' ? (i%2 ? '#7896a1':'#688695') : (i%2 ? '#547c9b':'#668ba5')));
+      boxes.push(box([x,-.04,z],[.925,.10,.925],selected ? '#a18440' : (i%2 ? '#547c9b':'#668ba5')));
     }
     for(let level=0;level<stack.length;level++) {
       const block=stack[level];
@@ -168,35 +206,9 @@ export function spatialBoxes(house:BlockHouse,kind:SpatialKind,view:SpatialView,
       }
     }
   }
-  if(kind==='turntable') {
-    const cars=house.stacks.map((stack,i)=>({stack,i})).filter(c=>c.stack.length>0);
-    const straight= cars.length>=2 && cars.every(c=>c.stack.length===1);
-    const alongX=straight && cars.every(c=>Math.floor(c.i/house.cols)===Math.floor(cars[0].i/house.cols));
-    const alongZ=straight && cars.every(c=>c.i%house.cols===cars[0].i%house.cols);
-    if(alongX || alongZ) {
-      const axis=alongX?0:1;
-      const run=cars.map(c=>{const [x,z]=spatialCell(house,c.i);return [x,-z] as const;})
-        .sort((a,b)=>a[axis]-b[axis]);
-      // Identical lower rails and couplers preserve the mathematical house:
-      // the painted module color, not a bonus marker, identifies the lead.
-      for(const [x,z] of run) {
-        for(const side of [-1,1]) {
-          boxes.push({...box([x+(alongX?0:side*.425),.012,z+(alongX?side*.425:0)],
-            [alongX?.81:.13,.081,alongX?.13:.81],'#20364c','train'),rotor:true});
-        }
-      }
-      for(let i=1;i<run.length;i++) {
-        const [a,b]=[run[i-1],run[i]];
-        if(b[axis]-a[axis]!==1) continue;
-        boxes.push({...box([(a[0]+b[0])/2,.095,(a[1]+b[1])/2],
-          [alongX?.18:.29,.10,alongX?.29:.18],'#8596a7','train'),rotor:true});
-      }
-    }
-  }
+  if(kind==='turntable') boxes.push(...turntableTrain(house,station,solved));
   return boxes;
 }
-export const bridgeEdge = (house:BlockHouse) => house.cols/2 + .69;
-const bridgeRailZ = (house:BlockHouse) => -house.rows/2-.20;
 
 export function spatialTrain(house:BlockHouse):SpatialBox[] {
   const z=bridgeRailZ(house);
@@ -222,15 +234,27 @@ export function spatialTrainX(house:BlockHouse,progress:number) {
 
 // Stable view bounds keep the board from re-zooming when blocks are placed.
 export function spatialExtent(house:BlockHouse,kind:SpatialKind,pose:Quaternion,cargoProgress=0): readonly [number,number] {
+  if(kind==='bridge') {
+    const {width,height}=bridgeFrame(house);
+    return [width,height];
+  }
   const aim=spatialAim(kind,house,cargoProgress), inv=pose.clone().invert();
   const radius=(Math.max(house.cols,house.rows)+.12)/Math.SQRT2;
-  const x=kind==='bridge' ? bridgeEdge(house)+.54 : kind==='turntable' ? radius+.13 : house.cols/2+(kind==='cargo'?.32:.18);
-  const z=kind==='turntable' ? radius+.25 : house.rows/2+(kind==='bridge' ? .88 : kind==='cargo' ? .20 : .18);
-  const top=kind==='bridge' ? 2.14 : kind==='cargo' ? cargoTop(house,cargoProgress)+.08
-    : kind==='turntable' ? maxStack(house)+.04 : 2.08;
+  if(kind==='turntable') {
+    const bound=(axis:Vector3)=>{
+      const v=axis.applyQuaternion(pose);
+      return 2.02*Math.max(
+        (radius+.72)*Math.hypot(v.x,v.z)+Math.abs(v.y)*1.24,
+        radius*Math.hypot(v.x,v.z)+Math.abs(v.y)*(maxStack(house)-aim.y));
+    };
+    return [bound(new Vector3(1,0,0)),bound(new Vector3(0,1,0))];
+  }
+  const x=house.cols/2+(kind==='cargo'?.32:.18);
+  const z=house.rows/2+(kind==='cargo' ? .20 : .18);
+  const top=kind==='cargo' ? cargoTop(house,cargoProgress)+.08 : 2.08;
   const point=new Vector3();
   let w=0,h=0;
-  for(const xx of [-x,x]) for(const zz of [-z,z]) for(const yy of [kind==='turntable'?-.52:kind==='cargo'?-.67:-.36,top]) {
+  for(const xx of [-x,x]) for(const zz of [-z,z]) for(const yy of [kind==='cargo'?-.67:-.36,top]) {
     point.set(xx,yy,zz).sub(aim).applyQuaternion(inv);
     w=Math.max(w,Math.abs(point.x)); h=Math.max(h,Math.abs(point.y));
   }
@@ -261,6 +285,7 @@ export const spatialMarkFaces = [
   {axis:1, sign:1, angle:[-Math.PI/2,0,0], right:[1,0,0], up:[0,0,-1]},
   {axis:2, sign:1, angle:[0,0,0], right:[1,0,0], up:[0,1,0]},
 ] as const;
+export const bridgeMarkFaces = spatialMarkFaces.filter(face=>face.axis===2);
 export const spatialRotorMarkFaces = [
   ...spatialMarkFaces,
   {axis:0,sign:-1,angle:[0,-Math.PI/2,0],right:[0,0,1],up:[0,1,0]},

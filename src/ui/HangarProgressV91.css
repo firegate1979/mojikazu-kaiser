@@ -204,3 +204,15 @@ dialog.v91-workshop::backdrop {background:#020913cb}
   .v91-tools,.v91-action {padding:8px}
   .v91-tools > header {padding-bottom:4px}
 }
+/* Visible comparisons, not an arithmetic exercise. The white notch stays
+   at the old value. Detailed units are in the gated parent report. */
+.v91-meters [data-direction="down"] strong b { color:#ffcd81 }
+.v91-meters .v91-track { height:8px }
+.v91-meters .v91-track em {height:10px;width:3px}
+.v91-tools .v91-supply b { display:flex; gap:5px; font-size:23px }
+.v91-tools .v91-badges { font-size:17px }
+.v91-tools .v91-badges [data-foil] {font-size:13px}
+.v91-strip [data-workshop-open] small {line-height:1;letter-spacing:-.08em;color:#ffea8d}
+.v92-bay .v92-cells {justify-content:center;gap:6px}
+.v92-bay .v92-cells i {flex:none;width:18px;height:18px;border-radius:50%}
+.v92-bay .v92-cells [data-lit=true] {background:radial-gradient(circle at 32% 27%,#fff,#ffe269 34%,#e98523)}

@@ -1,3 +1,4 @@
+import {placeShape} from './turn-helpers';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 const screen = (page: Page, name: string) => page.locator(`[data-screen="${name}"]`);
@@ -71,6 +72,7 @@ export const isBrainKind = (kind: string | null) => !!kind && brainKinds.include
 // Answers the ひらめき question in `mission` correctly: the marked choice, or for ⚡ メモリー
 // the lit panels in their flash order once the panels can be tapped.
 export async function solveBrain(mission: Locator) {
+  if(await mission.getAttribute('data-turntable')!==null) return placeShape(mission);
   if (await mission.getAttribute('data-screen') === 'maze') return solveMaze(mission);
   if (await mission.getAttribute('data-screen') === 'dots') return solveDots(mission);
   if (await mission.getAttribute('data-screen') === 'tangram') return solveTangram(mission);

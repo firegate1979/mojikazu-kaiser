@@ -1,3 +1,4 @@
+import {lineUpTrain} from './turn-helpers';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   currentSugorokuQuestion, makeSugorokuRun, type Save, type SugorokuRun,
@@ -275,9 +276,11 @@ for (const lvl of [1, 2, 3, 4] as const) {
     expect(t.level).toBe(lvl);
     expect(t.choices[t.answer]).toEqual(rotateTurntable(t.house, t.quarters));
     await expect(dial).toHaveAttribute('data-spatial-level', String(lvl));
-    await expect(dial.locator('[data-turn-degrees]')).toHaveAttribute('data-turn-degrees', String(t.quarters * 90));
-    await expect(dial.locator('[data-spatial-choice]')).toHaveCount(lvl <= 2 ? 2 : 3);
-    for (const [i] of t.choices.entries()) await expect(pick(dial, i)).toHaveAccessibleName(new RegExp('^' + (i + 1) + ' ばん'));
+    await expect(dial.locator('[data-turn-degrees],[data-spatial-choice]')).toHaveCount(0);
+    await expect(dial.locator('[data-rotor-reference]')).toBeVisible();
+    await expect(dial.locator('[data-rotor-dial]')).toBeInViewport({ratio:.94});
+    await expect(dial.locator('[data-rotor-swap]')).toHaveCount(lvl>=3?1:0);
+    await expect(dial.locator('[data-rotor-fit]')).toBeDisabled();
     const tArt = await actualRenderer(dial, cpu);
     await expect(tArt.locator('[data-spatial-turntable]')).toHaveAttribute('data-spatial-turntable', 'waiting');
     await expect(tArt.locator('[data-spatial-turntable-angle]')).toHaveCount(0);
@@ -286,7 +289,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
       const mirrorChoice = t.choices.findIndex(choice => JSON.stringify(choice) === JSON.stringify(mirrored));
       expect(mirrorChoice).toBeGreaterThanOrEqual(0);
       expect(mirrorChoice).not.toBe(t.answer);
-      const opponent = pick(dial, mirrorChoice);
+      const opponent = await lineUpTrain(dial,t,true);
       await realTap(opponent);
       const gate = page.locator('[data-answer-scaffold]');
       await expect(gate).toHaveAttribute('data-phase', 'hint');
@@ -309,7 +312,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
       expect(t.choices[t.answer]).toEqual(rotateTurntable(t.house, t.quarters));
       await actualRenderer(dial, cpu);
     }
-    await assertRealReveal(dial, 'turntable', pick(dial, t.answer),
+    await assertRealReveal(dial, 'turntable', await lineUpTrain(dial,t),
       async () => Boolean((await trial(page, 'turntable')).answered), cpu, { angle: t.quarters * 90 }, lvl === 4);
     expect((await stored(page))?.spatialScores?.turntable).toMatchObject({ seen: 1, first: lvl >= 3 ? 0 : 1 });
     await toHome(page);
@@ -356,7 +359,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
 test('v8.0 ひらめき：縦横の最短画面で4つの立体入口を同時に押せる', async ({ page }, info) => {
   test.skip(!projectPair.test(info.project.name), '最短画面の実タッチ領域を検証');
   const errors = await prepare(page, empty('ao'), true);
-  await expect(home(page).locator('.version')).toHaveText('3D v9.2');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.3');
   await home(page).locator('.brain-link').tap();
   const menu = screen(page, 'brain');
   const actions = menu.locator('[data-spatial-launch]');
@@ -487,7 +490,7 @@ async function solveBoard(field: Locator, browserName: string, cpu: boolean) {
       cubes: q.house.stacks.reduce((n, stack) => n + stack.length, 0),
       layers: Math.max(...q.house.stacks.map(stack => stack.length)),
     };
-    await assertRealReveal(mission, q.kind, pick(mission, q.answer), solved, cpu, geom);
+    await assertRealReveal(mission, q.kind, q.kind==='turntable'?await lineUpTrain(mission,q):pick(mission,q.answer), solved, cpu, geom);
   } else if (q.kind === 'bridge') {
     const mission = field.locator('.spatial-mission[data-spatial-kind=bridge]');
     let house = q.initial;
@@ -634,7 +637,8 @@ test('v8.0 短横の盤：立体だけが描画を所有し、回答後のレー
   const field = await launchBoard(page);
   const current = currentBoardChallenge((await run(page)).board)?.slotId;
   expect(current).toBe(currentBoardChallenge(q.board)?.slotId);
-  await expect(field.locator('.sg-map [data-rail-stage=fallback] svg').first()).toBeVisible();
+  await expect(field.locator('.sg-map [data-rail-stage]')).toHaveCount(0);
+  await expect(field.locator('canvas[data-mission-pair]')).toHaveAttribute('data-mission-pair',cpu ? 'battle' : 'split');
   await expect(panel(page, 'cargo')).toBeVisible();
   await solveBoard(field, browserName, cpu);
   await expect(field).not.toHaveAttribute('data-spatial-active', /.*/);

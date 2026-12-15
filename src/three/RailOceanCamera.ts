@@ -3,6 +3,12 @@ import { MathUtils, OrthographicCamera, Vector3 } from 'three';
 // A single world. Turning the screen changes the framing, never the coast or the track.
 const BACK = [new Vector3(.80, 1, .60), new Vector3(-.53, 1, .848)].map(v => v.normalize());
 const DOWN = new Vector3(0, 1, 0);
+/** A signed orthographic plane, in track units. Moving the camera only
+ * translates and uniformly scales this plane: labels never need re-fitting. */
+export function railPlane(wide:boolean) {
+  const back=BACK[Number(wide)], right=new Vector3().crossVectors(DOWN,back).normalize();
+  return {right,down:new Vector3().crossVectors(right,back)};
+}
 export function oceanCamera() {
   const camera = new OrthographicCamera(-1, 1, 1, -1, .1, 280);
   const right = new Vector3(), up = new Vector3(), target = new Vector3();

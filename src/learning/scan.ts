@@ -54,7 +54,7 @@ const fresh = <T extends string>(pool: readonly T[], avoid: ReadonlySet<string>,
 
 // ---------- くらべる ----------
 export const compareAxes: Record<Lv, CompareAxis[]> = { 1: ['long', 'tall', 'big'], 2: ['short', 'small', 'heavy'], 3: ['long', 'short'] };
-const kaijuIcons = ['🦖', '🐲', '🐙', '🦍', '🐊', '🦕'];
+export const kaijuIcons = ['🦖', '🐲', '🐙', '🦍', '🐊', '🦕'];
 /** v6.6: each axis has its own badge, so ながい / みじかい and おおきい / ちいさい never look alike. */
 export const compareBadge: Record<CompareAxis, Badge> = {
   long: { icon: '📏', text: 'いちばん ながい', bar: 'long' },

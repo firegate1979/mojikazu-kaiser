@@ -1,9 +1,10 @@
+import { MissionOperand3D } from '../three/MissionOperand3D';
 // 📡 スキャンレーダー views. The items on screen are the answer buttons: trains to
 // compare, towers, kaiju, the seesaw riders, cars counted from the locomotive, and the
 // four "which one is different" cards. The badge above says what to look for.
 import type { CSSProperties, ReactNode } from 'react';
 import type { ScanQuestion } from '../learning/scan';
-import { tileColor, tileMark } from '../learning/scan';
+import { families, kaijuIcons, tileColor, tileMark } from '../learning/scan';
 import { HapticButton } from './HapticButton';
 
 type ChoiceProps = {
@@ -11,12 +12,17 @@ type ChoiceProps = {
   choose: (option: string) => void;
 };
 
+// Keep the old save's category and item order. Different pictures of one
+// creature scale identically, and each rider matches its own answer button.
+const scanCards=[19,14,8,9,13,4];
+const cardOf=(id:string)=>scanCards[kaijuIcons.indexOf(id)]??2;
 const arrowPath = 'M50 8 L86 50 H63 V92 H37 V50 H14 Z';
 export function OddItem({ item }: { item: string }) {
   if (item.startsWith('tile:')) return <span className={`scan-tile c-${tileColor(item)}`}><b>{tileMark(item)}</b></span>;
   if (item.startsWith('arrow:')) return <svg viewBox="0 0 100 100" className="scan-arrow" style={{ transform: `rotate(${item.slice(6)}deg)` }}>
     <path d={arrowPath}/></svg>;
-  return <span className="scan-emoji">{item.slice(6)}</span>;
+  const family=families.dino.findIndex(icon=>icon===item.slice(6));
+  return <span className="scan-emoji">{family<0?item.slice(6):<MissionOperand3D model={scanCards[family]}/>}</span>;
 }
 
 /**
@@ -30,7 +36,7 @@ export function ScanStage({ q, hint, solved }: { q: ScanQuestion; hint: number; 
   return <div className="brain-stage scan-stage seesaw-stage" data-heavy={heavy === 0 ? 'left' : 'right'} data-solved={solved || undefined}>
     <div className={'seesaw' + (hint ? ' bounce' : '')} key={hint} aria-hidden="true">
       <div className="seesaw-beam">
-        {q.icons.map((icon, i) => <span key={i} className={'rider rider-' + i}>{icon}</span>)}
+        {q.icons.map((icon, i) => <span key={i} className={'rider rider-' + i}><MissionOperand3D model={cardOf(icon)}/></span>)}
       </div>
       <span className="seesaw-pivot"/>
       {hint > 0 && <b className={'seesaw-down down-' + (heavy === 0 ? 'left' : 'right')}>⬇</b>}
@@ -87,12 +93,12 @@ export function ScanChoices(p: ChoiceProps) {
     </div>;
     if (q.subject === 'kaiju') return <div className="choices scan-choices cols" data-layout="cols">
       {q.options.map((option, i) => <Choice key={option} option={option} index={i} p={p} className={hint ? 'wobble' : ''}>
-        <span className="scan-kaiju" style={{ '--scale': q.sizes[i] / 100 } as CSSProperties}>{q.icons[i]}</span>
+        <span className="scan-kaiju" style={{ '--scale': q.sizes[i] / 100 } as CSSProperties}><MissionOperand3D model={cardOf(q.icons[i])}/></span>
       </Choice>)}
     </div>;
     return <div className="choices scan-choices two" data-layout="two">
       {q.options.map((option, i) => <Choice key={option} option={option} index={i} p={p} label={i === 0 ? 'ひだりの かいじゅう' : 'みぎの かいじゅう'}>
-        <span className="scan-emoji">{q.icons[i]}</span>
+        <span className="scan-emoji"><MissionOperand3D model={cardOf(q.icons[i])}/></span>
       </Choice>)}
     </div>;
   }
@@ -117,7 +123,7 @@ export function ScanChoices(p: ChoiceProps) {
       {q.facing === 'left' && loco}
       {q.items.map((item, i) => item === 'kaiser'
         ? <span key="kaiser" className={'scan-kaiser' + (q.from === 'right' ? ' right-hand' : '') + (hint ? ' cue' : '')} aria-label="カイザー">
-          <span className="kaiser-body">🤖</span>
+          <span className="kaiser-body"><MissionOperand3D model="pilot"/></span>
           {q.from === 'right' && (hint > 0 || solved) && <span className="kaiser-hand" aria-hidden="true">✊</span>}
           {q.from === 'right' && hint > 0 && <span className="kaiser-point" aria-hidden="true">➡</span>}
         </span>

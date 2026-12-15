@@ -172,5 +172,40 @@
 }
 @media (max-height: 400px) and (orientation: landscape) {
   .board-turntable .board-turntable-title { min-height: 30px; }
-  .board-turntable-controls > .tap { min-height: 44px; }
+}
+/* The piece itself, not just the arrows, can be tapped or spun. */
+.board-turntable button.board-turntable-dial {
+  display:grid; place-items:center; padding:0; cursor:grab;
+  touch-action:none; user-select:none; -webkit-user-select:none;
+  -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;
+}
+@media (orientation:portrait) {
+  .brain-mission.board-turntable :is(.board-turntable-dial,.board-turntable-socket) {--turntable-size:clamp(68px,22dvh,140px)}
+}
+.board-turntable-piece > svg {filter:drop-shadow(0 2px #a45b15)}
+.board-turntable-dial:focus-visible {outline:3px solid white;outline-offset:2px}
+.board-turntable-dial[data-dragging] {cursor:grabbing}
+.board-turntable-dial[data-dragging] .board-turntable-piece {transition:none}
+.mission.board-turntable .question-bar.board-turntable-title {grid-area:title}
+.board-turntable .board-turntable-title .q-badge {font-size:clamp(14px,3.8vmin,21px);gap:5px}
+.board-turntable .board-turntable-title .q-icon {font-size:1.2em}
+.board-turntable-controls:has(.board-turntable-swap) {grid-template-columns:repeat(4,minmax(0,1fr))}
+.board-turntable-controls:has(.board-turntable-swap):has(.board-turntable-listen) {
+  grid-template-columns:repeat(4,minmax(0,1fr)) 44px
+}
+.board-turntable-controls:has(.board-turntable-swap) > .tap {display:flex;flex-direction:column;font-size:12px;line-height:1.05}
+.board-turntable-swap b {font-size:20px;line-height:1}
+@media(orientation:landscape) {
+  .mission.board-turntable {grid-template:'title title' auto 'stage controls' minmax(0,1fr)
+    'stage feedback' auto / minmax(0,1.15fr) minmax(0,1fr)}
+  .board-turntable-controls:has(.board-turntable-swap) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .board-turntable-controls:has(.board-turntable-swap):has(.board-turntable-listen) {grid-template-columns:repeat(2,minmax(0,1fr)) 44px}
+  .board-turntable-controls:has(.board-turntable-swap) .board-turntable-listen {grid-column:3;grid-row:1/3}
+  .board-turntable-controls:has(.board-turntable-swap) > .tap {display:flex;flex-direction:row}
+  .board-turntable-controls:has(.board-turntable-swap) .board-turntable-confirm {grid-column:auto}
+}
+@media(orientation:landscape) and (max-height:390px) {
+  .mission.board-turntable {gap:3px}
+  .board-turntable-stage {padding:3px 7px}
+  .board-turntable-dial,.board-turntable-socket {--turntable-size:clamp(64px,23dvh,92px)}
 }

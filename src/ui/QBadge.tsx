@@ -41,9 +41,12 @@ function MiniBar({ bar }: { bar: BadgeBar }) {
   return <svg className="q-bar" viewBox="0 0 48 29" aria-hidden="true" data-bar={bar}>{art}</svg>;
 }
 
+// Keep archived question data byte-for-byte stable. Only substitute UI marks.
+export const missionMark = (icon:string) => ({'🤖':'⚡','👾':'✦','🦖':'🐾','🐉':'✨'} as Record<string,string>)[icon] ?? icon;
+
 export function QBadge({ badge, children }: { badge: Badge; children?: ReactNode }) {
   return <h1 className="q-badge" data-bar={badge.bar}>
-    <span className="q-icon" aria-hidden="true">{badge.icon}</span>
+    <span className="q-icon" aria-hidden="true">{missionMark(badge.icon)}</span>
     <span className="q-text">{badge.text}{badge.n !== undefined && <>{badge.text ? ' ' : ''}<strong className="q-n">{badge.n}</strong></>}
       {badge.tail && ' ' + badge.tail}</span>
     {badge.bar && <MiniBar bar={badge.bar}/>}

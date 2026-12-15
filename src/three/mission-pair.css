@@ -1,0 +1,31 @@
+/* Reserve a stable viewport without squeezing or overlaying answer targets. */
+.practice-duel {
+  position:relative; pointer-events:none; flex:none; width:min(100%,560px); margin-inline:auto;
+  height:clamp(70px,15dvh,144px); border:1px solid #598ab5; border-radius:16px;
+}
+.practice-duel,.battle-mission .battle-hud:has(>.battle-robot) {
+  background:radial-gradient(ellipse at 20% 60%,#2e7096,transparent 46%),
+    radial-gradient(ellipse at 80% 60%,#743c60,transparent 46%),#0c1931;
+}
+.cog-session:has(.practice-duel) > header { display:none }
+@media (orientation:portrait) and (max-height:730px) {
+  .practice-duel {height:clamp(60px,11dvh,82px)}
+  .stack.cog-session:has(.practice-duel) {gap:5px}
+}
+@media (orientation:landscape) and (max-height:500px) {
+  .practice-duel {height:clamp(48px,15dvh,70px)}
+}
+/* Only the transparent WebGL sheet extends outside the workbench. The hand
+   targets and the art remain relative to the original interior art rectangle. */
+.spatial-visuals figure.spatial-working:has(.spatial-stage-canvas[data-mission-pair]),
+.spatial-visuals .spatial-presentation:has(.spatial-stage-canvas[data-mission-pair]) {
+  overflow:visible;
+}
+.spatial-visuals .spatial-stage-canvas[data-mission-pair] {
+  position:absolute; max-width:none; max-height:none; pointer-events:none;
+}
+img[data-model-operand] {
+  display:inline-block; vertical-align:middle; width:1.15em; height:1.15em;
+  object-fit:contain; user-select:none; pointer-events:none;
+  filter:drop-shadow(0 1px 1px #081425) drop-shadow(0 0 2px #acdfff99);
+}

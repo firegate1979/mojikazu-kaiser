@@ -42,16 +42,16 @@ async function open(page: Page, save: Save, denyGL = false) {
 
 async function enter(page: Page, denyGL = false) {
   await page.locator('.launch').click();
-  const home = page.locator('.home-screen ' + canvas);
+  const home = page.locator('.home-screen canvas.home-3d');
   await expect(home).toHaveAttribute('data-renderer', /^(webgl|bloom|cpu)$/, {timeout:20000});
   const gl = await home.getAttribute('data-renderer') !== 'cpu';
   if (denyGL) expect(gl).toBe(false);
   await page.locator('.patrol').click();
   const board = page.locator('[data-screen=sugoroku]');
   await expect(board).toHaveAttribute('data-version', '2');
-  const scene = board.locator(gl ? '[data-rail-stage="3d"]' : '[data-rail-stage="fallback"]');
+  const scene = board.locator(gl ? '[data-rail-stage="3d"]' : '[data-rail-stage="fallback"],canvas.battle-3d[data-mission-pair]');
   await expect(scene).toBeVisible({timeout:20000});
-  if (!gl) await expect(scene.locator('svg').first()).toBeVisible();
+  if (!gl && await board.getAttribute('data-phase')!=='question') await expect(scene.locator('svg').first()).toBeVisible();
   return {board, gl, scene};
 }
 
@@ -351,10 +351,13 @@ test('v2 WebGL描画停止：同じ出目をSVGで1歩目から救済し、一�
     if (document.hidden) throw new Error('this case needs a visible tab');
     const frame = window.requestAnimationFrame;
     const stops = new Set<number>();
+    let intact = true;
     const observer = new MutationObserver(() => {
       const train = root.querySelector<SVGElement>('[data-rail-stage="fallback"] [data-train]');
       if (!train) return;
       window.requestAnimationFrame = frame;
+      const signs = [...root.querySelectorAll('[data-rail-number] text')];
+      intact &&= signs.length === 32 && signs.every((node,i)=>node.textContent===String(i+1));
       const pos = Number(train.dataset.railAt);
       const ring = root.querySelector<SVGElement>('[data-step-reached]');
       const dock = root.querySelector<HTMLElement>('.sg-dice-dock');
@@ -369,13 +372,13 @@ test('v2 WebGL描画停止：同じ出目をSVGで1歩目から救済し、一�
     return () => {
       window.requestAnimationFrame = frame;
       observer.disconnect();
-      return [...stops];
+      return {stops:[...stops],intact};
     };
   });
   await beginRoll(board,6,6);
   await expect(board.locator('[data-rail-stage=fallback] [data-train]')).toBeVisible({timeout:20000});
   await expect(board).toHaveAttribute('data-phase','question');
-  expect(await trace.evaluate(finish=>finish())).toEqual([1,2,3,4,5,6]);
+  expect(await trace.evaluate(finish=>finish())).toEqual({stops:[1,2,3,4,5,6],intact:true});
   await answer(board,'ordinary',0);
   expect((await read(page)).sugoroku!.board).toMatchObject({pos:6,roll:6,turn:1,solved:1,phase:'idle'});
 });

@@ -11,6 +11,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { disposeTree } from './geometry';
+import { missionViewport } from './MissionViewport';
 
 // One drawing surface for the entire app. Only the scene belongs to the screen.
 // Reparenting also avoids a synthetic context loss on every scene change.
@@ -60,16 +61,18 @@ export type Stage = {
   pink: THREE.PointLight;
   cleanup: (fn: () => void) => void;
 };
-type DirectSurface = { camera: THREE.OrthographicCamera; onReady: () => void; onFallback: () => void };
+type DirectSurface = { camera: THREE.OrthographicCamera; onReady: () => void; onFallback: () => void;
+  split?: { art:HTMLElement; header:()=>HTMLElement|null; setup:(stage:Stage)=>Frame };
+};
 
 export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typeof Recovery>, setup: (stage: Stage) => Frame,
-  mode: 'stage' | 'movie' | 'home' | 'rail' | 'gacha' = 'stage', reduced = false, arena?: Arena, direct?: DirectSurface) {
+  mode: 'stage' | 'movie' | 'home' | 'duel' | 'rail' | 'gacha' = 'stage', reduced = false, arena?: Arena, direct?: DirectSurface) {
   active?.();
   active = dispose;
   dirty.add(canvas);
   const theme = arena && themes[arena];
   if (arena) canvas.dataset.arena = arena;
-  const light = mode === 'home';
+  const light = mode === 'home' || mode === 'duel';
   let frame = 0,
     stopped = false;
   const cleanups: (() => void)[] = [];
@@ -98,7 +101,12 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       const previous = rendererCache;
       rendererCache = undefined;
       surface = undefined;
+      // A shader restart can abandon an otherwise live context. Never
+      // leave that GPU active while a replacement surface is acquired.
       try { previous?.dispose(); } catch { /* lost GPU */ }
+      try {
+        if (previous && !previous.getContext().isContextLost()) previous.forceContextLoss();
+      } catch { /* driver does not support explicit release */ }
     }
     if (direct) direct.onFallback();
     else recovery.retry();
@@ -137,6 +145,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       return dispose;
     }
     if (software) {
+      delete canvas.dataset.sharedWebgl;
       softwareSurfaces.add(canvas);
       surface = undefined; // Try WebGL again on the next screen.
     }
@@ -157,7 +166,14 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       renderer.shadowMap.enabled = false;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     }
+    // Spatial: a perspective encounter and an orthographic workbench are two
+    // views of ONE surface. The workbench is unlit (authored face colours).
+    const split=direct?.split;
+    const view=split && missionViewport(canvas,split.art,split.header);
+    if (view) cleanup(view.dispose);
     const scene = new THREE.Scene();
+    const work = split ? new THREE.Scene() : scene;
+    if (split) cleanup(() => disposeTree(work));
     cleanup(() => disposeTree(scene));
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, theme ? 2400 : 600);
     const renderCamera = direct?.camera ?? camera;
@@ -180,7 +196,22 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
     key.position.set(5, 9, -5);
     pink.position.set(-6, 4, 4);
     function lighting(bloom: boolean) {
-      if (direct) {
+      if (mode === 'duel') {
+        // A narrow HUD needs clean silhouettes, not scenery seen through a
+        // telephoto lens. The vignette lives behind the transparent surface.
+        ambient.color.set('#ebf6ff');
+        ambient.groundColor.set('#a8afe0');
+        ambient.intensity = 2.05;
+        key.color.set('#ffefda');
+        key.position.set(4,6,-8);
+        key.intensity = 2.8;
+        rim.position.set(-5,6,3);
+        rim.color.set('#81d9ff');
+        rim.intensity = 2.6;
+        pink.intensity = 0;
+        return;
+      }
+      if (direct && !split) {
         if (mode === 'gacha') {
           ambient.color.set('#fff4df');
           ambient.groundColor.set('#90a5dc');
@@ -231,7 +262,8 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       if (renderer) renderer.toneMappingExposure = theme.exposure;
     }
     lighting(false);
-    const draw = setup({ scene, camera, key, pink, cleanup });
+    const draw = setup({ scene:work, camera, key, pink, cleanup });
+    const duel = split?.setup({ scene, camera, key, pink, cleanup });
     let quality = 3,
       frames = 0,
       slow = 0;
@@ -298,7 +330,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       sized = w > 0 && h > 0;
       if (!sized) return;
       try {
-        camera.aspect = w / h;
+        camera.aspect = view?.header ? view.header.width / Math.max(1,view.header.height) : w / h;
         camera.updateProjectionMatrix();
         dirty.add(canvas);
         software?.resize(w, h);
@@ -334,6 +366,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       sample = prev;
     function tick(now: number) {
       if (stopped) return;
+      if (view?.measure()) pendingResize = true;
       if (pendingResize) {
         pendingResize = false;
         resize();
@@ -348,6 +381,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
         const dt = Math.max(0.001, Math.min(0.1, (now - prev) / 1000));
         prev = now;
         dirty.delete(canvas);
+        duel?.(now / 1000, dt);
         draw(now / 1000, dt);
         if (renderer) {
           if (context?.isContextLost()) return retry();
@@ -368,7 +402,8 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
               standard(error);
               renderer.render(scene, renderCamera);
             }
-          } else renderer.render(scene, renderCamera);
+          } else if (view) view.render(renderer,scene,camera,work,renderCamera);
+          else renderer.render(scene, renderCamera);
           const railError = direct && checkGL ? context?.getError() ?? 0 : 0;
           if (shaderError || railError) throw Error('3D render failed' + (railError ? ': GL ' + railError : ''));
           if (direct) {

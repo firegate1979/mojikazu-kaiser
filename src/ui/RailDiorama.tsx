@@ -1,9 +1,9 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { paint } from '../game/parts';
-import { boardEnd, currentBoardChallenge, isGoal, questionCount, questionKind, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
+import { diceOrigin, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
 import { railScenes } from '../three/railScenes';
-import { boardRail, cutaway, forkAt, gateInk, railEndAt, railGateAt, railPlatformAt, stationIcon } from '../three/railScenes/RailMap';
-import { Enemy } from './Enemy';
+import { boardRail, cutaway, forkAt, railEndAt, railPlatformAt } from '../three/railScenes/RailMap';
+import { RailPlates } from '../three/railScenes/RailPlates';
 
 const palette = [
  {sky:'#b7e3f4',haze:'#ecf5c9',soil:'#70a964',light:'#cee597',shade:'#42704e',rock:'#687966',river:'#32a6c2',deep:'#197294',bridge:'#d94947',roof:'#de7055',tree:'#2f754b'},
@@ -92,7 +92,7 @@ function Mountain({ c, hot }: {c: Color; hot: boolean}) {
 function Village({m}: {m: Layout}) {
   const { c, W, H, theme, side } = m;
   let seed = 1671 + theme * 43;
-  const rand = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const rand = () => (seed = (seed * 1_664_525 + 1_013_904_223) >>> 0) / 2**32;
   const pieces = range(118).map(i => {
     const t = .4 + rand() * 17.2, d = (rand() > .5 ? 1 : -1) * (34 + rand() * 102);
     const [x,y] = side(t, d);
@@ -297,75 +297,21 @@ const Front = memo(function Front({m,open}: {m: Layout; open:boolean}) {
   </g>;
 });
 
-function Stops({m,state}: {m: Layout; state: BoardState}) {
-  const icons: Record<number,string> = {0:'🚉',3:'⚡',5:'🔀',7:state.branch === 'thrill' ? (state.rockCleared?'🔧':'🪨') : '⚡',8:'👾',9:'🌫️',11:'💨',13:'🎁',18:'👑'};
-  if (state.branch === 'thrill') icons[12] = '🔒';
-  return <g>
-    {range(boardEnd(state)+1).map(t => {
-      if(m.modern && !state.branch && (t===14 || t===15)) return null;
-      const gate=railGateAt(state.v,t);
-      const icon = !m.modern ? icons[t] :
-        t===state.pos && questionKind(state)==='middle' ? '👾' : stationIcon(t,state.branch,state.v);
-      const count = !m.modern && questionCount(t,state.branch);
-      const position = at(m.stop(t));
-      if (!icon && !count) return <circle key={t} transform={position} r="2.8" fill="#f8ffff"/>;
-      return <g key={t} transform={position} data-rail-gate={gate?.pos} data-rail-gate-id={gate?.id}>
-        {gate && <>
-          <title>{gate.label}</title>
-          <path d="M-6 -8 -3 -15H3L6 -8Z" fill={gateInk(gate)}/>
-        </>}
-        <circle r={gate ? 12:icon ? 10:7.5} stroke={gate ? gateInk(gate) : '#fff5cc'} strokeWidth={gate ? '2':'1.5'}
-          fill={t<state.pos ? '#107558':icon ? '#172d4c':'#1371cb'}/>
-        {icon ? <text y="4" fontSize={gate ? '13':'12'} fill={gate ? gateInk(gate) : '#fff'}>{icon}</text> :
-          <path d="M0 -4.5 4 0 0 4.5 -4 0Z" fill="#c5fbff"/>}
-      </g>;
-    })}
-    {!m.modern && !m.branch && <g transform={at(m.xy(7,-1))}>
-      <circle r="10" fill="#682d68" stroke="#fff3c5" strokeWidth="1.5"/>
-      <text y="4" fontSize="12" fill="#fff">🪨</text>
-    </g>}
-  </g>;
-}
-
-function DiceSteps({m, marks}: {m:Layout; marks:readonly DiceMark[]}) {
-  return <g data-layer="dice-steps" aria-hidden="true">
-    {marks.map(({pos,count,kind,reached}) => {
-      const [x,y] = m.stop(pos);
-      const offset=count%2 ? -27 : 27;
-      const [a,b] = !m.modern ? m.side(pos,count%2 ? -24 : 24) :
-        m.wide ? [x,clamp(y+offset,19,m.H-19)] : [clamp(x+offset,19,m.W-19),y];
-      const id = kind === 'bonus' ? '＋' + count : String(count);
-      const edge = reached ? '#b5ffd7' : kind === 'bonus' ? '#b9f6ff' : '#fff5aa';
-      const body = reached ? '#084737' : kind === 'bonus' ? '#113e68' : '#232444';
-      return <g key={pos} className="sg-step" data-step={count} data-step-pos={pos}
-        data-step-kind={kind} data-step-reached={reached || undefined}>
-        <circle cx={x} cy={y} r="13" fill="none" stroke={edge} strokeWidth="2.5" opacity={reached ? .5 : .88}/>
-        <line x1={x} y1={y} x2={a} y2={b} stroke={edge} strokeWidth="2"/>
-        <g transform={at([a,b])}>
-          <circle className="sg-step-halo" r="16" fill={edge} opacity=".27"/>
-          <circle r="11.5" fill={body} stroke={edge} strokeWidth="1.8"/>
-          <text y=".5" dominantBaseline="central" fill="#fff" fontSize={kind === 'bonus' ? 10 : 14}>{id}</text>
-        </g>
-      </g>;
-    })}
-  </g>;
-}
-
-function Opponent({m,pos,id}:{m:Layout;pos:number;id:number}) {
-  const [x,y]=m.xy(m.rail.enemyKnot(pos,m.branch)), [cx,cy]=m.stop(pos);
-  // Even the very longest fork span gets a readable silhouette on a small
-  // screen; the contact shadow stays at the actual meeting point.
-  const size=Math.min(46,Math.max(24,Math.hypot(cx-x,cy-y)*1.15));
-  return <g data-rail-opponent={id} transform={at([x,y])} aria-hidden="true">
-    <svg x={-size/2} y={-size*.76} width={size} height={size*.9}>
-      <Enemy variant={id}/>
-    </svg>
-  </g>;
+// The SVG route has a monotone main axis. Its signs can use a regular
+// stagger instead of the orthographic layout for the five 3D splines.
+function fallbackPlates(m:Layout) {
+  return range(railEndAt(m.version)+1).map(n=>{
+    const [x,y]=m.stop(n);
+    const offset=(n%2?-1:1)*(m.wide?29:36);
+    const dx=m.wide?0:clamp(x+offset,13,m.W-13)-x;
+    const dy=m.wide?clamp(y+offset,13,m.H-13)-y:0;
+    return {x,y,dx,dy};
+  });
 }
 
 type Props = { state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
   pauseTrain?:boolean; landed?:boolean; diceMarks?:readonly DiceMark[]; forkAxis?:'x'|'y' };
-export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis,opponent=2}: Props) {
+export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis}: Props) {
   const svg = useRef<SVGSVGElement>(null), train = useRef<SVGGElement>(null), shadow = useRef<SVGEllipseElement>(null);
   const [aspect,setAspect] = useState(1);
   useLayoutEffect(() => {
@@ -388,8 +334,8 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
   const open=cutaway(state,!!pauseTrain);
   const [body,shell,trim] = paint[color] ?? paint[0];
   const hold = phase==='moving' && !!landed;
-  const rescueRobot = (phase==='repair' || phase==='question' || phase==='complete');
-  const powered=state.v===3 && currentBoardChallenge(state)?.kind==='middle';
+  const plates=useMemo(()=>fallbackPlates(m),[m]);
+  const focus=phase==='moving' ? diceOrigin(undefined,state)??pos : pos;
   useLayoutEffect(() => {
     const delta = pauseTrain ? 0 : phase === 'moving' || phase === 'repair' ? 1 : phase === 'rock' ? -1 : 0;
     const car = train.current!, shade = shadow.current!, start = performance.now();
@@ -399,7 +345,6 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
       const u = hold ? 1 : reduced || !delta ? 0 : clamp((now-start)/duration,0,1);
       const ratio = phase === 'moving' ? u : clamp((u-.47)*2.1,0,1);
       const along=pos+delta*ratio, t=m.rail.native(along), [x,y] = m.xy(t);
-      if (m.modern) svg.current!.setAttribute('viewBox',m.viewBox(along,phase));
       car.setAttribute('data-rail-at',along.toFixed(3));
       car.setAttribute('data-rail-knot',t.toFixed(3));
       const high = t > 8.85 && t < 11.15;
@@ -415,46 +360,27 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
     return () => cancelAnimationFrame(frame);
   }, [m,pos,phase,reduced,duration,pauseTrain,hold,open]);
 
-  return <svg ref={svg} viewBox={m.viewBox(pos,phase)} role="img" aria-label={`れっしゃは ${pos} ますめ`}
+  return <svg ref={svg} viewBox={m.viewBox(focus,phase)} role="img" aria-label={`れっしゃは ${pos} ますめ`}
     strokeLinecap="round" strokeLinejoin="round">
     <Back m={m}/>
     <g data-layer="train">
-      <Stops m={m} state={state}/>
       <ellipse ref={shadow} rx="23" ry="6" fill="#0e2037"/>
-      <g ref={train} data-train="" data-rail-form={powered ? 'kaiser' : undefined}
-        data-rail-transform={powered ? 'ready' : undefined} stroke="#152441" strokeWidth="1.5">
-        {rescueRobot ? <g transform={powered ? "translate(0 -5) scale(1.17)" : "translate(0 -4)"}>
-          {powered && <>
-            <ellipse cy="15.2" rx="19" ry="5.1" fill="none" stroke="#ffde80" strokeWidth="1.6"/>
-            <path d="M-7 -5 -22 -20 -19 -9 -13 2 -8 -1M7 -5 22 -20 19 -9 13 2 8 -1" fill="#ffc65e"/>
-            <path d="M-18 -14 -11 -4M18 -14 11 -4" stroke="#fff1af" strokeWidth="1.35"/>
-          </>}
-          <path d="M-5 0 -10 13H-2L0 8 2 13H10L5 0M-12 -8l-3 9 4 2 3-8M12 -8l3 9-4 2-3-8" fill={body}/>
-          <path d="M-10 -9 -6 -12H6l4 3-3 10H-7Z" fill={shell}/>
-          <path d="M-8 -18 -12 -24 -5 -21H5l7-3-4 6v7H-8Z" fill={body}/>
-          <path d="M-6 -16H6M-5 -5H5" stroke={powered ? '#fff2a8' : trim} strokeWidth="2.7"/>
-        </g> : <>
+      <g ref={train} data-train="" stroke="#152441" strokeWidth="1.5">
         <path d="M-24 5Q-24 -11 -14 -11H7Q18 -11 24 0L30 6Q26 9 17 9H-23Z" fill={shell}/>
         <path d="M-23 1H23L29 6H-23Z" fill={body}/>
         <path d="M-15 -7h9v5h-9zm12 0h9v5h-9zm13 0h7l4 5H10z" fill="#274878"/>
         <path d="M-21 0H20" stroke={trim} strokeWidth="1.7"/>
         <circle cx="-15" cy="8" r="3" fill="#68758e"/><circle cx="14" cy="8" r="3" fill="#68758e"/>
         <path d="M22 2h3" stroke="#ffe66f" strokeWidth="2.6"/>
-        </>}
       </g>
     </g>
     <Front m={m} open={open}/>
-    {m.modern && phase==='question' && <Opponent m={m} pos={pos} id={opponent}/>}
-    {m.modern && isGoal(state) && <g transform={at(m.stop(pos))}>
-      <circle cx="21" cy="-27" r="12" fill="#152b44" stroke="#ffe291" strokeWidth="1.8"/>
-      <text x="21" y="-22" fontSize="14" fill="#fff">🏁</text>
-    </g>}
+    <RailPlates version={state.v} plates={plates} marks={diceMarks}/>
     {phase==='branch' && ([['reward',1,'★','#ffe291'],['thrill',-1,'◆','#e0b0ff']] as const).map(([lane,d,flag,ink]) =>
       <g key={lane} data-rail-flag={lane} transform={at(m.stop(forkAt(state.v)+1.65,d))}>
         <circle r="11" fill="#182f48" stroke={ink} strokeWidth="2"/>
         <text fontSize="12" y=".5" dominantBaseline="central" fill={ink}>{flag}</text>
       </g>)}
-    {diceMarks?.length ? <DiceSteps m={m} marks={diceMarks}/> : null}
     {!m.modern && pos === 15 && phase === 'idle' && <g transform={at(m.xy(15))}>
       <circle r="13" fill="#ffdc4d" opacity=".48"/><circle r="7" fill="#fff5b8"/>
     </g>}

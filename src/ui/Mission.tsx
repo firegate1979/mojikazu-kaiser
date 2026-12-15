@@ -1,3 +1,4 @@
+import { MissionOperand3D } from '../three/MissionOperand3D';
 import { useEffect, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { answerEnergy } from '../learning/fullCharge';
@@ -232,7 +233,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
           <strong>{q.support || visual || !voiceAllowed || hint || answer ? q.value : '?'}</strong>
         </div>}
         {q.kind === 'word' && <div className="word-display" aria-label={q.value}>
-          <div className="word-icon">{q.icon}</div>
+          <div className="word-icon">{q.value==='かいざー'?<MissionOperand3D model="pilot"/>:q.icon}</div>
           <div className={`rail ${answer ? 'depart' : ''}`}>
             {[...q.value].map((char, i) => <span className={i < progress ? 'car linked' : i === progress && !answer ? 'car next' : 'car'} key={i}>
               {i < progress ? char : i === progress ? '？' : '·'}</span>)}

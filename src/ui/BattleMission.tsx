@@ -6,7 +6,8 @@ import { sound } from '../audio/sound';
 import { lines } from '../audio/lines';
 import { attackDuration, missionMoves, attackFor, isCannon, autoFireDelay, beamDuration, chargeDuration,
   specialName } from '../anim/moves';
-import { View, HomeRobo3D } from '../three/View';
+import { MissionActors } from '../three/MissionOperand3D';
+import { MissionPair, SplitMission } from '../three/MissionPair';
 import { RailBattle } from '../three/RailStage3D';
 import { FxCanvas, type Effect } from '../fx/FxCanvas';
 import type { Robot } from '../game/parts';
@@ -46,7 +47,7 @@ type Props = {
   slotId?:BoardSlotId; ordinal?:number; mazeProgress?:MazeProgress; onMazeProgress?:(p:MazeProgress)=>void;
   turntableAngle?:BoardAngle; onTurntableAngle?:(v:BoardAngle)=>void;
   segmentLength?: 1 | 2; awakenedBoss?: boolean; question: Question; index: number; variant: number;
-  robot: Robot; stars: number; reduced: boolean; voiceAllowed: boolean;
+  robot: Robot; stars: number; weaponLevel?:number; reduced: boolean; voiceAllowed: boolean;
   onSolve: (first: boolean, energy: 1 | 2 | 4, slips?: number, eligible?: boolean) => void;
   cognitiveAssisted?: boolean; onCognitiveAssist?: () => void;
   cognitiveUnassessed?: boolean; onCognitivePractice?: () => void; onCognitiveMiss?:()=>void;
@@ -54,7 +55,7 @@ type Props = {
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
-export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice, onCognitiveMiss, slotId, ordinal, mazeProgress, onMazeProgress, turntableAngle, onTurntableAngle, spatialInput, onSpatialProgress, shareInput, onShareProgress, gridMapInput, onGridMapProgress, storyInput, onStoryProgress, tier2Input, onTier2Progress, lessonKey, wrapLesson }: Props) {
+export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, weaponLevel=1, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice, onCognitiveMiss, slotId, ordinal, mazeProgress, onMazeProgress, turntableAngle, onTurntableAngle, spatialInput, onSpatialProgress, shareInput, onShareProgress, gridMapInput, onGridMapProgress, storyInput, onStoryProgress, tier2Input, onTier2Progress, lessonKey, wrapLesson }: Props) {
   const move = missionMoves[index];
   const awakened = awakenedSet(robot);
   const total = segmentLength ?? (isBoss(variant) ? 5 : 4);
@@ -69,6 +70,9 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
   const powerRef = useRef(0);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const rail = useContext(RailBattle);
+  const header = useRef<HTMLDivElement>(null);
+  const duel = {arena,robot,stars,weaponLevel,reduced,
+    battle:{phase,move,variant,miss,barriers,total,power,awakenedBoss}};
   useLayoutEffect(() => {
     if (!rail) return;
     rail.current = {phase, move, variant, miss, barriers, total, power, awakenedBoss};
@@ -200,19 +204,17 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
           onFirstAssist={onCognitiveAssist ?? (() => {})} onSolve={first=>attack(first, first ? 2 : 1, undefined,true)}
           onPracticeComplete={()=>attack(false,1,undefined,false)}/>
       : isBrain(question)
-      ? <BrainMission key={lessonKey??index} question={question} onSolve={attack} onMiss={guard} reduced={reduced}
+      ? <BrainMission key={lessonKey??index} question={question} voiceAllowed={voiceAllowed} onSolve={attack} onMiss={guard} reduced={reduced}
           mazeProgress={mazeProgress} onMazeProgress={onMazeProgress}/>
       : <Mission key={lessonKey??index} question={question} onSolve={attack} onMiss={guard} onLoadMiss={guard}
         voiceAllowed={voiceAllowed} reduced={reduced}/>;
   const special = phase === 'ready' || phase === 'charge' || phase === 'beam';
-  return <div className="battle-mission" data-question-slot={slotId} data-question-ordinal={ordinal}
+  return <MissionActors.Provider value={{robot,stars,weaponLevel,variant}}>
+  <SplitMission.Provider value={!special&&isSpatial(question)?{...duel,header}:null}>
+  <div className="battle-mission" data-mission-kind={question.kind} data-question-slot={slotId} data-question-ordinal={ordinal}
     data-requested-level={isBrain(question)?question.requestedLevel:undefined}>
     <div className="battle-hud" data-boss={total === 5 || undefined} data-phase={phase} data-weapon={robot.weapon}>
-      {!rail && <div className="battle-robot" data-move={move}>
-        <View>
-          <HomeRobo3D arena={arena} robot={robot} stars={stars} pose={0} reduced={reduced} battle={{phase, move, variant, miss, barriers, total, power, awakenedBoss}}/>
-        </View>
-      </div>}
+      {!rail && <MissionPair duel={duel}/>}
       <div className="battle-center">
         <div className="battle-barriers" role="img" aria-label={`バリア のこり ${barriers}まい`}>
           {Array.from({ length: total }, (_, i) => <i key={i} data-broken={i >= barriers || undefined}/>)}
@@ -237,5 +239,5 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
         {phase === 'beam' ? '🌈 ビーム！' : wrapLesson ? '🌈 ビームを うつ' : '👆 れんだ！！'}
       </Tap>
     </section> : (wrapLesson?wrapLesson(lesson):lesson)}
-  </div>;
+  </div></SplitMission.Provider></MissionActors.Provider>;
 }

@@ -124,6 +124,9 @@ type BoardRewardResult = { fullMovie: boolean; drops: CapsuleDrop[]; ownedBefore
 export type SugorokuReward = BoardRewardResult & {
   v: 1; theme: number; atDistance: number; tripDistance: number;
   phase: 'theater' | 'pilot' | 'capsule' | 'patrol-rewards'; capsuleIndex: number;
+  // Informational only: prevent a replay when returning from the ticket
+  // picker, or re-opening a receipt after using one of several tickets.
+  receipt?:'seen'|'used';
   qualityTier?: 0|1|2; stampBonus?:boolean; boost?:PatrolBoost; wantedBossId?:BossId|0;
 };
 export const saveKey = 'mojikazu-kaiser:4';
@@ -758,7 +761,9 @@ function readSugorokuReward(value: unknown): SugorokuReward | undefined {
     phase:r.phase, capsuleIndex:modern?0:Math.min(drops.length-1,nonnegativeInt(r.capsuleIndex)), fullMovie:r.fullMovie === true, drops,
     ownedBefore:Array.isArray(r.ownedBefore) ? r.ownedBefore.filter(key => validParts.has(key)) : [],
     card:typeof r.card === 'string' && cards.some(c => c[1] === r.card) ? r.card : null,
-    ...(modern?{qualityTier:r.qualityTier,...(r.stampBonus===true?{stampBonus:true}:{}),...(boost?{boost}:{}),
+    ...(modern?{qualityTier:r.qualityTier,
+      ...(r.receipt==='used'||(r.phase==='patrol-rewards'&&r.receipt==='seen')?{receipt:r.receipt}:{}),
+      ...(r.stampBonus===true?{stampBonus:true}:{}),...(boost?{boost}:{}),
       ...(r.wantedBossId===0||r.wantedBossId===1||r.wantedBossId===2||r.wantedBossId===3?{wantedBossId:r.wantedBossId}:{})}:{}) };
 }
 export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=save.sound&&save.voice, version:2|3=3,spatialEnabled:boolean|BoardSpatialVersion=6): SugorokuRun {

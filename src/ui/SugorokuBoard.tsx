@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { battleStats } from '../game/progressionV91';
 import { sound } from '../audio/sound';
 import { equippedStars, type Save } from '../game/save';
 import {
@@ -48,7 +49,7 @@ function readNext({read,face}:RollShow, reduced:boolean, narrated:boolean) {
 }
 
 // Wait for a real presentation opportunity, not just for React to have
-// inserted a projected ring. The watchdog keeps a suspended tab resumable.
+// updated the reached plate. The watchdog keeps a suspended tab resumable.
 function afterRailPaint(work: (timedOut:boolean) => void, ready: () => boolean = () => true) {
   if (document.hidden || typeof requestAnimationFrame !== 'function') {
     work(false);
@@ -102,8 +103,8 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
   const spec = railScenes[line];
   const [renderer, setRenderer] = useState<{line:number;mode:RailStageMode} | undefined>(undefined);
   const railMode = spatialActive ? 'fallback' : renderer?.line===line ? renderer.mode : 'loading';
-  // The spatial puzzle temporarily owns the shared WebGL surface. Its rail
-  // background is the same logical board in SVG until the puzzle is closed.
+  // Spatial uses the rail header rectangle for its second viewport. The rail
+  // renderer is released before the puzzle takes over the same canvas.
   useLayoutEffect(()=>{
     if(spatialActive) setRenderer(undefined);
   },[spatialActive]);
@@ -152,8 +153,8 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
   const legSteps = Math.max(0, ...marks.filter(m => m.kind === 'die').map(m => m.count));
   const read = prelude?.read ?? 'moving';
   const stage = prelude ? (read==='rolling' ? 'rolling' : 'counting') : 'moving';
-  // At most one reached ring; keep upcoming rings in the same order as the
-  // fixed strip. Neither the marks nor a numeral pre-empt reading the face.
+  // Only the accent on the existing plate changes. The dock counts the roll;
+  // plate numbers are permanent distances, never the pip count.
   const visibleMarks = prelude
     ? modern ? (read==='number' ? marks : []) : marks.filter(m => m.count<=pips)
     : marks.filter(m=>!modern || !m.reached || (!landed && m.pos===pos))
@@ -310,21 +311,18 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
     </nav>}
     {!railQuestion && meter}
     <div className="sg-map" ref={map}>
-      {!spatialActive && railMode!=='fallback' && <RailStage3D key={line} spec={spec} state={state} robot={save.robot} stars={equippedStars(save)}
+      {!spatialActive && railMode!=='fallback' && <RailStage3D key={line} spec={spec} wide={wide} state={state} robot={save.robot} stars={equippedStars(save)} weaponLevel={battleStats(save).weaponLv}
         duration={duration} reduced={reduced} paused={!!prelude} landed={landed} marks={visibleMarks}
-        battle={railBattle} onMode={mode=>setRenderer({line,mode})} onOrder={setRailOrder} rollDisplay={showDie ? prelude ? 'prelude' : modern ? null : 'moving' : null}/>}
-      {railMode!=='3d' && <div className="sg-diorama-fallback" data-rail-stage={railMode}>
+        battle={railBattle} onMode={mode=>setRenderer({line,mode})} onOrder={setRailOrder}/>}
+      {!railQuestion && railMode!=='3d' && <div className="sg-diorama-fallback" data-rail-stage={railMode}>
         <RailDiorama state={state} opponent={opponent} theme={line} color={save.robot.color} duration={duration} reduced={reduced}
           pauseTrain={!!prelude} landed={landed} diceMarks={visibleMarks} forkAxis={wide ? 'y' : 'x'}/>
-      </div>}
-      {railMode==='3d' && phase==='idle' && pos===0 && <div className="sg-rail-plate">
-        <span>{spec.title}</span><small>{spec.startLabel} → {spec.endLabel}</small>
       </div>}
       {(!modern || prelude) && die}
     </div>
     {railQuestion ? <section className="sg-question sg-rail-question">
       {meter}
-      <RailBattle.Provider value={railBattle}>{children}</RailBattle.Provider>
+      <RailBattle.Provider value={railMode==='fallback'?null:railBattle}>{children}</RailBattle.Provider>
     </section> : <div className="sg-controls">
       {modern && <span className="sg-dice-status" role="status" aria-atomic="true">
         {numbered ? `${roll} が でた` : ''}

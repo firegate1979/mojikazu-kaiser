@@ -5,7 +5,7 @@ import { disposeTree } from '../geometry';
 import { oceanCamera, overlaps, type MarkerBox, type ScreenPoint } from '../RailOceanCamera';
 import { railScenes } from './index';
 import { boardRail, cutaway, stationIcon } from './RailMap';
-import { fitFlag, fitRing, frameRail } from './RailView';
+import { fitFlag, frameRail } from './RailView';
 
 const lanes = ['reward','thrill'] as const;
 const up=new Vector3(0,1,0);
@@ -84,46 +84,6 @@ for(const scene of railScenes) {
     } finally { for(const g of [scenery,roof,track]) disposeTree(g); }
   },30000);
 }
-
-// Count the actual six projected badges under the reserved die overlay,
-// including on a short phone where the preferred normals can all be blocked.
-test('5景×8寸法：全出発位置と分岐選択に対して6歩の数字をダイスからよける',()=>{
-  let count=0;
-  for(const scene of railScenes) for(const [w,h,wide] of layouts) {
-    const r=boardRail(scene,2), view=oceanCamera();
-    const project=(point:Vector3):ScreenPoint=>{
-      const q=point.clone().project(view.camera);
-      return [(q.x*.5+.5)*w,(.5-q.y*.5)*h];
-    };
-    for(let start=0;start<32;start++) for(const lane of start>=8 && start<=16 ? lanes : ['reward'] as const) {
-      const pos=r.point(start,lane), top=pos.clone().addScaledVector(up,1.4);
-      const points=[pos,top,r.point(Math.max(0,start-.85),lane),...r.landmarks(start)];
-      for(let n=start;n<=start+6;n+=.5) points.push(r.point(n,lane));
-      frameRail(view,points,w,h,wide,true,0,1,false);
-      const [cx,cy]=project(pos), [,ty]=project(top);
-      const edge=Math.max(38,Math.min(w*.2,h*.22,108));
-      const boxes:MarkerBox[]=[
-        [w-10-edge*1.5,0,w,12+edge*1.52],[w-116,edge*1.48,w,edge*1.48+46],
-        [cx-13,ty-8,cx+13,cy+9],
-      ];
-      for(let n=Math.max(0,start-1);n<=start+6;n++) {
-        const [x,y]=project(r.point(n,lane)), a=n>start ? 8 : 4;
-        boxes.push([x-a,y-a,x+a,y+a]);
-      }
-      for(let n=start+1;n<=start+6;n++) {
-        const p=r.point(n,lane), xy=project(p), [x,y]=xy;
-        const [u,v]=project(p.add(r.tangent(n,lane)));
-        const f=(n%2 ? 1 : -1)/Math.hypot(u-x,v-y);
-        const badge=fitRing(xy,[(y-v)*f,(u-x)*f],w,h,boxes);
-        if(!badge || x<9 || y<9 || x>w-9 || y>h-9 ||
-          boxes.slice(0,-1).some(b=>overlaps(b,boxes.at(-1)!)))
-          throw Error(`${scene.title} ${w}×${h} ${lane} #${start}→${n}`);
-        count++;
-      }
-    }
-  }
-  expect(count).toBe(9840);
-},30000);
 
 test('8〜13のどこで選んでも両路線の旗を見せ、縦の左右・横の上下を逆転させない',()=>{
   let count=0;

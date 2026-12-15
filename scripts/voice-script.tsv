@@ -751,6 +751,7 @@ d400531b6fde	ja-JP-NanamiNeural	つぎは「み」だよ！	次は、「ミ」�
 69041df18bbf	ja-JP-NanamiNeural	つばさ	翼
 85c7a8e7549a	ja-JP-NanamiNeural	つばさの「つ」は どれかな？	翼の「ツ」は、どれかな？
 582159b3fe8c	ja-JP-NanamiNeural	つばさガードだ！	つばさガードだ！
+985ab9b73e21	ja-JP-NanamiNeural	つみきを ゆびで はこんで、みほんと おなじ はしを つくろう！	積み木を指で運んで、見本と同じ橋を作ろう！
 c8efb6a8b6c3	ja-JP-NanamiNeural	づ、そうび！	「ヅ」、装備！
 66ad99014b6b	ja-JP-NanamiNeural	づの「づ」は どれかな？	「ヅ」は、どれかな？
 d19f40ed2261	ja-JP-NanamiNeural	て、そうび！	「テ」、装備！
@@ -768,6 +769,7 @@ d92e060a9ab8	ja-JP-NanamiNeural	とりの「と」は どれかな？	鳥の「�
 fec5c81942ae	ja-JP-NanamiNeural	ど、そうび！	「ド」、装備！
 80e7dbce1ea9	ja-JP-NanamiNeural	どっちが おおいかな？	どっちが多いかな？
 adc252801b3d	ja-JP-NanamiNeural	どっちの せんろへ いく？	どっちの線路へ行く？
+f64f9a5015e0	ja-JP-NanamiNeural	どっちの でんしゃ？	どっちの電車？
 1627908d4114	ja-JP-NanamiNeural	どの えきに いったかな？	どの駅に行ったかな？
 6d0020ad20eb	ja-JP-NanamiNeural	どの かたむきに なる？	どの傾きになる？
 fcbceae54a4c	ja-JP-NanamiNeural	どれに する？	どれにする？
@@ -834,6 +836,7 @@ d65b61751193	ja-JP-NanamiNeural	ぱんを つもう！	パンを積もう！
 a955f4d69ab2	ja-JP-NanamiNeural	ひかった ところを おしてね！	光ったところを、押してね！
 1152d12be6d2	ja-JP-NanamiNeural	ひかっている ものを タッチ！	光っているものを、タッチ！
 dd758c856022	ja-JP-NanamiNeural	ひかり	ひかり
+d40a90c473f3	ja-JP-NanamiNeural	ひかりよ！	光よ！
 fa62417f401b	ja-JP-NanamiNeural	ひかりスター。	ひかりスター。
 b1a5ce8ae80d	ja-JP-NanamiNeural	ひかる わっかの ほうへ すすもう！	光る輪っかのほうへ、進もう！
 b06fe223bc9b	ja-JP-NanamiNeural	ひかる わっかを タップしてね！	光る輪っかを、タップしてね！
@@ -944,6 +947,7 @@ a12f8a632f19	ja-JP-NanamiNeural	ほしから みぎ、した、みぎ、どこ�
 c88eb1b9169a	ja-JP-NanamiNeural	ほしから みぎ、みぎ、した、どこに つく？	星から、みぎ、みぎ、した、どこに着く？
 11423e6ae45d	ja-JP-NanamiNeural	ほしから みぎ、みぎ、どこに つく？	星から、みぎ、みぎ、どこに着く？
 dd123bcacdb3	ja-JP-NanamiNeural	ほしが いちばんめだよ！	星が、いちばんめだよ！
+5bcb8d97541c	ja-JP-NanamiNeural	ほしが そろったよ！	星が、そろったよ！
 10c3bca5fab0	ja-JP-NanamiNeural	ほしぞらキングだ！	星空キングだ！
 402a11bdf105	ja-JP-NanamiNeural	ほしの えきに いきました。	星の駅に行きました。
 43636edefc1b	ja-JP-NanamiNeural	ほしの すぐ そばだよ！	星のすぐそばだよ！
@@ -972,10 +976,12 @@ e60c6b356e13	ja-JP-NanamiNeural	まどの「ま」は どれかな？	窓の「�
 d135adf3e34a	ja-JP-NanamiNeural	まもる！	まもる！
 6fd11bba2918	ja-JP-NanamiNeural	まる はんぶん ふたつで どれに なる？	半分の丸ふたつで、どれになる？
 c36430ad5c51	ja-JP-NanamiNeural	まわしたら ぴったり！	回したら、ぴったり！
+9fc8909b3ecc	ja-JP-NanamiNeural	まわして あわせよう！	回して合わせよう！
 a8641ba27e67	ja-JP-NanamiNeural	み、そうび！	「ミ」、装備！
 38e7032d9728	ja-JP-NanamiNeural	みぎの カメラには どう うつる？	右のカメラにはどう映る？
 62ec2dd4bffc	ja-JP-NanamiNeural	みずの「み」は どれかな？	水の「ミ」は、どれかな？
 dc815790fb65	ja-JP-NanamiNeural	みほんと おなじ はしを つくろう！	見本と同じ橋をつくろう！
+bb98db61ffb9	ja-JP-NanamiNeural	みほんと おなじに まわそう！	見本と同じに回そう！
 6e731f82aa78	ja-JP-NanamiNeural	みんなで しゅっぱつ！	みんなで出発！
 ad29914b8934	ja-JP-NanamiNeural	む、そうび！	「ム」、装備！
 6d621b89a9dd	ja-JP-NanamiNeural	むしの「む」は どれかな？	虫の「ム」は、どれかな？
@@ -1112,6 +1118,7 @@ c0ed7def6478	ja-JP-NanamiNeural	エンジェルウイング、そうび！	エ�
 a0280c659a35	ja-JP-KeitaNeural	オリオンざ かんせい！	オリオン座、完成！
 78c63a8bf11e	ja-JP-NanamiNeural	カイザー、へんけい！	カイザー、変形！
 91aea0ebd3da	ja-JP-KeitaNeural	カイザーきち かんせい！	カイザー基地、完成！
+19c0392abeb1	ja-JP-NanamiNeural	カイザーに とどけ！	カイザーに届け！
 dc92783690a5	ja-JP-KeitaNeural	カイザーねこ かんせい！	カイザー猫、完成！
 2c98dc55ce3e	ja-JP-NanamiNeural	カイザーの すぐ よこだよ！	カイザーの、すぐ横だよ！
 5bcb033c4897	ja-JP-NanamiNeural	カイザーの となりは どれ？	カイザーの、となりは、どれ？
@@ -1137,6 +1144,7 @@ e58e2b502990	ja-JP-KeitaNeural	ガシャン！	ガシャン！
 e4c0f70cd1fb	ja-JP-KeitaNeural	ガシャーン！	ガシャーン！
 8874703758ab	ja-JP-NanamiNeural	ガタゴト岩竜。	ガタゴトがんりゅう。
 48dec9d633ac	ja-JP-NanamiNeural	ガタゴト岩竜！	ガタゴトがんりゅう！
+e1181d050dc0	ja-JP-NanamiNeural	ガチャを まわそう！	ガチャを回そう！
 0890e3011a26	ja-JP-KeitaNeural	ガチャン！	ガチャン！
 f1d0eee492ea	ja-JP-KeitaNeural	ガッタイ・ゲート つうか！	ガッタイ・ゲート、通過！
 c01c96316a3f	ja-JP-NanamiNeural	キラゴン。	キラゴン。
@@ -1364,6 +1372,7 @@ a0c1bae20f29	ja-JP-NanamiNeural	レジェンドオーロラ！	レジェンド�
 d04f876e4a15	ja-JP-NanamiNeural	レールキャノン！	レールキャノン！
 066099f3dea1	ja-JP-KeitaNeural	ロケット かんせい！	ロケット、完成！
 3b1700eb0ac7	ja-JP-NanamiNeural	ロケットで しゅつどう！	ロケットで、出動！
+46ac07875eec	ja-JP-NanamiNeural	ロボが つよく なったよ！	ロボが強くなったよ！
 c69b4c5e7ccc	ja-JP-NanamiNeural	ロボきちで ミッションを あんないするよ。	ロボ基地で、ミッションを案内するよ。
 055c366af681	ja-JP-KeitaNeural	ロボヘッド かんせい！	ロボヘッド、完成！
 8541eb40d339	ja-JP-NanamiNeural	ワッカロン。	ワッカロン。

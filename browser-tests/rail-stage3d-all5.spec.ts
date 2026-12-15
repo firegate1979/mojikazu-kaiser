@@ -27,7 +27,7 @@ test('全5景を切り替えても共有コンテキストは一つ、旧景の�
   },{key:saveKey,initial});
   await page.goto('/');
   await page.getByRole('button',{name:/はっしん！/}).press('Enter');
-  const home=page.locator('.home-screen '+canvas);
+  const home=page.locator('.home-screen canvas.home-3d');
   await expect(home).toHaveAttribute('data-renderer',/^(webgl|bloom|cpu)$/,{timeout:20000});
   const gl=await home.getAttribute('data-renderer')!=='cpu';
   const original=gl ? await home.evaluateHandle(el=>el) : undefined;

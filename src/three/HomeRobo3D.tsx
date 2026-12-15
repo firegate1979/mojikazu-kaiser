@@ -8,7 +8,7 @@ import { encounter, type Battle } from './Encounter';
 import { combat } from './Combat';
 import { trail } from './Effects';
 import { V } from './geometry';
-import { mount, useSurface } from './Stage3D';
+import { mount, useSurface, type Stage } from './Stage3D';
 import { Robot3D, P } from './Robot3D';
 import { frameHero, hero, showcase } from './Hero';
 
@@ -20,9 +20,20 @@ export default function HomeRobo3D({ arena, robot, stars, weaponLevel = 1, pose,
   useLayoutEffect(() => { hud.current = battle; }, [battle]);
   const signal = useRef(pose);
   useLayoutEffect(() => { signal.current = pose; }, [pose]);
-  useLayoutEffect(() => mount(canvas.current!, recovery, ({ scene, camera, key }) => {
-    const screen = canvas.current!;
-    const stage = arena && buildStage(arena, scene, 'lite', reduced);
+  useLayoutEffect(() => mount(canvas.current!, recovery, roboFrame(canvas.current!,
+    {arena,robot,stars,weaponLevel,pose,focus,reduced,battle},hud,signal), battle ? 'duel' : 'home', reduced, arena),
+    [arena, id, stars, weaponLevel, recovery, reduced, focus, battle?.variant]);
+  return <div ref={host} style={{display:"contents"}}/>;
+}
+
+/** Used by both a full HUD and the upper viewport of a spatial question.
+ * The refs change attack poses without rebuilding the rigs or the arena. */
+export function roboFrame(screen:HTMLCanvasElement,
+  { arena, robot, stars, weaponLevel = 1, focus, reduced, battle }:Props,
+  hud:{current:Battle|undefined},signal={current:0}, split=false) {
+  return ({ scene, camera, key }:Stage) => {
+    if (battle) screen.dataset.missionPair = split ? 'split' : 'battle';
+    const stage = arena && !battle ? buildStage(arena, scene, 'lite', reduced) : undefined;
     const rig = Robot3D(robot, stars, weaponLevel);
     screen.dataset.weaponLevel = String(rig.loadout.weaponLevel);
     const pad = new Mesh(new RingGeometry(1.27, 1.32, 48), new MeshBasicMaterial({color: arena ? places[arena][4] : '#52caff'}));
@@ -40,7 +51,7 @@ export default function HomeRobo3D({ arena, robot, stars, weaponLevel = 1, pose,
     let phase = '';
     const salute = hero(robot.weapon);
     let last = 0, start = -10;
-    return (time, dt) => {
+    return (time:number, dt:number) => {
       if (hud.current && enemy) {
         const current = hud.current;
         if (current.phase !== phase) {
@@ -55,14 +66,16 @@ export default function HomeRobo3D({ arena, robot, stars, weaponLevel = 1, pose,
         rig.J.weapon.visible = armed;
         rig.hover.rotation.set(strike?.pitch ?? 0, strike?.yaw ?? 0, strike?.roll ?? 0);
         // Place both actors in the same perspective view, beside the centre HUD.
-        const halfHeight = Math.max(2.55, 5.8 / camera.aspect);
-        const offset = halfHeight * camera.aspect * .61;
+        // Allow room for the V crest, flared wings and the attack lift,
+        // but use the full strip when both actors are at rest.
+        const halfHeight = Math.max(2.12, 5.5 / camera.aspect);
+        const offset = halfHeight * camera.aspect * .60;
         const distance = Math.max(15, offset * 3);
         camera.fov = 2 * Math.atan(halfHeight / distance) * 180 / Math.PI;
         const alt = stage?.altitude(time) ?? 0;
         pad.position.set(offset, (stage?.floorY ?? 0) + .03, 0);
         target.y = 1.92 + alt;
-        rig.root.rotation.y = .93;
+        rig.root.rotation.y = .74;
         rig.root.position.set(offset - .85 * (strike?.advance ?? 0), alt + .21 * (strike?.height ?? 0), 0);
         const guarding = enemy(current, time, dt, time-start, offset, camera.fov, alt);
         stage?.update(time,dt,screen.height,camera.fov,rig.root.position,V(-offset,alt,0));
@@ -110,6 +123,5 @@ export default function HomeRobo3D({ arena, robot, stars, weaponLevel = 1, pose,
       const state = posing ? 'salute' : 'idle';
       if (screen.dataset.pose !== state) screen.dataset.pose = state;
     };
-  }, 'home', reduced, arena), [arena, id, stars, weaponLevel, recovery, reduced, focus, battle?.variant]);
-  return <div ref={host} style={{display:"contents"}}/>;
+  };
 }

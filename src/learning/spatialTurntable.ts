@@ -154,3 +154,25 @@ export function makeTurntableQuestion(level:SpatialLevel,seed:number):TurntableQ
   return {kind:'turntable',level,id:'turntable:'+level+':'+i+':'+(seed>>>0).toString(36),
     house,quarters,choices,answer:choices.indexOf(right)};
 }
+
+// A/B are bay numbers, NOT right/wrong labels. Only the logical pose is
+// saved. Alternatives are built again from the question seed, never from
+// untrusted saved stacks or a positional answer copied from v8.
+export type RotorPose = { angle:0|90|180|270; bay:0|1; moved:boolean };
+export function readRotorPose(q:TurntableQuestion, value:unknown):RotorPose|undefined {
+  if(!value || typeof value!=='object') return;
+  const {angle,bay,moved}=value as Partial<RotorPose>;
+  if((angle!==0 && angle!==90 && angle!==180 && angle!==270) ||
+     (bay!==0 && (bay!==1 || q.level<3)) || typeof moved!=='boolean') return;
+  return {angle,bay,moved};
+}
+export function rotorHouse(q:TurntableQuestion,bay:0|1) {
+  const seed=Number.parseInt(q.id.split(':').at(-1)!,36);
+  return q.level>=3 && ((seed & 1)^bay) ? mirrorTurntable(q.house) : q.house;
+}
+export function rotorFits(q:TurntableQuestion,pose:RotorPose) {
+  const p=readRotorPose(q,pose);
+  if(!p?.moved) return false;
+  const placed=rotateTurntable(rotorHouse(q,p.bay),p.angle/90);
+  return physicalKey(placed)===physicalKey(rotateTurntable(q.house,q.quarters));
+}

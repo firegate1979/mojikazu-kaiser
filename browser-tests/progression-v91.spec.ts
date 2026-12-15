@@ -92,8 +92,11 @@ async function endBattle(page: Page, tier: number) {
   await end.tap();
   await expect(tray(page)).toHaveAttribute('data-tier',String(tier));
   const base=tray(page).locator('[data-patrol-base]');
-  await expect(base).toContainText('+4');
-  await expect(base).toContainText('スタンプ');
+  await expect(base).toBeVisible();
+  await expect(base.locator('[data-energy=chest]')).toHaveCount(1);
+  await expect(base.locator('[data-energy=weapon]')).toHaveCount(1+tier);
+  await expect(tray(page).locator('[data-stamp-lit]')).toHaveCount(3);
+  await expect(tray(page)).not.toContainText(/XP|コア|チャージ|[0-9]/);
   await expect(tray(page).locator('[data-hirameki-tier]')).toHaveCount(tier>0?1:0);
   await expect(screen(page,'capsule')).toHaveCount(0);
   await kanaOnly(tray(page));
@@ -151,7 +154,7 @@ test('v9.1 通常は3巡、保留した初回券を格納庫から選んで3Dで
   const ao=atGoal(previousPatrol(previousPatrol(empty('ao'))));
   expect(progression(ao)).toMatchObject({patrols:2,stamps:2,vouchers:0});
   const errors=await prepare(page,ao,browserName==='webkit',empty('riku'));
-  await expect(home(page).locator('.version')).toHaveText('3D v9.2');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.3');
   const pilot=await finish(page);
   await expect(pilot).toHaveAttribute('data-charge','0');
   await endBattle(page,0);
@@ -281,7 +284,7 @@ test('v9.1 整備の3本の矢印、実コア消費と発光、AP7で74を倒し
   for(const stat of ['ap','shield','charge'] as const){
     const item=hangar(page).locator('[data-hangar-meters] [data-meter='+stat+']');
     await expect(item).toBeInViewport({ratio:.98});
-    await expect(item).toContainText('→');
+    await expect(item).toContainText(/[→↗↘]/);
     await expect(item).toHaveAttribute('data-before',String(before[stat]));
     await expect(item).toHaveAttribute('data-after',String(after[stat]));
   }
@@ -297,7 +300,7 @@ test('v9.1 整備の3本の矢印、実コア消費と発光、AP7で74を倒し
     expect(renderer).not.toMatch(/SwiftShader|WARP|Basic Render/i);
   }
   await hangar(page).locator('.category-grid .tap',{hasText:'ぶき'}).tap();
-  await expect(hangar(page).locator('.part-grid .tap').first()).toContainText('Lv2');
+  await expect(hangar(page).locator('.part-grid .tap').first()).toContainText('★★');
   await kanaOnly(hangar(page));
   await capture(page,'hangar-weapon-upgrade');
   await hangar(page).locator('[data-wanted-notice] .tap').tap();
@@ -346,7 +349,7 @@ test('v9.1 古い★とゲージの引き継ぎは一度だけ。残っていた
     await returnToHome(page);
     await openHangar(page);
     await hangar(page).locator('[data-workshop-open]').tap();
-    await expect(page.locator('[data-workshop-weapon]')).toContainText('Lv3');
+    await expect(page.locator('[data-workshop-weapon]')).toContainText('★★★');
     const s=await saved(page);
     expect(s.progressionV91).toMatchObject({xp:0,cores:1,patrols:0,vouchers:0,weaponLevels:{'weapon:0':3}});
     expect(s.sugorokuReward).toBeUndefined();

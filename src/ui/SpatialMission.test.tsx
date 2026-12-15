@@ -204,3 +204,57 @@ describe('えきの カメラ', () => {
     expect(calls.onSolve).toHaveBeenCalledExactlyOnceWith(true,4,0);
   });
 });
+
+describe('v9.3 bridge direct manipulation',()=>{
+  it('keeps drops transactional across touch cancellation, occupied bases and compatibility clicks',()=>{
+    const q=createBridgeQuestion(4,()=>0);
+    const callbacks=mount(q);
+    const rack=find('[data-block-color="'+q.palette[0]+'"]');
+    const grid=find('.bridge-slots');
+    vi.spyOn(grid,'getBoundingClientRect').mockReturnValue(new DOMRect(0,0,300,200));
+    const send=(target:HTMLElement,type:string,x:number,y:number)=>{
+      const evt=new MouseEvent(type,{bubbles:true,clientX:x,clientY:y,button:0,detail:1});
+      Object.defineProperty(evt,'pointerId',{value:1});
+      act(()=>{ target.dispatchEvent(evt); });
+    };
+    // The upper-left position on screen belongs to the back row, index 3.
+    expect(q.initial.stacks[3]).toEqual([]);
+    send(rack,'pointerdown',30,250);
+    send(rack,'pointermove',50,50);
+    expect(find(cell(3)).dataset.bridgeHover).toBe('true');
+    expect(document.querySelector('[data-bridge-ghost]')).toBeTruthy();
+    send(rack,'pointercancel',50,50);
+    expect(document.querySelector('[data-bridge-ghost]')).toBeNull();
+    expect(callbacks.onProgress).not.toHaveBeenCalled();
+    send(rack,'pointerdown',30,250);
+    send(rack,'pointermove',50,50);
+    send(rack,'pointerup',50,50);
+    send(rack,'click',50,50);
+    expect(rack.getAttribute('aria-pressed')).toBe('false');
+    expect(find(cell(3)).dataset.height).toBe('1');
+    const loose=find(cell(3));
+    send(loose,'pointerdown',50,50);send(loose,'pointermove',-60,50);
+    send(loose,'pointerup',-60,50);send(loose,'click',-60,50);
+    expect(callbacks.onProgress).toHaveBeenCalledTimes(1);
+    expect(find(cell(3)).dataset.height).toBe('1');
+    send(loose,'pointerdown',50,50);
+    send(loose,'pointermove',150,150);
+    send(loose,'pointerup',150,150);
+    send(loose,'click',150,150);
+    expect(callbacks.onProgress).toHaveBeenCalledTimes(2);
+    expect(find(cell(3)).dataset.height).toBe('0');
+    expect(find(cell(1)).dataset.height).toBe('2');
+    press(tool('undo'));
+    expect(find(cell(3)).dataset.height).toBe('1');
+    expect(find(cell(1)).dataset.height).toBe('1');
+    // A rapid tap after dragging can arrive without a compatibility click.
+    send(loose,'pointerdown',50,50);
+    send(loose,'pointerup',50,50);
+    expect(find(cell(3)).dataset.height).toBe('0');
+    send(loose,'click',50,50); // if delivered, must not replace the brick
+    expect(find(cell(3)).dataset.height).toBe('0');
+    expect(callbacks.onProgress.mock.lastCall![0].house).toEqual(q.initial);
+    expect(callbacks.onCommit).not.toHaveBeenCalled();
+    expect(callbacks.onAssist).not.toHaveBeenCalled();
+  });
+});

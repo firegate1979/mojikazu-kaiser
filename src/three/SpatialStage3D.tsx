@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as T from 'three';
 import type { Robot } from '../game/parts';
 import type { BlockColor, BlockHouse, SpatialPlane } from '../learning/spatial';
 import type { TurntableQuarter } from '../learning/spatialTurntable';
 import { mount, useSurface } from './Stage3D';
 import { View } from './View';
+import { roboFrame } from './HomeRobo3D';
+import { FallbackPair, SplitMission } from './MissionPair';
 import {
-  cargoLayerGap, spatialAim, spatialBoxes, spatialExtent, spatialFaceFactors, spatialMarkFaces, spatialMarkInk, spatialMarkShape,
+  cargoLayerGap, spatialAim, spatialBoxes, spatialExtent, spatialFaceFactors, bridgeMarkFaces, spatialMarkFaces, spatialMarkInk, spatialMarkShape,
   spatialPose, spatialRotorFaceFactors, spatialRotorMarkFaces, spatialTint, spatialTrain, spatialTrainX,
   spatialRadialSegments, spatialTubeFaceFactors, spatialTurntableYaw, spatialViewFor,
   type CargoVisibleCube, type SpatialBox, type SpatialKind, type SpatialView, type Vec,
@@ -23,6 +25,9 @@ export type SpatialArtProps = {
   reduced?: boolean;
   focusCell?: number;
   quarters?: TurntableQuarter;
+  /** Freehand clockwise yaw. Absent on legacy reveal-only samples. */
+  rotorDegrees?: number;
+  station?: BlockHouse;
   cargoVisible?: readonly CargoVisibleCube[];
   label?: string;
   className?: string;
@@ -42,8 +47,15 @@ const ease=(x:number)=>{const y=clamp(x); return y*y*(3-2*y);};
 const square=(x:number)=>Math.round(x*10000)/10000;
 function artProgress(frame:TimedFrame, now:number) {
   const duration=frame.kind==='cargo' ? cargoExplosion :
-    frame.kind==='turntable' ? 590+(frame.quarters??1)*165 : trainCrossing;
+    frame.kind==='turntable' ? frame.rotorDegrees!==undefined ? 390 : 590+(frame.quarters??1)*165 : trainCrossing;
   return frame.solved ? frame.reduced ? 1 : ease((now-(frame.solvedAt ?? now))/duration) : 0;
+}
+function rotorYaw(frame:SpatialArtProps,progress:number) {
+  if(frame.rotorDegrees===undefined) return spatialTurntableYaw(frame.quarters??1,progress);
+  // The submitted pose is already aligned. A small mechanical settle
+  // acknowledges it; never replay the solution from the starting pose.
+  const settle=frame.solved && !frame.reduced ? Math.sin(2*Math.PI*progress)*(1-progress)*8 : 0;
+  return -(frame.rotorDegrees+settle)*Math.PI/180;
 }
 function artDefaults(props:SpatialArtProps):ArtFrame {
   const kind=props.kind??'camera', solved=!!props.solved;
@@ -119,6 +131,7 @@ export function SpatialPresentation(props:SpatialPresentationProps) {
     data-spatial-view={frame.view} data-spatial-art-kind={frame.kind} data-spatial-inspect={frame.inspectPlane} data-spatial-solved={frame.solved||undefined}>
     {mode!=='3d' && <SpatialSvgFrame frame={frame} className="spatial-presentation-fallback"
       onSettled={mode==='fallback' ? svgReady : undefined}/>}
+    {mode==='fallback' && <FallbackPair/>}
     {mode!=='fallback' && <View><SpatialWebGL frame={frame} robot={props.robot} stars={props.stars}
       onMode={updateMode} onSettled={gpuReady}/></View>}
   </div>;
@@ -128,17 +141,24 @@ export function SpatialPresentation(props:SpatialPresentationProps) {
 export function SpatialSvg(props:SpatialArtProps) {
   const reduced=useMotionPreference(!!props.reduced);
   const frame=useTimedFrame(artDefaults({...props,reduced}));
-  return <SpatialSvgFrame frame={frame} className={props.className} label={props.label}/>;
+  return <>{props.className==='spatial-presentation-fallback' && <FallbackPair/>}
+    <SpatialSvgFrame frame={frame} className={props.className} label={props.label}/></>;
 }
 
 function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
   frame:TimedFrame; robot:Robot; stars:number; onMode:(mode:Mode)=>void; onSettled:()=>void;
 }) {
-  const {host,canvas,recovery}=useSurface('spatial-stage-canvas',robot,stars);
+  const {host,canvas,recovery,id}=useSurface('spatial-stage-canvas',robot,stars);
+  const duel=useContext(SplitMission);
+  const hud=useRef(duel?.battle);
+  useLayoutEffect(()=>{hud.current=duel?.battle;},[duel?.battle]);
   const live=useRef({frame,onMode,onSettled});
   useLayoutEffect(()=>{live.current={frame,onMode,onSettled};});
   useLayoutEffect(()=>{
     const surface=canvas.current!;
+    const art=host.current!;
+    const split=duel ? {art,header:()=>duel.header.current,
+      setup:roboFrame(surface,{...duel,pose:0},hud,undefined,true)} : undefined;
     const shot=new T.OrthographicCamera(-3,3,2,-2,.01,70);
     surface.dataset.spatialScene='';
     let pose=spatialPose(live.current.frame.view,live.current.frame.inspectPlane,live.current.frame.kind);
@@ -198,7 +218,7 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
             shape=new T.ShapeGeometry(new T.Shape(points));
             decalGeometry.set(item.mark,shape);
           }
-          for(const face of item.rotor?spatialRotorMarkFaces:spatialMarkFaces) {
+          for(const face of item.rotor?spatialRotorMarkFaces:item.frontMark?bridgeMarkFaces:spatialMarkFaces) {
             let mesh=decalPool[i];
             if(!mesh) {
               mesh=new T.Mesh(shape,decalInk);
@@ -216,6 +236,41 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
           }
         }
         for(;i<decalPool.length;i++) decalPool[i].visible=false;
+      }
+      // The carriages can have dozens of small window panes, rails and
+      // wheel hubs. Batch those by paint, not by face of each tiny box.
+      // Matrices change only when the load changes; a drag is one group yaw.
+      const trainTrim=new Map<string,T.InstancedMesh>();
+      const transform=new T.Matrix4();
+      function synchronizeTrim(boxes:readonly SpatialBox[]) {
+        const trim=new Map<string,SpatialBox[]>();
+        const rest=boxes.filter(item=>{
+          if(item.part!=='train'||!item.rotor) return true;
+          const group=trim.get(item.color)??[];
+          group.push(item);
+          trim.set(item.color,group);
+          return false;
+        });
+        for(const mesh of trainTrim.values()) mesh.visible=false;
+        for(const [color,items] of trim) {
+          let mesh=trainTrim.get(color);
+          if(!mesh || mesh.instanceMatrix.count<items.length) {
+            mesh?.removeFromParent();
+            mesh?.dispose();
+            mesh=new T.InstancedMesh(unit,palette(items[0]),items.length);
+            trainTrim.set(color,mesh);
+            rotor.add(mesh);
+          }
+          mesh.count=items.length;
+          for(const [i,part] of items.entries()) {
+            transform.makeScale(...part.size).setPosition(...part.at);
+            mesh.setMatrixAt(i,transform);
+          }
+          mesh.instanceMatrix.needsUpdate=true;
+          mesh.computeBoundingSphere();
+          mesh.visible=true;
+        }
+        return rest;
       }
       const terrainPool:T.Mesh[]=[];
       const trainPool:T.Mesh[]=[];
@@ -241,6 +296,7 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
         // may no longer be attached to pooled meshes, so dispose them here.
         if(revealFrame!==undefined) cancelAnimationFrame(revealFrame);
         root.removeFromParent();
+        for(const mesh of trainTrim.values()) mesh.dispose();
         unit.dispose();
         disc.dispose();
         wheel.dispose();
@@ -257,11 +313,12 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
         const cargoMask=f.kind==='cargo' && f.cargoVisible && !f.solved
           ? f.cargoVisible.map(c=>c.cell+'-'+c.layer).join(',') : '';
         const heights=f.house.stacks.map(s=>s.length).join(',');
-        const key=sizeKey+':'+revealed+':'+f.solved+':'+f.focusCell+':'+cargoMask+':'+f.house.stacks.map(s=>s.join(',')).join('/');
-        if(modelStamp!==key) {
+        const key=sizeKey+':'+(f.station?.stacks.map(s=>s.length).join(',')??'')+':'+revealed+':'+f.solved+':'+f.focusCell+':'+cargoMask+':'+f.house.stacks.map(s=>s.join(',')).join('/');
+        const changed=modelStamp!==key;
+        if(changed) {
           modelStamp=key;
-          const boxes=spatialBoxes(f.house,f.kind,f.view,f.solved,f.focusCell,f.cargoVisible);
-          synchronize(terrain,terrainPool,boxes);
+          const boxes=spatialBoxes(f.house,f.kind,f.view,f.solved,f.focusCell,f.cargoVisible,f.station);
+          synchronize(terrain,terrainPool,synchronizeTrim(boxes));
           synchronizeDecals(boxes);
           if(f.kind==='cargo') {
             const figures=cargoFigures(boxes);
@@ -283,7 +340,7 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
           viewStamp=viewKey;
         }
         const travel=f.reduced ? 1 : ease((now-movedAt)/cameraFlight);
-        const aspect=surface.clientWidth/Math.max(1,surface.clientHeight);
+        const aspect=art.clientWidth/Math.max(1,art.clientHeight);
         const shotSize=sizeKey+':'+viewKey+':'+aspect+':'+
           (f.kind==='cargo'?heights+':'+cargoProgress:f.kind==='turntable'?heights:'');
         if(travel<1 || sizeStamp!==shotSize || !pose.equals(goal)) {
@@ -300,8 +357,8 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
           shot.bottom=-shot.top;
           shot.updateProjectionMatrix();
         }
-        const yaw=f.kind==='turntable' ? spatialTurntableYaw(f.quarters??1,progress) : 0;
-        if(rotor.rotation.y!==yaw) {
+        const yaw=f.kind==='turntable' ? rotorYaw(f,progress) : 0;
+        if(rotor.rotation.y!==yaw || (changed && f.kind==='turntable')) {
           rotor.rotation.y=yaw;
           // Top witnesses are UI color badges, not an extra rotation clue:
           // counter-rotate the badge itself so the canonical comparison
@@ -323,7 +380,8 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
         mark('spatialCamera',cameraState);
         mark('spatialTrain',f.kind==='bridge' ? progress>=1?'arrived':f.solved?'crossing':'waiting' : undefined);
         mark('spatialTurntable',f.kind==='turntable'?turntableState(f.solved,progress):undefined);
-        mark('spatialTurntableAngle',f.kind==='turntable'&&ready ? String((f.quarters??1)*90):undefined);
+        mark('spatialTurntableAngle',f.kind==='turntable'&&ready ? String(f.rotorDegrees??(f.quarters??1)*90):undefined);
+        mark('rotorYaw',f.kind==='turntable'&&f.rotorDegrees!==undefined ? String(square(yaw)):undefined);
         mark('spatialCargo',f.kind==='cargo'?cargoState(f.solved,ready):undefined);
         if(!f.solved) {
           notified=false;
@@ -345,11 +403,11 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
           });
         }
       };
-    },'rail',frame.reduced,undefined,{camera:shot,onReady:()=>live.current.onMode('3d'),onFallback:()=>{
+    },split?'duel':'rail',frame.reduced,duel?.arena,{split,camera:shot,onReady:()=>live.current.onMode('3d'),onFallback:()=>{
       if(surface.parentNode===host.current) surface.remove();
       live.current.onMode('fallback');
     }});
-  },[recovery,frame.reduced]);
+  },[recovery,frame.reduced,id,stars,duel?.arena,duel?.weaponLevel,duel?.battle.variant]);
   return <div className="spatial-presentation-canvas" ref={host} aria-hidden="true"/>;
 }
 
@@ -420,10 +478,12 @@ export function spatialPolygons(boxes:readonly SpatialBox[],pose:T.Quaternion,ki
       const points=indices.map(idx=>projected[idx]);
       return [{id:i+':'+face,part:item.part,layer:item.cargoLayer,
         points:points.map(p=>square(p.x)+','+square(-p.y)).join(' '),
-        depth:points.reduce((sum,p)=>sum+p.z,0)/points.length,
+        // The water spans multiple rows. Average polygon depth alone
+        // would paint this floor through the back row of the sample.
+        depth:points.reduce((sum,p)=>sum+p.z,0)/points.length-(item.part==='river'?10:0),
         fill:spatialTint(item.color,(item.rotor?spatialRotorFaceFactors:spatialFaceFactors)[face])}];
     });
-    if(item.mark) for(const m of item.rotor?spatialRotorMarkFaces:spatialMarkFaces) {
+    if(item.mark) for(const m of item.rotor?spatialRotorMarkFaces:item.frontMark?bridgeMarkFaces:spatialMarkFaces) {
       const index=m.axis*2+Number(m.sign<0);
       if(!visible[index]) continue;
       const face=polys.find(p=>p.id===i+':'+index);
@@ -488,16 +548,16 @@ function SpatialSvgFrame({frame,className,label,onSettled}:{
     return ()=>cancelAnimationFrame(raf);
   },[kind,solved,reduced,solvedAt,quarters]);
 
-  const terrain=useMemo(()=>spatialBoxes(house,kind,view,solved,focusCell,cargoVisible),[house,kind,view,solved,focusCell,cargoVisible]);
+  const terrain=useMemo(()=>spatialBoxes(house,kind,view,solved,focusCell,cargoVisible,frame.station),[house,kind,view,solved,focusCell,cargoVisible,frame.station]);
   const cargoProgress=kind==='cargo'?progress:0;
   const polygons=useMemo(()=>{
     if(kind!=='bridge') return spatialPolygons(terrain,pose,kind,{
-      house,cargoProgress,yaw:kind==='turntable'?spatialTurntableYaw(quarters??1,progress):0,
+      house,cargoProgress,yaw:kind==='turntable'?rotorYaw(frame,progress):0,
     });
     const x=spatialTrainX(house,progress);
     const train=spatialTrain(house).map(({at,...item})=>({...item,at:[at[0]+x,at[1],at[2]] as Vec}));
     return spatialPolygons([...terrain,...train],pose,kind);
-  },[terrain,house,pose,kind,progress,cargoProgress,quarters]);
+  },[terrain,house,pose,kind,progress,cargoProgress,quarters,frame.rotorDegrees,solved,reduced]);
   const [w,h]=spatialExtent(house,kind,pose,cargoProgress);
   const actualView=pose.equals(poseGoal)?view:'moving';
   const complete=revealReady(frame,progress,actualView);
@@ -512,7 +572,8 @@ function SpatialSvgFrame({frame,className,label,onSettled}:{
     data-spatial-svg-view={view} data-spatial-camera={actualView}
     data-spatial-train={kind==='bridge' ? progress>=1 ? 'arrived' : progress>0?'crossing':'waiting' : undefined}
     data-spatial-turntable={kind==='turntable'?turntableState(solved,progress):undefined}
-    data-spatial-turntable-angle={kind==='turntable'&&complete?(quarters??1)*90:undefined}
+    data-spatial-turntable-angle={kind==='turntable'&&complete?frame.rotorDegrees??(quarters??1)*90:undefined}
+    data-rotor-yaw={kind==='turntable'&&frame.rotorDegrees!==undefined?square(rotorYaw(frame,progress)):undefined}
     data-spatial-cargo={kind==='cargo'?cargoState(solved,complete):undefined}
     data-spatial-cubes={figures?.cubes} data-spatial-layers={figures?.layers}
     role={label?'img':undefined} aria-label={label} aria-hidden={label?undefined:true}

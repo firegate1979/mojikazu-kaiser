@@ -63,7 +63,7 @@ export function encounter(scene: Scene, screen: HTMLCanvasElement, initial: Batt
     e.now = time;
     e.hp = barriers;
     e.max = total;
-    e.act = down ? 'down' : guard || (phase === 'question' && time % 6 < 1.6) ? 'roar' : 'idle';
+    e.act = down ? 'down' : guard ? 'roar' : 'idle';
     // The beam knockout plays the 4.2 s scene (sceneCue/sceneTime) in about 1.9 s.
     e.start = time - (down ? elapsed * 2.2 : guard ? age * 2 : time % 6);
     if (hit) {

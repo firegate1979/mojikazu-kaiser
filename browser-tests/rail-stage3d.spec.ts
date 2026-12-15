@@ -33,7 +33,7 @@ async function enter(page: Page, start: 'legacy' | 'fork' | 'rock' | 8 | 12 | 18
   }, { key: saveKey, data: save, deny: denyGL });
   await page.goto('/');
   await page.getByRole('button', { name: /はっしん！/ }).press('Enter');
-  const home = page.locator('.home-screen ' + shared);
+  const home = page.locator('.home-screen canvas.home-3d');
   await expect(home).toHaveAttribute('data-renderer', /^(webgl|bloom|cpu)$/, { timeout: 20000 });
   const gl = await home.getAttribute('data-renderer') !== 'cpu';
   if (denyGL) expect(gl).toBe(false);
@@ -44,11 +44,13 @@ async function enter(page: Page, start: 'legacy' | 'fork' | 'rock' | 8 | 12 | 18
   await page.getByRole('button', { name: /しゅつどう！/ }).press('Enter');
   const board = page.locator('[data-screen="sugoroku"]');
   await expect(board).toHaveAttribute('data-theme', '1');
-  await expect(board.locator(gl ? '[data-rail-stage="3d"]' : '[data-rail-stage="fallback"]'))
+  // During a question the software renderer owns the pair, not a map drawing.
+  const fallback = board.locator('[data-rail-stage="fallback"],canvas.battle-3d[data-mission-pair]');
+  await expect(gl ? board.locator('[data-rail-stage="3d"]') : fallback)
     .toBeVisible({ timeout: 20000 });
   async function sameCanvas() {
     if (!surface) {
-      await expect(board.locator('[data-rail-stage="fallback"]')).toBeVisible();
+      await expect(fallback).toBeVisible();
       return;
     }
     await expect(page.locator(shared)).toHaveCount(1);
@@ -78,8 +80,8 @@ test('旧版の海を再開。出目3でも手前の2で止まり、同じ描画
   if (gl) {
     await expect(board.locator(shared)).toHaveAttribute('data-rail-vehicle', 'train');
     await expect(board.locator('[data-rail-mark="2"]')).toBeVisible();
-    // Stops 0–3 have equal east/west spacing in the fixed world. A badge may
-    // dodge a label, but the leader's origin must remain on the orthographic rail.
+    // Stops 0–3 have equal east/west spacing in the fixed world. The leaders
+    // remain on the orthographic rail even on a narrow phone.
     await expect.poll(() => board.evaluate(el => {
       const map = el.querySelector('.sg-map')!.getBoundingClientRect();
       const xs = [0,1,2,3].map(i => {

@@ -1,0 +1,114 @@
+import { memo, useId, useMemo, useRef, useState } from 'react';
+import { missionVoice, rotateInstruction } from '../learning/missionVoice';
+import { sound } from '../audio/sound';
+import type { Robot } from '../game/parts';
+import type { BlockHouse, TurntableSpatialQuestion } from '../learning/spatial';
+import { rotateTurntable, rotorHouse, type RotorPose } from '../learning/spatialTurntable';
+import { SpatialPresentation, SpatialSvg } from '../three/SpatialStage3D';
+import { useAnswerScaffold } from './AnswerScaffold';
+import { normalizedTurn, useRotorDegrees, useTurnGesture } from './useTurnGesture';
+import './TurntableWorkshop.css';
+
+type Props={
+  question:TurntableSpatialQuestion; robot:Robot; stars:number; reduced:boolean;
+  voiceAllowed:boolean; pose?:RotorPose; solved:boolean; staticReveal:boolean;
+  describe:(h:BlockHouse)=>string; feedback:string; hint:()=>void;
+  onEdit:(pose:RotorPose)=>void; onFit:(pose:RotorPose)=>void; onSettled:()=>void;
+};
+
+const Sample=memo(function Sample({house,label}:{house:BlockHouse;label:string}){
+  // This is an inert drawing of the required loading, not a second viewport
+  // or a list of clickable rotated candidates.
+  return <figure className="spatial-reference" data-rotor-reference="">
+    <figcaption>みほん</figcaption>
+    <SpatialSvg kind="turntable" house={house} station={house} reduced label={label}/>
+  </figure>;
+});
+
+export function TurntableWorkshop({question:q,robot,stars,reduced,voiceAllowed,pose,solved,staticReveal,
+  describe,feedback,hint,onEdit,onFit,onSettled}:Props) {
+  const title=useId(),gate=useAnswerScaffold();
+  const frozen=solved||!!gate.hinting;
+  const dual=q.level>=3;
+  const [placed,setPlaced]=useState<RotorPose>(()=>pose??{bay:0,angle:0,moved:false});
+  const latest=useRef(placed);
+  const degrees=useRef<number>(placed.angle);
+  const attempted=useRef<string|undefined>(undefined);
+  function edit(value:RotorPose) {
+    latest.current=value;
+    setPlaced(value);
+    onEdit(value);
+    sound.effect('small');
+  }
+  function turn(clicks:number) {
+    if(frozen) return;
+    degrees.current+=clicks*90;
+    edit({...latest.current,angle:normalizedTurn(degrees.current) as RotorPose['angle'],moved:true});
+  }
+  const {handlers,preview,dragging}=useTurnGesture(90,frozen,turn);
+  const display=useRotorDegrees(degrees.current,preview,reduced);
+  const current=useMemo(()=>rotorHouse(q,placed.bay),[q,placed.bay]);
+  const required=useMemo(()=>rotateTurntable(q.house,q.quarters),[q.house,q.quarters]);
+  const visible=useMemo(()=>rotateTurntable(current,placed.angle/90),[current,placed.angle]);
+  const bay=placed.bay===0?'●':'◆';
+  const sceneLabel='てんしゃだい。'+describe(visible);
+  function swap() {
+    if(frozen||dragging||!dual) return;
+    edit({...latest.current,bay:latest.current.bay===0?1:0});
+  }
+  function submit() {
+    if(frozen||dragging||!gate.canAnswer()||!latest.current.moved) return;
+    const key=latest.current.bay+':'+latest.current.angle;
+    if(attempted.current===key) return;
+    attempted.current=key;
+    onFit(latest.current);
+  }
+
+  return <section className="spatial-mission rotor-workshop" data-screen="turntable" data-spatial-kind="turntable"
+    data-spatial-level={q.level} data-spatial-phase={solved?'reveal':'play'} aria-labelledby={title}>
+    <div className="spatial-workbench">
+      <div className="spatial-heading">
+        <h1 id={title}><i aria-hidden="true">🔄</i> {rotateInstruction}</h1>
+        <div className="spatial-help">
+          <button type="button" className="spatial-icon" aria-label="きく" data-spatial-listen=""
+            disabled={!voiceAllowed || solved} onClick={()=>sound.say(missionVoice(q))}>🔊</button>
+          <button type="button" className="spatial-icon" aria-label="ひんと" data-spatial-hint=""
+            disabled={frozen} onClick={hint}>💡</button>
+        </div>
+      </div>
+      <div className="spatial-visuals">
+        <figure className="spatial-working">
+          <figcaption>{solved?'ぴったり！':<>{dual?bay+' ':''}☝ まわす</>}</figcaption>
+          <div className="rotor-surface">
+            {staticReveal ? <div className="spatial-presentation" role="img" aria-label={sceneLabel}
+              data-spatial-presentation="" data-spatial-renderer="fallback" data-spatial-view="iso" data-spatial-watchdog="">
+              <SpatialSvg kind="turntable" house={current} station={required} reduced solved quarters={q.quarters}
+                rotorDegrees={placed.angle} className="spatial-presentation-fallback"/>
+            </div> : <SpatialPresentation kind="turntable" house={current} station={required} robot={robot} stars={stars}
+              reduced={reduced} solved={solved} quarters={q.quarters} rotorDegrees={solved?placed.angle:display}
+              onRevealComplete={onSettled} label={sceneLabel}/>}
+            <button type="button" className="rotor-dial" aria-label="でんしゃを まわす"
+              data-rotor-dial="" data-rotor-angle={placed.angle} data-rotor-bay={placed.bay}
+              data-dragging={dragging||undefined} disabled={frozen} {...handlers}/>
+          </div>
+        </figure>
+        <Sample house={required} label={'みほん。'+describe(required)}/>
+      </div>
+    </div>
+    <div className="spatial-controls">
+      {dual && <button type="button" className="rotor-swap" data-rotor-swap="" aria-label="でんしゃを のせかえる"
+        disabled={frozen||dragging} onClick={swap}>
+        <b aria-hidden="true">{bay} ⇄ {placed.bay===0?'◆':'●'}</b> のせかえ
+      </button>}
+      <div className="spatial-actions" role="group" aria-label="むきを かえる">
+        <button type="button" className="spatial-tool" data-rotor-left="" aria-label="ひだりに まわす"
+          disabled={frozen||dragging} onClick={()=>turn(-1)}><b aria-hidden="true">↶</b>ひだり</button>
+        <button type="button" className="spatial-tool" data-rotor-right="" aria-label="みぎに まわす"
+          disabled={frozen||dragging} onClick={()=>turn(1)}><b aria-hidden="true">↷</b>みぎ</button>
+        <button type="button" className="spatial-check" data-rotor-fit="" aria-label="はっしゃ"
+          disabled={frozen||gate.locked||dragging||!placed.moved} onClick={submit}>✓ はっしゃ</button>
+      </div>
+      <p className="spatial-feedback" role="status" aria-atomic="true">{feedback}</p>
+    </div>
+  </section>;
+}

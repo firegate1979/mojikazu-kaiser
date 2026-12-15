@@ -5,7 +5,7 @@ import { disposeTree } from '../geometry';
 import { oceanCamera, overlaps, type MarkerBox, type ScreenPoint } from '../RailOceanCamera';
 import { railScenes } from './index';
 import { boardRail, inRailBore, railGates } from './RailMap';
-import { fitFlag, fitRing, frameRail } from './RailView';
+import { fitFlag, frameRail } from './RailView';
 
 const layouts = [
   [366,500,false],[352,368,false],[352,254,false],[290,175,false],
@@ -58,40 +58,14 @@ test('全5景に44の実座標、分岐、駅標、終点43の台車の下まで
   }
 },30000);
 
-test('全5景×8枠で11,280個の6歩目印と480個の分岐旗が相互に重ならない', () => {
-  let rings=0, flags=0;
+test('全5景×8枠で480個の分岐旗が相互に重ならない', () => {
+  let flags=0;
   for(const scene of railScenes) for(const [w,h,wide] of layouts) {
     const r=boardRail(scene,3), view=oceanCamera();
     const project=(p:Vector3):ScreenPoint=>{
       const q=p.clone().project(view.camera);
       return [(q.x*.5+.5)*w,(.5-q.y*.5)*h];
     };
-    for(let start=0;start<38;start++) for(const lane of start>=8 && start<=16 ? lanes : ['reward'] as const) {
-      const pos=r.point(start,lane), top=pos.clone().addScaledVector(up,1.4);
-      const points=[pos,top,r.point(Math.max(0,start-.85),lane),...r.landmarks(start)];
-      if(start===0) points.push(r.point(r.logical(3.5),lane));
-      for(let n=start;n<=start+6;n+=.5) points.push(r.point(n,lane));
-      frameRail(view,points,w,h,wide,true,0,1,false);
-      const [cx,cy]=project(pos), [,ty]=project(top);
-      const edge=Math.max(38,Math.min(w*.2,h*.22,108));
-      const boxes:MarkerBox[]=[
-        [w-10-edge*1.5,0,w,12+edge*1.52],[w-116,edge*1.48,w,edge*1.48+46],
-        [cx-13,ty-8,cx+13,cy+9],
-      ];
-      for(let n=Math.max(0,start-1);n<=start+6;n++) {
-        const [x,y]=project(r.point(n,lane)), a=n>start ? 8 : 4;
-        boxes.push([x-a,y-a,x+a,y+a]);
-      }
-      for(let n=start+1;n<=start+6;n++) {
-        const p=r.point(n,lane),xy=project(p),[x,y]=xy,[u,v]=project(p.add(r.tangent(n,lane)));
-        const f=(n%2 ? 1 : -1)/Math.hypot(u-x,v-y);
-        const badge=fitRing(xy,[(y-v)*f,(u-x)*f],w,h,boxes);
-        if(!badge || x<9 || y<9 || x>w-9 || y>h-9 ||
-          boxes.slice(0,-1).some(b=>overlaps(b,boxes.at(-1)!)))
-          throw Error(`${scene.title} ${w}×${h} ${lane} #${start}→${n}`);
-        rings++;
-      }
-    }
     for(let pos=8;pos<=13;pos++) {
       const car=r.point(pos),points=[car,car.clone().addScaledVector(up,1.4)];
       for(const branch of lanes) for(let k=13;k<=16;k+=.5) points.push(r.point(k,branch));
@@ -113,7 +87,7 @@ test('全5景×8枠で11,280個の6歩目印と480個の分岐旗が相互に重
       expect(positions[first][axis]).toBeLessThan(positions[1-first][axis]);
     }
   }
-  expect({rings,flags}).toEqual({rings:11280,flags:480});
+  expect(flags).toBe(480);
 },30000);
 
 test('中ボスの立体変形後も最小対戦枠に両者のシルエットが収まる', () => {

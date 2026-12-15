@@ -12,7 +12,7 @@ import {
   type DotsQuestion, type DotsState,
 } from '../learning/dots';
 import { HapticButton } from './HapticButton';
-import { QBadge } from './QBadge';
+import { QBadge, missionMark } from './QBadge';
 
 type Props = {
   question: DotsQuestion;
@@ -194,7 +194,7 @@ export function DotsMission({ question: q, onSolve, reduced }: Props) {
               return <text key={'t' + i} x={x} y={y} fontSize={L.font} className={'dot-label' + (i < idx ? ' joined' : markNext(i) ? ' next' : '')}>
                 {dotLabel(f, i)}</text>; })}
           </svg>
-          {done && <span className="board-win" aria-hidden="true">{f.icon}</span>}
+          {done && <span className="board-win" aria-hidden="true">{missionMark(f.icon)}</span>}
         </div>
         <div className="mission-feedback" role="status">{done ? `⭐ +${bonus}` : ''}</div>
       </div>

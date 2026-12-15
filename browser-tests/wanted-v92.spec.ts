@@ -21,7 +21,7 @@ async function hitbox(loc: Locator) {
   expect(Math.min(box.w,box.h), String(loc)).toBeGreaterThanOrEqual(43.8);
 }
 async function open(page: Page) {
-  await expect(home(page).locator('.version')).toHaveText('3D v9.2');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.3');
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();
   await expect(notice(page)).toBeVisible();
   expect(await hangar(page).innerText()).not.toMatch(/\p{Script=Han}/u);
@@ -121,7 +121,8 @@ test('v9.2 反射と星で装甲が外れ、再読込しても同じ部品がな
   expect(await field.innerText()).not.toMatch(/\p{Script=Han}/u);
   await expect(field.locator('canvas[data-boss-id]')).toHaveAttribute('data-armor-flight','0');
   await field.locator('.pilot-top .tap').first().tap();
-  await expect(notice(page)).toContainText('あと 34');
+  await expect(notice(page).locator('[data-hearts]')).toHaveAttribute('data-hearts','34');
+  await expect(notice(page).locator('[data-smoke]')).toBeVisible();
   expect((await stored(page))?.wanted).toMatchObject({hp:34,partBreakBits:1,defeated:false});
   await page.reload({waitUntil:'domcontentloaded'});
   await enter(page);

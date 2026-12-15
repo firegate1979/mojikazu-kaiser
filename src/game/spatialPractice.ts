@@ -1,9 +1,10 @@
+import { readRotorPose, type RotorPose } from '../learning/spatialTurntable';
 import {createBridgeQuestion,createCameraQuestion,createTurntableQuestion,createCargoQuestion,readBridgeProgress,isSpatialKind,type SpatialKind,type BlockHouse,type SpatialPlane,type SpatialQuestion} from '../learning/spatial';
 import type {ProgressLevel} from './progressSettings';
 
 export const spatialKinds=['bridge','camera','turntable','cargo'] as const;
 export type {SpatialKind};
-export type SpatialInput={id:string;house?:BlockHouse;plane?:SpatialPlane;assisted?:boolean;wrong?:number};
+export type SpatialInput={id:string;rotor?:RotorPose;house?:BlockHouse;plane?:SpatialPlane;assisted?:boolean;wrong?:number};
 type Result={first:boolean};
 export type SpatialExercise={seed:number;serial:number;level:ProgressLevel;forced?:ProgressLevel;avoid:string[];
   progress?:SpatialInput;pending?:Result;answered?:true;policy?:9};
@@ -45,6 +46,10 @@ export function cleanSpatialInput(q:SpatialQuestion,value:unknown):SpatialInput|
   if(!obj(value)||q.id!==value.id) return;
   const written:SpatialInput={id:q.id};
   if(value.assisted===true) written.assisted=true;
+  if(q.kind==='turntable') {
+    const rotor=readRotorPose(q,value.rotor);
+    if(rotor) written.rotor=rotor;
+  }
   if(q.kind==='camera') {
     const plane=value.plane;
     if((plane==='top'||plane==='front'||plane==='right')&&q.planes.includes(plane)) written.plane=plane;

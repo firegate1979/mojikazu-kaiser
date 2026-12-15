@@ -525,6 +525,19 @@ Object.assign(exact, {
   'まとに あたったよ！': '的に当たったよ！',
 });
 
+// v9.3: child-friendly visual reward cues.
+Object.assign(exact, {
+  'つみきを ゆびで はこんで、みほんと おなじ はしを つくろう！': '積み木を指で運んで、見本と同じ橋を作ろう！',
+  'みほんと おなじに まわそう！': '見本と同じに回そう！',
+  'どっちの でんしゃ？': 'どっちの電車？',
+  'まわして あわせよう！': '回して合わせよう！',
+  'ひかりよ！': '光よ！',
+  'カイザーに とどけ！': 'カイザーに届け！',
+  'ロボが つよく なったよ！': 'ロボが強くなったよ！',
+  'ほしが そろったよ！': '星が、そろったよ！',
+  'ガチャを まわそう！': 'ガチャを回そう！',
+});
+
 export function reading(sentence) {
   if (exact[sentence] !== undefined)
     return { ...(heroLines.has(sentence) ? hero : navigator), text: exact[sentence] };

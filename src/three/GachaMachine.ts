@@ -186,7 +186,7 @@ export function capsuleHeap() {
   return { bodies,advance,removeAt,get rotor(){return rotor},get sleeping(){return asleep} };
 }
 
-export function makeGachaMachine(scene:T.Scene) {
+export function makeGachaMachine(scene:T.Scene, finish:'normal'|'golden'|'golden-cpu'='normal') {
   const cache=new Map<number,T.MeshPhongMaterial>(), geo=new Map<string,T.BufferGeometry>();
   function geometry(k:string, create:()=>T.BufferGeometry) {
     if(!geo.has(k)) geo.set(k,create());
@@ -194,6 +194,9 @@ export function makeGachaMachine(scene:T.Scene) {
   }
   function mat(c:Finish) {
     if(typeof c!=='number') return c;
+    // Change the lacquer before baking; the clear drum and colourful balls
+    // are unchanged. The golden cabinet is never used for a real drop.
+    if(finish!=='normal') c=c===red?0xffb71e:c===ruby?0xc46a09:c===blue?0xc77d06:c===cobalt?0x784119:c;
     if(!cache.has(c)) cache.set(c,lacquer(c));
     return cache.get(c)!;
   }
@@ -351,7 +354,9 @@ export function makeGachaMachine(scene:T.Scene) {
     const a=i*tau/3;
     box(rotor,ice,.164,.189,.853,sin(a)*1.18,3.55,cos(a)*1.18).rotation.y=a;
   }
-  for(const node of [m,rotor,cap,handle,knob,slot,chute,coin,flap]) bake(node);
+  // Keep the source material colours when the fallback cannot shade
+  // baked vertex colour attributes. WebGL and the real picker stay batched.
+  if(finish!=='golden-cpu') for(const node of [m,rotor,cap,handle,knob,slot,chute,coin,flap]) bake(node);
 
   const heap=capsuleHeap();
   const bodies=heap.bodies;
@@ -595,5 +600,36 @@ export function makeGachaMachine(scene:T.Scene) {
     }
     return {first,roll,reveal,equip,position,orientation,size};
   }
-  return {draw,knob,heap};
+  // Display the real machine without manufacturing a drop, turning its
+  // handle, or calling the prize/physics path. The owner controls its pose.
+  if(finish!=='normal') {
+    for(const o of [coin,prize,pocket,spark,halo,curtain]) o.visible=false;
+    m.name='golden-gacha';
+    if(finish==='golden') {
+      // Warm the cabinet trim as a whole, leaving the coloured capsules.
+      for(const o of m.children)if(o instanceof T.Mesh && !(o instanceof T.InstancedMesh) && o.material.vertexColors)
+        o.material.color.setHex(0xffcf6b);
+    } else {
+      // Same positions and colours, with physical highlights instead of
+      // instanced tint and the transparent glass shader on the CPU rasterizer.
+      for(const batch of [pileBottom,pileTop,pileRing,...pileIcons])batch.visible=false;
+      const shell=new T.SphereGeometry(radius,12,8);
+      const bandMesh=new T.TorusGeometry(radius,.025,4,16).rotateX(pi/2);
+      const glint=new T.SphereGeometry(.083,6,4);
+      const paints=colors.map(color=>lacquer(color));
+      for(const body of bodies){
+        const g=group(m);
+        g.position.copy(body.p);
+        g.name='display-capsule';
+        mesh(g,shell,paints[body.color]);
+        mesh(g,bandMesh,silver).quaternion.copy(body.q);
+        mesh(g,glint,white,-.16,.27,.37);
+      }
+      for(const sign of [-1,1]){
+        const path=domeShape.slice(0,11).map(([r,y])=>new T.Vector3(sign*r,y,0));
+        mesh(m,new T.TubeGeometry(new T.CatmullRomCurve3(path),20,.038,5),0xbcf5ff);
+      }
+    }
+  }
+  return {draw,knob,heap,cabinet:m};
 }

@@ -83,6 +83,13 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
           const shell = mesh(new THREE.SphereGeometry(1, 32, 20), hexShader('#cc73ff'), scene);
           scene.add(boss.g);
           let bossId = latest.current.bossId;
+          // Persistent rematch signal, physically attached to the active
+          // rival. The same low-poly puffs are visible on the CPU renderer.
+          const smoke=grp(scene,undefined,undefined,'rival-smoke');
+          const cloud=new THREE.IcosahedronGeometry(1,1);
+          const plumes=Array.from({length:5},(_,i)=>mesh(cloud,new THREE.MeshBasicMaterial({
+            color:i%2?0xbccfdb:0x839bac,transparent:true,opacity:.7,
+          }),smoke));
           const suit = () => bossId ? breakArmor(scene,boss,latest.current.partBreakBits ?? 0,reduced,fx) : undefined;
           let armor = suit();
           let track: ReturnType<typeof stage.rail> | undefined;
@@ -155,6 +162,17 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
               delete screen.dataset.armorFlight;
             }
             const target = world(boss.J.chest);
+            smoke.visible=!!bossId && boss.g.visible && e.hp>0 && e.hp<e.max;
+            if(smoke.visible){
+              smoke.position.copy(target);
+              for(const [i,puff] of plumes.entries()){
+                const f=(i/plumes.length+(reduced?0:e.now*.53))%1;
+                puff.position.set(1.02+f*.89+Math.sin(f*10)*.22,.37+f*2,.35);
+                puff.scale.setScalar((.24+.26*f)*(.92-.66*e.hp/e.max));
+                puff.material.opacity=.84-.31*f;
+              }
+            }
+            if(screen.dataset.rematchSmoke!==String(smoke.visible))screen.dataset.rematchSmoke=String(smoke.visible);
             if (!boss.g.visible) target.copy(boss.g.position).add(V(0, 2, 0));
             const direction = target.clone().sub(home).setY(0).normalize();
             const side = V(-direction.z, 0, direction.x);

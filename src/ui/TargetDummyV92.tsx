@@ -149,8 +149,7 @@ export function TargetDummyV92({save,close}:{save:Save;close:()=>void}) {
       </header>
       <div className="v92-field">
         <div className="v92-gear">
-          <b>{shortParts.weapon[robot.weapon]} Lv{stats.weaponLv}</b>
-          <span>⚔️ {model.power}</span><span>🛡️ {(model.shieldMs/1000).toFixed(1)}びょう</span><span>⚡＋{model.chargeStep}</span>
+          <b>{shortParts.weapon[robot.weapon]}</b><span>{'★'.repeat(stats.weaponLv)}</span>
         </div>
         <div className="v92-lane">
           <Range key={seq} p={p} robot={robot} reduced={reduced}/>
@@ -160,8 +159,8 @@ export function TargetDummyV92({save,close}:{save:Save;close:()=>void}) {
         <div className="v92-readout" role="status"><span>{cue}</span><b>ダメージ {damage||'–'}</b></div>
       </div>
       <div className="v92-controls">
-        <div className="v92-cells" aria-label={'チャージ '+model.charge+' / '+FULL_CHARGE} role="img">
-          ⚡{Array.from({length:FULL_CHARGE},(_,i)=><i key={i} data-lit={i<model.charge}/>)}{model.charge}/{FULL_CHARGE}
+        <div className="v92-cells" aria-label="ひっさつの たま" role="meter" aria-valuemin={0} aria-valuenow={model.charge} aria-valuemax={FULL_CHARGE}>
+          ⚡{Array.from({length:FULL_CHARGE},(_,i)=><i key={i} data-lit={i<model.charge}/>)}
         </div>
         <Tap className="blue" data-dummy-action="attack" onClick={()=>tryMove('attack')}>⚔️ こうげき</Tap>
         <Tap className={full?'gold':'purple'} data-dummy-action="beam" onClick={()=>tryMove('beam')}>⚡ {full?'フルビーム':'ビーム'}</Tap>

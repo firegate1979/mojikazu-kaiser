@@ -145,7 +145,12 @@ describe('ひとつの駅の回答権',()=>{
     brain(createShape(3,()=>seed));
     expect(el('.shape-ghost')).toBeNull();
     tick(1000);
-    click('.choice:not(:has([data-correct]))');
+    if(el('[data-turntable-dial]')) {
+      expect(el('.choice,[data-correct],.turn-ghost')).toBeNull();
+      click('[data-turntable-dial]'); // 45° cannot match this upright socket
+      click('[data-turntable-fit]');
+    } else click('.choice:not(:has([data-correct]))');
+    expect(gate().phase).toBe('hint');
     expect(el('.shape-ghost,.glow,.tried')).toBeNull();
   });
   it('右隣を手で教えず、位置に意味のある問題は選択肢だけをずらさない',()=>{

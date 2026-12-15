@@ -83,7 +83,8 @@ describe('格納庫の実測メーターと整備',()=>{
     expect(meter('ap',true)).toEqual([6,7]);
     const tune=button('tune');
     act(()=>{ tune.click(); tune.click(); });
-    expect(button('workshop-applied')?.textContent).toContain('Lv1 → Lv2');
+    expect(button('workshop-applied')?.textContent).toContain('★ → ★★');
+    expect(host.textContent).not.toMatch(/XP|Lv|コア|チャージ|[0-9]/);
     expect(progression(current).cores).toBe(4);
     expect(pose).toHaveBeenCalledTimes(1);
     expect(meter('ap')).toEqual([6,7]);
@@ -123,6 +124,7 @@ describe('格納庫の実測メーターと整備',()=>{
       input.dispatchEvent(new Event('input',{bubbles:true}));
     });
     act(()=>host.querySelector<HTMLFormElement>('form.gate')!.requestSubmit());
+    expect(button('parent-ledger').textContent).toMatch(/8 XP.*整備コア 5個.*ガチャ券 1枚/);
     tap('parent-acceleration');
     expect(progression(current)).toMatchObject({acceleration:false,cores:5,vouchers:1});
     expect(progression(start).acceleration).toBe(true);

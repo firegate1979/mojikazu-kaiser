@@ -1,3 +1,4 @@
+import {lineUpTrain} from './turn-helpers';
 import { expect, type Locator, type Page } from '@playwright/test';
 import {
   currentSugorokuQuestion, type Save, type SugorokuRun,
@@ -188,7 +189,8 @@ async function solveBoard(field: Locator, browserName: string, solveLesson: Less
     await expect(field).toHaveAttribute('data-spatial-active', 'true');
     await expect(mission.locator('[data-spatial-presentation]')).toHaveAttribute('data-spatial-renderer', browserName === 'webkit' ? 'fallback' : '3d', {timeout:22000});
     await expect(mission).toHaveAttribute('data-spatial-level', '4');
-    await mission.locator('[data-spatial-choice="' + q.answer + '"]').tap();
+    if(q.kind==='turntable') await (await lineUpTrain(mission,q)).tap();
+    else await mission.locator('[data-spatial-choice="' + q.answer + '"]').tap();
   } else if (q.kind === 'bridge') {
     const mission = field.locator('.spatial-mission[data-spatial-kind=bridge]');
     let house = q.initial;

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { lines } from '../audio/lines';
 import { sound } from '../audio/sound';
 import { loadoutKey, partKey, parts, type Robot } from '../game/parts';
-import { battleStats, progression, tuneWeapon, tuningCost, XP_STEPS } from '../game/progressionV91';
+import { battleStats, progression, tuneWeapon, tuningCost } from '../game/progressionV91';
 import type { Save } from '../game/save';
 import { HapticButton as Tap } from './HapticButton';
 import { shortParts } from './labels';
@@ -18,8 +18,8 @@ type Props = {
 };
 const meters = [
   ['ap', '⚔️', 'こうげき', 11],
-  ['shield', '🛡️', 'まもり (びょう)', 3000],
-  ['charge', '⚡', 'チャージ', 4],
+  ['shield', '🛡️', 'まもり', 3000],
+  ['charge', '⚡', 'ひっさつ', 4],
 ] as const;
 
 /** Base-mode reflect window (seconds), energy per reflection and AP are the
@@ -28,13 +28,11 @@ function Comparison({ before, after, compact=false }: { before:Stats; after:Stat
   return <div className="v91-meters" data-hangar-meters={compact?'':undefined} data-compare={!compact?'':undefined}>
     {meters.map(([id,icon,name,max])=>{
       const from=before[id], to=after[id];
-      const value=(n:number)=>id==='shield' ? (n/1000).toFixed(1) : String(n);
+      const direction=from<to?'つよく なる':from>to?'ちいさく なる':'おなじ';
       return <div key={id} data-meter={id} data-before={from} data-after={to}
         data-direction={from<to?'up':from>to?'down':'same'}>
         <span aria-hidden="true">{icon}{!compact && ' '+name}</span>
-        <strong aria-label={name+' '+value(from)+' から '+value(to)}>
-          {value(from)}<span>→</span><b>{value(to)}</b>
-        </strong>
+        <strong aria-label={name+' '+direction}><b>{from<to?'↗':from>to?'↘':'→'}</b></strong>
         <div className="v91-track" aria-hidden="true">
           <i style={{width:100*to/max+'%'}}/>
           {from!==to&&<em style={{left:100*from/max+'%'}}/>}
@@ -100,12 +98,11 @@ function Workshop({save, update, onPose, close, practice}:Omit<Props,'onVoucher'
     sound.effect('bigclank');
     sound.say('ぶきが つよく なったよ！');
   };
-  const nextXp=XP_STEPS[actual.mechLv];
   return <dialog ref={ref} className="v91-workshop" data-workshop="" aria-label="ロボの せいび" onCancel={close}>
     <div className="v91-tools">
       <header>
-        <strong>🤖 ロボ Lv{actual.mechLv}</strong>
-        <small>{data.xp}{nextXp!=null ? ' / '+nextXp : ''} XP{nextXp==null&&' ★'}</small>
+        <strong>🔧 せいび</strong>
+        <small aria-label="ロボの ちから">{'★'.repeat(actual.mechLv)}</small>
         <Tap label="とじる" data-workshop-close="" onClick={close}>✕</Tap>
       </header>
       <div className="v91-bench">
@@ -113,41 +110,43 @@ function Workshop({save, update, onPose, close, practice}:Omit<Props,'onVoucher'
           <Tap label="まえの ぶき" data-weapon-prev="" disabled={choices.length<2} onClick={()=>turn(-1)}>◀</Tap>
           <strong aria-live="polite" data-workshop-weapon={index}>
             {shortParts.weapon[index]}
-            <small>{here?'そうびちゅう':'おためし'} ・ Lv{preview.weaponLv}</small>
+            <small>{here?'そうびちゅう':'おためし'} ・ {'★'.repeat(preview.weaponLv)}</small>
           </strong>
           <Tap label="つぎの ぶき" data-weapon-next="" disabled={choices.length<2} onClick={()=>turn(1)}>▶</Tap>
         </div>
         <div className="v91-supply">
-          <b>💎 コア {data.cores}</b><span>＋ このぶきの コア {dedicated}</span>
+          {cost>0 ? <b role="img" aria-label={balance>=cost?'ひかりが そろったよ！':'ひかりを あつめよう！'}>
+            {Array.from({length:cost},(_,i)=><i key={i} className="pr93-orb" data-lit={balance>i}/>)}
+          </b> : <span>🏆</span>}
         </div>
         <div className="v91-badges">
-          <span>スタンプ {'●'.repeat(data.stamps)}{'○'.repeat(3-data.stamps)}</span>
-          <span>🎫 ×{data.vouchers}</span>
-          {data.foils>0&&<span data-foil="">✨ キラキラ バッジ ×{data.foils}</span>}
+          <span aria-label="あつめた ほし">{'★'.repeat(data.stamps)}{'☆'.repeat(3-data.stamps)}</span>
+          {!!data.vouchers&&<span>🎫</span>}
+          {data.foils>0&&<span data-foil="">✨ キラキラ バッジ</span>}
         </div>
         {here&&<Tap className="purple" data-workshop-dummy="" onClick={practice}>🎯 ためしぎり</Tap>}
       </div>
       <div className="v91-action">
         <div className="v91-status" role="status">{applied
-          ? <b data-workshop-applied="">✨ Lv{applied.weaponLv} → Lv{actual.weaponLv} つよく なったよ！</b>
+          ? <b data-workshop-applied="">✨ {'★'.repeat(applied.weaponLv)} → {'★'.repeat(actual.weaponLv)} つよく なったよ！</b>
           : equippedFrom ? 'そうび できたよ！'
           : !here ? 'いま → そうびすると'
           : !cost ? '⭐ ぶきは さいこうレベル！'
-          : balance>=cost ? 'いま → Lv'+(preview.weaponLv+1)+' に すると'
+          : balance>=cost ? 'いま → '+'★'.repeat(preview.weaponLv+1)+' に すると'
           : 'いまの ちから'}</div>
         <Comparison before={applied??equippedFrom??actual} after={after}/>
         {!here
           ? <Tap className="blue" data-workshop-equip="" onClick={equip}>🦾 そうびする</Tap>
           : applied
-            ? <Tap className="blue" data-workshop-done="" onClick={close}>🤖 ロボを みる</Tap>
+            ? <Tap className="blue" data-workshop-done="" onClick={close}>ロボを みる</Tap>
             : equippedFrom && cost && balance>=cost
               ? <Tap className="blue" data-workshop-preview="" onClick={()=>setEquippedFrom(undefined)}>🔧 つよさを みる</Tap>
               : cost
                 ? <Tap className={balance>=cost?'gold':''} data-tune="" disabled={balance<cost}
-                    label={balance>=cost?'つよくする':'コアが '+cost+'こで せいび'} onClick={tune}>
-                    {balance>=cost?'🔧 つよくする　💎 ×'+cost:'💎 '+balance+' / '+cost+'　コアで せいび'}
+                    label={balance>=cost?'つよくする':'ひかりを あつめよう'} onClick={tune}>
+                    {balance>=cost?'🔧 つよくする':'💎 ひかりを あつめよう'}
                   </Tap>
-                : <Tap className="blue" data-workshop-done="" onClick={close}>🤖 ロボを みる</Tap>}
+                : <Tap className="blue" data-workshop-done="" onClick={close}>ロボを みる</Tap>}
       </div>
     </div>
   </dialog>;
@@ -173,12 +172,12 @@ export function HangarProgressV91({save,update,onVoucher,onPose}:Props) {
     <Tap className="blue" label="せいび" data-workshop-open="" onClick={()=>{
       setOpen(true);
       sound.say('ぶきを つよく しよう！');
-    }}><span><span className="v92-wrench">🔧 </span>せいび</span><small>🤖 Lv{current.mechLv}</small></Tap>
+    }}><span><span className="v92-wrench">🔧 </span>せいび</span><small>{'★'.repeat(current.mechLv)}</small></Tap>
     <Tap className="purple" label="ためしぎりと バッジ" data-dummy-open="" onClick={practice}>
       <span>🎯 ためしぎり</span><MedalsV92 save={save} compact/>
     </Tap>
     {(data.vouchers>0||save.voucherRevealV91)&&<Tap className="gold" label={save.voucherRevealV91?"カプセルを あける":"ガチャけん"} data-hangar-voucher="" onClick={onVoucher}>
-      {save.voucherRevealV91 ? <>✨<small>あける</small></> : <>🎫 {data.vouchers>99?"99+":data.vouchers}<small>ガチャ</small></>}
+      {save.voucherRevealV91 ? <>✨<small>あける</small></> : <>🎫<small>ガチャ</small></>}
     </Tap>}
     {open&&<Workshop save={save} update={update} onPose={onPose} close={()=>setOpen(false)} practice={practice}/>}
     {testing&&<TargetDummyV92 save={save} close={()=>setTesting(false)}/>}

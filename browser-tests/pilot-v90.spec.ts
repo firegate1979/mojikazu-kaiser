@@ -91,7 +91,7 @@ test('v9.0 しめいてはい：反射→星→手動帰還・残りHPでの再�
   await enter(page);
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();
   const notice=page.locator('[data-wanted-notice]');
-  await expect(notice).toContainText('あと '+hp);
+  await expect(notice.locator('[data-hearts]')).toHaveAttribute('data-hearts',String(hp));
   await notice.getByLabel('こうてつアームに いく').tap();
   const again=screen(page,'pilot');
   await expect(again).toHaveAttribute('data-wanted','true');
@@ -134,7 +134,7 @@ test('v9.0 時間切れ：装甲の下限を連打で越えず、逃走後も残
   await enter(page);
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();
   const notice=page.locator('[data-wanted-notice]');
-  await expect(notice).toContainText('あと 12');
+  await expect(notice.locator('[data-hearts]')).toHaveAttribute('data-hearts','12');
   if(process.env.MK_SHOTS && test.info().project.name==='chromium-375x667')
     await page.screenshot({path:process.env.MK_SHOTS+'/v90-boss-rematch-hp.png'});
   await notice.getByLabel('こうてつアームに いく').tap();

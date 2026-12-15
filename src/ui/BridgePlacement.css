@@ -1,0 +1,95 @@
+/* The miniature and the workbench share their camera, floor and axis.
+   Give most space to the manipulable model on narrow phones. */
+.spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows] {
+  grid-template-columns:minmax(min(66%,184px),1.28fr) minmax(0,1fr);
+  height:clamp(145px,min(47vw,27dvh),274px);
+}
+.spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows="1"] {
+  height:clamp(114px,min(37vw,22dvh),228px);
+}
+.spatial-mission[data-spatial-kind=bridge] .spatial-heading h1 {
+  font-size:clamp(15px,4.3vmin,24px); text-wrap:balance; word-break:keep-all;
+}
+[data-spatial-kind=bridge] .spatial-working {
+  border-color:#50d9f8; isolation:isolate;
+  grid-template-columns:minmax(0,1fr);
+}
+[data-spatial-kind=bridge] .spatial-working figcaption {color:#abf4ff;background:#13445e;border-radius:13px 13px 0 0}
+[data-spatial-kind=bridge] .spatial-working :is(.spatial-presentation,.bridge-hitbox) {
+  grid-area:2/1; border-radius:0 0 13px 13px; border:0;
+}
+[data-spatial-kind=bridge][data-spatial-phase=reveal] .spatial-working {
+  border-color:#b5ffbb; box-shadow:0 0 12px #6dffb380;
+}
+[data-spatial-kind=bridge][data-spatial-phase=reveal] .spatial-working figcaption {
+  color:#ceffcf; background:#136258;
+}
+.bridge-hitbox {position:relative; z-index:1; container-type:size}
+.bridge-frustum,.bridge-slots {
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+}
+.bridge-slots {display:grid; grid-auto-rows:1fr}
+.spatial-mission .bridge-slots .bridge-slot {
+  display:grid; position:relative; min-height:44px; min-width:44px;
+  padding:0; border:0; border-radius:7px; background:transparent;
+  outline-offset:-2px; touch-action:none;
+}
+.bridge-slot > *, .bridge-palette [data-block-color] > * {pointer-events:none}
+.spatial-mission .bridge-palette [data-block-color], .spatial-mission .bridge-slot {
+  -webkit-touch-callout:none; -webkit-user-select:none; user-select:none;
+  -webkit-tap-highlight-color:transparent; touch-action:none;
+}
+.spatial-mission .bridge-palette [data-block-color], .bridge-slot[data-bridge-loose] {cursor:grab}
+.bridge-palette [data-block-color]:active, .bridge-hitbox[data-bridge-dragging] .bridge-slot {cursor:grabbing}
+.bridge-palette .spatial-tool {flex-direction:column; gap:2px; padding:4px 2px}
+.bridge-palette [data-bridge-tool=remove] b {font-size:21px; color:#ffcd91}
+.bridge-palette .spatial-tool .bridge-brick, .bridge-brick {
+  display:grid; min-width:0; place-items:center; width:39px; height:25px;
+  color:#152937; font-weight:900; font-style:normal; font-size:14px; line-height:1;
+  border:1px solid #e1f6ff; border-radius:5px;
+  background:linear-gradient(#fff6 0 32%,#0001 33% 100%),var(--block);
+  box-shadow:inset 0 -2px 0 #122b4e3d, 0 2px 0 #0a192e66;
+}
+.bridge-ghost {
+  position:fixed; top:0; left:0; z-index:100; pointer-events:none;
+  filter:drop-shadow(0 4px 4px rgba(0,16,32,.6));
+}
+.bridge-ghost .bridge-brick {
+  width:54px; height:34px; font-size:21px; transform:translate(-50%,-50%) rotate(-4deg);
+}
+.bridge-slot .bridge-empty,.bridge-slot .bridge-above {
+  position:absolute; left:5%; right:5%;
+  display:grid; place-items:center; background:rgba(20,41,71,.46); color:#e1f8ff;
+  border:2px dashed #a2deed; border-radius:6px; font-size:18px; line-height:1;
+}
+.bridge-slot .bridge-empty {bottom:5%; height:60%}
+.bridge-slot .bridge-above {
+  top:4%; height:33%; font-size:14px; border-width:1px; color:#cbecff;
+}
+.bridge-slot[data-bridge-loose]::after {
+  content:''; position:absolute; bottom:4%; left:32%; right:32%;
+  border-radius:5px; height:3px; background:#e8fbff; box-shadow:0 0 4px #29d8ff;
+}
+.bridge-slot[data-bridge-source] {box-shadow:inset 0 0 0 2px #c2ebff; opacity:.7}
+.bridge-slot[data-spatial-highlight] {box-shadow:inset 0 0 0 2px #ffe476}
+.bridge-slot[data-bridge-hover] {box-shadow:inset 0 0 0 3px #fff082, inset 0 0 15px #a5ebfb}
+.bridge-slot .bridge-brick {
+  position:absolute; left:6%; bottom:5%; width:88%; height:58%; opacity:.88;
+}
+.bridge-slot[data-height="1"] .bridge-brick {bottom:37%}
+@media (orientation:landscape) {
+  .spatial-mission[data-spatial-kind=bridge] {grid-template-columns:minmax(0,1.55fr) minmax(190px,1fr)}
+  .spatial-mission[data-spatial-kind=bridge] .spatial-controls {align-self:center}
+  .spatial-mission[data-spatial-kind=bridge] .spatial-feedback:empty {min-height:0}
+  .spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows] {
+    height:clamp(140px,min(29vw,42dvh),302px);
+  }
+  .spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows="1"] {
+    height:clamp(110px,min(25vw,37dvh),235px);
+  }
+}
+@media (max-height:400px) {
+  .spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows] {height:143px}
+  .spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows="1"] {height:110px}
+  .spatial-mission[data-spatial-kind=bridge] .spatial-icon {min-height:44px; width:44px}
+}

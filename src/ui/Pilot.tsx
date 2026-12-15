@@ -5,7 +5,7 @@ import { awake, sceneCue } from '../game/enemyAI';
 import { kaijuFor } from '../game/kaiju';
 import { awakenedBoss, cards, type Station } from '../game/routes';
 import { equippedStars, type Save } from '../game/save';
-import { battleStats } from '../game/progressionV91';
+import { battleStats, progression } from '../game/progressionV91';
 import { actionFrame, weaponAction } from '../game/weaponActionV92';
 import type { Arena } from '../game/stages';
 import {
@@ -17,6 +17,8 @@ import type { PickTarget } from '../three/Pilot3D';
 import { View, Pilot3D } from '../three/View';
 import { Enemy } from './Enemy';
 import { HapticButton as Tap } from './HapticButton';
+import { VitalHeartsV93 } from './VitalHeartsV93';
+import { RewardShowV93 } from './RewardShowV93';
 import './wanted.css';
 
 export type Action = PilotAction | 'charge';
@@ -48,7 +50,7 @@ function caption(s: Patrol) {
     case 'won': return 'やったね！';
     case 'escaped': return s.wanted ? 'にげた！ つぎは ここから！' : 'パトロール おつかれさま！';
   }
-  if (s.action === 'beam' && s.bonusHit) return '⭐ ひらめき ＋1！';
+  if (s.action === 'beam' && s.bonusHit) return '⭐ ひらめき パワー！';
   if (s.action === 'beam' && s.special) return '⚡ フルビーム！';
   if (s.breakBit && s.now - s.breakAt < 1400) return 'よろいが はずれた！';
   if (s.armor && s.hp <= ARMORED_HP) return '🔒 わっかで 🛡️ → ⭐';
@@ -69,6 +71,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
   const {robot} = save;
   const learningReward = !test && !forceWanted;
   const [stats] = useState(() => battleStats(save));
+  const [ticketsAtLaunch] = useState(()=>progression(save).vouchers);
   const [s, render] = useState(() => {
     // A resumed board can only face the rival pinned at launch. A completed
     // pin never advances the same reward into another wanted battle.
@@ -251,6 +254,10 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
   const remaining = Math.max(0, 1 - (s.now - s.since) / windowMs(s));
   const note = s.notes.breached ? '🛡️ → ⭐ できた！' : s.notes.reflected ? '🛡️ の あとに ⭐！' : 'わっかで 🛡️！';
   const title = rival?.name ?? 'かいじゅう';
+  // A first victory from the Hangar can also issue the second-patrol
+  // accelerator. Don't show another receipt in a Board fight or a test.
+  const bonusTicket = !test && !patrolSeconds && s.phase==='won' && (reduced || after>=3000)
+    && progression(save).vouchers>ticketsAtLaunch;
 
   return (
     <section className="pilot pilot-v90" data-screen="pilot"
@@ -278,12 +285,11 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
             <div className="fuel" style={{ '--battle': s.limit / 1000 + 's' } as CSSProperties}>
               <i style={{transform:'scaleX(' + (1 - s.now/s.limit) + ')'}} />
             </div>
-            <b>⚔️ {s.power}</b>
             <div className="beam-cells" role="meter" aria-label="ビーム チャージ"
               aria-valuemin={0} aria-valuemax={FULL_CHARGE} aria-valuenow={s.charge}>
               ⚡{Array.from({length:FULL_CHARGE},(_,i)=><i key={i} data-lit={i<s.charge}/>)}
             </div>
-            {s.boost.weakBonus && <b className="star-bonus">⭐ +1</b>}
+            {s.boost.weakBonus && <b className="star-bonus">⭐</b>}
           </div>
         </div>
         <Tap label={learningReward ? patrolBoost ? 'ごほうびへ' : 'カプセルへ' : 'おわる'} onClick={leave}>⏭️</Tap>
@@ -300,14 +306,15 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
           }}>
           <span aria-hidden="true" />
         </Tap>
-        <View fallback={rival ? <Enemy variant={enemy} bossId={rival.id} partBreakBits={bits}/> : undefined}>
+        {bonusTicket ? <RewardShowV93 ticketOnly tier={0} stampBonus save={save} reduced={reduced}/>
+          : <View fallback={rival ? <Enemy variant={enemy} bossId={rival.id} partBreakBits={bits}/> : undefined}>
           <Pilot3D onImpact={onImpact} arena={arena} reduced={reduced} pick={pick}
             robot={robot} stars={equippedStars(save)} weaponLevel={stats.weaponLv} state={{
               bossId:rival?.id, partBreakBits:bits, weaponClass:weapon.kind, weakAge,
               action, move, combo:s.combo, train:s.train, foe, power:ready || (action === 'beam' && (s.special || weakAge !== undefined)) ? 5 : 1,
               shield:s.armor ? 3 : 0, epoch:clock.current.last - foe.now * 1000, duration:durations[action],
             }}/>
-        </View>
+        </View>}
         <div className="pilot-call">
           <div className="enemy-status">
             <small>{rival ? '⚙️' : cards[enemy][0]} {title}</small>
@@ -320,7 +327,8 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
                 {s.armor && <em aria-hidden="true" style={{width:(100 * Math.min(ARMORED_HP,s.hp) / s.max) + '%'}} />}
               </i></span>
             </div>
-            <b>{s.armor ? '🔒' : '❤️'} {s.hp}/{s.max}</b>
+            {s.armor && <b aria-hidden="true">🔒</b>}
+            <VitalHeartsV93 hp={s.hp} max={s.max}/>
           </div>
           {warn ? <div className="enemy-alert" data-special={spec.special.label}>{caption(s)}</div>
             : <strong>{paused ? 'ちょっと ひとやすみ' : caption(s)}</strong>}
@@ -343,7 +351,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
             announceBoss(boss);
           }}>⚙️ {challenge.name}に ちょうせん</Tap>
         )}
-        {fx ? (
+        {!bonusTicket && fx ? (
           <div className="wanted-memo" data-weak-caption={fx.kind}>
             ⭐ {fx.kind === 'cannon' && !fx.count ? 'ためて…' : fx.label + '！'}
             {fx.kind === 'drill' && <span aria-hidden="true">{'◆'.repeat(fx.count)}{'◇'.repeat(fx.hits.length-fx.count)}</span>}
@@ -353,17 +361,17 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
         )}
         {s.phase === 'escaped' && (
           <div className="pilot-departure" aria-hidden="true">
-            <div><span>🤖</span><i/><b>{s.wanted ? '⚙️' : cards[enemy][0]} 💨</b></div>
+            <div><span>🚄</span><i/><b>{s.wanted ? '⚙️' : cards[enemy][0]} 💨</b></div>
             <small>{rival ? title + 'を おいかけた！' : 'ロボは げんき！'}</small>
           </div>
         )}
-        {cue === 'purify' && <div className="kaiju-card"><span>{cards[enemy][0]}</span>⭐</div>}
+        {!bonusTicket && cue === 'purify' && <div className="kaiju-card"><span>{cards[enemy][0]}</span>⭐</div>}
       </div>
       {done ? (
         <div className="wanted-summary">
           <div role="status"><b>{s.phase === 'won' ? '🏆 やったね！' : s.wanted ? 'つぎは ここから！' : 'おつかれさま！'}</b>
             {s.wanted && <small>🔎 {note}</small>}
-            {rival && s.phase === 'escaped' && <small>❤️ {s.hp}　よろい あと {3-removed}まい</small>}
+            {rival && s.phase === 'escaped' && <small><VitalHeartsV93 hp={s.hp} max={s.max}/></small>}
             {learningReward && <small>🎁 ごほうびが あるよ！</small>}
           </div>
           <Tap className="gold" data-v90-exit="true" onClick={leave}>{learningReward ? 'ごほうびへ' : 'もどる'}</Tap>
@@ -380,7 +388,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
           </div>
           <Tap data-action-v9="ram" className="purple" disabled={weak || (guided && warn)}
             onClick={() => input(s.train ? 'unfold' : 'ram')}>
-            <span>{s.train ? '🤖' : '🚄'}</span>{s.train ? 'ロボ' : 'トレイン'}
+            <span>{s.train ? '🦾' : '🚄'}</span>{s.train ? 'ロボ' : 'トレイン'}
           </Tap>
           <Tap data-action-v9={weak ? 'weak' : 'beam'} className={'gold' + (ready || (!warn && !weak && full) ? ' charged' : '')}
             disabled={weak ? !ready : guided && warn} onClick={() => input(weak ? 'weak' : 'beam')}>
