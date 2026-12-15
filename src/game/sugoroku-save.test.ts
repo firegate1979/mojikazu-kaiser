@@ -43,7 +43,7 @@ describe('Phase 7 saved board', () => {
       const start={...newSave(), distance:k, plays:k};
       const run=legacyRun(start,()=>k/101);
       const deck=questionsForSugoroku(run);
-      expect(deck.filter(q=>typeof q.value==='number'&&!isBrain(q))).toHaveLength(3);
+      expect(deck.filter(q=>'value' in q && typeof q.value==='number' && !isBrain(q))).toHaveLength(3);
       expect(deck.filter(q=>q.kind==='word'||q.kind==='read')).toHaveLength(3);
       expect(deck.filter(isBrain)).toHaveLength(4);
       const slow = deck.filter(q=>['maze','memory','dots','tangram'].includes(q.kind));

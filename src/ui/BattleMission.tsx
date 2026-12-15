@@ -11,6 +11,8 @@ import { RailBattle } from '../three/RailStage3D';
 import { FxCanvas, type Effect } from '../fx/FxCanvas';
 import type { Robot } from '../game/parts';
 import { isBrain, type Question } from '../learning/curriculum';
+import { isCognitive } from '../learning/cognitive';
+import { CognitivePuzzle } from './CognitivePuzzle';
 import { BrainMission } from './BrainMission';
 import { cardName } from './labels';
 import { isBoss } from '../game/routes';
@@ -21,12 +23,14 @@ type Props = {
   arena: Arena;
   segmentLength?: 1 | 2; awakenedBoss?: boolean; question: Question; index: number; variant: number;
   robot: Robot; stars: number; reduced: boolean; voiceAllowed: boolean;
-  onSolve: (first: boolean, energy: 1 | 2 | 4, slips?: number) => void;
+  onSolve: (first: boolean, energy: 1 | 2 | 4, slips?: number, eligible?: boolean) => void;
+  cognitiveAssisted?: boolean; onCognitiveAssist?: () => void;
+  cognitiveUnassessed?: boolean; onCognitivePractice?: () => void;
   next: (afterCharge: boolean) => void; finish: () => void;
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
-export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
+export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice }: Props) {
   const move = missionMoves[index];
   const awakened = awakenedSet(robot);
   const total = segmentLength ?? (isBoss(variant) ? 5 : 4);
@@ -104,10 +108,10 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
     sound.chargePower(powerRef.current);
   }
 
-  function attack(first: boolean, energy: 1 | 2 | 4, slips?: number) {
+  function attack(first: boolean, energy: 1 | 2 | 4, slips?: number, eligible?: boolean) {
     if (phaseRef.current !== 'question') return;
     transition('attack');
-    onSolve(first, energy, slips);
+    onSolve(first, energy, slips, eligible);
     const weapon = attackFor(robot.weapon, move);
     const funnels = robot.wing === 2;
     const critical = energy === 4;
@@ -174,7 +178,13 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
       <Tap className="gold full beam-trigger" disabled={phase === 'beam'} onClick={charge}>
         {phase === 'beam' ? '🌈 ビーム！' : '👆 れんだ！！'}
       </Tap>
-    </section> : isBrain(question)
+    </section> : isCognitive(question)
+      ? <CognitivePuzzle key={`${index}:${question.id}`} question={question} reduced={reduced}
+          assisted={cognitiveAssisted} practiceOnly={cognitiveUnassessed} onPracticeStart={onCognitivePractice}
+          voiceAllowed={voiceAllowed} onMiss={guard}
+          onFirstAssist={onCognitiveAssist ?? (() => {})} onSolve={first=>attack(first, first ? 2 : 1, undefined,true)}
+          onPracticeComplete={()=>attack(false,1,undefined,false)}/>
+      : isBrain(question)
       ? <BrainMission key={index} question={question} onSolve={attack} onMiss={guard} reduced={reduced}/>
       : <Mission key={index} question={question} onSolve={attack} onMiss={guard} onLoadMiss={guard}
         voiceAllowed={voiceAllowed} reduced={reduced}/>}

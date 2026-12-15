@@ -7,6 +7,8 @@ import { isBrain, type Question } from './curriculum';
 export function badgeOf(q: Question): Badge {
   if (isBrain(q)) return q.badge;
   switch (q.kind) {
+    case 'compose': return { icon: '🚃', text: q.prompt };
+    case 'mora': return { icon: '🔤', text: q.prompt };
     case 'count': return { icon: '✦', text: 'いくつ？' };
     case 'pods': return { icon: '🔢', text: '', n: q.value, tail: 'は どれ？' };
     case 'load': return { icon: '⚡', text: '×', n: q.value };

@@ -1,0 +1,202 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { sound } from '../audio/sound';
+import { composeCopy, isComposeAnswer, sameComposePair, type ComposePair, type ComposeQuestion } from '../learning/compose';
+import { HapticButton } from './HapticButton';
+import '../compose.css';
+
+type Props = {
+  question: ComposeQuestion;
+  onSolve: (first: boolean, charge: 1 | 2 | 4) => void;
+  onMiss: () => void;
+  voiceAllowed: boolean;
+  reduced?: boolean;
+  /** An earlier hint or miss for this round has already been persisted. */
+  assisted?: boolean;
+  onFirstAssist?: () => void;
+};
+
+// Orthodox pips, not a number string or random scattering. Adjacent groups sit
+// on separate cards so a child can recognize familiar chunks at a glance.
+const pips: readonly (readonly number[])[] = [
+  [], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8],
+];
+function PipGroup({ count, side, train = false, numeral = false, compact = false }: {
+  count: number; side: 0 | 1; train?: boolean; numeral?: boolean; compact?: boolean;
+}) {
+  return <span className={train ? 'compose-group compose-cars' : 'compose-group compose-cores'}
+    data-compose-group={side} data-compose-count={count}
+    aria-hidden={compact || undefined}
+    role={compact ? undefined : 'img'}
+    aria-label={compact ? undefined : (train ? count + ' だいの しゃりょう' : count + ' こ の コア')}>
+    {train ? <span className="compose-car-row" aria-hidden="true">
+      {Array.from({ length: count }, (_, n) => <i className="compose-car" key={n}
+        data-cab={side === 0 && n === 0 || undefined}><i/></i>)}
+    </span> : <span className="compose-pips" aria-hidden="true" data-pips={count}>
+      {(pips[count] ?? []).map(cell => <i key={cell}
+        style={{ gridArea: (1 + Math.floor(cell / 3)) + ' / ' + (1 + cell % 3) }}/>)}
+    </span>}
+    {numeral && <strong aria-hidden="true">{count}</strong>}
+  </span>;
+}
+
+function Garage({ count, side, open }: { count: number; side: 0 | 1; open: boolean }) {
+  return <span className="compose-garage" data-compose-garage={open ? 'open' : 'closed'}
+    data-compose-side={side}>
+    <span className="compose-garage-roof" aria-hidden="true"/>
+    <span className="compose-garage-opening">
+      {open ? <PipGroup count={count} side={side} numeral/> :
+        <span className="compose-shutter" data-compose-group={side} role="img" aria-label="しまった しゃこ">?</span>}
+    </span>
+  </span>;
+}
+
+function PairOption({ pair, showTotal }: { pair: ComposePair; showTotal: boolean }) {
+  return <span className="compose-choice-pair" aria-hidden="true">
+    <span className="compose-choice-icons">
+      <PipGroup count={pair[0]} side={0} compact/><PipGroup count={pair[1]} side={1} compact/>
+    </span>
+    <span className="compose-choice-equation">{pair[0]} + {pair[1]}{showTotal && ' = ' + (pair[0] + pair[1])}</span>
+  </span>;
+}
+
+export function ComposeMission(props: Props) {
+  return <ComposeRound key={props.question.id} {...props}/>;
+}
+
+function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, assisted, onFirstAssist }: Props) {
+  const title = useId();
+  const [hinted, setHinted] = useState(false);
+  const [incorrect, setIncorrect] = useState<readonly number[]>([]);
+  const [selected, setSelected] = useState(-1);
+  const [phase, setPhase] = useState<'choose' | 'revealed' | 'done'>('choose');
+  const [feedback, setFeedback] = useState('');
+  const [revealReady, setRevealReady] = useState(false);
+  const assistanceRecorded = useRef(!!assisted);
+  const attempted = useRef(new Set<number>());
+  const win = useRef<{ first: boolean; charge: 1 | 2 } | undefined>(undefined);
+  const finished = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const nextButton = useRef<HTMLDivElement>(null);
+  const latestOnSolve = useRef(onSolve);
+  latestOnSolve.current = onSolve;
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (phase === 'revealed' && revealReady) nextButton.current?.querySelector<HTMLElement>('input,button')?.focus({ preventScroll: true });
+  }, [phase, revealReady]);
+
+  function speak(line: string) {
+    if (voiceAllowed) sound.say(line);
+  }
+  function noteAssistance() {
+    if (assistanceRecorded.current) return;
+    assistanceRecorded.current = true;
+    onFirstAssist?.();
+  }
+  function showHint() {
+    if (win.current) return;
+    noteAssistance();
+    setHinted(true);
+    setFeedback(composeCopy.hint[q.level]);
+    sound.effect('hint');
+    speak(composeCopy.hint[q.level]);
+  }
+  function finish() {
+    if (finished.current || !win.current) return;
+    finished.current = true;
+    setPhase('done');
+    latestOnSolve.current(win.current.first, win.current.charge);
+  }
+  function choose(i: number) {
+    if (win.current || attempted.current.has(i)) return;
+    const choice = q.choices[i];
+    if (!isComposeAnswer(q, choice)) {
+      attempted.current.add(i);
+      setIncorrect([...attempted.current]);
+      noteAssistance();
+      onMiss();
+      const same = q.level === 4 && typeof choice !== 'number' && sameComposePair(choice, q.parts);
+      const line = same ? composeCopy.mirror : composeCopy.retry;
+      setFeedback(line);
+      sound.effect('hint');
+      speak(line);
+      return;
+    }
+    const first = !assisted && !assistanceRecorded.current;
+    win.current = { first, charge: first ? 2 : 1 };
+    setSelected(i);
+    const preferStill = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (q.level === 3) {
+      setPhase('revealed');
+      setFeedback(composeCopy.garage);
+      sound.effect('equip');
+      speak(composeCopy.garage);
+      timer.current = setTimeout(() => setRevealReady(true), reduced || preferStill ? 90 : 300);
+    } else {
+      setPhase('done');
+      setFeedback(composeCopy.success);
+      sound.effect('connect');
+      speak(composeCopy.success);
+      timer.current = setTimeout(finish, reduced || preferStill ? 90 : 330);
+    }
+  }
+
+  const train = q.level === 1;
+  const disclosed = phase !== 'choose';
+  const original = q.level === 4;
+  const movement = reduced ? 'still' : undefined;
+  const totalShown = q.level >= 3;
+
+  return <section className="compose-mission" data-compose="" data-compose-level={q.level}
+    data-compose-phase={phase} data-compose-visual={q.visual} data-compose-motion={movement} aria-labelledby={title}>
+    <header className="compose-question">
+      <span aria-hidden="true">{train ? '🚃' : q.level === 3 ? '🏠' : '◈'}</span>
+      <h1 id={title}>{q.prompt}</h1>
+    </header>
+    <div className="compose-scene" data-compose-total={totalShown ? q.total : undefined}
+      data-compose-track={train || undefined}>
+      {totalShown && <div className="compose-total">
+        {original ? 'まえの わけかた' : 'コアは'} <b>{q.total}</b> {original ? 'こ' : 'こ あるよ'}
+      </div>}
+      <div className="compose-scene-groups" data-compose-hint={hinted || undefined}>
+        {([0, 1] as const).map(side => q.level === 3 && q.hidden === side
+          ? <Garage key={side} side={side} count={q.parts[side]} open={disclosed}/>
+          : <PipGroup key={side} side={side} count={q.parts[side]} train={train}
+            numeral={hinted || disclosed || q.level >= 3}/>)}
+      </div>
+      {q.level === 3 && disclosed
+        ? <p className="compose-result" role="status">{q.parts[0]} + {q.parts[1]} = {q.total}</p>
+        : q.level === 3 && hinted
+          ? <div className="compose-spaces" role="img" aria-label={'コアの あきは ' + q.parts[q.hidden] + ' こ'}>
+            {Array.from({ length: q.total }, (_, i) =>
+              <i key={i} data-space={i < q.parts[q.hidden === 0 ? 1 : 0] ? 'filled' : 'empty'}/>)}
+          </div> : null}
+    </div>
+    <div className="compose-controls">
+      {q.level === 3 && disclosed
+        ? <div ref={nextButton} data-compose-continue="">
+          <HapticButton className="compose-next" disabled={phase === 'done' || !revealReady} onClick={() => {
+            if (revealReady) finish();
+          }}>つぎへ <span aria-hidden="true">▶</span></HapticButton>
+        </div>
+        : <div className="compose-options" role="group" aria-label={original ? 'わけかたを えらぶ' : 'こたえを えらぶ'}>
+          {q.choices.map((choice, i) => {
+            const numeric = typeof choice === 'number';
+            const label = numeric ? String(choice) : choice[0] + ' と ' + choice[1] + (hinted ? 'で ' + (choice[0] + choice[1]) : '');
+            return <div key={i} data-compose-option={i} data-compose-value={numeric ? choice : choice.join('+')}
+              data-compose-wrong={incorrect.includes(i) || undefined} data-compose-selected={selected === i || undefined}>
+              <HapticButton className="compose-option" label={label}
+                disabled={disclosed || incorrect.includes(i)} onClick={() => choose(i)}>
+                {numeric ? <b>{choice}</b> : <PairOption pair={choice} showTotal={hinted}/>}
+              </HapticButton>
+            </div>;
+          })}
+        </div>}
+      <p className="compose-feedback" role="status">{feedback}</p>
+      {!disclosed && <div className="compose-tools">
+        <HapticButton className="compose-resay" label="きく" disabled={!voiceAllowed} onClick={() => speak(q.voice)}>🔊 <span>きく</span></HapticButton>
+        <HapticButton className="compose-hint" label="ヒント" onClick={showHint}>💡 <span>ヒント</span></HapticButton>
+      </div>}
+    </div>
+  </section>;
+}

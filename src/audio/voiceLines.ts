@@ -14,6 +14,8 @@ import { brainLabel, brainMenu, brainMenuIds } from '../learning/brain';
 import { carColors, colorIds, rhythmUnits, sizeNames } from '../learning/patterns';
 import { dotsVoices } from '../learning/dots';
 import { tangramVoices } from '../learning/tangram';
+import { composeVoices } from '../learning/compose';
+import { moraVoices } from '../learning/mora';
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 // Any hiragana a parent can type into the name field may appear in read questions and emblems.
@@ -38,7 +40,7 @@ export function spokenTexts(): string[] {
   const out: string[] = [...fixedLines, ...Object.values(sugorokuLines)];
   const add = (...texts: string[]) => out.push(...texts);
   // Both version-one stop announcements and the full v2 throw and step recordings.
-  add(...diceTexts);
+  add(...diceTexts, ...composeVoices(), ...moraVoices());
   const awakened = sets.map(awakenedName);
   for (const series of sets) add(lines.dock(series.name));
   for (const name of awakened) add(lines.awaken(name), lines.awakenTitle(name));

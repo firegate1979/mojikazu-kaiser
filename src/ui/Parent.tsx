@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { withToday, type Save, updateName } from '../game/save';
 import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
 import { brainKinds, brainLevels, type BrainKind } from '../learning/brain';
 import { dotFigures, dotsGold } from '../learning/dots';
 import { tangramPuzzles } from '../learning/tangram';
+import { cognitiveKinds, progressFor } from '../learning/cognitive';
+import '../parent-proficiency.css';
 
 const focusOptions: Record<Profile['focus'], string> = {
   patrol: 'ぜんぶおまかせパトロール', numbers: 'かず中心', read: 'もじ読み中心', trace: 'もじ書き中心', brain: 'ひらめき中心',
@@ -88,6 +90,43 @@ function Map({ label, items, levels }: { label: string; items: string[]; levels:
     })}</div>
   </section>;
 }
+const proficiencyThemes = {
+  compose: { area: 'かず', title: 'かずの くみあわせ' },
+  mora: { area: 'もじ', title: 'ことばの リズム' },
+};
+
+function ProficiencyCards({ progress }: { progress: Save['cognitiveProgress'] }) {
+  const id = useId();
+  return <section className="panel parent-proficiency" data-proficiency aria-labelledby={id}>
+    <h2 id={id}>テーマ別の練習</h2>
+    <div className="proficiency-grid">
+      {cognitiveKinds.map(kind => {
+        const { area, title } = proficiencyThemes[kind];
+        const { level, seen, sample, successes, mastered, exposed } = progressFor(progress, kind);
+        const status = mastered ? 'mastered' : exposed || seen > 0 ? 'practicing' : 'unseen';
+        const text = { mastered: 'ひとりでできた！', practicing: 'れんしゅう中', unseen: '未体験' }[status];
+        const titleId = `${id}-${kind}`;
+        return <article className="proficiency-card" data-proficiency-kind={kind} data-proficiency-state={status}
+          aria-labelledby={titleId} key={kind}>
+          <div className="proficiency-tag">
+            <span>{area}</span><b>Lv{level}</b>
+          </div>
+          <h3 id={titleId}>{title}</h3>
+          <p className="proficiency-status">{text}</p>
+          <dl className="proficiency-metrics">
+            <div><dt>判定した挑戦</dt><dd>{seen > 0 ? `${seen}回` : 'なし'}</dd></div>
+            <div><dt>直近の初回正解</dt><dd>{sample > 0 ? `${successes} / ${sample}問` : '判定なし'}</dd></div>
+          </dl>
+        </article>;
+      })}
+    </div>
+    <p className="proficiency-note">
+      直近の初回正解：今のレベルで判定した最新5問までのうち、ヒントなしで最初に正解した数。5問のうち4問で次のレベルに進みます。
+      「ことばの リズム」は、音声が聞けないときの練習を集計しません。
+    </p>
+  </section>;
+}
+
 export function Parent({ save, update }: { save: Save; update: (fn: (previous: Save) => Save) => void }) {
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState('');
@@ -118,6 +157,7 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
       <h2>学習の記録</h2>
       <p>今日 {today.stamps}回（約{today.stamps}分） ／ 累計 {save.plays}回（約{save.plays}分）</p>
       <p>学習1回を約1分として推定。テスト操縦は別に今日{today.tests}回、累計{save.totalTests}回。</p>
+      {(today.cognitiveDaily ?? 0) > 0 && <p>新テーマの専用練習：今日 {today.cognitiveDaily}問。4問で今日の上限1回分になります。</p>}
       <h3>⚡ パッと見 フルチャージ率</h3>
       <p>数量と数字を選ぶ問題で、初回に正解した速さの目安です。1〜4は2.5秒以内、5〜10は3.5秒以内。集計開始後の成功数／解答数を表示します。</p>
       <div className="quick-grid">{digits.slice(1).map(n => {
@@ -142,6 +182,7 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
         </div>
       </div>
     </div>
+    <ProficiencyCards progress={save.cognitiveProgress}/>
     <div className="panel settings">
       <h2>おなまえヒーロー</h2>
       <label>おなまえ（ひらがな）<input autoComplete="off" key="name" defaultValue={save.name} maxLength={24}

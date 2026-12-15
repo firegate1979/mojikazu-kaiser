@@ -6,6 +6,8 @@ export function answerEnergy(question: Question, first: boolean, elapsedMs: numb
     case 'count':
     case 'pods':
       return question.value >= 1 && question.value <= 10 && elapsedMs <= (question.value < 5 ? 2500 : 3500) ? 4 : 2;
+    case 'compose':
+    case 'mora':
     case 'teens':
     case 'complement': return 2;
     case 'read':

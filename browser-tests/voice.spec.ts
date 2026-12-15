@@ -103,12 +103,13 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     return;
   }
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v7.5');
+  await expect(q('.version')).toHaveText('3D v7.6');
   await click('.patrol');
   await expect(q('.sg-board')).toBeVisible();
   await hear('すごろく: 鉄道パトロール');
   await click('.back');
   await press(q('.menu-grid .tap').first());
+  await press(q('[data-screen=numbers] .tap').filter({ hasText: 'おまかせ' }));
   await hear('numbers: question');
   await answer('count');
   await hear('numbers: feedback');
@@ -120,7 +121,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await click('.back');
   await press(q('.menu-grid .tap').nth(1));
   await hear('letters menu');
-  await press(q('.menu-grid .tap').nth(3));
+  await press(q('[data-screen=letters] .menu-grid .tap').filter({ hasText: 'えらぶ' }));
   await press(q('.letter-grid .tap').filter({ hasText: 'し' }).first());
   await hear('trace: ビームで「し」を なぞろう！');
   await trace(page, browserName);

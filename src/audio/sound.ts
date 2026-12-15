@@ -42,15 +42,20 @@ export class Sound extends AudioEngine {
     this.stopVoice();
   }
   say(text: string, enqueue = false) {
-    if (!this.active || !this.voiceOn) return;
+    void this.sayChecked(text, enqueue);
+  }
+  // The sound-only puzzle must distinguish scheduled speech from a missing
+  // clip, canceled request, suspended context or the player's voice setting.
+  async sayChecked(text: string, enqueue = false): Promise<boolean> {
+    if (!this.active || !this.voiceOn) return false;
     const ids = voiceIds(text);
     const out = this.voiceOutput();
     if (!ids || !out) {
       if (import.meta.env?.DEV && !ids) console.warn('No neural voice clip for:', text);
       this.neural.stop();
-      return;
+      return false;
     }
-    void this.neural.play(out, ids, enqueue);
+    return this.neural.play(out, ids, enqueue);
   }
   diceLanding(face: number, steps: number, willResume = false) {
     const caption = diceLines.landing(face, steps, willResume);

@@ -2,6 +2,7 @@ import { strokes } from './strokes';
 import { lines, numberNames } from '../audio/lines';
 import type { Base, DotsRecord, LevelMap, Lv4, TangramRecord } from './brainTypes';
 import { brainGames, brainKinds, brainLevel, isBrainKind, labMix, patrolLevelCap, pickBrain, slowKinds, scanMix, type BrainKind, type BrainQuestion } from './brain';
+import { cognitiveGames, type CognitiveDeck, type CognitiveQuestion } from './cognitive';
 export { numberNames };
 export { brainKey, brainKinds, isBrain, type BrainKind, type BrainQuestion } from './brain';
 export type { LevelMap } from './brainTypes';
@@ -44,13 +45,14 @@ export const picture = (char: string) => pictures[char] ?? ['✨', char];
 
 /** 'brain' is the ひらめき おまかせ, 'scan' the 📡 スキャン menu (くらべる・なんばんめ・なかまはずれ). */
 export type Mode = 'patrol' | 'numbers' | 'letters' | 'read' | 'word' | 'trace' | 'brain' | 'scan' | BrainKind;
-export type Question =
+type TraditionalQuestion =
   | BrainQuestion
   | (Base & { constellation?: boolean; kind: 'count' | 'pods' | 'load'; value: number; options: number[]; skin: 'belt' | 'bit' | 'train' })
   | (Base & { kind: 'complement' | 'teens'; value: number; options: number[] })
   | (Base & { kind: 'read'; value: string; options: string[]; support: boolean })
   | (Base & { kind: 'word'; value: string; icon: string; options: string[] })
   | (Base & { kind: 'trace'; value: string });
+export type Question = TraditionalQuestion | CognitiveQuestion;
 
 export type Profile = {
   name: string; known: string[]; focus: 'patrol' | 'numbers' | 'read' | 'trace' | 'brain';
@@ -83,15 +85,15 @@ export function availableRank(trace: LevelMap) {
   return rank;
 }
 
-export function createMission(mode: Mode, profile: Profile, plays: number, rng = Math.random, line = 0, boss = false, requested?: readonly Question['kind'][]): Question[] {
+export function createMission(mode: Mode, profile: Profile, plays: number, rng = Math.random, line = 0, boss = false, requested?: readonly TraditionalQuestion['kind'][]): TraditionalQuestion[] {
   const brain = profile.brain ?? {};
   // Every patrol carries one ひらめき question in the last slot (and the boss scan as the fifth).
   // ひらめき中心 adds a second game: [かず, もじ, ひらめき, ひらめき].
   const spark: BrainKind = mode === 'patrol' ? pickBrain(brain, plays, rng) : 'shape';
   const spark2: BrainKind = mode === 'patrol' && profile.focus === 'brain' ? pickBrain(brain, plays + 1, rng, [spark]) : 'pattern';
   // 運筆: now and then the pen slot is a ⭐ てんつなぎ (straight strokes from dot to dot) instead of a letter.
-  const pen = (turn: boolean): Question['kind'] => mode === 'patrol' && turn && spark !== 'dots' ? 'dots' : 'trace';
-  const plans: Record<Mode, Question['kind'][]> = {
+  const pen = (turn: boolean): TraditionalQuestion['kind'] => mode === 'patrol' && turn && spark !== 'dots' ? 'dots' : 'trace';
+  const plans: Record<Mode, TraditionalQuestion['kind'][]> = {
     patrol: profile.focus === 'numbers' ? ['count','load','read',spark]
       : profile.focus === 'read' ? ['count','read','word',spark]
       : profile.focus === 'trace' ? ['count','trace',pen(plays % 2 === 1),spark]
@@ -134,7 +136,7 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
   };
   const brainUsed = new Set<string>();
   const ctx = { known: profile.known, dotsProgress: profile.dotsProgress, tangramProgress: profile.tangramProgress };
-  return kinds.map((kind, index): Question => {
+  return kinds.map((kind, index): TraditionalQuestion => {
     if (isBrainKind(kind)) {
       const game = brainGames[kind];
       // ⭐ and 🧩 on their own menu climb Lv1 → Lv4 in one mission; a patrol keeps them at Lv1–2.
@@ -201,7 +203,8 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
 /** The old board keeps its original ten prompts and RNG sequence. A v2
  * run consumes an 8–11 question prefix; slots 6 and 7 can be end-of-route
  * warmups, so both are short choices rather than timed or tracing games. */
-export function createSugorokuDeck(profile: Profile, plays: number, rng: () => number, line: number, version:1|2=1): Question[] {
+export function createSugorokuDeck(profile: Profile, plays: number, rng: () => number, line: number, version:1|2=1,
+  cognitive?:CognitiveDeck): Question[] {
   const picks: BrainKind[] = [];
   let slow = 0;
   for (let i = 0; i < 4; i++) {
@@ -210,8 +213,16 @@ export function createSugorokuDeck(profile: Profile, plays: number, rng: () => n
     picks.push(kind);
     if (slowKinds.includes(kind)) slow++;
   }
-  const slots:Question['kind'][] = version===1
+  const slots:TraditionalQuestion['kind'][] = version===1
     ? ['count', 'read', picks[0], 'pods', 'word', picks[1], 'load', picks[2], 'read', picks[3]]
     : ['count', 'read', picks[0], 'load', picks[1], 'pods', 'read', picks[2], 'word', picks[3], 'count'];
-  return createMission('patrol', profile, plays, rng, line, false, slots);
+  const legacy=createMission('patrol', profile, plays, rng, line, false, slots);
+  // Snapshot the exact old RNG sequence first. An in-progress pre-v7.6
+  // session has no marker and always gets its original questions verbatim.
+  if(version!==2 || cognitive?.v!==1) return legacy;
+  const mixed:Question[]=[...legacy];
+  const short=[2,4,7,9].filter((_,i)=>!slowKinds.includes(picks[i]));
+  mixed[short[0]]=cognitiveGames.compose.create(cognitive.compose,rng);
+  if(cognitive.voice) mixed[short[1]]=cognitiveGames.mora.create(cognitive.mora,rng);
+  return mixed;
 }

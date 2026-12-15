@@ -11,9 +11,14 @@ import { awakenedBoss, bossCard, rivalStage, rivalUnlocked, cards, isBoss, roste
 import { RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
 import { Pilot } from './ui/Pilot';
-import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, persist, readSave, recordBrain, tomorrowKey, withToday, type Category, type Save, type SugorokuReward, makeSugorokuRun, questionsForSugoroku, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss } from './game/save';
+import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, persist, readSave, recordBrain, tomorrowKey, withToday, type Category, type Save, type SugorokuReward, makeSugorokuRun, questionsForSugoroku, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { BattleMission } from './ui/BattleMission';
+import { CognitivePuzzle } from './ui/CognitivePuzzle';
+import { isCognitive, type CognitiveKind } from './learning/cognitive';
+import { composeVoices } from './learning/compose';
+import { moraVoices } from './learning/mora';
+import './cognitive-session.css';
 import { Capsule } from './ui/Capsule';
 import type { CapsuleDrop } from './game/gacha';
 import { shortParts, cardName, categoryNames } from './ui/labels';
@@ -22,11 +27,15 @@ import { awakenedName, awakenedSet, recommendedSet } from './game/sets';
 import { EyeBreak } from './ui/Daily';
 import { Theater } from './ui/Theater';
 import { Parent } from './ui/Parent';
-import { brainLines, diceTexts, lines, sugorokuLines } from './audio/lines';
+import { brainLines, cognitiveLabels, diceTexts, lines, sugorokuLines } from './audio/lines';
 import { SugorokuBoard } from './ui/SugorokuBoard';
 import { boardReducer, diceOrigin, isGoal, questionBatch, questionKind, type BoardAction } from './game/sugoroku';
 
-type Screen = 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
+type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'seed'|'atPlay'|'atDistance'>;
+const sameBoard = (a:BoardRunKey,b:BoardRunKey) => a.seed===b.seed && a.atPlay===b.atPlay && a.atDistance===b.atDistance;
+
 const categoryIcons = { head: '🪖', wing: '🪽', weapon: '⚔️', shield: '🛡️', color: '🎨', emblem: '⭐' };
 
 function ParentLock({ open }: { open: () => void }) {
@@ -83,6 +92,7 @@ export default function App() {
   }
   const [systemReduced, setSystemReduced] = useState(false);
   const energy = useRef(0);
+  const cognitiveBack = useRef<'numbers'|'letters'|'brain'>('brain');
   const serial = useRef(0);
   const completed = useRef(false);
 
@@ -158,7 +168,7 @@ export default function App() {
     const questions = createMission(mode, current, current.plays, Math.random, line, trip?.boss);
     if (glyph) {
       const prompt = lines.trace(glyph);
-      const existing = questions.findIndex(question => question.value === glyph);
+      const existing = questions.findIndex(question => !isCognitive(question) && question.value === glyph);
       if (existing >= 0) [questions[0], questions[existing]] = [questions[existing], questions[0]];
       else questions[0] = { kind: 'trace', value: glyph, prompt, voice: prompt };
     }
@@ -199,7 +209,8 @@ export default function App() {
     const run = resumed.sugoroku!;
     const deck = questionsForSugoroku(run);
     sound.prefetch([...Object.values(sugorokuLines), ...diceTexts, ...deck.map(q => q.voice),
-      ...deck.flatMap(q => isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
+      ...deck.flatMap(q => isCognitive(q) ? cognitiveVoices[q.kind]()
+        : isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
     go('sugoroku', sugorokuLines.launch, false, stageForSugoroku(run.theme,run.atDistance));
   }
 
@@ -213,16 +224,17 @@ export default function App() {
     });
   }
 
-  function recordSugorokuAnswer(index: number, first: boolean, charge: 1 | 2 | 4, slips = 0) {
+  function recordSugorokuAnswer(expected: BoardRunKey, index: number, first: boolean, charge: 1 | 2 | 4, slips = 0, eligible?: boolean) {
     update(previous => {
       const run = previous.sugoroku;
-      if (!run || run.pending || run.board.phase !== 'question' || run.board.solved !== index) return previous;
-      return { ...previous, sugoroku:{ ...run, pending:{ index, first, charge, slips } } };
+      if (!run || !sameBoard(run,expected) || run.pending || run.board.phase !== 'question' || run.board.solved !== index) return previous;
+      return { ...previous, sugoroku:{ ...run, pending:{ index, first, charge, slips, ...(eligible === undefined ? {} : {eligible}) } } };
     });
   }
 
-  function advanceSugorokuAnswer(index: number) {
-    update(previous => previous.sugoroku?.pending?.index === index ? commitSugorokuAnswer(previous) : previous);
+  function advanceSugorokuAnswer(expected: BoardRunKey, index: number) {
+    update(previous => previous.sugoroku?.pending?.index === index && sameBoard(previous.sugoroku,expected)
+      ? commitSugorokuAnswer(previous) : previous);
   }
 
   function finishSugorokuBoard() {
@@ -236,6 +248,38 @@ export default function App() {
     update(previous => previous.sugorokuReward
       ? { ...previous, sugorokuReward:{ ...previous.sugorokuReward, phase, capsuleIndex:capsuleIndex ?? previous.sugorokuReward.capsuleIndex } }
       : previous);
+  }
+
+  function openNumbers() {
+    if (dailyLimitReached(saveRef.current)) openDock();
+    else go('numbers');
+  }
+
+  function openCognitive(kind: CognitiveKind, back: 'numbers'|'letters'|'brain') {
+    const previous = saveRef.current;
+    if (dailyLimitReached(previous)) { openDock(previous); return; }
+    cognitiveBack.current = back;
+    const current = update(s => startCognitive(withToday(s), kind));
+    sound.prefetch(cognitiveVoices[kind]());
+    const q = questionForCognitive(current.cognitiveRun);
+    go('cognitive', q?.kind === 'compose' && current.cognitiveRun?.mode !== 'answered' ? q.voice : '');
+  }
+
+  function nextCognitive(redo: boolean, expected: string) {
+    const previous = saveRef.current;
+    if (previous.cognitiveRun?.id !== expected || previous.cognitiveRun.mode !== 'answered') return;
+    if (!redo && dailyLimitReached(previous)) { openDock(previous); return; }
+    const next = update(s => redo ? redoCognitive(s) : advanceCognitive(s));
+    const q = questionForCognitive(next.cognitiveRun);
+    if (q?.kind === 'compose') speak(q.voice);
+    else setGuide('');
+  }
+
+  function markBoardPractice(expected: BoardRunKey, index: number, field: 'cognitiveAssisted'|'cognitiveUnassessed') {
+    const live = saveRef.current.sugoroku;
+    if (!live || !sameBoard(live,expected) || live.board.phase !== 'question' ||
+        live.board.solved !== index || live.pending || live[field]) return;
+    update(previous => ({ ...previous, sugoroku:{ ...live, [field]:true } }));
   }
 
   function openLetters() {
@@ -274,7 +318,7 @@ export default function App() {
       });
       return;
     }
-    if (question.kind === 'word') return;
+    if (question.kind === 'word' || isCognitive(question)) return;
     const domain = question.kind === 'trace' ? 'trace' : typeof question.value === 'number' ? 'numbers' : 'read';
     const key = question.kind === 'complement' ? 'to10-' + question.value : String(question.value);
     update(previous => {
@@ -320,6 +364,8 @@ export default function App() {
       sound.say(guide || 'おと オン！');
     }
   }
+  const cognitiveRun = save.cognitiveRun;
+  const cognitiveQuestion = screen === 'cognitive' ? questionForCognitive(cognitiveRun) : undefined;
   const boardRun = save.sugoroku;
   const board = boardRun?.board;
   const boardArena = boardRun ? stageForSugoroku(boardRun.theme, boardRun.atDistance) : 'city';
@@ -336,7 +382,7 @@ export default function App() {
     : boardKind === 'middle' ? sugorokuLines.monster
     : board?.v === 1 && boardLength === 2 ? sugorokuLines.lock : '';
   const boardVoice = screen !== 'sugoroku' || !board ? '' : boardQuestion
-    ? [stationCall, boardQuestion.voice].filter(Boolean).join(' ')
+    ? boardQuestion.kind === 'mora' ? '' : [stationCall, boardQuestion.voice].filter(Boolean).join(' ')
     : (board.phase === 'branch' ? sugorokuLines.branch
       : board.phase === 'rock' ? sugorokuLines.rock
       : board.phase === 'repair' ? sugorokuLines.repair
@@ -395,7 +441,7 @@ export default function App() {
     {screen !== 'title' && screen !== 'finish' && <header className="topbar">
       <div className="top-left">
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
-          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : 'home')}>{screen === 'practice' ? '↩️' : '🏠'}</button>}
+          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : screen === 'cognitive' ? 'あそびを えらぶ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : 'home')}>{screen === 'practice' ? '↩️' : '🏠'}</button>}
       </div>
       {screen === 'home' && <strong>⭐ ×{todayRuns}</strong>}
       {screen === 'hangar' && <Tap className="theater-trigger" onClick={() => openTheater(true)}>🎬 ガッタイ</Tap>}
@@ -415,7 +461,7 @@ export default function App() {
         <div className="home-actions">
           <Tap className="gold patrol full" onClick={startSugoroku}><span className="action-icon">🚀</span>しゅつどう！</Tap>
           <div className="menu-grid">
-            <Tap className="blue" onClick={() => start('numbers')}><span>🔢</span>かず</Tap>
+            <Tap className="blue" onClick={openNumbers}><span>🔢</span>かず</Tap>
             <Tap className="purple" onClick={openLetters}><span>✏️</span>もじ</Tap>
             <Tap className="brain-link" onClick={openBrain}><span>🔷</span>{brainLabel}</Tap>
             <Tap className="map-link" onClick={() => go('map', 'えきを タップ！')}><span>🗺️</span>ろせん</Tap>
@@ -423,14 +469,20 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v7.5</small>
+        <small className="version">3D v7.6</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
+      {screen === 'numbers' && <section className="stack" data-screen="numbers">
+        <h1>🔢 かず</h1>
+        <Tap className="gold full" onClick={() => start('numbers')}>🎲 おまかせ</Tap>
+        <Tap className="blue full" onClick={() => openCognitive('compose','numbers')}>🚃 {cognitiveLabels.compose}</Tap>
+      </section>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
         <Tap className="gold full" onClick={() => start('letters')}>🎲 おまかせ</Tap>
         <div className="menu-grid">
           <Tap className="blue" onClick={() => start('read')}>🔤 よむ</Tap>
           <Tap className="blue" onClick={() => start('word')}>🚄 ことば</Tap>
+          <Tap className="purple" onClick={() => openCognitive('mora','letters')}>🔤 {cognitiveLabels.mora}</Tap>
           <Tap className="purple" onClick={() => start('trace')}>✏️ なぞる</Tap>
           <Tap onClick={() => go('practice','もじを えらぼう！')}>🔎 えらぶ</Tap>
         </div>
@@ -442,6 +494,31 @@ export default function App() {
             <span>{brainMenu[id].icon}</span>{brainMenu[id].label}
           </Tap>)}
         </div>
+        <div className="cog-menu-links">
+          <Tap className="blue" onClick={() => openCognitive('compose','brain')}>🚃 {cognitiveLabels.compose}</Tap>
+          <Tap className="purple" onClick={() => openCognitive('mora','brain')}>🔤 {cognitiveLabels.mora}</Tap>
+        </div>
+      </section>}
+      {screen === 'cognitive' && cognitiveRun && cognitiveQuestion && <section className="stack cog-session" data-screen="cognitive"
+        data-theme={cognitiveRun.kind} data-level={cognitiveRun.level} data-mode={cognitiveRun.mode}>
+        <header><h1>{cognitiveLabels[cognitiveRun.kind]}</h1><span className="cog-level">レベル {cognitiveRun.level}</span></header>
+        {cognitiveRun.mode === 'answered' ? <section className="panel cog-result">
+          <h2>⭐ できた！</h2>
+          <div className="cog-result-actions">
+            <Tap className="blue" onClick={() => nextCognitive(true,cognitiveRun.id)}>おなじ もんだい</Tap>
+            <Tap className="gold" onClick={() => nextCognitive(false,cognitiveRun.id)}>つぎの もんだい</Tap>
+          </div>
+        </section> : <>
+          {cognitiveRun.mode === 'redo' && <p className="cog-guide">もういちど れんしゅう</p>}
+          <CognitivePuzzle key={`${cognitiveRun.id}:${cognitiveRun.mode}`} question={cognitiveQuestion} reduced={reduced}
+            voiceAllowed={save.sound && save.voice} assisted={cognitiveRun.assisted} practiceOnly={cognitiveRun.unassessed}
+            onPracticeStart={() => { if (!saveRef.current.cognitiveRun?.unassessed)
+              update(s => practiceCognitive(s,cognitiveRun.id)); }}
+            onFirstAssist={() => update(s => assistCognitive(s,cognitiveRun.id))}
+            onMiss={() => {}}
+            onSolve={first => update(s => commitCognitiveAnswer(s,cognitiveRun.id,{first,eligible:true}))}
+            onPracticeComplete={() => update(s => commitCognitiveAnswer(s,cognitiveRun.id,{first:false,eligible:false}))}/>
+        </>}
       </section>}
       {screen === 'practice' && <section className="stack" data-screen="practice">
         <h1>✏️ もじ</h1>
@@ -457,8 +534,10 @@ export default function App() {
           {boardQuestion && boardLength && <BattleMission arena={boardArena} key={board.v === 2 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
             index={boardIndex} segmentLength={boardLength} variant={boardOpponent}
             robot={save.robot} stars={equippedStars(save)} reduced={reduced} voiceAllowed={save.sound && save.voice}
-            onSolve={(first, charge, slips) => recordSugorokuAnswer(board.solved, first, charge, slips)}
-            next={() => advanceSugorokuAnswer(board.solved)} finish={() => advanceSugorokuAnswer(board.solved)}/>}
+            cognitiveAssisted={boardRun.cognitiveAssisted} onCognitiveAssist={() => markBoardPractice(boardRun,board.solved,'cognitiveAssisted')}
+            cognitiveUnassessed={boardRun.cognitiveUnassessed} onCognitivePractice={() => markBoardPractice(boardRun,board.solved,'cognitiveUnassessed')}
+            onSolve={(first, charge, slips, eligible) => recordSugorokuAnswer(boardRun,board.solved, first, charge, slips, eligible)}
+            next={() => advanceSugorokuAnswer(boardRun,board.solved)} finish={() => advanceSugorokuAnswer(boardRun,board.solved)}/>}
         </SugorokuBoard>}
       {screen === 'mission' && mission && <BattleMission arena={mission.arena} key={mission.id} question={mission.questions[index]}
         awakenedBoss={awakenedBoss(mission.trip)} index={index} variant={mission.variant} robot={save.robot} stars={equippedStars(save)}

@@ -143,18 +143,19 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v7.5');
+  await expect(q('.version')).toHaveText('3D v7.6');
   await check('.patrol,.menu-grid .tap,.stage-picker button');
   await press(q('.stage-picker button').nth(layoutIndex + 1));
   await expect(q('.home-3d')).toHaveAttribute('data-arena',stageIds[layoutIndex]);
   await press(q('.menu-grid .tap').nth(1));
   await check('.menu-grid .tap');
-  await press(q('.menu-grid .tap').nth(3));
+  await press(q('[data-screen=letters] .menu-grid .tap').filter({ hasText: 'えらぶ' }));
   await press(q('.letter-grid .tap').filter({hasText:'し'}).first());
   await check('.trace-pad canvas');
   await trace(page,browserName);
   await click('.back');
   await press(q('.menu-grid .tap').first());
+  await press(q('[data-screen=numbers] .tap').filter({ hasText: 'おまかせ' }));
   await music('belt');
   const answer = async (kind: string) => {
     const m = q('.mission-' + kind);

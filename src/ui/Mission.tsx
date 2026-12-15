@@ -27,7 +27,7 @@ function Stars({ value }: { value: number }) {
 }
 
 type Props = {
-  question: Question;
+  question: Exclude<Question,{kind:'compose'|'mora'}>;
   onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
   onMiss: () => void;
   onLoadMiss?: () => void;

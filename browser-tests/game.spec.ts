@@ -340,6 +340,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await page.screenshot({ path: info.outputPath('home.png') });
 
   await tap(page, 'かず');
+  await tap(page, 'おまかせ');
   if (browserName === 'webkit') await expect(page.locator('.choices input[switch]')).toHaveCount(3);
   for (const [index, kind] of ['count','pods','load','count'].entries()) {
     await expect(page.locator('.battle-hud')).toHaveAttribute('data-phase', 'question');
@@ -545,6 +546,7 @@ test('装備した4武器で攻撃し、必殺技とカプセルは放置でも�
     await page.reload();
     await tap(page, 'はっしん！');
     await tap(page, 'かず');
+    await tap(page, 'おまかせ');
     await expect(page.locator('.battle-hud')).toHaveAttribute('data-weapon', String(weapon));
     await expect(page.locator('.battle-3d')).toHaveAttribute('data-emblem','7');
     await expect(page.locator('.battle-3d')).toHaveAttribute('data-loadout', '0/2/' + weapon + '/0/0/7');
@@ -712,6 +714,7 @@ test('コアを5個点灯して1個消し、4個でフルチャージ発射', as
   await applySafeArea(page);
   await tap(page, 'はっしん！');
   await tap(page, 'かず');
+  await tap(page, 'おまかせ');
   await pressAnswer(screen(page, 'count').locator('.choice[aria-label="1"], .choice:has(input[aria-label="1"])'));
   const pods = screen(page, 'pods');
   await pressAnswer(pods.locator('.choice:has(.row-0[data-lit="5"])'));
@@ -1404,7 +1407,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v7.5');
+    await expect(page.locator('.version')).toHaveText('3D v7.6');
     await check('home','.home-hero canvas');
     await tap(page,'ろせん');
     await tap(page,'しゅつどう');

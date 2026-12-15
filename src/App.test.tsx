@@ -19,6 +19,13 @@ vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ onSolve, next, finish, 
   onSolve: (first: boolean, energy: 2) => void; next: () => void; finish: () => void; index: number; segmentLength?: number;
 }) => <button onClick={() => { onSolve(true, 2); if (index + 1 < (segmentLength ?? 4)) next(); else finish(); }}>テスト解答 {index + 1}</button> }));
 
+vi.mock('./ui/CognitivePuzzle', () => ({ CognitivePuzzle: ({question, voiceAllowed, onFirstAssist, onSolve, onPracticeComplete}: {
+  question: {kind:string;id:string}; voiceAllowed:boolean; onFirstAssist:()=>void; onSolve:(first:boolean)=>void; onPracticeComplete:()=>void;
+}) => <div data-cog-test-id={question.id}>
+  <button onClick={onFirstAssist}>テスト ヒント</button>
+  <button onClick={question.kind==='mora'&&!voiceAllowed ? onPracticeComplete : () => onSolve(true)}>テスト こたえる</button>
+</div>}));
+
 let root: Root;
 let container: HTMLDivElement;
 
@@ -60,6 +67,7 @@ function reachMovie(mode = 'かず') {
   startApp();
   if (mode.includes('しゅつどう')) click('ろせん'); // Legacy patrol remains in the route map.
   click(mode);
+  if (mode === 'かず') click('おまかせ');
   for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
   expect(container.querySelector('[data-screen="theater"]')).toBeTruthy();
 }
@@ -371,12 +379,12 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v7.5');
+    expect(container.textContent).toContain('3D v7.6');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
     expect([...container.querySelectorAll('[data-screen="brain"] button')].map(b => b.textContent))
-      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー','🌀めいろ','⭐てんつなぎ','🧩タングラム']);
+      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー','🌀めいろ','⭐てんつなぎ','🧩タングラム','🚃 れんけつ・しゃこ','🔤 えきめい・しりとり']);
     click('かたち');
     for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
     const save = readSave();
@@ -523,5 +531,52 @@ describe('てつどう すごろく', () => {
     finish();
     expect(readSave().sugorokuReward).toBeUndefined();
     expect(readSave().distance).toBe(1);
+  });
+});
+
+
+describe('v7.6の専用練習', () => {
+  it('ヒントと同じ出題を再開、二重タップややり直しで記録を増やさない', () => {
+    persist({...newSave(),sound:false});
+    startApp();
+    click('かず');
+    click('れんけつ・しゃこ');
+    const before=readSave().cognitiveRun!;
+    expect(before.kind).toBe('compose');
+    const item=container.querySelector('[data-cog-test-id]')!.getAttribute('data-cog-test-id');
+    click('テスト ヒント');
+    expect(readSave().cognitiveRun).toMatchObject({id:before.id,assisted:true});
+    act(()=>root.unmount());
+    root=createRoot(container);
+    startApp();
+    click('かず');
+    click('れんけつ・しゃこ');
+    expect(container.querySelector('[data-cog-test-id]')!.getAttribute('data-cog-test-id')).toBe(item);
+    act(()=>{
+      const answer=[...container.querySelectorAll('button')].find(b=>b.textContent==='テスト こたえる')!;
+      answer.click(); answer.click();
+    });
+    let saved=readSave();
+    expect(saved.cognitiveRun).toMatchObject({id:before.id,mode:'answered'});
+    expect(saved.cognitiveProgress?.compose).toMatchObject({seen:1,first:0,window:[false]});
+    click('おなじ もんだい');
+    expect(readSave().cognitiveRun).toMatchObject({mode:'redo'});
+    expect(container.querySelector('[data-cog-test-id]')!.getAttribute('data-cog-test-id')).toBe(item);
+    click('テスト こたえる');
+    saved=readSave();
+    expect(saved.cognitiveProgress?.compose).toMatchObject({seen:1,first:0});
+    expect(saved.cognitiveDaily).toBe(1);
+    expect(saved.plays).toBe(0);
+    click('つぎの もんだい');
+    expect(readSave().cognitiveRun?.id).not.toBe(before.id);
+  });
+  it('音声を切った練習は体験だけを残し、判定数は増やさない', () => {
+    persist({...newSave(),sound:false});
+    startApp();
+    click('もじ');
+    click('えきめい・しりとり');
+    click('テスト こたえる');
+    expect(readSave().cognitiveProgress?.mora).toMatchObject({seen:0,first:0,exposed:true});
+    expect(readSave().cognitiveRun).toMatchObject({mode:'answered'});
   });
 });

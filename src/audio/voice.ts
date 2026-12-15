@@ -122,8 +122,8 @@ export class NeuralVoice {
         return false;
       }
       await prior;
-      if (generation !== this.generation) return true;
-      if (!(await running(out.ctx)) || generation !== this.generation) return true;
+      if (generation !== this.generation) return false;
+      if (!(await running(out.ctx)) || generation !== this.generation) return false;
       const { ctx } = out;
       let at = Math.max(ctx.currentTime + 0.005, enqueue ? this.queueEnd : 0);
       for (const clip of clips) {

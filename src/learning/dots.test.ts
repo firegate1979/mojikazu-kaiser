@@ -144,8 +144,8 @@ describe('⭐ てんつなぎ play', () => {
   });
   it('is a full charge only for ⚡ イッパツ・レーザー (no guide, no slip)', () => {
     const q = createDots(1, seeded(1));
-    expect(answerEnergy({ ...q, assist: 2 }, true, 0, 0)).toBe(4);
-    expect(answerEnergy({ ...q, assist: 1 }, true, 0, 0)).toBe(2);
-    expect(answerEnergy({ ...q, assist: 2 }, true, 0, 1)).toBe(2);
+    expect(answerEnergy({ ...q, assist: 2 as const }, true, 0, 0)).toBe(4);
+    expect(answerEnergy({ ...q, assist: 1 as const }, true, 0, 0)).toBe(2);
+    expect(answerEnergy({ ...q, assist: 2 as const }, true, 0, 1)).toBe(2);
   });
 });

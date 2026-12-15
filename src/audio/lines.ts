@@ -185,3 +185,10 @@ export const diceTexts = [...new Set([
   ...[1, 2, 3].flatMap(face => Array.from({ length: face + 1 }, (_, steps) =>
     [diceLanding(face, steps), diceLanding(face, steps, true)]).flat()),
 ])];
+
+
+// Child-facing labels shared by the menus and the dedicated activities.
+export const cognitiveLabels = {
+  compose: 'れんけつ・しゃこ',
+  mora: 'えきめい・しりとり',
+} as const;

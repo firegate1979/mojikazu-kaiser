@@ -69,13 +69,13 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
     expect(b.height).toBeGreaterThanOrEqual(47);
     expect(b.bottom).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   }
-  await expect(page.locator('.version')).toHaveText('3D v7.5');
+  await expect(page.locator('.version')).toHaveText('3D v7.6');
   await shot('home');
 
   await press(page.locator('.brain-link'));
   await verifyLayout(page, 'brain');
   await recorded('ひらめきラボ！ すきな あそびを えらぼう！');
-  await expect(screen(page, 'brain').locator('.tap')).toHaveText(['🎲 おまかせ', '🔷かたち', '🚄パターン', '📡スキャン', '⚡メモリー', '🌀めいろ', '⭐てんつなぎ', '🧩タングラム']);
+  await expect(screen(page, 'brain').locator('.tap')).toHaveText(['🎲 おまかせ', '🔷かたち', '🚄パターン', '📡スキャン', '⚡メモリー', '🌀めいろ', '⭐てんつなぎ', '🧩タングラム', '🚃 れんけつ・しゃこ', '🔤 えきめい・しりとり']);
   await shot('brain-menu');
 
   // 🔷 かたち: wrong twice (hint, then the answer glows), then the 3D combo breaks a barrier.
