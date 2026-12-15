@@ -25,13 +25,6 @@
 .sg-map { position:relative; min-width:0; min-height:0; overflow:hidden; border-radius:18px; border:2px solid #80b7db; background:#172647; box-shadow:0 6px 15px #0005 }
 .sg-map > svg { width:100%; height:100%; display:block }
 .sg-map text { font-weight:900; text-anchor:middle; font-family:inherit }
-.sg-hero {
-  position:absolute; height:min(69%,50vw); max-height:350px; aspect-ratio:1;
-  inset:0; margin:auto; overflow:hidden; border-radius:50%; background:#0e2041;
-  border:4px solid #fff1a9; box-shadow:0 0 0 5px #133668,0 0 30px #feec77;
-  display:grid; place-items:center
-}
-.sg-hero canvas.robot { display:block; width:100%; height:100%; max-height:none; max-width:none }
 .sg-controls { display:grid; gap:clamp(4px,1.15dvh,11px); justify-items:center; align-items:center; font-size:clamp(16px,4.4vw,25px) }
 .sg-controls strong { color:#fff1a9; font-size:inherit; line-height:1.3 }
 .sg-controls .tap { min-height:clamp(64px,10.8dvh,110px); padding:4px; width:100%; max-width:360px; font-size:clamp(21px,5vw,31px) }
@@ -58,11 +51,9 @@
 @media (prefers-reduced-motion:no-preference) {
   .sg-board:not([data-reduced]) .sg-die span { animation:sg-rotate 3.5s cubic-bezier(.3,.7,.4,1) infinite }
   .sg-board:not([data-reduced]) .sg-ripple { animation:sg-water 2.7s ease-in-out infinite alternate }
-  .sg-board:not([data-reduced]) .sg-hero { animation:sg-arrive .42s ease-out both }
 }
 @keyframes sg-rotate { 0% { transform:rotate(-12deg) } 62%,100% { transform:rotate(348deg) } }
 @keyframes sg-water { from {opacity:.38;transform:translate(-2px,1px)} to {opacity:.91;transform:translate(3px,-1px)} }
-@keyframes sg-arrive { from { opacity:0;transform:scale(.45) } 68% { transform:scale(1.06) } to { opacity:1;transform:scale(1) } }
 /* The battle already fills the play area. Use the free centre of its top bar. */
 .sg-question { height:100%; min-height:0 }
 .sg-question > .sg-meter {
@@ -98,9 +89,9 @@
 .sg-choice [data-route-choice] .tap { max-width:none }
 .sg-lane-flag { flex:none; color:#fff0b9; background:#52391f; border:2px solid currentColor; border-radius:50%; width:1.5em; height:1.5em; display:inline-grid; place-items:center }
 .sg-choice [data-route-choice=thrill] .sg-lane-flag { color:#e0b0ff; background:#39265e }
-.sg-board[data-ocean-question] { --rail-question-height:clamp(90px,24dvh,180px); display:grid; grid-template: minmax(0,1fr) / minmax(0,1fr) }
-.sg-board[data-ocean-question] > .sg-map,.sg-board[data-ocean-question] > .sg-rail-question { grid-area:1 / 1 }
-.sg-board[data-ocean-question] > .sg-map { height:var(--rail-question-height); align-self:start; pointer-events:none }
+.sg-board[data-rail-question] { --rail-question-height:clamp(90px,24dvh,180px); display:grid; grid-template: minmax(0,1fr) / minmax(0,1fr) }
+.sg-board[data-rail-question] > .sg-map,.sg-board[data-rail-question] > .sg-rail-question { grid-area:1 / 1 }
+.sg-board[data-rail-question] > .sg-map { height:var(--rail-question-height); align-self:start; pointer-events:none }
 .sg-rail-question { position:relative; min-width:0; min-height:0 }
 .sg-rail-question .battle-mission { --battle-height:var(--rail-question-height); align-content:start }
 .sg-rail-question .battle-mission > .battle-hud,.sg-rail-question .battle-mission:has(.mission-trace) > .battle-hud {
@@ -108,56 +99,57 @@
   align-items:start; padding-top:4px;
 }
 .sg-rail-question .battle-mission:has(.scan-mission) > .battle-hud { position:relative; width:100%; }
-.sg-ocean-plate { position:absolute; top:7px; left:8px; z-index:1; pointer-events:none; display:grid;
-  justify-items:start; gap:3px; max-width:170px; padding:5px 9px; border:1px solid #d2faffd1;
+.sg-rail-plate { position:absolute; top:7px; left:8px; z-index:1; pointer-events:none; display:grid;
+  justify-items:start; gap:3px; max-width:min(214px,calc(100% - 16px)); padding:5px 9px; border:1px solid #d2faffd1;
   border-radius:5px 13px 5px 5px; box-shadow:0 1px 4px #122d426b;
   background:#112b45ee; color:#f2fcff; font-size:clamp(13px,3.5vmin,18px); }
-.sg-ocean-plate small { font-size:clamp(8px,2.35vmin,11px); color:#f9e5a3; font-weight:900 }
-.sg-board[data-theme="1"] .sg-dice:not([data-dice-phase=moving]) {
+.sg-rail-plate span,.sg-rail-plate small { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.sg-rail-plate small { font-size:clamp(8px,2.35vmin,11px); color:#f9e5a3; font-weight:900 }
+.sg-board .sg-dice:not([data-dice-phase=moving]) {
   --edge:clamp(38px,min(20cqw,22cqh),108px);
   background:linear-gradient(225deg,#081b354c 0%,transparent 39%);
 }
-.sg-board[data-theme="1"] .sg-dice:not([data-dice-phase=moving]) .sg-dice-floor {
+.sg-board .sg-dice:not([data-dice-phase=moving]) .sg-dice-floor {
   left:auto; right:11px; top:9px; transform:none;
 }
-.sg-board[data-theme="1"] .sg-dice:not([data-dice-phase=moving]) .sg-dice-result {
+.sg-board .sg-dice:not([data-dice-phase=moving]) .sg-dice-result {
   left:auto; right:5px; top:calc(var(--edge)*1.48); transform:none;
 }
 /* Questions keep enough room for the original puzzle on short phones. The
    miniature never takes a whole extra landscape row above the answer buttons. */
-.content:has(> .sg-board[data-ocean-question]) {
+.content:has(> .sg-board[data-rail-question]) {
   overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain;
 }
 @media (max-height:620px) and (orientation:portrait) {
-  .sg-board[data-ocean-question] { --rail-question-height:clamp(84px,19dvh,110px) }
+  .sg-board[data-rail-question] { --rail-question-height:clamp(84px,19dvh,110px) }
 }
 @media (orientation:landscape) {
-  .content > .sg-board[data-ocean-question] {
+  .content > .sg-board[data-rail-question] {
     --sg-rail-side:clamp(164px,31%,340px);
     --sg-rail-gap:clamp(6px,1.3vw,14px);
     grid-template:minmax(0,1fr) / var(--sg-rail-side) minmax(0,1fr);
     gap:var(--sg-rail-gap);
   }
-  .sg-board[data-ocean-question] > .sg-map {
+  .sg-board[data-rail-question] > .sg-map {
     grid-area:1 / 1; align-self:stretch; height:100%; min-height:0;
   }
-  .sg-board[data-ocean-question] > .sg-rail-question { grid-area:1 / 2 }
-  .sg-board[data-ocean-question] .sg-rail-question .battle-mission {
+  .sg-board[data-rail-question] > .sg-rail-question { grid-area:1 / 2 }
+  .sg-board[data-rail-question] .sg-rail-question .battle-mission {
     --battle-height:0px;
     position:static;
     grid-template-rows:minmax(0,1fr);
   }
-  .sg-board[data-ocean-question] .sg-rail-question .battle-mission > .battle-hud {
+  .sg-board[data-rail-question] .sg-rail-question .battle-mission > .battle-hud {
     position:absolute; top:0; left:auto; right:calc(100% + var(--sg-rail-gap));
     width:var(--sg-rail-side); height:100%; border:0; padding-top:7px;
   }
-  .sg-board[data-ocean-question] .sg-rail-question .scan-mission .mission-body::before,
-  .sg-board[data-ocean-question] .sg-rail-question .mission-trace::before { display:none }
-  .sg-board[data-ocean-question] .sg-rail-question .scan-mission .mission-body {
+  .sg-board[data-rail-question] .sg-rail-question .scan-mission .mission-body::before,
+  .sg-board[data-rail-question] .sg-rail-question .mission-trace::before { display:none }
+  .sg-board[data-rail-question] .sg-rail-question .scan-mission .mission-body {
     grid-template-areas:"visual controls" "tools controls";
     grid-template-rows:minmax(30px,1fr) auto;
   }
-  .sg-board[data-ocean-question] .sg-rail-question .scan-mission:not(.mission-maze) .mission-feedback {
+  .sg-board[data-rail-question] .sg-rail-question .scan-mission:not(.mission-maze) .mission-feedback {
     position:static; width:auto;
   }
 }

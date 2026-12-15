@@ -410,7 +410,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v7.2</small>
+        <small className="version">3D v7.3</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
@@ -438,7 +438,7 @@ export default function App() {
         </div>)}
       </section>}
       {screen === 'sugoroku' && boardRun && board &&
-        <SugorokuBoard state={board} theme={boardRun.theme} arena={boardArena} save={save} reduced={reduced}
+        <SugorokuBoard state={board} theme={boardRun.theme} save={save} reduced={reduced}
           dispatch={dispatchSugoroku} onTheme={(theme: number) => update(previous => previous.sugoroku?.board.phase === 'idle' && Number.isInteger(theme) && theme >= 0 && theme <= 4
             ? { ...previous, sugoroku:{ ...previous.sugoroku, theme } } : previous)} onFinish={finishSugorokuBoard}>
           {boardQuestion && boardLength && <BattleMission arena={boardArena} key={board.pos} question={boardQuestion}

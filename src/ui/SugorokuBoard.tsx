@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { sound } from '../audio/sound';
 import { equippedStars, type Save } from '../game/save';
-import type { Arena } from '../game/stages';
 import { boardReducer, diceLeg, inDiceMist, isDiceFace, rollDie, type BoardAction, type BoardState, type Branch, type DiceFace } from '../game/sugoroku';
-import { HomeRobo3D, View } from '../three/View';
 import { RailBattle, RailStage3D, railFlags, type RailStageMode } from '../three/RailStage3D';
 import type { Battle } from '../three/Encounter';
+import { railScenes } from '../three/railScenes';
 import { HapticButton as Tap } from './HapticButton';
 import { RailDiorama } from './RailDiorama';
 import { SugorokuDice } from './SugorokuDice';
@@ -16,7 +15,6 @@ type Props = {
   theme: number;
   onTheme: (n: number) => void;
   dispatch: (action: BoardAction) => void;
-  arena: Arena;
   save: Save;
   reduced: boolean;
   children?: ReactNode;
@@ -59,21 +57,21 @@ const call = {
   question: '', complete: 'だいせいこう！',
 };
 
-export function SugorokuBoard({ state, theme, onTheme, dispatch, arena, save, reduced, children, onFinish }: Props) {
+export function SugorokuBoard({ state, theme, onTheme, dispatch, save, reduced, children, onFinish }: Props) {
   const { phase, pos, solved, energy, shards, roll, remaining } = state;
   const [prelude, setPrelude] = useState<RollShow | null>(null);
   const [pips, setPips] = useState(0);
   const [landedKey, setLandedKey] = useState('');
-  const [oceanMode, setOceanMode] = useState<RailStageMode>('loading');
-  const paintMode = useRef(oceanMode);
-  useLayoutEffect(() => { paintMode.current = oceanMode; }, [oceanMode]);
+  const line = themes[theme] ? theme : 0;
+  const spec = railScenes[line];
+  const [renderer, setRenderer] = useState<{line:number;mode:RailStageMode} | undefined>(undefined);
+  const railMode = renderer?.line===line ? renderer.mode : 'loading';
+  const paintMode = useRef(railMode);
+  useLayoutEffect(() => { paintMode.current = railMode; }, [railMode]);
   const [railOrder, setRailOrder] = useState<Branch>('thrill');
   const [wide, setWide] = useState(() => window.matchMedia?.('(orientation: landscape)').matches ?? false);
   const railBattle = useRef<Battle | undefined>(undefined);
-  const line = themes[theme] ? theme : 0;
-  const ocean = line === 1;
-  const oceanQuestion = ocean && phase === 'question';
-  useLayoutEffect(() => { if (!ocean) { setOceanMode('loading'); setRailOrder('thrill'); } }, [ocean]);
+  const railQuestion = phase === 'question';
   useLayoutEffect(() => {
     const orientation = window.matchMedia?.('(orientation: landscape)');
     if (!orientation) return;
@@ -166,16 +164,15 @@ export function SugorokuBoard({ state, theme, onTheme, dispatch, arena, save, re
         else if (hasDice) sound.effect('railTick');
         id = window.setTimeout(() => send.current({type:'step'}), hasDice ? reduced ? 185 : 340 : 0);
       };
-      // Only the ocean WebGL path needs a presentation handshake. The SVG
-      // and all previous themes retain their immediate landing cue.
-      const stop = ocean && paintMode.current==='3d' && hasDice ? afterRailPaint(advance) : advance();
+      // The WebGL path waits for presentation; SVG keeps its immediate cue.
+      const stop = paintMode.current==='3d' && hasDice ? afterRailPaint(advance) : advance();
       return () => { stop?.(); window.clearTimeout(id); };
     }
     const id = window.setTimeout(() => setLandedKey(stepKey), duration);
     return () => window.clearTimeout(id);
   // Renderer negotiation is read via paintMode; it must not restart a move
   // or replay its sound if the context is lost during the landing hold.
-  }, [moving, scene, prelude, landed, stepKey, duration, reduced, cueCount, hasDice, ocean]);
+  }, [moving, scene, prelude, landed, stepKey, duration, reduced, cueCount, hasDice]);
   const meter = <div className="sg-meter">
       <span>🚉 {pos} / 18</span>
       <div className="sg-lamps" role="meter" aria-label="できた もんだい" aria-valuemin={0} aria-valuemax={10} aria-valuenow={solved}>
@@ -184,13 +181,7 @@ export function SugorokuBoard({ state, theme, onTheme, dispatch, arena, save, re
       <span>⚡{energy}　🎁{shards}</span>
     </div>;
 
-  // Stage3D owns one canvas: unmount the event View before mounting BattleMission.
-  if (!ocean && phase === 'question') return <section className="sg-question" data-screen="sugoroku" data-phase={phase} data-pos={pos}>
-    {meter}
-    {children}
-  </section>;
-
-  const firstChoice = ocean && oceanMode==='3d' ? railOrder : 'thrill';
+  const firstChoice = railMode==='3d' ? railOrder : 'thrill';
   const choiceOrder: Branch[] = [firstChoice,firstChoice==='reward' ? 'thrill' : 'reward'];
   const showDie = !!prelude || (moving && hasDice && arriving?.kind !== 'bonus');
   const captionText = prelude ? stage === 'rolling' ? 'ころころ…'
@@ -203,37 +194,33 @@ export function SugorokuBoard({ state, theme, onTheme, dispatch, arena, save, re
     : phase === 'express' ? `きゅうこう！ ＋${energy}` : call[phase];
   return <section className="sg-board" data-screen="sugoroku" data-theme={line}
     data-phase={phase} data-pos={pos} data-reduced={reduced || undefined}
-    data-ocean-question={oceanQuestion || undefined} data-rail-wide={wide || undefined}
+    data-rail-question={railQuestion || undefined} data-rail-wide={wide || undefined}
     data-dice-landed={landed || undefined} data-dice-dock={pos >= 12 ? 'lower' : 'upper'}>
-    {!oceanQuestion && <nav className="sg-tabs" aria-label="けしき">
+    {!railQuestion && <nav className="sg-tabs" aria-label="けしき">
       {themes.map(([icon, name], i) => <Tap key={name} selected={i === line} label={name}
-        disabled={phase !== 'idle' || !!prelude} onClick={() => { sound.effect('small'); onTheme(i); }}>
+        disabled={phase !== 'idle' || !!prelude} onClick={() => { if (i!==line) { sound.effect('small'); setRenderer({line:i,mode:'loading'}); setRailOrder('thrill'); onTheme(i); } }}>
         <span aria-hidden="true">{icon}</span>{name}
       </Tap>)}
     </nav>}
-    {!oceanQuestion && meter}
+    {!railQuestion && meter}
     <div className="sg-map">
-      {ocean && oceanMode!=='fallback' && <RailStage3D state={state} robot={save.robot} stars={equippedStars(save)}
+      {railMode!=='fallback' && <RailStage3D key={line} spec={spec} state={state} robot={save.robot} stars={equippedStars(save)}
         duration={duration} reduced={reduced} paused={!!prelude} landed={landed} marks={visibleMarks}
-        battle={railBattle} onMode={setOceanMode} onOrder={setRailOrder} rollDisplay={showDie ? prelude ? 'prelude' : 'moving' : null}/>}
-      {(!ocean || oceanMode!=='3d') && <div className="sg-diorama-fallback" data-rail-stage={ocean ? oceanMode : undefined}>
+        battle={railBattle} onMode={mode=>setRenderer({line,mode})} onOrder={setRailOrder} rollDisplay={showDie ? prelude ? 'prelude' : 'moving' : null}/>}
+      {railMode!=='3d' && <div className="sg-diorama-fallback" data-rail-stage={railMode}>
         <RailDiorama state={state} theme={line} color={save.robot.color} duration={duration} reduced={reduced}
           pauseTrain={!!prelude} landed={landed} diceMarks={visibleMarks} forkAxis={wide ? 'y' : 'x'}/>
       </div>}
-      {ocean && oceanMode==='3d' && phase==='idle' && pos===0 && <div className="sg-ocean-plate">
-        <span>うみべと おおはし</span><small>みなとえき → とうだいきちえき</small>
+      {railMode==='3d' && phase==='idle' && pos===0 && <div className="sg-rail-plate">
+        <span>{spec.title}</span><small>{spec.startLabel} → {spec.endLabel}</small>
       </div>}
       {showDie &&
         <SugorokuDice face={prelude?.face ?? roll as DiceFace} phase={stage}
           steps={prelude?.steps ?? legSteps}
           counted={diceDone} revealed={pips} mist={prelude?.mist ?? mist}
           reduced={reduced} willResume={prelude?.willResume ?? legSteps < total}/>}
-      {!ocean && (scene || phase === 'complete') && <div className="sg-hero">
-        <View><HomeRobo3D arena={arena} robot={save.robot} stars={equippedStars(save)}
-          pose={reduced ? 0 : pos + 1} reduced={reduced}/></View>
-      </div>}
     </div>
-    {oceanQuestion ? <section className="sg-question sg-rail-question">
+    {railQuestion ? <section className="sg-question sg-rail-question">
       {meter}
       <RailBattle.Provider value={railBattle}>{children}</RailBattle.Provider>
     </section> : <div className="sg-controls">

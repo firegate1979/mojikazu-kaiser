@@ -330,7 +330,7 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
   const m = useMemo(() => layout(theme,aspect,branch,forkAxis), [theme,aspect,branch,forkAxis]);
   const [body,shell,trim] = paint[color] ?? paint[0];
   const reducedLanding = reduced && !!landed;
-  const seaRobot = theme===1 && (phase==='repair' || phase==='question' || phase==='complete');
+  const rescueRobot = (phase==='repair' || phase==='question' || phase==='complete');
   useLayoutEffect(() => {
     const delta = pauseTrain ? 0 : phase === 'moving' || phase === 'repair' ? 1 : phase === 'rock' ? -1 : 0;
     const car = train.current!, shade = shadow.current!, start = performance.now();
@@ -359,7 +359,7 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
       <Stops m={m} state={state}/>
       <ellipse ref={shadow} rx="23" ry="6" fill="#0e2037"/>
       <g ref={train} data-train="" stroke="#152441" strokeWidth="1.5">
-        {seaRobot ? <g transform="translate(0 -4)">
+        {rescueRobot ? <g transform="translate(0 -4)">
           <path d="M-5 0 -10 13H-2L0 8 2 13H10L5 0M-12 -8l-3 9 4 2 3-8M12 -8l3 9-4 2-3-8" fill={body}/>
           <path d="M-10 -9 -6 -12H6l4 3-3 10H-7Z" fill={shell}/>
           <path d="M-8 -18 -12 -24 -5 -21H5l7-3-4 6v7H-8Z" fill={body}/>

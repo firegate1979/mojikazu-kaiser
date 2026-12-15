@@ -10,8 +10,7 @@ import { Kaiju3D } from './Kaiju3D';
 import { P, Robot3D, buildTrain, morph, animateFlames } from './Robot3D';
 import { disposeTree } from './geometry';
 import { mount, useSurface } from './Stage3D';
-import { buildRailOceanScenery } from './RailOceanScenery';
-import { buildRailOceanTrack, railPoint, railPose, railTangent } from './RailOceanTrack';
+import type { RailScene } from './RailScene';
 import { oceanCamera, fitBadge, type MarkerBox, type ScreenPoint } from './RailOceanCamera';
 
 export const RailBattle = createContext<MutableRefObject<Battle | undefined> | null>(null);
@@ -22,7 +21,7 @@ export const railFlags = {
 export type RailStageMode = 'loading' | '3d' | 'fallback';
 
 type Props = {
-  state: BoardState; robot: Robot; stars: number; reduced: boolean;
+  state: BoardState; robot: Robot; stars: number; reduced: boolean; spec: RailScene;
   duration: number; paused: boolean; landed: boolean; marks: readonly DiceMark[];
   battle: MutableRefObject<Battle | undefined>; rollDisplay: 'prelude'|'moving'|null;
   onMode: (mode: RailStageMode) => void; onOrder: (first: Branch) => void;
@@ -36,12 +35,12 @@ const stationNames: Record<number,string> = {
   0:'🚉', 3:'⚡', 4:'🌉', 5:'⑂', 8:'👾', 9:'☁', 10:'🚉', 11:'⚡', 12:'🔒', 13:'🎁', 15:'⤒', 18:'🏁',
 };
 const notes: Record<number,string> = {
-  0:'みなとえき', 4:'しろい おおはし', 5:'ふたつの せんろ', 8:'みさきえき',
-  10:'みちの うえ', 15:'みさきの トンネル', 18:'とうだいきちえき',
+  4:'はし', 5:'ふたつの せんろ', 8:'ごうりゅうえき',
+  10:'みちの うえ', 15:'くぐる せんろ',
 };
 
-function Badge({ n, mark, branch, current, text }: {
-  n:number; branch?:Branch; mark?:DiceMark; current?:boolean; text:string;
+function Badge({ n, mark, branch, current, text, label }: {
+  n:number; branch?:Branch; mark?:DiceMark; current?:boolean; text:string; label?:string;
 }) {
   const type = branch ? 'flag' : mark ? 'ring' : 'station';
   const f = branch && railFlags[branch];
@@ -51,7 +50,7 @@ function Badge({ n, mark, branch, current, text }: {
     data-rail-flag={branch} data-current={current || undefined}
     data-step={mark?.count} data-step-pos={mark?.pos} data-step-kind={mark?.kind}
     data-step-reached={mark?.reached || undefined} className={mark ? 'sg-step' : undefined}>
-    <title>{branch ? railFlags[branch].caption : notes[n] ?? `${n} ますめ`}</title>
+    <title>{branch ? railFlags[branch].caption : label ?? notes[n] ?? `${n} ますめ`}</title>
     <circle data-origin="" r={mark ? 7 : 3.2} fill={mark ? 'none' : ink} stroke={ink} strokeWidth={mark ? 2.4 : 1} />
     <line data-leader="" stroke={ink} strokeWidth="1.6" strokeLinecap="round"/>
     <g data-marker-body="">
@@ -63,7 +62,8 @@ function Badge({ n, mark, branch, current, text }: {
   </g>;
 }
 
-export function RailStage3D({ robot, stars, reduced, ...props }: Props) {
+export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
+  const {point:railPoint, pose:railPose, tangent:railTangent, build:buildTrack} = spec.route;
   const { host, canvas, id, recovery } = useSurface('sg-rail-canvas', robot, stars);
   const hud = useRef<SVGSVGElement>(null);
   const live = useRef(props);
@@ -82,7 +82,7 @@ export function RailStage3D({ robot, stars, reduced, ...props }: Props) {
 
   useLayoutEffect(() => {
     const element = canvas.current!;
-    element.setAttribute('aria-label','うみべと おおはしの ミニチュアてつどう');
+    element.setAttribute('aria-label',spec.title+'の ミニチュアてつどう');
     const framing = oceanCamera();
     const { camera } = framing;
     function publish(mode: RailStageMode) {
@@ -90,11 +90,11 @@ export function RailStage3D({ robot, stars, reduced, ...props }: Props) {
       live.current.onMode(mode);
     }
     return mount(element, recovery, ({ scene, cleanup }) => {
-      scene.background = new THREE.Color('#86c4da');
+      scene.background = new THREE.Color(spec.background);
       const world = new THREE.Group();
       scene.add(world);
-      const tickScenery = buildRailOceanScenery(world);
-      buildRailOceanTrack(world);
+      const tickScenery = spec.scenery(world);
+      buildTrack(world);
 
       const actor = new THREE.Group();
       scene.add(actor);
@@ -106,7 +106,7 @@ export function RailStage3D({ robot, stars, reduced, ...props }: Props) {
       const carrier = new THREE.Group();
       const bot = new THREE.Group();
       carrier.quaternion.copy(opposite);
-      carrier.scale.set(.94, .58, trainScale);
+      carrier.scale.set(.94*spec.route.gauge/1.20, .58, trainScale);
       train.group.position.z = -1.2; // midpoint between its actual two bogies
       train.group.position.y = -.025;
       carrier.add(train.group);
@@ -210,8 +210,7 @@ export function RailStage3D({ robot, stars, reduced, ...props }: Props) {
         if (enemy && enemyAI && encounter) {
           enemy.g.visible = true;
           const heading = railTangent(pos,branch).setY(0).normalize();
-          enemySpot = railPoint(pos,branch).addScaledVector(heading,pos===14 ? -3.65 : pos===4 ? -2.65 : 3.65);
-          enemySpot.y = at.position.y;
+          enemySpot = spec.enemy?.(pos,branch) ?? railPoint(pos,branch).addScaledVector(heading,pos===14 ? -3.65 : pos===4 ? -2.65 : 3.65);
           enemy.g.position.copy(enemySpot);
           bot.rotation.y = Math.atan2(actor.position.x-enemySpot.x, actor.position.z-enemySpot.z);
           if (encounter.phase === 'attack' && lastBattlePhase !== 'attack') attackAt = time;
@@ -248,12 +247,8 @@ export function RailStage3D({ robot, stars, reduced, ...props }: Props) {
           const end = Math.min(18,pos+(phase==='question' || phase==='complete' ? .75 : 3));
           for (let i=pos; i<=end; i+=.5) points.push(railPoint(i,branch));
           if (pos===0 && phase==='idle') points.push(railPoint(3.5,branch));
-        for (const mark of live.current.marks) points.push(railPoint(mark.pos,branch));
-        if (pos>=2 && pos<=4 && phase!=='question') {
-          points.push(new THREE.Vector3(1,5.85,14),new THREE.Vector3(8,5.85,14));
-        }
-        if (pos>=14 && pos<=16 && phase!=='question') points.push(new THREE.Vector3(-11,6.1,-13.7));
-          if (pos>=16) points.push(new THREE.Vector3(7.5,6.7,-16.2));
+          for (const mark of live.current.marks) points.push(railPoint(mark.pos,branch));
+          if (phase!=='question' || pos===18) points.push(...(spec.landmarks?.(pos) ?? []));
         }
         if (enemySpot) points.push(enemySpot,enemySpot.clone().add(new THREE.Vector3(0,2.55,0)));
         framing.frame(points,w,h,wide && (phase!=='question' || w>=h*1.32),firstFrame || reduced || w !== lastW || h !== lastH,dt);
@@ -275,7 +270,7 @@ export function RailStage3D({ robot, stars, reduced, ...props }: Props) {
             blocks.push([w-10-edge*1.5,0,w,12+edge*1.52]);
             blocks.push([w-readout-4,edge*1.48,w,edge*1.48+46]);
           } else if (phase === 'idle' && pos===0) {
-            blocks.push([0,0,174,51]);
+            blocks.push([0,0,224,53]);
           }
           let flagOrder: Branch | undefined;
           let flagMid = 0;
@@ -339,12 +334,12 @@ export function RailStage3D({ robot, stars, reduced, ...props }: Props) {
     }, 'rail', reduced, undefined, {
       camera, onFallback: () => publish('fallback'), onReady: () => publish('3d'),
     });
-  }, [id, reduced, recovery, stars]);
+  }, [id, reduced, recovery, stars, spec]);
 
-  return <div className="sg-rail-stage" data-rail-stage={mode} aria-hidden={mode!=='3d' || undefined}>
+  return <div className="sg-rail-stage" data-rail-stage={mode} data-rail-scene={spec.title} aria-hidden={mode!=='3d' || undefined}>
     <div ref={host} className="sg-rail-surface"/>
     <svg ref={hud} className="sg-rail-hud" aria-hidden="true">
-      {showStops.filter(n=>!props.marks.some(m=>m.pos===n)).map(n => <Badge key={n} n={n} current={n===pos}
+      {showStops.filter(n=>!props.marks.some(m=>m.pos===n)).map(n => <Badge key={n} n={n} current={n===pos} label={n===0 ? spec.startLabel : n===18 ? spec.endLabel : undefined}
         text={n===7 ? branch==='thrill' ? props.state.rockCleared ? '🔧' : '🪨' : '⚡' :
           stationNames[n] ?? (questionCount(n,branch) > 0 ? '◇' : String(n))}/>)}
       {props.marks.map(m => <Badge key={'r'+m.pos} n={m.pos} mark={m}
