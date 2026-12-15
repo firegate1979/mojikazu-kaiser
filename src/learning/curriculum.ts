@@ -1,7 +1,7 @@
 import { strokes } from './strokes';
 import { lines, numberNames } from '../audio/lines';
 import type { Base, DotsRecord, LevelMap, Lv4, TangramRecord } from './brainTypes';
-import { brainGames, brainKinds, brainLevel, isBrainKind, labMix, patrolLevelCap, pickBrain, scanMix, type BrainKind, type BrainQuestion } from './brain';
+import { brainGames, brainKinds, brainLevel, isBrainKind, labMix, patrolLevelCap, pickBrain, slowKinds, scanMix, type BrainKind, type BrainQuestion } from './brain';
 export { numberNames };
 export { brainKey, brainKinds, isBrain, type BrainKind, type BrainQuestion } from './brain';
 export type { LevelMap } from './brainTypes';
@@ -83,7 +83,7 @@ export function availableRank(trace: LevelMap) {
   return rank;
 }
 
-export function createMission(mode: Mode, profile: Profile, plays: number, rng = Math.random, line = 0, boss = false): Question[] {
+export function createMission(mode: Mode, profile: Profile, plays: number, rng = Math.random, line = 0, boss = false, requested?: readonly Question['kind'][]): Question[] {
   const brain = profile.brain ?? {};
   // Every patrol carries one ひらめき question in the last slot (and the boss scan as the fifth).
   // ひらめき中心 adds a second game: [かず, もじ, ひらめき, ひらめき].
@@ -106,12 +106,12 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     scan: scanMix(plays, rng),
     ...Object.fromEntries(brainKinds.map(kind => [kind, [kind, kind, kind, kind]])) as Record<BrainKind, BrainKind[]>,
   };
-  const kinds = [...plans[mode]];
-  if (line === 2 && mode === 'patrol' && profile.focus === 'patrol') {
+  const kinds = [...(requested ?? plans[mode])];
+  if (!requested && line === 2 && mode === 'patrol' && profile.focus === 'patrol') {
     kinds[1] = plays % 3 === 2 ? 'load' : 'word';
   }
-  if (line === 3 && mode === 'patrol' && profile.focus === 'brain') kinds[0] = plays % 2 ? 'teens' : 'complement';
-  else if (line === 3 && (mode === 'patrol' || mode === 'numbers')) {
+  if (!requested && line === 3 && mode === 'patrol' && profile.focus === 'brain') kinds[0] = plays % 2 ? 'teens' : 'complement';
+  else if (!requested && line === 3 && (mode === 'patrol' || mode === 'numbers')) {
     kinds[0] = 'complement';
     kinds[1] = 'teens';
     if (mode === 'patrol' && profile.focus === 'patrol') kinds[2] = plays % 3 ? 'word' : 'read';
@@ -196,4 +196,18 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     const prompt = lines.trace(value);
     return { kind: 'trace', value, prompt, voice: prompt };
   });
+}
+
+/** The short board always uses 3 numbers, 3 letters and 4 thinking games. */
+export function createSugorokuDeck(profile: Profile, plays: number, rng: () => number, line: number): Question[] {
+  const picks: BrainKind[] = [];
+  let slow = 0;
+  for (let i = 0; i < 4; i++) {
+    const excludes = slow >= 2 ? [...picks, ...slowKinds] : picks;
+    const kind = pickBrain(profile.brain, plays + i * 2, rng, excludes);
+    picks.push(kind);
+    if (slowKinds.includes(kind)) slow++;
+  }
+  return createMission('patrol', profile, plays, rng, line, false,
+    ['count', 'read', picks[0], 'pods', 'word', picks[1], 'load', picks[2], 'read', picks[3]]);
 }

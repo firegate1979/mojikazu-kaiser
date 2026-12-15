@@ -83,8 +83,8 @@
   .home-hero .stage-picker button { min-height:44px }
   .capsule-screen { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto }
   .capsule-screen .capsule-visual,.capsule-screen .capsule-actions { grid-area:auto }
-  .rail-map .stops { --stop:min(8.5vw,80px); grid-template-columns:repeat(10,1fr); background:linear-gradient(transparent 45%,var(--rail) 45% 55%,transparent 55%) }
-  .rail-map { gap:clamp(15px,5dvh,48px) }
+  .rail-map .stops { --stop:min(9.5cqw,80px); grid-template-columns:repeat(10,minmax(0,1fr)); background:linear-gradient(transparent 45%,var(--rail) 45% 55%,transparent 55%) }
+  .rail-map { container-type:inline-size; gap:clamp(15px,5dvh,48px) }
   .route-tabs .tap { min-height:54px; flex-direction:row; gap:5px }
   .rail-map .tap.patrol { min-height:58px }
 }
@@ -106,5 +106,8 @@
 
 .finish .tap.reward-equip { order:0; min-height:60px; font-size:19px; color:white }
 @media (orientation:landscape) {
+  .finish { grid-template-rows:minmax(0,1fr); height:100% }
+  .finish-stage { grid-area:1 / 1; max-height:100% }
+  .finish-actions { grid-area:1 / 2 }
   .finish:has(.reward-equip) .finish-stage canvas.robot { max-height:min(60dvh,370px) }
 }

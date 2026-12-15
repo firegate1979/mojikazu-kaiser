@@ -7,7 +7,7 @@ import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { brainLines, lines } from '../audio/lines';
 import {
-  prepare, puzzleById, snapRadius, tangramBoard, tangramColors, tangramFit, tangramStep, type Slot, type TangramQuestion,
+  prepare, puzzleById, rotPt, snapRadius, tangramBoard, tangramColors, tangramFit, tangramStep, type Slot, type TangramQuestion,
 } from '../learning/tangram';
 import { HapticButton } from './HapticButton';
 import { QBadge } from './QBadge';
@@ -121,9 +121,16 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
     e.preventDefault();
     const p = toBoard(e);
     const el = (e.target as Element).closest?.('[data-piece]');
-    const k = el ? Number(el.getAttribute('data-piece')) : -1;
-    const pc = piecesRef.current.find(x => x.k === k);
+    // After a drag WebKit can still hit the SVG or its shadow at the new
+    // position. Check the visible pieces in paint order using board coordinates.
+    const pc = el ? piecesRef.current.find(x => x.k === Number(el.getAttribute('data-piece')))
+      : [...piecesRef.current].reverse().find(piece => {
+          if (piece.slot >= 0) return false;
+          const [x, y] = rotPt([p.x - piece.x, p.y - piece.y], -piece.rot);
+          return inside(prep.canon[piece.type], { x, y });
+        });
     if (pc && pc.slot < 0) {
+      const k = pc.k;
       drag.current = { k, dx: p.x - pc.x, dy: p.y - pc.y, sx: e.clientX, sy: e.clientY, moved: false, id: e.pointerId };
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* dragging still works without capture */ }
       setDragging(k);

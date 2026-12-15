@@ -72,7 +72,7 @@ export function Capsule({ preview, drop, equip, next }: {
       {open ? <>
         <div className="capsule-result" role="status">
           <h2>{shortParts[drop.category][drop.index]}</h2>
-          <b>{'★'.repeat(drop.stars)}</b>
+          <b>{'★'.repeat(drop.stars)}{drop.bonusColor && ' 🌈 にじ'}</b>
         </div>
         <Tap className="blue full" disabled={equipped} onClick={() => { equip(); setEquipped(true); }}>
           {equipped ? '✅' : '🔧 そうび！'}

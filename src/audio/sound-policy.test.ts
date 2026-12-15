@@ -15,6 +15,9 @@ const voiceDir = join('public', 'voices');
 
 it('ships only the generated neural voice pack and keeps Web Audio and speech in src/audio', () => {
   const assets = [...files('src'), ...files('public')];
+  for (const path of assets.filter(p => /\.[jt]sx?$/.test(p) && !p.includes('.test.'))) {
+    expect(readFileSync(path, 'utf8'), path).not.toMatch(/speechSynthesis/i);
+  }
   const audio = assets.filter((path) => /\.(mp3|wav|ogg|m4a|aac|flac|opus|webm)$/i.test(path));
   const stray = audio.filter((path) => !(path.startsWith(voiceDir + sep) && /[\\/][0-9a-f]{12}\.mp3$/.test(path)));
   expect(stray).toEqual([]);

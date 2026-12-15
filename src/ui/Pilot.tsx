@@ -62,6 +62,7 @@ export function Pilot({
   trip,
   test,
   reduced,
+  patrolSeconds,
   register,
   exit,
 }: {
@@ -70,6 +71,7 @@ export function Pilot({
   trip: Station;
   test: boolean;
   reduced: boolean;
+  patrolSeconds?: 30;
   register: (id: number) => void;
   exit: () => void;
 }) {
@@ -90,7 +92,10 @@ export function Pilot({
   const weapon = attackFor(robot.weapon, move);
   const [action, setAction] = useState<Action>('idle');
   const [train, setTrain] = useState(false);
-  const [foe, setFoe] = useState<Enemy>(() => ({ ...spawn(trip.enemy), awakened: awakenedBoss(trip) }));
+  const [foe, setFoe] = useState<Enemy>(() => {
+    const enemy = spawn(trip.enemy);
+    return { ...enemy, limit: patrolSeconds ?? enemy.limit, awakened: awakenedBoss(trip) };
+  });
   const current = useRef(foe);
   const clock = useRef(0);
   const controls = useRef(action);
@@ -121,7 +126,7 @@ export function Pilot({
   const over = falling || foe.act === 'victory';
   const ready = !over && beamReady(foe);
   const final = ready && lastChance(foe);
-  const limit = battleLength(foe.boss);
+  const limit = patrolSeconds ?? battleLength(foe.boss);
   const auto = useRef(false);
   const awake = awakenedSet(robot);
   function leave() {

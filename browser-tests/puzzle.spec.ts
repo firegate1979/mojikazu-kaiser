@@ -165,17 +165,25 @@ test('v6.9 🧩 タングラム Lv1–4: hints, drag-snap, tap rotation and wron
       await page.mouse.down();
       await page.mouse.move(st.screen[k].x, st.screen[k].y, { steps: 8 });
       await page.mouse.up();
+      await expect(one).toHaveAttribute('data-selected', String(k));
+      await expect(one.locator('[data-piece="' + k + '"]')).not.toHaveClass(/dragging/);
       await recorded(brainLines.tangramTurn);
       await expect(one).toHaveAttribute('data-placed', '0');
       const before = await one.locator(`[data-piece="${k}"]`).getAttribute('data-rot');
-      const now = (await tangramState(one)).pieces.find((p) => p.k === k)!;
-      await page.mouse.click(m[0] * now.x + m[2] * now.y + m[4], m[1] * now.x + m[3] * now.y + m[5]);
+      // Use a new touch pointer after the captured mouse drag. Read the current SVG
+      // transform so the tap stays on the piece even when the board has reflowed.
+      const tapPiece = async () => {
+        const state = await tangramState(one);
+        const piece = state.pieces.find(p => p.k === k)!;
+        const [a,b,c,d,e,f] = state.toScreen;
+        await page.touchscreen.tap(a * piece.x + c * piece.y + e, b * piece.x + d * piece.y + f);
+      };
+      await tapPiece();
       await expect(one.locator(`[data-piece="${k}"]`)).toHaveAttribute('data-rot', String((Number(before) + 90) % 360));
       // Turning it on its shadow until it is the right way round clicks it in.
       for (let turns = 1; turns < 4 && await one.getAttribute('data-placed') === '0'; turns++) {
-        const p = (await tangramState(one)).pieces.find((x) => x.k === k)!;
-        await page.mouse.click(m[0] * p.x + m[2] * p.y + m[4], m[1] * p.x + m[3] * p.y + m[5]);
-        await page.waitForTimeout(150);
+        await tapPiece();
+        await expect(one.locator(`[data-piece="${k}"]`)).toHaveAttribute('data-rot', String((Number(before) + 90 * (turns + 1)) % 360));
       }
       await expect(one.locator(`[data-piece="${k}"]`)).toHaveAttribute('data-placed', 'true');
       await recorded(brainLines.tangramSnap);

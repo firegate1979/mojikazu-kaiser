@@ -140,3 +140,17 @@ export const brainLines = {
   ready: 'いまだ！ ビームで とどめだ！',
   last: 'ラストチャンス！',
 } as const;
+
+// Board announcements are recorded sentence by sentence.
+export const sugorokuLines = {
+  launch: 'てつどう ぱとろーる！',
+  roll: 'さいころを ふろう！',
+  branch: 'どっちの せんろへ いく？',
+  rock: 'いわだ！ ちょっと もどろう！',
+  repair: 'いわを かたづけたよ！',
+  mist: 'もやだよ。 ゆっくり すすもう！',
+  monster: 'かいじゅうだ！ へんしん！',
+  lock: 'ふたつ といて、せんろを あけよう！',
+  final: 'さいごの えきだ！',
+  complete: 'じゅんび できた！ がったい しよう！',
+} as const;

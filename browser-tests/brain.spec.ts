@@ -34,8 +34,7 @@ async function boot(page: Page, info: { outputPath: (name: string) => string }, 
       } as typeof start;
     }
     if ('speechSynthesis' in window) {
-      const speak = speechSynthesis.speak.bind(speechSynthesis);
-      speechSynthesis.speak = (u: SpeechSynthesisUtterance) => { if (u.text.trim()) voice.fallback.push(u.text); speak(u); };
+      speechSynthesis.speak = (u: SpeechSynthesisUtterance) => { if (u.text.trim()) voice.fallback.push(u.text); };
     }
   }, { key: saveKey, data: { ...newSave(), ...data } });
   await page.goto('/');
@@ -43,8 +42,6 @@ async function boot(page: Page, info: { outputPath: (name: string) => string }, 
   await expect(screen(page, 'home')).toBeVisible();
   const voice = () => page.evaluate(() => Reflect.get(window, 'voice') as { starts: number; fallback: string[] });
   const shot = (name: string) => page.screenshot({ path: info.outputPath(name + '.png'), scale: 'css' });
-  // Playwright's Windows WebKit has no Web Audio, so the app reads lines with the
-  // browser voice there. Then the line must still be spoken and map to recorded clips.
   const audio = await page.evaluate(() => 'AudioContext' in window || 'webkitAudioContext' in window);
   // Every sentence of `text` has a recorded clip, served with HTTP 200 (and fetched for playback where audio exists).
   const recorded = async (text: string) => {
@@ -72,7 +69,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
     expect(b.height).toBeGreaterThanOrEqual(47);
     expect(b.bottom).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   }
-  await expect(page.locator('.version')).toHaveText('3D v6.9');
+  await expect(page.locator('.version')).toHaveText('3D v7.0');
   await shot('home');
 
   await press(page.locator('.brain-link'));
@@ -139,8 +136,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
   await expect(page.getByLabel('バリア のこり 3まい')).toBeVisible();
 
   const v = await voice();
-  if (audio) expect(v.fallback).toEqual([]);
-  else expect(v.fallback.filter((text) => splitSpeech(text).some((sentence) => !voiceManifest[sentence]))).toEqual([]);
+  expect(v.fallback).toEqual([]);
   if (browserName === 'chromium') expect(v.starts).toBeGreaterThan(4);
   expect(errors).toEqual([]);
 });
@@ -148,6 +144,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
 test('v6.4 patrol mixes ひらめき, then a 30-second battle: special at 7 s, reflect, dizzy, rainbow finish, one kaiju, capsule', async ({ page }, info) => {
   test.setTimeout(150000);
   const { errors, shot, recorded } = await boot(page, info, { reducedFx: true, focus: 'read', sound: true, voice: false });
+  await press(page.locator('.map-link'));
   await press(page.locator('.patrol'));
   const kinds: string[] = [];
   for (let i = 0; i < 4; i++) {

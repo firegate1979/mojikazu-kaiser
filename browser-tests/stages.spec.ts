@@ -109,7 +109,7 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
     await expect(canvas).toHaveAttribute('data-renderer',/webgl|bloom/);
   };
   const stats = () => page.evaluate(() => Reflect.get(window,'stats'));
-  await expect(page.locator('.version')).toHaveText('3D v6.9');
+  await expect(page.locator('.version')).toHaveText('3D v7.0');
   await page.screenshot({path:info.outputPath('home.png'),scale:'css'});
   await layout(page,'.stage-picker,.home-hero canvas,.home-actions .patrol,.home-actions .menu-grid .tap');
   const ids = [...stageIds,'dark-orbit'];
@@ -179,6 +179,7 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
     const memory = [];
     for (let i=0;i<30;i++) {
       await press(page.locator('.stage-picker button').nth(1+i%7));
+      await click('.map-link');
       await click('.patrol');
       await step(page,120);
       await frame('battle',stageIds[i%7]);
@@ -254,8 +255,9 @@ test('Published bundle and ocean patrol', async ({page},info) => {
   expect(js.status()).toBe(200);
   console.log(info.project.name, js.url(), js.status());
   await press(page.locator('.launch'));
-  await expect(page.locator('.version')).toHaveText('3D v6.9');
+  await expect(page.locator('.version')).toHaveText('3D v7.0');
   await page.locator('.stage-picker button').nth(2).tap();
+  await press(page.locator('.map-link'));
   await press(page.locator('.patrol'));
   const canvas = page.locator('.battle-3d');
   await expect(canvas).toHaveAttribute('data-arena','ocean');

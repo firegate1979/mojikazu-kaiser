@@ -36,8 +36,7 @@ async function boot(page: Page, info: { outputPath: (name: string) => string }, 
       } as typeof start;
     }
     if ('speechSynthesis' in window) {
-      const speak = speechSynthesis.speak.bind(speechSynthesis);
-      speechSynthesis.speak = (u: SpeechSynthesisUtterance) => { if (u.text.trim()) voice.fallback.push(u.text); speak(u); };
+      speechSynthesis.speak = (u: SpeechSynthesisUtterance) => { if (u.text.trim()) voice.fallback.push(u.text); };
     }
   }, { key: saveKey, data: { ...newSave(), reducedFx: true, ...data } });
   await page.goto('/');
@@ -55,8 +54,7 @@ async function boot(page: Page, info: { outputPath: (name: string) => string }, 
   const checkVoice = async () => {
     const v = await page.evaluate(() => Reflect.get(window, 'voice') as { starts: number; fallback: string[] });
     // With Web Audio nothing falls back to the browser voice; without it (Windows WebKit) every line is still recorded.
-    if (audio) expect(v.fallback).toEqual([]);
-    else expect(v.fallback.filter((text) => splitSpeech(text).some((sentence) => !voiceManifest[sentence]))).toEqual([]);
+    expect(v.fallback).toEqual([]);
     expect([...clips.values()].filter((status) => status !== 200)).toEqual([]);
     return v;
   };

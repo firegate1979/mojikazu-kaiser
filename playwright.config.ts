@@ -11,13 +11,18 @@ const layouts = [
 ] as const;
 export default defineConfig({
   testDir: './browser-tests',
-  workers: 3,
+  workers: 1,
   timeout: 65000,
   use: { baseURL: 'http://127.0.0.1:4173/', screenshot: 'only-on-failure', actionTimeout: 10000 },
   projects: (['chromium','webkit'] as const).flatMap(browserName =>
     layouts.map(({ name, viewport, device }) => ({
       name: `${browserName}-${name}`,
-      use: { ...device, browserName, viewport, screen: viewport },
+      use: {
+        ...device, browserName, viewport, screen: viewport,
+        ...(browserName === 'chromium' && !process.env.CI && process.platform === 'win32'
+          ? { launchOptions: { args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] } }
+          : {}),
+      },
     }))),
   webServer: {
     command: 'npm run preview -- --host 127.0.0.1 --strictPort',

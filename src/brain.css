@@ -70,6 +70,7 @@
 .brain-car.c-white { background:#eef4ff }
 .brain-car.size-s { --car:clamp(24px,min(7vw,5.6dvh),40px) }
 .brain-car.size-l { --car:clamp(44px,min(13.5vw,11dvh),78px) }
+.brain-track .brain-car { flex-shrink:1; min-width:0 }
 .brain-track .brain-car.unit { outline:3px solid #ffe45a; outline-offset:3px }
 
 /* Options. */

@@ -1,16 +1,19 @@
-import { dayKey, isStage, type StageId } from './stages';
-import { brainKinds, kana, starterKana, type BrainKind, type Profile } from '../learning/curriculum';
-import { dotFigures } from '../learning/dots';
-import { tangramPuzzles } from '../learning/tangram';
+import { dotFigures, recordDots } from '../learning/dots';
+import { tangramPuzzles, recordTangram } from '../learning/tangram';
 import type { DotsRecord, TangramRecord } from '../learning/brainTypes';
-import { cards, type Station } from './routes';
+import { dayKey, isStage, stageForSugoroku, visit, type StageId } from './stages';
+import { brainKey, brainKinds, createSugorokuDeck, isBrain, kana, starterKana, type BrainKind, type Profile } from '../learning/curriculum';
+import { cards, bossCard, station, type Station } from './routes';
 export { cards } from './routes';
-import { drawCapsule, type PartStars, type SetPity } from './gacha';
+import { drawCapsule, type CapsuleDrop, type PartStars, type SetPity } from './gacha';
 import { categories, partCatalog, partKey, type Category, type Robot } from './parts';
 import { awakenedSet, recommendedSet, sets, type Series } from './sets';
 export { parts, type Category, type Robot } from './parts';
+import { boardReducer, newBoard, readBoard, type BoardState } from './sugoroku';
 
 export type Save = Profile & {
+  sugoroku?: SugorokuRun;
+  sugorokuReward?: SugorokuReward;
   stagePick?: {id: StageId; day: string};
   seenStages: StageId[];
   rival?: boolean; distance: number; collected: number[]; tests: number; totalTests: number;
@@ -27,6 +30,17 @@ export type Save = Profile & {
   dotsProgress: Record<string, DotsRecord>; tangramProgress: Record<string, TangramRecord>;
 };
 export type BrainStat = { seen: number; first: number };
+type DeckProfile = Pick<Profile, 'known' | 'numbers' | 'read' | 'trace' | 'brain' | 'dotsProgress' | 'tangramProgress'>;
+type BoardAnswer = { index: number; first: boolean; charge: 1 | 2 | 4; slips?: number };
+export type SugorokuRun = {
+  v: 1; theme: number; seed: number; atDistance: number; atPlay: number;
+  profile: DeckProfile; board: BoardState; earned: number; pending?: BoardAnswer;
+};
+type BoardRewardResult = { fullMovie: boolean; drops: CapsuleDrop[]; ownedBefore: string[]; card: string | null };
+export type SugorokuReward = BoardRewardResult & {
+  v: 1; theme: number; atDistance: number; tripDistance: number;
+  phase: 'theater' | 'pilot' | 'capsule'; capsuleIndex: number;
+};
 export const saveKey = 'mojikazu-kaiser:4';
 const focuses: Profile['focus'][] = ['patrol', 'numbers', 'read', 'trace', 'brain'];
 export const phase3SaveKey = 'mojikazu-kaiser:3';
@@ -95,6 +109,8 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save
       oldMix || typeof v !== 'number' || !Number.isFinite(v) ? fallback : Math.max(0, Math.min(1, v));
     return withToday({
       ...defaults, ...value, name, robot, owned,
+      sugoroku: readSugorokuRun(value.sugoroku),
+      sugorokuReward: readSugorokuReward(value.sugorokuReward),
       stagePick: value.stagePick?.day === dayKey() && isStage(value.stagePick.id)
         ? {day: value.stagePick.day, id: value.stagePick.id} : undefined,
       seenStages: Array.isArray(value.seenStages) ? [...new Set(value.seenStages.filter(isStage))] : [],
@@ -202,4 +218,105 @@ export function completeMission(previous: Save, energy: number, random = Math.ra
     fullMovie, drops, ownedBefore: save.owned,
     card: fresh === undefined ? null : cards[fresh][1],
   };
+}
+
+function copyLevels(input: unknown): Record<string, number> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  return Object.fromEntries(Object.entries(input)
+    .filter(([key, value]) => /^(?:[ぁ-ゖ]|\d{1,2}|to10-[1-9]|(?:shape|pattern|compare|order|odd|memory|maze):[123]|(?:dots|tangram):[1234])$/.test(key)
+      && typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 2));
+}
+function boardProfile(value: unknown): DeckProfile {
+  const data = value && typeof value === 'object' ? value as Partial<DeckProfile> : {};
+  return {
+    known: Array.isArray(data.known) ? [...new Set(data.known.filter(ch => kana.includes(ch)))].slice(0, kana.length) : [...starterKana],
+    numbers: copyLevels(data.numbers), read: copyLevels(data.read), trace: copyLevels(data.trace), brain: copyLevels(data.brain),
+    dotsProgress: cleanDots(data.dotsProgress), tangramProgress: cleanTangram(data.tangramProgress),
+  };
+}
+function boardTheme(n: unknown): number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 4 ? n : 0;
+}
+export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
+  if (!value || typeof value !== 'object') return;
+  const s = value as Partial<SugorokuRun>;
+  const board = readBoard(s.board);
+  if (s.v !== 1 || !board || typeof s.seed !== 'number' || !Number.isInteger(s.seed) || s.seed < 0 || s.seed > 0xffffffff) return;
+  const a = s.pending;
+  const pending = board.phase === 'question' && a && a.index === board.solved && typeof a.first === 'boolean' &&
+    (a.charge === 1 || a.charge === 2 || a.charge === 4) ? { index: a.index, first: a.first, charge: a.charge, slips: nonnegativeInt(a.slips) } : undefined;
+  return { v:1, theme:boardTheme(s.theme), seed:s.seed, atDistance:nonnegativeInt(s.atDistance),
+    atPlay:nonnegativeInt(s.atPlay), profile:boardProfile(s.profile), board, earned:Math.min(40, nonnegativeInt(s.earned)), pending };
+}
+function readSugorokuReward(value: unknown): SugorokuReward | undefined {
+  if (!value || typeof value !== 'object') return;
+  const r = value as Partial<SugorokuReward>;
+  if (r.v !== 1 || !Array.isArray(r.drops) || !r.drops.length || !['theater','pilot','capsule'].includes(r.phase ?? '')) return;
+  const drops = r.drops.slice(0, 5).flatMap(raw => {
+    const p = raw && partCatalog.find(q => q.key === raw.key);
+    if (!p) return [];
+    const bonusColor = raw.bonusColor && partCatalog.find(q => q.key === raw.bonusColor?.key && q.category === 'color');
+    const kind = (['standard','boss','express','legend'] as const).find(x => raw.kind === x) ?? 'standard';
+    const rarity = kind === 'legend' ? 'rainbow' : kind === 'express' && (raw.rarity === 'gold' || raw.rarity === 'rainbow') ? raw.rarity : p.rarity;
+    return [{ ...p, kind, rarity, bonusColor, stars:Math.max(1, Math.min(4,nonnegativeInt(raw.stars))) as PartStars, isNew:raw.isNew === true, upgraded:raw.upgraded === true }];
+  });
+  if (!drops.length) return;
+  return { v:1, theme:boardTheme(r.theme), atDistance:nonnegativeInt(r.atDistance), tripDistance:nonnegativeInt(r.tripDistance),
+    phase:r.phase!, capsuleIndex:Math.min(drops.length-1,nonnegativeInt(r.capsuleIndex)), fullMovie:r.fullMovie === true, drops,
+    ownedBefore:Array.isArray(r.ownedBefore) ? r.ownedBefore.filter(key => validParts.has(key)) : [],
+    card:typeof r.card === 'string' && cards.some(c => c[1] === r.card) ? r.card : null };
+}
+export function makeSugorokuRun(save: Save, random = Math.random): SugorokuRun {
+  return { v:1, theme:save.distance % 5, seed:Math.floor(random()*0x100000000) >>> 0,
+    atPlay:save.plays, atDistance:save.distance, profile:boardProfile(save), board:newBoard(), earned:0 };
+}
+export function questionsForSugoroku(run: SugorokuRun) {
+  let s = run.seed >>> 0;
+  const rng = () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+  return createSugorokuDeck({ ...run.profile, name:'', focus:'patrol' }, run.atPlay, rng, station(run.atDistance).line);
+}
+/** Advances the question and learning statistics in a single saved transition. */
+export function commitSugorokuAnswer(save: Save): Save {
+  const run = save.sugoroku;
+  if (!run || !run.pending) return save;
+  const a = run.pending;
+  const board = boardReducer(run.board, { type:'solve', index:a.index });
+  if (board === run.board) return { ...save, sugoroku:{ ...run, pending:undefined } };
+  const question = questionsForSugoroku(run)[a.index];
+  let next = { ...withToday(save) };
+  if (isBrain(question)) {
+    const key = brainKey(question);
+    if (question.kind === 'dots') next.dotsProgress = recordDots(next.dotsProgress, question.figure, question.assist, a.slips ?? 0);
+    if (question.kind === 'tangram') next.tangramProgress = recordTangram(next.tangramProgress, question.puzzle, question.guide, a.slips ?? 0);
+    const mastery = next.brain[key] ?? 0;
+    next = recordBrain({ ...next, brain:{ ...next.brain, [key]:Math.min(2, mastery + Number(a.first || !mastery)) } }, question.kind, a.first);
+  } else if (question.kind !== 'word') {
+    const field = question.kind === 'trace' ? 'trace' : typeof question.value === 'number' ? 'numbers' : 'read';
+    const key = question.kind === 'complement' ? 'to10-' + question.value : String(question.value);
+    const map = next[field], mastery = map[key] ?? 0;
+    next = { ...next, [field]:{ ...map, [key]:Math.min(2, mastery + Number(a.first || !mastery)) } };
+    if ((question.kind === 'count' || question.kind === 'pods') && question.value > 0) {
+      const q = next.quick[key] ?? { seen:0, fast:0 };
+      next = { ...next, quick:{ ...next.quick, [key]:{ seen:q.seen+1, fast:q.fast+Number(a.charge===4) } } };
+    }
+  }
+  return { ...next, sugoroku:{ ...run, board, earned:Math.min(40,run.earned+a.charge), pending:undefined } };
+}
+/** Award once to the true long-route station, never to the optional visual boss. */
+export function completeSugoroku(save: Save, random = Math.random, day = dayKey()): Save {
+  const run = save.sugoroku;
+  if (!run || run.board.phase !== 'complete' || run.board.solved !== 10 || save.sugorokuReward || dailyLimitReached(save, day)) return save;
+  const trip = station(save.distance);
+  const arena = stageForSugoroku(run.theme, run.atDistance);
+  const { save: next, ...reward } = completeMission(visit(save, arena),
+    Math.min(8, Math.ceil(run.earned / 3) + run.board.energy + run.board.shards), random, day, trip);
+  return { ...next, sugoroku:undefined, sugorokuReward:{ ...reward, v:1, theme:run.theme,
+    atDistance:run.atDistance, tripDistance:trip.distance, phase:'theater', capsuleIndex:0 } };
+}
+export function visualSugorokuBoss(reward: SugorokuReward): Station {
+  const original = station(reward.tripDistance);
+  return original.boss ? original : { ...original, boss:true, enemy:bossCard(original.line, false) };
 }

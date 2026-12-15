@@ -1,32 +1,14 @@
 // @vitest-environment jsdom
 import { it, expect, vi } from 'vitest';
-import { NeuralVoice, SpeechVoice, voiceIds } from './voice';
+import { NeuralVoice, voiceIds } from './voice';
 import { Sound } from './sound';
 
-it('falls back to a natural browser voice and ignores stale callbacks after cancellation', () => {
-  const speech = {
-    cancel: vi.fn(), speak: vi.fn(), addEventListener: vi.fn(),
-    getVoices: () => [
-      { lang: 'ja-JP', name: 'Microsoft Ayumi', localService: true },
-      { lang: 'ja-JP', name: 'Google 日本語', localService: false },
-    ],
-  };
-  const voice = new SpeechVoice(speech as unknown as SpeechSynthesis, (text: string) => ({ text }) as SpeechSynthesisUtterance);
-  const speaking = (voice.onSpeaking = vi.fn());
-  voice.unlock();
-  speech.speak.mock.calls[0][0].onstart();
-  expect(speaking).not.toHaveBeenCalled();
-  voice.say('あ');
-  const first = speech.speak.mock.calls[1][0];
-  expect(first).toMatchObject({ rate: 0.98, pitch: 1, lang: 'ja-JP', voice: { name: 'Google 日本語' } });
-  first.onstart();
-  voice.say('い');
-  const second = speech.speak.mock.calls[2][0];
-  second.onstart();
-  first.onend();
-  expect(speaking).toHaveBeenLastCalledWith(true);
-  second.onerror();
-  expect(speaking.mock.calls.flat()).toEqual([true, false, true, false]);
+it('does not start playback when a line has no recording', () => {
+  const sound = new Sound();
+  Object.defineProperty(sound, 'active', { get: () => true });
+  const play = vi.spyOn(sound.neural, 'play');
+  sound.say('まだ ろくおん してない ことば');
+  expect(play).not.toHaveBeenCalled();
 });
 
 function fakeContext() {
@@ -98,24 +80,21 @@ it('plays recorded sentences back to back on the voice bus, trimmed, and fades t
   expect(speaking).toHaveBeenLastCalledWith(false);
 });
 
-it('routes app lines through the neural voice and only uses browser speech when a clip cannot load', async () => {
-  const speech = { cancel: vi.fn(), speak: vi.fn(), addEventListener: vi.fn(), getVoices: () => [] };
+it('routes app lines through the neural voice and stays silent when a clip cannot load', async () => {
   const { ctx, started } = fakeContext();
   let fail = false;
   const neural = new NeuralVoice(async () => {
     if (fail) throw new Error('offline');
     return new ArrayBuffer(8);
   });
-  const sound = new Sound(new SpeechVoice(speech as unknown as SpeechSynthesis, (text: string) => ({ text }) as SpeechSynthesisUtterance),
-    undefined, neural);
+  const sound = new Sound(undefined, neural);
   vi.spyOn(sound as unknown as { voiceOutput(): unknown }, 'voiceOutput').mockReturnValue({ ctx, bus: {} });
   Object.defineProperty(sound, 'active', { get: () => true });
   sound.say('ロケットで しゅつどう！');
   await vi.waitFor(() => expect(started).toHaveLength(1));
-  expect(sound.lastVoice).toBe('neural');
-  expect(speech.speak).not.toHaveBeenCalled();
   fail = true;
+  const play = vi.spyOn(neural, 'play');
   sound.say('ひみつだよ！');
-  await vi.waitFor(() => expect(speech.speak).toHaveBeenCalledOnce());
-  expect(sound.lastVoice).toBe('speech');
+  expect(await play.mock.results[0].value).toBe(false);
+  expect(started).toHaveLength(1);
 });

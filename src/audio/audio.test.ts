@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Sound } from './sound';
-import { SpeechVoice as Voice } from './voice';
+import { NeuralVoice } from './voice';
 import { songs } from './engine';
 import { parseScore, songPos, scheduleStep } from './score';
 import { scheduleGattai } from './scores/gattai';
@@ -92,14 +92,16 @@ function context() {
 const settings = newSave();
 function fixture() {
   const contexts: ReturnType<typeof context>[] = [];
-  const speech = { speak: vi.fn(), cancel: vi.fn(), addEventListener: vi.fn(), getVoices: () => [] };
-  const voice = new Voice(speech as unknown as SpeechSynthesis, (text: string) => ({ text }) as SpeechSynthesisUtterance);
-  const sound = new Sound(voice, () => {
+  const voice = new NeuralVoice();
+  vi.spyOn(voice, 'prefetch').mockImplementation(() => {});
+  vi.spyOn(voice, 'play').mockResolvedValue(true);
+  vi.spyOn(voice, 'stop');
+  const sound = new Sound( () => {
     const ctx = context();
     contexts.push(ctx);
     return ctx as unknown as AudioContext;
-  });
-  return { sound, contexts, speech };
+  }, voice);
+  return { sound, contexts, voice };
 }
 beforeEach(() => {
   vi.useFakeTimers();
@@ -155,11 +157,11 @@ it('migrates only the legacy default pair while keeping custom levels and limits
   expect(read(0.35, 0.7, 2)).toMatchObject({ bgm: 0.35, se: 0.7 });
 });
 it('gates all sources before unlock, independently mutes music and SE, and suspends on master mute', () => {
-  const { sound, contexts, speech } = fixture();
+  const { sound, contexts, voice } = fixture();
   sound.effect('rainbow');
   sound.music('belt');
   sound.startLaser();
-  sound.say('あ');
+  sound.say('おと オン！');
   expect(contexts).toHaveLength(0);
   sound.configure({ ...settings, bgmOn: false });
   sound.unlock();
@@ -180,20 +182,20 @@ it('gates all sources before unlock, independently mutes music and SE, and suspe
   sound.configure(settings);
   sound.effect('beam');
   sound.startLaser();
-  sound.say('あ');
-  expect(speech.speak).toHaveBeenCalledTimes(2);
+  sound.say('おと オン！');
+  expect(voice.play).toHaveBeenCalledTimes(1);
   sound.configure({ ...settings, sound: false });
   const muted = c.sources.length;
   sound.effect('pack');
   sound.music('pilot');
   sound.startLaser();
-  sound.say('い');
+  sound.say('えきを タップ！');
   vi.advanceTimersByTime(1000);
   expect(c.sources).toHaveLength(muted);
   expect(c.sources.every((s) => s.stopped && s.disconnected)).toBe(true);
   expect(c.suspend).toHaveBeenCalledOnce();
-  expect(speech.speak).toHaveBeenCalledTimes(2);
-  expect(speech.cancel).toHaveBeenCalled();
+  expect(voice.play).toHaveBeenCalledTimes(1);
+  expect(voice.stop).toHaveBeenCalled();
 });
 it('recreates closed contexts and resumes interrupted contexts only on unlock', () => {
   const session = { type: 'ambient' };

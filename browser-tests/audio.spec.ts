@@ -142,7 +142,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v6.9');
+  await expect(q('.version')).toHaveText('3D v7.0');
   await check('.patrol,.menu-grid .tap,.stage-picker button');
   await press(q('.stage-picker button').nth(layoutIndex + 1));
   await expect(q('.home-3d')).toHaveAttribute('data-arena',stageIds[layoutIndex]);
@@ -254,6 +254,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   for (const el of await q('.zukan-actions .tap').all()) await press(el);
   await click('.zukan-close');
   await click('.back');
+  await click('.map-link');
   await click('.patrol');
   await music('boss');
   await check('.boss-badge,.battle-barriers');

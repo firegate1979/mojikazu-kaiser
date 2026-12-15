@@ -32,3 +32,9 @@ export const places = {
   galaxy: ['🌌','うちゅう','ちきゅう きどう','#161040','#9875ff'],
   'dark-orbit': ['🌑','やみ','ダーク・オービット','#13051e','#ed1852'],
 };
+
+/** No new 3D worlds are required: two maps have alternate existing stages. */
+export function stageForSugoroku(theme: number, cycle: number): StageId {
+  const alt = cycle % 2 === 1;
+  return (['city', alt ? 'sky' : 'ocean', alt ? 'canyon' : 'volcano', 'glacier', 'galaxy'] as const)[theme] ?? 'city';
+}

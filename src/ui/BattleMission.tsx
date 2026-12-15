@@ -18,18 +18,18 @@ import { Mission } from './Mission';
 
 type Props = {
   arena: Arena;
-  awakenedBoss?: boolean; question: Question; index: number; variant: number;
+  segmentLength?: 1 | 2; awakenedBoss?: boolean; question: Question; index: number; variant: number;
   robot: Robot; stars: number; reduced: boolean; voiceAllowed: boolean;
   onSolve: (first: boolean, energy: 1 | 2 | 4, slips?: number) => void;
   next: (afterCharge: boolean) => void; finish: () => void;
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
-export function BattleMission({ arena, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
+export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish }: Props) {
   const move = missionMoves[index];
   const awakened = awakenedSet(robot);
-  const total = isBoss(variant) ? 5 : 4;
-  const [barriers, setBarriers] = useState(total);
+  const total = segmentLength ?? (isBoss(variant) ? 5 : 4);
+  const [barriers, setBarriers] = useState(() => Math.max(0, total - index));
   const [miss, setMiss] = useState(0);
   const [effect, setEffect] = useState<Effect>();
   const [phase, setPhase] = useState<Phase>('question');
@@ -119,6 +119,9 @@ export function BattleMission({ arena, awakenedBoss, question, index, variant, r
       if (index + 1 < total) {
         transition('question');
         next(critical);
+      } else if (segmentLength) {
+        // The board owns the next station; reserve the full finisher for its final route sequence.
+        finish();
       } else {
         transition('ready');
         sound.say('れんだ！');

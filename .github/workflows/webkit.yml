@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   audio:
-    timeout-minutes: 15
+    timeout-minutes: 35
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -24,4 +24,4 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=kaiser
           pactl set-default-sink kaiser
-          npx playwright test audio.spec --project='webkit-*' --workers=3 --reporter=list
+          npx playwright test audio.spec voice.spec --project='webkit-*' --workers=1 --reporter=list

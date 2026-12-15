@@ -3,10 +3,9 @@ import { solveBrain } from './layout';
 import { expect, test, type Locator } from '@playwright/test';
 import { newSave, saveKey } from '../src/game/save';
 
-// Real Chromium audio: every line must come from the recorded neural voice pack,
+// Real browser audio: every line must come from the recorded neural voice pack,
 // audibly (RMS on the clip output), and never from the speechSynthesis fallback.
 test('neural voice pack plays through Web Audio on every main screen', async ({ page, browserName }, info) => {
-  test.skip(browserName !== 'chromium' || !info.project.name.endsWith('390x844'), 'one real-audio run is enough');
   test.setTimeout(240000);
   const errors: string[] = [];
   const clips = new Map<string, number>();
@@ -17,6 +16,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     localStorage.setItem(key, JSON.stringify(data));
     const voice = { starts: 0, rms: 0, fallback: [] as string[], peak: 0, clipped: 0 };
     Object.assign(window, { voice });
+    if (typeof BaseAudioContext === 'undefined') return;
     const buffers = new WeakSet<AudioBuffer>();
     const decode = BaseAudioContext.prototype.decodeAudioData;
     BaseAudioContext.prototype.decodeAudioData = function (this: BaseAudioContext, data: ArrayBuffer, ...rest: unknown[]) {
@@ -44,10 +44,9 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
       }
       return Reflect.apply(start, this, args);
     } as typeof start;
-    const speak = speechSynthesis.speak.bind(speechSynthesis);
+    if (!('speechSynthesis' in window)) return;
     speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
       if (u.text.trim()) voice.fallback.push(u.text);
-      speak(u);
     };
   }, { key: saveKey, data: { ...newSave(), voice: true, reducedFx: true, focus: 'read', distance: 4 } });
   const q = (s: string) => page.locator(s);
@@ -81,9 +80,33 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   };
 
   await page.goto(process.env.KAISER_URL ?? '/');
+  const hasAudio = await page.evaluate(() => typeof AudioContext !== 'undefined');
   await q('.launch').tap();
+  if (!hasAudio) {
+    // Windows WebKit has no Web Audio. Verify the actual voice assets and board UI.
+    expect([process.platform, browserName]).toEqual(['win32', 'webkit']);
+    await click('.patrol');
+    await expect(q('.sg-board')).toBeVisible();
+    const { voiceIds } = await import('../src/audio/voice');
+    const { sugorokuLines } = await import('../src/audio/lines');
+    for (const line of Object.values(sugorokuLines)) {
+      const ids = voiceIds(line);
+      expect(ids).toBeDefined();
+      for (const id of ids!) {
+        const clip = await page.request.get(new URL('voices/' + id + '.mp3', page.url()).href);
+        expect(clip.status()).toBe(200);
+        expect((await clip.body()).length).toBeGreaterThan(2000);
+      }
+    }
+    expect(errors).toEqual([]);
+    return;
+  }
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v6.9');
+  await expect(q('.version')).toHaveText('3D v7.0');
+  await click('.patrol');
+  await expect(q('.sg-board')).toBeVisible();
+  await hear('すごろく: 鉄道パトロール');
+  await click('.back');
   await press(q('.menu-grid .tap').first());
   await hear('numbers: question');
   await answer('count');

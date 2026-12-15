@@ -109,7 +109,7 @@ export class NeuralVoice {
       }
   }
 
-  /** Resolves false when the clips could not be loaded, so the caller can fall back. */
+  /** Resolves false when the clips could not be loaded. */
   play(out: VoiceOutput, ids: readonly string[], enqueue = false): Promise<boolean> {
     if (!enqueue) this.stop();
     const generation = this.generation;
@@ -177,67 +177,5 @@ export class NeuralVoice {
     }
     this.playing.clear();
     this.onSpeaking?.(false);
-  }
-}
-
-const preferredVoices = [/Google 日本語/, /Kyoko/, /O-?Ren/, /Nanami/, /Haruka/];
-
-/** Fallback for text without a recording (or offline before a clip was cached). */
-export class SpeechVoice {
-  private japaneseVoice?: SpeechSynthesisVoice;
-  private ready = false;
-  private generation = 0;
-  private current?: SpeechSynthesisUtterance;
-  onSpeaking?: (active: boolean) => void;
-  private readonly updateVoice = () => {
-    const available = (this.synth?.getVoices() ?? []).filter((voice) => voice.lang.replace('_', '-').startsWith('ja'));
-    this.japaneseVoice =
-      preferredVoices.map((name) => available.find((voice) => name.test(voice.name))).find(Boolean) ??
-      available.find((voice) => voice.localService) ??
-      available[0];
-  };
-
-  constructor(
-    private readonly synth = globalThis.speechSynthesis,
-    private readonly utter = (text: string) => new SpeechSynthesisUtterance(text),
-  ) {}
-
-  unlock() {
-    if (!this.synth || this.ready) return;
-    this.ready = true;
-    this.updateVoice();
-    this.synth.addEventListener('voiceschanged', this.updateVoice);
-    // iOS only speaks after a first utterance inside a user gesture.
-    this.say(' ', 0);
-  }
-
-  say(text: string, volume = 1, enqueue = false) {
-    if (!this.synth) return;
-    if (!enqueue) this.stop();
-    const message = this.utter(text);
-    message.lang = 'ja-JP';
-    message.rate = 0.98;
-    message.pitch = 1;
-    message.volume = volume;
-    if (this.japaneseVoice) message.voice = this.japaneseVoice;
-    const generation = this.generation;
-    message.onstart = () => {
-      if (!volume || generation !== this.generation) return;
-      this.current = message;
-      this.onSpeaking?.(true);
-    };
-    message.onend = message.onerror = () => {
-      if (this.current !== message) return;
-      this.current = undefined;
-      this.onSpeaking?.(false);
-    };
-    this.synth.speak(message);
-  }
-
-  stop() {
-    this.generation++;
-    if (this.current) this.onSpeaking?.(false);
-    this.current = undefined;
-    this.synth?.cancel();
   }
 }

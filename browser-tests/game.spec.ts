@@ -402,7 +402,16 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await part.scrollIntoViewIfNeeded();
   await expect(part).toBeInViewport({ ratio: .99 });
   if (page.viewportSize()!.width > page.viewportSize()!.height) {
-    await expect(screen(page, 'hangar').locator('.robot')).toBeInViewport({ ratio: 1 });
+    // WebKit rounds intersection areas for fractional CSS pixels. Check all four
+    // edges directly, including the clipping container around the canvas.
+    const robot = screen(page, 'hangar').locator('.robot');
+    await expect(robot).toBeVisible();
+    await expect.poll(() => robot.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      const box = el.closest('.hangar-3d')!.getBoundingClientRect();
+      return r.left >= Math.max(0, box.left) && r.right <= Math.min(innerWidth, box.right)
+        && r.top >= Math.max(0, box.top) && r.bottom <= Math.min(innerHeight, box.bottom);
+    })).toBe(true);
     await expect.poll(() => page.locator('main').evaluate(main => main.scrollTop)).toBe(0);
   }
   await tap(page, 'とっきゅう');
@@ -797,6 +806,7 @@ async function monitorGL(page: Page) {
 }
 
 async function patrol4(page: Page) {
+  if (await screen(page, 'home').count()) await tap(page, 'ろせん');
   await tap(page, 'しゅつどう');
   await solvePatrol4(page);
 }
@@ -840,6 +850,7 @@ test('旧セーブの10回から基地・路線マップ・再出動で6回連�
   await page.goto('/');
   await tap(page, 'はっしん！');
   await expect(page.locator('.topbar strong')).toContainText('×10');
+  await tap(page, 'ろせん');
   await tap(page, 'しゅつどう');
 
   for (let run = 1; run <= 6; run++) {
@@ -941,6 +952,7 @@ test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page 
   await ready('.finish .home-3d');
   await verifyLayout(page,'finish');
   await shot('finish');
+  if (await page.locator('.reward-equip').count()) await tap(page,'そうび！');
   await tap(page,'ロボ');
   const hangar = await ready('.hangar-3d canvas');
   await verifyLayout(page,'hangar');
@@ -1388,8 +1400,9 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v6.9');
+    await expect(page.locator('.version')).toHaveText('3D v7.0');
     await check('home','.home-hero canvas');
+    await tap(page,'ろせん');
     await tap(page,'しゅつどう');
     await check('battle','.battle-3d');
     await solvePatrol4(page);
@@ -1404,6 +1417,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await tap(page,'つぎへ');
     }
     await check('finish','.finish-stage canvas');
+    if (await page.locator('.reward-equip').count()) await tap(page,'そうび！');
     await tap(page,'ロボ');
     await check('hangar','.hangar-3d canvas');
     await verify(1);

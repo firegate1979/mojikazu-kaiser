@@ -1,0 +1,34 @@
+import { test, expect } from '@playwright/test';
+import { newSave, makeSugorokuRun, saveKey } from '../src/game/save';
+import { boardReducer } from '../src/game/sugoroku';
+
+test('10問目の途中から復帰し、3D合体と30秒操縦・カプセルへ一度だけ進む', async ({page}) => {
+  const initial={...newSave(),sound:false,reducedFx:true};
+  const run=makeSugorokuRun(initial,()=>.4);
+  let board=run.board;
+  for(let i=0;i<160 && !(board.phase==='question'&&board.pos===18);i++){
+    const s=board;
+    board=boardReducer(s,s.phase==='idle'?{type:'roll',value:3}:s.phase==='moving'?{type:'step'}:
+      s.phase==='branch'?{type:'choose',branch:'thrill'}:
+      s.phase==='question'?{type:'solve',index:s.solved}:{type:'resume'});
+  }
+  expect(board).toMatchObject({pos:18,solved:9,phase:'question'});
+  await page.addInitScript(({key,save})=>{
+    if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(save));
+  },{key:saveKey,save:{...initial,sugoroku:{...run,board,earned:16,pending:{index:9,first:true,charge:2}}}});
+  await page.goto('/');
+  await page.getByText('はっしん！',{exact:false}).last().click();
+  await page.getByText('しゅつどう！',{exact:false}).last().click();
+  const finish=page.getByLabel('ごほうびを もらう');
+  await expect(finish).toBeInViewport();
+  await expect(page.getByRole('meter',{name:'できた もんだい'})).toHaveAttribute('aria-valuenow','10');
+  await finish.click();
+  await expect(page.locator('[data-screen="theater"]')).toBeVisible();
+  await page.getByLabel('スキップ').click();
+  const pilot=page.locator('[data-screen="pilot"]');
+  await expect(pilot).toBeVisible();
+  expect(await pilot.locator('.fuel').evaluate(el=>(el as HTMLElement).style.getPropertyValue('--battle'))).toBe('30s');
+  await pilot.getByLabel('カプセルへ').click();
+  await expect(page.locator('[data-screen="capsule"]')).toBeVisible();
+  await expect.poll(()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).distance,saveKey)).toBe(1);
+});

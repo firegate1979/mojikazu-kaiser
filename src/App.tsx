@@ -1,5 +1,5 @@
 import { StagePicker } from './ui/StagePicker';
-import { stageFor, places, visit, type Arena } from './game/stages';
+import { stageFor, stageForSugoroku, places, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { sound } from './audio/sound';
@@ -7,11 +7,11 @@ import { brainKey, createMission, isBrain, numberFeedback, ranks, type Mode, typ
 import { brainLabel, brainMenu, brainMenuIds, brainVoices, isBrainKind, menuOf } from './learning/brain';
 import { recordDots } from './learning/dots';
 import { recordTangram } from './learning/tangram';
-import { awakenedBoss, rivalStage, rivalUnlocked, cards, isBoss, roster, station, type Station } from './game/routes';
+import { awakenedBoss, bossCard, rivalStage, rivalUnlocked, cards, isBoss, roster, station, type Station } from './game/routes';
 import { RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
 import { Pilot } from './ui/Pilot';
-import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, persist, readSave, recordBrain, tomorrowKey, withToday, type Category, type Save } from './game/save';
+import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, persist, readSave, recordBrain, tomorrowKey, withToday, type Category, type Save, type SugorokuReward, makeSugorokuRun, questionsForSugoroku, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { BattleMission } from './ui/BattleMission';
 import { Capsule } from './ui/Capsule';
@@ -22,9 +22,11 @@ import { awakenedName, awakenedSet, recommendedSet } from './game/sets';
 import { EyeBreak } from './ui/Daily';
 import { Theater } from './ui/Theater';
 import { Parent } from './ui/Parent';
-import { brainLines, lines } from './audio/lines';
+import { brainLines, lines, sugorokuLines } from './audio/lines';
+import { SugorokuBoard } from './ui/SugorokuBoard';
+import { boardReducer, questionCount, type BoardAction } from './game/sugoroku';
 
-type Screen = 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const categoryIcons = { head: '🪖', wing: '🪽', weapon: '⚔️', shield: '🛡️', color: '🎨', emblem: '⭐' };
 
 function ParentLock({ open }: { open: () => void }) {
@@ -67,9 +69,9 @@ export default function App() {
   const [pose, setPose] = useState(0);
   const [category, setCategory] = useState<Category | 'emblem'>('head');
   const [guide, setGuide] = useState('');
-  const [mission, setMission] = useState<{ arena: Arena; mode: Mode; questions: Question[]; id: number; variant: number; trip?: Station }>();
+  const [mission, setMission] = useState<{ arena: Arena; mode: Mode; questions: Question[]; id: number; variant: number; trip?: Station; sugoroku?: true }>();
   const [index, setIndex] = useState(0);
-  const [result, setResult] = useState<Omit<ReturnType<typeof completeMission>, 'save'>>();
+  const [result, setResult] = useState<Pick<SugorokuReward, 'fullMovie' | 'drops' | 'ownedBefore' | 'card'>>();
   const [movie, setMovie] = useState({ gallery: false, run: 0 });
   const [capsuleIndex, setCapsuleIndex] = useState(0);
   const [systemReduced, setSystemReduced] = useState(false);
@@ -169,6 +171,65 @@ export default function App() {
     sound.effect(replay ? 'launch' : 'charge');
   }
 
+  function showSugorokuReward(reward: SugorokuReward) {
+    const trip = visualSugorokuBoss(reward);
+    const arena = stageForSugoroku(reward.theme, reward.atDistance);
+    sound.prefetch([sugorokuLines.complete]);
+    setMission({ arena, mode:'patrol', questions:[], id:++serial.current, trip, variant:trip.enemy, sugoroku:true });
+    setCapsuleIndex(reward.capsuleIndex);
+    setResult({ fullMovie:reward.fullMovie, drops:reward.drops, ownedBefore:reward.ownedBefore, card:reward.card });
+    if (reward.phase === 'theater') setMovie(previous => ({ gallery:false, run:previous.run+1 }));
+    go(reward.phase, '', true, arena);
+  }
+
+  function startSugoroku() {
+    const current = saveRef.current.day === dayKey() ? saveRef.current : update(withToday);
+    if (current.sugorokuReward) { showSugorokuReward(current.sugorokuReward); return; }
+    if (dailyLimitReached(current)) { openDock(current); return; }
+    const resumed = update(previous => previous.sugoroku
+      ? commitSugorokuAnswer(previous)
+      : { ...previous, sugoroku:makeSugorokuRun(previous) });
+    const run = resumed.sugoroku!;
+    const deck = questionsForSugoroku(run);
+    sound.prefetch([...Object.values(sugorokuLines), ...deck.map(q => q.voice),
+      ...deck.flatMap(q => isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
+    go('sugoroku', sugorokuLines.launch, false, stageForSugoroku(run.theme,run.atDistance));
+  }
+
+  function dispatchSugoroku(action: BoardAction) {
+    update(previous => {
+      const run = previous.sugoroku;
+      if (!run || run.pending) return previous;
+      const board = boardReducer(run.board, action);
+      return board === run.board ? previous : { ...previous, sugoroku:{ ...run, board } };
+    });
+  }
+
+  function recordSugorokuAnswer(index: number, first: boolean, charge: 1 | 2 | 4, slips = 0) {
+    update(previous => {
+      const run = previous.sugoroku;
+      if (!run || run.pending || run.board.phase !== 'question' || run.board.solved !== index) return previous;
+      return { ...previous, sugoroku:{ ...run, pending:{ index, first, charge, slips } } };
+    });
+  }
+
+  function advanceSugorokuAnswer(index: number) {
+    update(previous => previous.sugoroku?.pending?.index === index ? commitSugorokuAnswer(previous) : previous);
+  }
+
+  function finishSugorokuBoard() {
+    if (saveRef.current.sugorokuReward) return;
+    const next = update(previous => completeSugoroku(previous));
+    if (next.sugorokuReward) showSugorokuReward(next.sugorokuReward);
+    else if (dailyLimitReached(next)) openDock(next);
+  }
+
+  function moveSugorokuReward(phase: SugorokuReward['phase'], capsuleIndex?: number) {
+    update(previous => previous.sugorokuReward
+      ? { ...previous, sugorokuReward:{ ...previous.sugorokuReward, phase, capsuleIndex:capsuleIndex ?? previous.sugorokuReward.capsuleIndex } }
+      : previous);
+  }
+
   function openLetters() {
     if (dailyLimitReached(saveRef.current)) openDock();
     else go('letters', 'もじレーザー！ すきな あそびを えらぼう！');
@@ -251,6 +312,27 @@ export default function App() {
       sound.say(guide || 'おと オン！');
     }
   }
+  const boardRun = save.sugoroku;
+  const board = boardRun?.board;
+  const boardArena = boardRun ? stageForSugoroku(boardRun.theme, boardRun.atDistance) : 'city';
+  const boardQuestion = screen === 'sugoroku' && boardRun && board?.phase === 'question'
+    ? questionsForSugoroku(boardRun)[board.solved] : undefined;
+  const boardLength = board?.phase === 'question' ? questionCount(board.pos,board.branch) as 1 | 2 : undefined;
+  const boardIndex = board && boardLength === 2 ? board.solved - Array.from({length:board.pos}, (_,pos) => questionCount(pos,board.branch)).reduce((a,b)=>a+b,0) : 0;
+  const stationCall = boardIndex !== 0 ? '' : board?.pos === 18 ? sugorokuLines.final
+    : board?.pos === 8 ? sugorokuLines.monster : boardLength === 2 ? sugorokuLines.lock : '';
+  const boardVoice = screen !== 'sugoroku' || !board ? '' : boardQuestion
+    ? [stationCall, boardQuestion.voice].filter(Boolean).join(' ')
+    : (board.phase === 'branch' ? sugorokuLines.branch
+      : board.phase === 'rock' ? sugorokuLines.rock
+      : board.phase === 'repair' ? sugorokuLines.repair
+      : board.phase === 'mist' ? sugorokuLines.mist
+      : board.phase === 'complete' ? sugorokuLines.complete
+      : board.phase === 'idle' ? sugorokuLines.roll : '');
+  useEffect(() => {
+    if (boardVoice) sound.say(boardVoice, board?.phase === 'idle' && board.pos === 0);
+  }, [boardVoice, board?.solved, board?.phase, board?.pos, screen]);
+
   const todayRuns = save.day === dayKey() ? save.todayRuns : 0;
 
   const reduced = save.reducedFx || systemReduced;
@@ -267,9 +349,13 @@ export default function App() {
     const test = screen === 'test';
     return <div className="app" data-reduced={reduced || undefined}>
       <Pilot arena={test ? stageFor(save,here) : mission!.arena} save={save} reduced={reduced} test={test} trip={test ? here : mission!.trip!}
-        register={id => { if (!test) update(previous => collect(previous, id)); }}
+        patrolSeconds={mission?.sugoroku && !test ? 30 : undefined}
+        register={id => { if (!test && !mission?.sugoroku) update(previous => collect(previous, id)); }}
         exit={() => {
-          if (!test) go('capsule');
+          if (!test) {
+            if (mission?.sugoroku) moveSugorokuReward('capsule', 0);
+            go('capsule');
+          }
           else if (dailyLimitReached(saveRef.current)) openDock();
           else go('hangar');
         }}/>
@@ -280,7 +366,10 @@ export default function App() {
       full={movie.gallery || Boolean(result?.fullMovie)} gallery={movie.gallery}
       onExit={() => {
         if (movie.gallery) go('hangar');
-        else if (mission?.trip) go('pilot', mission.trip.boss ? 'ボスに とどめだ！ ひっさつ こうせん！' : 'そうじゅう スタート！ そらを タップで ジャンプ！', mission.trip.boss);
+        else if (mission?.trip) {
+          if (mission.sugoroku) moveSugorokuReward('pilot');
+          go('pilot', mission.trip.boss ? 'ボスに とどめだ！ ひっさつ こうせん！' : 'そうじゅう スタート！ そらを タップで ジャンプ！', mission.trip.boss);
+        }
         else go('capsule');
       }} onReplay={() => openTheater(true)}/>
   </div>;
@@ -307,7 +396,7 @@ export default function App() {
           {picker}
         </div>
         <div className="home-actions">
-          <Tap className="gold patrol full" onClick={() => start('patrol')}><span className="action-icon">🚀</span>しゅつどう！</Tap>
+          <Tap className="gold patrol full" onClick={startSugoroku}><span className="action-icon">🚀</span>しゅつどう！</Tap>
           <div className="menu-grid">
             <Tap className="blue" onClick={() => start('numbers')}><span>🔢</span>かず</Tap>
             <Tap className="purple" onClick={openLetters}><span>✏️</span>もじ</Tap>
@@ -317,7 +406,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v6.9</small>
+        <small className="version">3D v7.0</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
@@ -344,6 +433,16 @@ export default function App() {
           <div className="letter-grid">{rank.map(char => <Tap key={char} scrollable onClick={() => start('trace', char)}>{char}</Tap>)}</div>
         </div>)}
       </section>}
+      {screen === 'sugoroku' && boardRun && board &&
+        <SugorokuBoard state={board} theme={boardRun.theme} arena={boardArena} save={save} reduced={reduced}
+          dispatch={dispatchSugoroku} onTheme={(theme: number) => update(previous => previous.sugoroku?.board.phase === 'idle' && Number.isInteger(theme) && theme >= 0 && theme <= 4
+            ? { ...previous, sugoroku:{ ...previous.sugoroku, theme } } : previous)} onFinish={finishSugorokuBoard}>
+          {boardQuestion && boardLength && <BattleMission arena={boardArena} key={board.pos} question={boardQuestion}
+            index={boardIndex} segmentLength={boardLength} variant={board.pos === 18 ? bossCard(station(boardRun.atDistance).line,false) : 2}
+            robot={save.robot} stars={equippedStars(save)} reduced={reduced} voiceAllowed={save.sound && save.voice}
+            onSolve={(first, charge, slips) => recordSugorokuAnswer(board.solved, first, charge, slips)}
+            next={() => advanceSugorokuAnswer(board.solved)} finish={() => advanceSugorokuAnswer(board.solved)}/>}
+        </SugorokuBoard>}
       {screen === 'mission' && mission && <BattleMission arena={mission.arena} key={mission.id} question={mission.questions[index]}
         awakenedBoss={awakenedBoss(mission.trip)} index={index} variant={mission.variant} robot={save.robot} stars={equippedStars(save)}
         onSolve={solve} next={advance} finish={finishBattle} voiceAllowed={save.sound && save.voice}
@@ -351,8 +450,13 @@ export default function App() {
       {screen === 'capsule' && result && <Capsule preview={<Stage save={save} reduced={reduced} pose={pose} focus={reward?.category}/>} key={capsuleIndex} drop={result.drops[capsuleIndex]}
         equip={() => equipReward(result.drops[capsuleIndex])}
         next={() => {
-          if (capsuleIndex + 1 < result.drops.length) { setPose(0); setCapsuleIndex(capsuleIndex + 1); }
-          else go('finish', 'ミッション クリア！');
+          if (capsuleIndex + 1 < result.drops.length) {
+            if (mission?.sugoroku) moveSugorokuReward('capsule',capsuleIndex + 1);
+            setPose(0); setCapsuleIndex(capsuleIndex + 1);
+          } else {
+            if (mission?.sugoroku) update(previous => ({ ...previous, sugorokuReward:undefined }));
+            go('finish', 'ミッション クリア！');
+          }
         }}/>}
       {screen === 'finish' && mission && <section className="finish stack" data-screen="finish">
         <div className="finish-stage"><Stage save={save} reduced={reduced} pose={pose+1}/></div>
@@ -360,6 +464,7 @@ export default function App() {
           <Tap className="gold finish-replay" onClick={() => {
             const current = saveRef.current;
             if (current.limit !== 0 && current.eyeBreak && !dailyLimitReached(current)) go('break', 'まどの そとの とおくを みて、5 かぞえよう！');
+            else if (mission.sugoroku) startSugoroku();
             else start(mission.mode, undefined, true, mission.trip?.enemy === 32 ? -1 : undefined);
           }}>
             <span className="finish-icon" aria-hidden="true">🚀</span>もういっかい！
@@ -374,7 +479,7 @@ export default function App() {
           </Tap>
         </div>
       </section>}
-      {screen === 'break' && mission && <EyeBreak next={() => start(mission.mode, undefined, true, mission.trip?.enemy === 32 ? -1 : undefined)}/>}
+      {screen === 'break' && mission && <EyeBreak next={() => mission.sugoroku ? startSugoroku() : start(mission.mode, undefined, true, mission.trip?.enemy === 32 ? -1 : undefined)}/>}
       {screen === 'dock' && <section className="stack dock" data-screen="dock">
         <div className="dock-charge">
           <h1>おやすみ</h1>

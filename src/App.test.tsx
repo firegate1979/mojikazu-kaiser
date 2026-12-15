@@ -13,9 +13,9 @@ vi.mock('./audio/sound', () => ({ sound: {
   listen: vi.fn(), layer: vi.fn(), prefetch: vi.fn(), configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(),
   stopLaser: vi.fn(), music: vi.fn(), effect: vi.fn(), chargePower: vi.fn(),
 } }));
-vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ onSolve, next, finish, index }: {
-  onSolve: (first: boolean, energy: 2) => void; next: () => void; finish: () => void; index: number;
-}) => <button onClick={() => { onSolve(true, 2); if (index < 3) next(); else finish(); }}>テスト解答 {index + 1}</button> }));
+vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ onSolve, next, finish, index, segmentLength }: {
+  onSolve: (first: boolean, energy: 2) => void; next: () => void; finish: () => void; index: number; segmentLength?: number;
+}) => <button onClick={() => { onSolve(true, 2); if (index + 1 < (segmentLength ?? 4)) next(); else finish(); }}>テスト解答 {index + 1}</button> }));
 
 let root: Root;
 let container: HTMLDivElement;
@@ -55,6 +55,7 @@ function startApp() {
 
 function reachMovie(mode = 'かず') {
   startApp();
+  if (mode.includes('しゅつどう')) click('ろせん'); // Legacy patrol remains in the route map.
   click(mode);
   for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
   expect(container.querySelector('[data-screen="theater"]')).toBeTruthy();
@@ -303,6 +304,7 @@ describe('基地とシアターの描画機能が使えないとき', () => {
     startApp();
     expect(container.querySelector('.home-hero .render-retry')).toBeTruthy();
     act(() => container.querySelector<HTMLButtonElement>('.pose-trigger')!.click());
+    click('ろせん');
     click('しゅつどう');
     for (let i = 1; i <= 4; i++) click('テスト解答 ' + i);
     expect(container.querySelector('.movie-view .render-retry')).toBeTruthy();
@@ -354,7 +356,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v6.9');
+    expect(container.textContent).toContain('3D v7.0');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -452,3 +454,32 @@ describe('🔷 ひらめき', () => {
   });
 });
 
+
+describe('てつどう すごろく', () => {
+  it('ホームから折り返しを含む全10問を進め、賞品と長期駅を一度だけ保存する', () => {
+    vi.spyOn(Math,'random').mockReturnValue(.92);
+    startApp();
+    click('しゅつどう');
+    expect(container.querySelector('[data-screen="sugoroku"]')).toBeTruthy();
+    for (let i = 0; i < 110; i++) {
+      const state = readSave().sugoroku?.board;
+      if (!state || state.phase === 'complete') break;
+      if (state.phase === 'idle') click('さいころを ふる');
+      else if (state.phase === 'branch') click('どきどきせん');
+      else if (state.phase === 'question') click('テスト解答');
+      else act(() => vi.advanceTimersByTime(2000));
+    }
+    expect(readSave().sugoroku?.board).toMatchObject({ pos:18, solved:10, phase:'complete', rockCleared:true });
+    click('ごほうびを もらう');
+    expect(container.querySelector('[data-screen="theater"]')).toBeTruthy();
+    expect(readSave()).toMatchObject({ distance:1, todayRuns:1, stamps:1, sugorokuReward:{phase:'theater'} });
+    click('スキップ');
+    expect(container.querySelector('.pilot')).toBeTruthy();
+    expect(readSave().sugorokuReward?.phase).toBe('pilot');
+    click('カプセルへ');
+    expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
+    finish();
+    expect(readSave().sugorokuReward).toBeUndefined();
+    expect(readSave().distance).toBe(1);
+  });
+});
