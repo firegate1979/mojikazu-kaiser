@@ -30,7 +30,7 @@ export const brainGames: Record<BrainKind, Game> = {
   shape: { create: three(createShape), signature: q => q.kind === 'shape' ? q.target.replace(/[@~|].*$/, '') : '' },
   pattern: { create: three(createPattern), signature: q => q.kind === 'pattern' ? q.rule : '' },
   compare: { create: three(createCompare), signature: q => q.kind === 'compare' ? q.axis : '' },
-  order: { create: three(createOrder), signature: q => q.kind === 'order' ? q.from : '' },
+  order: { create: (level,rng,avoid,ctx) => createOrder(Math.min(3,level) as Lv,rng,avoid,ctx.legacy), signature: q => q.kind === 'order' ? q.from : '' },
   odd: { create: three(createOdd), signature: q => q.kind === 'odd' ? (q.task === 'category' ? familyOf(q.items[q.value === '0' ? 1 : 0].slice(6)) ?? '' : q.task) : '' },
   memory: { create: three(createMemory), signature: q => q.kind === 'memory' ? q.task : '' },
   maze: { create: three(createMaze), signature: q => q.kind === 'maze' ? `maze:${q.level}:${q.seed}` : '' },
@@ -48,8 +48,8 @@ export const brainProgressTheme = (kind:BrainKind) =>
  * row or inventing an unlock. The harder fourth variants have real play
  * differences without changing the stable legacy question/save schema.
  */
-export function createForcedBrain(kind:BrainKind,level:Lv4,rng:()=>number,avoid:ReadonlySet<string>,ctx:BrainContext):BrainQuestion {
-  if(level!==4) return brainGames[kind].create(level,rng,avoid,ctx);
+export function createForcedBrain(kind:BrainKind,level:Lv4,rng:()=>number,avoid:ReadonlySet<string>,ctx:BrainContext,legacy=ctx.legacy??false):BrainQuestion {
+  if(level!==4) return brainGames[kind].create(level,rng,avoid,{...ctx,legacy});
   const grade={requestedLevel:4} as const;
   if(kind==='maze') {
     // Even seeds are order mazes. Keep normal Lv3 graph/restore semantics
@@ -115,9 +115,12 @@ export function createForcedBrain(kind:BrainKind,level:Lv4,rng:()=>number,avoid:
     // The rule is still visible once in full but now a later interior car
     // must be repaired, rather than simply continuing the train at the end.
     const unit=q.sequence.slice(0,q.unit) as string[];
-    const slot=q.unit;
+    // A complete first block is visible even before the hint. The repair
+    // can be at ANY phase of block two, never at the very end. Vary the
+    // correct button separately: the hole is not an option index.
+    const slot=q.unit+(legacy ? 0 : Math.floor(rng()*q.unit));
     const value=unit[slot % q.unit];
-    const sequence=q.sequence.map((_,i)=>i===slot ? null : unit[i % q.unit]);
+    const sequence=Array.from({length:legacy?q.sequence.length:2*q.unit+1},(_,i)=>i===slot ? null : unit[i % q.unit]);
     const options=q.options.includes(value) ? q.options : [...q.options.slice(0,-1),value];
     const shift=Math.floor(rng()*options.length)%options.length;
     return {...q,...grade,value,sequence,options:[...options.slice(shift),...options.slice(0,shift)],badge:patternBadge.hole,voice:brainLines.hole};

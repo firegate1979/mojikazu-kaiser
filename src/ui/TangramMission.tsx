@@ -3,6 +3,7 @@
 // turns it (90°, Lv4 45°); the right shape the wrong way round does not snap and the voice says
 // to turn it. 💡: the slot glows → the piece's ghost in the right turn → it is placed for you.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { brainLines, lines } from '../audio/lines';
@@ -33,6 +34,8 @@ function inside(poly: readonly (readonly [number, number])[], p: P) {
 const turnTo = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
 
 export function TangramMission({ question: q, onSolve, reduced }: Props) {
+  const gate=useAnswerScaffold();
+  useEffect(()=>{ if (q.guide) gate.support(); },[q.guide,gate.support]);
   const puzzle = puzzleById(q.puzzle)!;
   const prep = useMemo(() => prepare(puzzle), [puzzle]);
   const step = tangramStep[q.level];
@@ -74,7 +77,7 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
   const free = (list: Piece[]) => prep.slots.filter(s => !list.some(pc => pc.slot === s.i));
   function place(k: number, s: Slot, viaHint = false) {
     const list = piecesRef.current;
-    const next = list.map(pc => pc.k === k ? { ...pc, slot: s.i, ...slotAt(s), rot: step ? pc.rot : turnTo(pc.rot, s.rot) } : pc);
+    const next = list.map(pc => pc.k === k ? { ...pc, slot: s.i, ...slotAt(s), rot: step && !viaHint ? pc.rot : turnTo(pc.rot, s.rot) } : pc);
     commit(next);
     setSelected(-1);
     setSnapKey(k);
@@ -85,15 +88,17 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
     sound.say(viaHint ? `${brainLines.tangramHint3} ${lines.tangramLeft(left)}` : `${brainLines.tangramSnap} ${lines.tangramLeft(left)}`);
   }
   function win() {
+    gate.finish();
     setWon(true);
     setDragging(-1);
-    const used = hintsRef.current;
-    const energy = answerEnergy(q, true, 0, used);
+    const used = hintsRef.current || Number(gate.assisted && !q.guide);
+    const guided = gate.active && q.guide;
+    const energy = answerEnergy(q, true, 0, used || Number(guided));
     setBonus(energy);
     sound.effect('bigclank');
     sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
     sound.say(`${q.win}${!used && !q.guide ? ' ' + brainLines.tangramPerfect : ''}${q.guide ? ' ' + brainLines.tangramNoGuide : ''}`);
-    onSolve(used === 0, energy, used);
+    onSolve(used === 0 && !guided, energy, used);
   }
   /** Magnet: the nearest free slot of the same shape within reach. */
   function snap(k: number, reach: number, quiet = false): boolean {
@@ -183,6 +188,7 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
   }
   function askHint() {
     if (won) return;
+    gate.support();
     hintsRef.current++;
     setHints(hintsRef.current);
     const list = piecesRef.current;

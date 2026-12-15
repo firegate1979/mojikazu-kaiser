@@ -138,7 +138,8 @@ async function fillBridge(mission:Locator,q:BridgeQuestion,initial:BlockHouse){
     working=await toolsChange(mission,q,working,next.cell,next.edit);
   }
   expect(working).toEqual(q.target);
-  await expect(mission).toHaveAttribute('data-matched','true');
+  await expect(mission).not.toHaveAttribute('data-matched', /.+/);
+  await expect(mission.locator('[data-bridge-tool=check]')).toBeEnabled();
   return working;
 }
 async function revealHistory(mission:Locator){
@@ -245,14 +246,14 @@ for(const level of [1,2,3,4] as const) test('v7.9 立体 Lv'+level+'：はしを
     current=await toolsChange(bridge,q,current,first.cell,{type:'remove'});
     current=await toolsChange(bridge,q,current,first.cell,{type:'place',color:incorrect});
     expect(current.stacks.map(s=>s.length)).toEqual(q.target.stacks.map(s=>s.length));
-    await expect(bridge.locator('[data-bridge-tool=check]')).toBeDisabled();
+    await expect(bridge.locator('[data-bridge-tool=check]')).toBeEnabled();
     current=await fillBridge(bridge,q,current);
   }
   await pressAndObserve(bridge,bridge.locator('[data-bridge-tool=check]'),'bridge',undefined,animated);
   expect((await read(page))?.spatialScores?.bridge).toMatchObject({seen:1,first:1});
   await goHome(page);
   let camera=await practice(page,'camera');
-  const photo=await parseKind(page,'camera');
+  let photo=await parseKind(page,'camera');
   expect(photo.level).toBe(level);
   expect(sameProjection(projectHouse(photo.house,photo.plane),photo.choices[photo.answer])).toBe(true);
   await expect(camera).toHaveAttribute('data-spatial-level',String(level));
@@ -283,8 +284,17 @@ for(const level of [1,2,3,4] as const) test('v7.9 立体 Lv'+level+'：はしを
   if(level===2){
     const wrong=choices.nth((photo.answer+1)%photo.choices.length);
     await touch(wrong);
-    await expect(wrong).toHaveAttribute('data-choice-state','retry');
+    const gate=page.locator('[data-answer-scaffold]');
+    await expect(gate).toHaveAttribute('data-phase','hint');
+    await expect(camera.locator('[data-choice-state]')).toHaveCount(0);
     await expect.poll(async()=>(await trial(page,'camera')).progress?.wrong).toBe(1);
+    await expect(gate).toHaveAttribute('data-revision','1');
+    const original=photo;
+    photo=await parseKind(page,'camera');
+    expect(photo.id).not.toBe(original.id);
+    expect(photo.plane).toBe(original.plane);
+    await expect(gate).toHaveAttribute('data-misses','1');
+    await assertRenderer(camera,cpu);
     await expect(camera.locator('[data-spatial-presentation]')).toHaveAttribute('data-spatial-view','iso');
   }
   await pressAndObserve(camera,camera.locator('[data-spatial-choice="'+photo.answer+'"]'),'camera',photo.plane);

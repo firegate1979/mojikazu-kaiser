@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
 import type { ShareInput } from '../game/sharePractice';
 import {
@@ -223,6 +224,7 @@ export function ShareMission(props:Props) {
 
 function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=true,reduced}:Props) {
   const title=useId();
+  const gate=useAnswerScaffold();
   const [input,setInput]=useState(()=>initial(q,progress));
   const latest=useRef(input);
   const [selected,setSelected]=useState<Selection>();
@@ -315,6 +317,7 @@ function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowe
   }
   function showHint(){
     if(accepted.current) return;
+    gate.support();
     const next=latest.current;
     if(!next.assisted) sync({...next,assisted:true});
     setHint(true);
@@ -327,7 +330,7 @@ function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowe
   const allowed=input.state.kind==='cars'?shareAllAssigned(q,input.state):
     paired&&(q.level===1 || input.state.classification!==undefined);
   function confirm(){
-    if(accepted.current) return;
+    if(accepted.current || !gate.canAnswer()) return;
     const live=latest.current;
     const ready=live.state.kind==='cars' ? shareAllAssigned(q,live.state) :
       sharePairsReady(q,live.state)&&(q.level===1||live.state.classification!==undefined);
@@ -336,6 +339,7 @@ function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowe
       const stamp=JSON.stringify(live.state);
       if(lastWrong.current!==stamp) {
         lastWrong.current=stamp;
+        gate.wrong();
         sync({...live,wrong:Math.min(16,(live.wrong??0)+1)});
         sound.effect('hint');
       }
@@ -343,6 +347,7 @@ function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowe
       return;
     }
     accepted.current=true;
+    gate.finish();
     // The parent can validate and latch this exact local arrangement before
     // moving on. Only an explicit successful check enters reveal.
     sync(live);
@@ -393,12 +398,12 @@ function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowe
           onClick={showHint}><span aria-hidden="true">💡</span></button>
       </div>
     </header>
-    {pairedState?<PairBoard {...{q,pairs:pairedState.pairs,selected,pick,frozen,ready:paired,hint}}/>:
+    {pairedState?<PairBoard {...{q,pairs:pairedState.pairs,selected,pick,frozen,ready:paired,hint:hint||(!frozen&&gate.guide===2)}}/>:
       input.state.kind==='cars'&&<CargoBoard {...{q,destinations:input.state.destinations,selected,frozen,pick,assign}}/>}
     <div className="share-controls">
       {comparisons&&<div className="share-relationships" role="group"
         aria-label={q.level===3?'おおい ほうを えらぶ':'ざせきは どうかな'}>
-        {oneToOne.map(entry=>{
+        {gate.order(oneToOne).map(entry=>{
           const label=q.level===3?entry.compared:entry.label, pressed=comparisons.classification===entry.value;
           return <button type="button" key={entry.value} data-share-relationship={entry.value}
             data-share-compare={q.level===3?entry.comparison:undefined} aria-label={label}
@@ -415,7 +420,7 @@ function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowe
           disabled={frozen||canDetach()===undefined} onClick={detach}>
           <span aria-hidden="true">−</span> {q.level===4?'おろす':'はずす'}
         </button>
-        <button type="button" data-share-confirm="" aria-label="できた" disabled={frozen||!allowed} onClick={confirm}>
+        <button type="button" data-share-confirm="" aria-label="できた" disabled={frozen||gate.locked||!allowed} onClick={confirm}>
           <span aria-hidden="true">✓</span> できた！
         </button>
       </div>

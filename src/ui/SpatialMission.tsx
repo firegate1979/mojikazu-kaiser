@@ -1,10 +1,11 @@
 import {
   useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode,
 } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
 import type { Robot } from '../game/parts';
 import {
-  bridgeHint, bridgeMatches, cameraMatches, editBridge, readBridgeProgress,
+  bridgeMatches, cameraMatches, editBridge, readBridgeProgress,
   type CargoSpatialQuestion, type BlockColor, type BlockHouse, type BridgeEdit, type Projection,
   type SpatialPlane, type SpatialQuestion,
 } from '../learning/spatial';
@@ -131,15 +132,17 @@ function CargoClues({question:q}:{question:CargoSpatialQuestion}) {
 function restored(q: SpatialQuestion, progress?: SpatialMissionProgress): SpatialMissionProgress {
   const prior = progress?.id === q.id ? progress : undefined;
   const assisted = prior?.assisted === true;
+  const wrong = typeof prior?.wrong === 'number' && Number.isFinite(prior.wrong)
+    ? Math.min(2, Math.max(0, Math.floor(prior.wrong))) : 0;
   if (q.kind === 'bridge') return {
     id:q.id, house:readBridgeProgress(q, prior?.house) ?? q.initial, assisted,
+    ...(wrong ? {wrong} : {}),
   };
-  const wrong = prior?.wrong;
   return {
     id:q.id,
     ...(q.kind==='camera'?{plane:prior?.plane && q.planes.includes(prior.plane) ? prior.plane : q.plane}:{}),
     assisted,
-    wrong:typeof wrong === 'number' && Number.isFinite(wrong) ? Math.min(2, Math.max(0, Math.floor(wrong))) : 0,
+    wrong,
   };
 }
 
@@ -151,6 +154,8 @@ function SpatialRound({
   question: q, robot, stars, reduced, voiceAllowed = true, progress, onProgress, onAssist, onCommit, onSolve,
 }: Props) {
   const title = useId();
+  const gate = useAnswerScaffold();
+  const submittedHouse = useRef<BlockHouse | undefined>(undefined);
   const [current, setCurrent] = useState(() => restored(q, progress));
   const latest = useRef(current);
   const [past, setPast] = useState<readonly BlockHouse[]>([]);
@@ -207,7 +212,13 @@ function SpatialRound({
   }, [finishReveal, staticReveal,q.kind]);
 
   const house = q.kind === 'bridge' ? current.house ?? q.initial : q.house;
-  const matched = q.kind === 'bridge' && bridgeMatches(q, house);
+  // The submit affordance reflects work done, never the hidden verdict.
+  // Changing tools, inspecting, and undoing are not answer attempts.
+  function hasConstruction(h: BlockHouse) {
+    return q.kind === 'bridge' && submittedHouse.current !== h &&
+      h.stacks.some((s,i) => s.length > q.initial.stacks[i].length);
+  }
+  const compareCell = solved ? undefined : hintedCell ?? (gate.guide === 2 ? activeCell ?? 0 : undefined);
   const look = q.kind === 'camera' ? current.plane ?? q.plane : undefined;
   const sceneView = q.kind==='cargo' && !solved ? 'front' : q.kind==='camera' && solved ? q.plane : 'iso';
   // Before solving cargo, the accessible description is the very same
@@ -260,14 +271,15 @@ function SpatialRound({
   }
   function hint() {
     if (accepted.current) return;
+    gate.support();
     if (!latest.current.assisted) {
       editProgress({ ...latest.current, assisted:true });
       onAssist?.();
     }
     if (q.kind === 'bridge') {
-      const advice = bridgeHint(q, latest.current.house ?? q.initial);
-      setHintedCell(advice?.cell);
-      if (advice) setTool(advice.edit);
+      // Sweep the artwork in a fixed order, including already-correct
+      // and empty stacks. Neither the chosen cell nor the tool is an oracle.
+      setHintedCell(i => i === undefined ? activeCell ?? 0 : (i + 1) % house.stacks.length);
     } else if (q.kind === 'camera' && latest.current.plane !== q.plane) {
       editProgress({ ...latest.current, plane:q.plane });
     }
@@ -278,9 +290,12 @@ function SpatialRound({
   function complete() {
     if (accepted.current) return;
     accepted.current = true;
-    const slips = q.kind !== 'bridge' ? latest.current.wrong ?? 0 : 0;
+    gate.finish();
+    // Local first is evidence for *this* variant. The parent distinguishes
+    // an independent result from transfer after support on an earlier one.
+    const slips = latest.current.wrong ?? 0;
     const first = !latest.current.assisted && slips === 0;
-    const energy = first ? 4 : latest.current.assisted ? 1 : 2;
+    const energy = gate.assisted || latest.current.assisted ? 1 : first ? 4 : 2;
     outcome.current = {first, energy, slips};
     setSolved(true);
     setFeedback(q.kind==='cargo' ? q.choices[q.answer]+' こ！ '+q.win : q.win);
@@ -293,16 +308,25 @@ function SpatialRound({
     if (!settled.current) timer.current = setTimeout(rescueReveal, revealWatchdog);
   }
   function check() {
-    if (q.kind === 'bridge' && bridgeMatches(q, latest.current.house ?? q.initial)) complete();
+    if (accepted.current || q.kind !== 'bridge' || !gate.canAnswer()) return;
+    const h = latest.current.house ?? q.initial;
+    if (!hasConstruction(h)) return;
+    submittedHouse.current = h;
+    if (bridgeMatches(q, h)) { complete(); return; }
+    gate.wrong();
+    editProgress({ ...latest.current, wrong:Math.min(2, (latest.current.wrong ?? 0) + 1) });
+    setFeedback(q.hint);
+    sound.effect('hint');
   }
   function pick(index: number) {
-    if (accepted.current || q.kind === 'bridge' || attemptedChoice.current === index) return;
+    if (accepted.current || q.kind === 'bridge' || !gate.canAnswer() || (!gate.active && attemptedChoice.current === index)) return;
     if (index < 0 || index >= q.choices.length) return;
     setLastChoice(index);
     if (q.kind==='camera' ? cameraMatches(q,index) : q.kind==='turntable' ? turntableCorrect(q,index) : q.answer===index) {
       complete();
       return;
     }
+    gate.wrong();
     attemptedChoice.current = index;
     editProgress({ ...latest.current, wrong:Math.min(2, (latest.current.wrong ?? 0) + 1) });
     setFeedback('もう いちど みてみよう');
@@ -338,7 +362,7 @@ function SpatialRound({
           const action = tool.type === 'remove' || (!fixed && height === q.maxHeight) ? 'とる' : 'おく';
           const position = `${house.rows === 1 ? '' : row === 0 ? 'まえ ' : 'おく '}${col+1} ばん`;
           return <button type="button" key={i} className="spatial-cell" data-spatial-cell={i} data-height={height}
-            data-top-color={color} data-fixed={fixed || undefined} data-spatial-highlight={hintedCell === i || undefined}
+            data-top-color={color} data-fixed={fixed || undefined} data-spatial-highlight={compareCell === i || undefined}
             aria-label={`${position}、${height}だん${color ? '、' + labels[color].name : ''}${fixed ? '、もとの つみき' : ''}、${action}`}
             disabled={solved} onFocus={() => setActiveCell(i)} onClick={() => applyEdit(i)}>
             <span aria-hidden="true" className="spatial-cell-stack">
@@ -353,7 +377,7 @@ function SpatialRound({
         <button type="button" className="spatial-tool" aria-label="ひとつ もどす"
           data-bridge-tool="undo" disabled={solved || !past.length} onClick={undoEdit}>↶ もどす</button>
         <button type="button" className="spatial-check" aria-label="できた"
-          data-bridge-tool="check" disabled={solved || !matched} onClick={check}>✓ できた！</button>
+          data-bridge-tool="check" disabled={solved || gate.locked || !hasConstruction(house)} onClick={check}>✓ できた！</button>
       </div>
     </>;
   } else if (q.kind==='camera') {
@@ -368,12 +392,12 @@ function SpatialRound({
         <i aria-hidden="true">▣</i> {directions[q.plane].name} からの しゃしん
       </span>
       <div className="spatial-photos" role="group" aria-label="しゃしんを えらぶ">
-        {q.choices.map((picture, i) => <button key={i} type="button"
+        {gate.order(q.choices.map((picture,i) => ({picture,i}))).map(({picture,i},position) => <button key={i} type="button"
           className="spatial-option" data-spatial-choice={i}
-          aria-label={`${i+1} ばん、${projectionDescription(picture)}`}
-          data-choice-state={lastChoice===i ? solved ? 'correct' : 'retry' : undefined}
-          disabled={solved} onClick={() => pick(i)}>
-          <Photo picture={picture}/><small aria-hidden="true">{i+1}</small>
+          aria-label={`${position+1} ばん、${projectionDescription(picture)}`}
+          data-choice-state={lastChoice===i && (solved || !gate.active) ? solved ? 'correct' : 'retry' : undefined}
+          disabled={solved || gate.locked} onClick={() => pick(i)}>
+          <Photo picture={picture}/><small aria-hidden="true">{position+1}</small>
         </button>)}
       </div>
     </>;
@@ -393,12 +417,12 @@ function SpatialRound({
         <b>{turn.degrees}°</b><span>みぎまわり</span>
       </div>
       <div className="spatial-photos spatial-turn-options" role="group" aria-label="まわした あとの かたち">
-        {q.choices.map((candidate,i)=><button type="button" key={i} className="spatial-option" data-spatial-choice={i}
-          aria-label={`${i+1} ばん、${houseDescription(candidate)}`}
-          data-choice-state={lastChoice===i?solved?'correct':'retry':undefined}
-          disabled={solved} onClick={()=>pick(i)}>
+        {gate.order(q.choices.map((candidate,i)=>({candidate,i}))).map(({candidate,i},position)=><button type="button" key={i} className="spatial-option" data-spatial-choice={i}
+          aria-label={`${position+1} ばん、${houseDescription(candidate)}`}
+          data-choice-state={lastChoice===i && (solved || !gate.active) ? solved ? 'correct' : 'retry' : undefined}
+          disabled={solved || gate.locked} onClick={()=>pick(i)}>
           <SpatialSvg kind="turntable" house={candidate} reduced={true}/>
-          <small aria-hidden="true">{i+1}</small>
+          <small aria-hidden="true">{position+1}</small>
         </button>)}
       </div>
     </>;
@@ -406,15 +430,15 @@ function SpatialRound({
     controls=<>
       <CargoClues question={q}/>
       <div className="spatial-photos spatial-cargo-options" role="group" aria-label="はこの かず">
-        {q.choices.map((count,i)=><button type="button" key={i} data-spatial-choice={i} data-cargo-count={count}
-          aria-label={count+' こ'} data-choice-state={lastChoice===i?solved?'correct':'retry':undefined}
-          disabled={solved} onClick={()=>pick(i)}><b>{count}</b><span>こ</span></button>)}
+        {gate.order(q.choices.map((count,i)=>({count,i}))).map(({count,i})=><button type="button" key={i} data-spatial-choice={i} data-cargo-count={count}
+          aria-label={count+' こ'} data-choice-state={lastChoice===i && (solved || !gate.active) ? solved ? 'correct' : 'retry' : undefined}
+          disabled={solved || gate.locked} onClick={()=>pick(i)}><b>{count}</b><span>こ</span></button>)}
       </div>
     </>;
   }
 
   return <section className="spatial-mission" data-screen={q.kind} data-spatial-kind={q.kind} data-spatial-level={q.level}
-    data-spatial-phase={solved ? 'reveal' : 'play'} data-matched={matched || undefined} aria-labelledby={title}>
+    data-spatial-phase={solved ? 'reveal' : 'play'} aria-labelledby={title}>
     <div className="spatial-workbench">
       <div className="spatial-heading">
         <h1 id={title}><i aria-hidden="true">{themes[q.kind].icon}</i> {q.prompt}</h1>
@@ -435,19 +459,19 @@ function SpatialRound({
                 view={sceneView} {...part2} className="spatial-presentation-fallback"/>
             </div>
             : <SpatialPresentation kind={q.kind} house={house} robot={robot} stars={stars} reduced={reduced} solved={solved}
-                focusCell={solved ? undefined : hintedCell ?? activeCell} inspectPlane={look} view={sceneView} {...part2}
+                focusCell={solved ? undefined : (q.kind === 'bridge' ? compareCell ?? activeCell : activeCell)} inspectPlane={look} view={sceneView} {...part2}
                 onRevealComplete={revealComplete} label={sceneLabel}/>}
         </figure>
         {q.kind === 'bridge' && <figure className="spatial-reference" data-bridge-reference="">
           <figcaption>みほん</figcaption>
-          <SpatialSvg kind="camera" house={q.target} reduced={true} label={'みほん。' + houseDescription(q.target)}/>
+          <SpatialSvg kind="camera" house={q.target} focusCell={compareCell} reduced={true} label={'みほん。' + houseDescription(q.target)}/>
         </figure>}
       </div>
     </div>
     <div className="spatial-controls">
       {controls}
       <p className="spatial-feedback" role="status" aria-atomic="true">
-        {feedback || (matched ? 'みほんと おなじ！' : '')}
+        {feedback}
       </p>
     </div>
   </section>;

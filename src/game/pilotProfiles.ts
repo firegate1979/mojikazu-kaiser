@@ -1,3 +1,4 @@
+import { readLearningEngine } from '../learning/learningEngine';
 import { partKey } from './parts';
 import { newSave, readSave, saveKey, type Save } from './save';
 
@@ -83,7 +84,7 @@ export function readPilotSave(id: PilotId, storage?: ReadStorage): Save {
     if (raw === null) return defaults;
     const value: unknown = JSON.parse(raw);
     if (!suitable(value, defaults)) return defaults;
-    const encoded = JSON.stringify({ ...defaults, ...value });
+    const encoded = JSON.stringify({ ...defaults, ...value, learningEngineV1:readLearningEngine(value.learningEngineV1,id) });
     // No actual disk access in this adapter: a missing/corrupt slot never
     // opens another slot or any of the historical keys readSave knows about.
     return readSave({ getItem: key => key === saveKey ? encoded : null }, () => defaults);

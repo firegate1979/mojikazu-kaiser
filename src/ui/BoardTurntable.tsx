@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
 import { parsePart, type Part, type ShapeQuestion } from '../learning/shapes';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { ShapeArt } from './BrainMission';
 import '../board-turntable.css';
 
@@ -40,6 +41,7 @@ export function BoardTurntable(props: Props) {
 }
 
 function TurnRound({ question, reduced, voiceAllowed = true, angle, onAngle, assisted, onSolve, onMiss }: Props) {
+  const gate = useAnswerScaffold();
   const title = useId();
   const target = parsePart(question.target);
   const [visualAngle, setVisualAngle] = useState<number>(angle ?? 0);
@@ -67,11 +69,12 @@ function TurnRound({ question, reduced, voiceAllowed = true, angle, onAngle, ass
   }
 
   function submit() {
-    if (done.current) return;
+    if (done.current || !gate.canAnswer()) return;
     const chosen = quarter(current.current);
     if (!sameOrientation(target, chosen)) {
+      gate.wrong();
       setFit('retry');
-      if (lastTry.current !== chosen) {
+      if (gate.active || lastTry.current !== chosen) {
         lastTry.current = chosen;
         missed.current = true;
         onMiss();
@@ -80,11 +83,12 @@ function TurnRound({ question, reduced, voiceAllowed = true, angle, onAngle, ass
       return;
     }
     done.current = true;
+    gate.finish();
     setFit('seated');
     const first = !assisted && !missed.current;
     sound.effect('bigclank');
     if (voiceAllowed) sound.say(question.win);
-    onSolve(first, first ? 4 : 1);
+    onSolve(first, first && !gate.assisted ? 4 : 1);
   }
 
   return <section className="mission mission-shape board-turntable" data-screen="shape"
@@ -120,7 +124,7 @@ function TurnRound({ question, reduced, voiceAllowed = true, angle, onAngle, ass
       <button type="button" className="tap board-turntable-turn" aria-label="みぎに まわす" data-turntable-right=""
         disabled={seated} onClick={() => turn(90)}><b aria-hidden="true">↷</b> みぎ</button>
       <button type="button" className="tap gold board-turntable-confirm" aria-label="はめる" data-turntable-fit=""
-        disabled={seated} onClick={submit}><b aria-hidden="true">◇</b> はめる</button>
+        disabled={seated || gate.locked} onClick={submit}><b aria-hidden="true">◇</b> はめる</button>
       {voiceAllowed && <button type="button" className="tap board-turntable-listen" aria-label="きく"
         disabled={seated} onClick={() => sound.say(question.voice)}><span aria-hidden="true">🔊</span></button>}
     </div>

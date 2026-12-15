@@ -113,10 +113,17 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   }
   await expect(pilot).toHaveAttribute('data-action','attack');
   await expect(gl).toHaveAttribute('data-action','idle');
-  await tap(page,'ガード');
+  await pilot.locator('[data-assist=together]').tap();
+  await expect(pilot).toHaveAttribute('data-v90-phase','reflect',{timeout:10000});
+  await tap(page,'まもる');
   await expect(gl).toHaveAttribute('data-action','guard');
   await shot('barrier');
   await expect(pilot).toHaveAttribute('data-counters','1');
+  await expect(pilot).toHaveAttribute('data-ready','true');
+  await pilot.locator('[data-action-v9=weak]').tap();
+  await expect(pilot).toHaveAttribute('data-armor','false');
+  await expect(pilot).toHaveAttribute('data-action','idle');
+  await pilot.locator('[data-assist=normal]').tap();
   await tap(page,'トレイン');
   await expect(gl).toHaveAttribute('data-action','ram');
   await expect(pilot).toHaveAttribute('data-action','idle');
@@ -130,12 +137,8 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   }
   {
     await tap(page,'ビーム');
-    // Repeated taps must arrive within the 1.5 second charge window even on software GPUs.
-    await pilot.locator('.gold').evaluate(button=>{
-      const control=button.querySelector('input')??button;
-      for(let i=0;i<4;i++)control.click();
-    });
-    await expect(pilot.locator('.pilot-call')).toContainText('★★★★★');
+    // The beam is no longer a time-based or auto-finishing attack.
+    expect(Number(await pilot.getAttribute('data-hp'))).toBeGreaterThan(0);
   }
   await expect(pilot).toHaveAttribute('data-action','beam');
   await expect(gl).toHaveAttribute('data-action','beam');
@@ -1431,7 +1434,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v8.4');
+    await expect(page.locator('.version')).toHaveText('3D v9.0');
     await check('home','.home-hero canvas');
     await tap(page,'ろせん');
     await tap(page,'しゅつどう');

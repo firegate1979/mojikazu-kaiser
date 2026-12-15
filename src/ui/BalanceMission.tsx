@@ -1,4 +1,5 @@
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import {sound} from '../audio/sound';
 import {cleanTier2Input,tier2Solved,type Tier2Input} from '../game/tier2Practice';
 import {balanceCorrect,lowerPan,type BalanceQuestion,type Cargo,type Pan,type Scale} from '../learning/balance';
@@ -134,6 +135,7 @@ function option(q:BalanceQuestion,value:string) {
 export function BalanceMission(props:Props){return <Round key={props.question.id} {...props}/>;}
 function Round({question:q,progress,onProgress,onCommit,onSolve,reduced=false,voiceAllowed=true}:Props){
   const heading=useId();
+  const gate=useAnswerScaffold();
   const input=useRef<Tier2Input>(cleanTier2Input(q,progress)??{id:q.id});
   const restored=useRef(tier2Solved(q,input.current)).current;
   const committed=useRef(false),delivered=useRef(false),praised=useRef(restored);
@@ -152,19 +154,22 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,reduced=false,vo
   function commit(){
     if(committed.current)return;
     committed.current=true;
+    gate.finish();
     onCommit?.(...outcome());
   }
   useLayoutEffect(()=>{if(restored)commit();},[restored]);
   function help(){
     if(committed.current)return;
+    gate.support();
     if(!input.current.assisted)sync({...input.current,assisted:true});
     setHint(true);setWrong(undefined);
     sound.effect('hint');
     if(voiceAllowed)sound.say(q.hint);
   }
   function pick(choice:number){
-    if(committed.current||input.current.choice!==undefined)return;
+    if(committed.current||!gate.canAnswer()||input.current.choice!==undefined)return;
     if(!balanceCorrect(q,choice)){
+      gate.wrong();
       if(!input.current.wrong)sync({...input.current,wrong:true});
       setWrong(choice);
       sound.effect('hint');
@@ -228,16 +233,16 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,reduced=false,vo
     </header>
     <div className="bl-scene" data-two={double&&!frozen||undefined}>
       {!frozen?q.clues.map((beam,i)=><Beam key={i} beam={beam} angle={tilt[lowerPan(beam)]}
-          mark={hint?shared:undefined} help={hint}/>):
+          mark={hint||gate.guide===2?shared:undefined} help={hint}/>):
         <Beam beam={q.proof} angle={angle} drop={ease(t/.3)} verified={settled}
           mark={replacement} equivalent={shared&&replacement?[shared,replacement]:undefined} previous={unit?q.clues[0]:undefined}/>}
     </div>
     <div className="bl-options" role="group" aria-label={q.prompt}>
-      {q.options.map((value,i)=>{
+      {gate.order(q.options.map((value,i)=>({value,i}))).map(({value,i})=>{
         const {label,image}=option(q,value);
         return <button type="button" key={value} data-balance-choice={i} aria-label={label}
-          data-picked={frozen&&q.answer===i||undefined} data-retry={wrong===i||undefined}
-          onClick={()=>pick(i)} disabled={frozen}>{image}</button>;
+          data-picked={frozen&&q.answer===i||undefined} data-retry={!gate.active&&wrong===i||undefined}
+          onClick={()=>pick(i)} disabled={frozen||gate.locked}>{image}</button>;
       })}
     </div>
     <div className="bl-feedback" role="status">{settled?q.win:hint||wrong!==undefined?q.hint:''}</div>

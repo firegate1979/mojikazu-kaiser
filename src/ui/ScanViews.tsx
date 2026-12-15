@@ -118,7 +118,7 @@ export function ScanChoices(p: ChoiceProps) {
       {q.items.map((item, i) => item === 'kaiser'
         ? <span key="kaiser" className={'scan-kaiser' + (q.from === 'right' ? ' right-hand' : '') + (hint ? ' cue' : '')} aria-label="カイザー">
           <span className="kaiser-body">🤖</span>
-          {q.from === 'right' && <span className="kaiser-hand" aria-hidden="true">✊</span>}
+          {q.from === 'right' && (hint > 0 || solved) && <span className="kaiser-hand" aria-hidden="true">✊</span>}
           {q.from === 'right' && hint > 0 && <span className="kaiser-point" aria-hidden="true">➡</span>}
         </span>
         : <Choice key={i} option={String(i)} index={i} p={p}

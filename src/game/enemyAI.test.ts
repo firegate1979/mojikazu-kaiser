@@ -1,7 +1,6 @@
 import { it, expect } from 'vitest';
 import {
   advance,
-  autoFinish,
   battleLength,
   beamReady,
   conclude,
@@ -76,12 +75,12 @@ it.each([19, 14, 21, 16, 26])('warns at 7 s (boss 6.5 s), latches early input, r
     expect(strike(stun, 'dive').hp).toBe(stun.hp - 2);
   }
 });
-it('one kaiju per battle: 40 HP / 30 s, bosses 52 HP / 35 s, quick entrance and normal attacks', () => {
+it('one kaiju per battle: 36 HP / 30 s, bosses 74 HP / 35 s, quick entrance and normal attacks', () => {
   expect(battleLength(false)).toBe(30);
   expect(battleLength(true)).toBe(35);
   for (const [card, boss] of [[19, false], [2, false], [16, true], [21, true], [32, true]] as const) {
     const e = spawn(card);
-    expect(e).toMatchObject({ boss, hp: boss ? 52 : 40, max: boss ? 52 : 40, limit: boss ? 35 : 30, unlockAt: boss ? 24 : 20 });
+    expect(e).toMatchObject({ boss, hp: boss ? 74 : 36, max: boss ? 74 : 36, limit: boss ? 35 : 30 });
     expect(advance(e, 0.39, none).act).toBe('spawn');
     const roar = advance(e, 0.4, none);
     expect(roar.act).toBe('roar');
@@ -118,18 +117,18 @@ it('finishing lock: melee, train and counters stop at 1 HP; only the ready beam 
   // An early beam only scratches (15%) and cannot finish.
   const fresh = { ...idle(), now: 5 };
   expect(beamReady(fresh)).toBe(false);
-  expect(strike(fresh, 'beam').hp).toBe(fresh.max - 6);
+  expect(strike(fresh, 'beam').hp).toBe(fresh.max - 5);
   expect(strike({ ...fresh, hp: 3 }, 'beam').act).toBe('down');
-  expect(strike({ ...fresh, hp: 2, max: 40 }, 'spin').hp).toBe(1);
-  // HP at or under 25% lights the beam; so does the clock (20 s, boss 24 s).
-  expect(beamReady({ ...fresh, hp: 10 })).toBe(true);
-  expect(beamReady({ ...fresh, hp: 11 })).toBe(false);
-  expect(beamReady({ ...fresh, now: 20 })).toBe(true);
+  expect(strike({ ...fresh, hp: 2, max: 36 }, 'spin').hp).toBe(1);
+  // HP at or under 25% lights the beam; the clock alone never does.
+  expect(beamReady({ ...fresh, hp: 9 })).toBe(true);
+  expect(beamReady({ ...fresh, hp: 10 })).toBe(false);
+  expect(beamReady({ ...fresh, now: 20 })).toBe(false);
   expect(beamReady({ ...spawn(16), now: 23.9 })).toBe(false);
-  expect(beamReady({ ...spawn(16), now: 24 })).toBe(true);
-  expect(strike({ ...fresh, now: 20 }, 'beam').act).toBe('down');
+  expect(beamReady({ ...spawn(16), now: 24 })).toBe(false);
+  expect(strike({ ...fresh, now: 20 }, 'beam').act).not.toBe('down');
   // A reflected special may land the final blow.
-  expect(strike({ ...fresh, hp: 12 }, 'reflect').act).toBe('down');
+  expect(strike({ ...fresh, hp: 10 }, 'reflect').act).toBe('down');
   // Last chance at 27 s (boss 32 s).
   expect(lastChance({ ...fresh, now: 26.9 })).toBe(false);
   expect(lastChance({ ...fresh, now: 27 })).toBe(true);
@@ -170,23 +169,27 @@ it('specials: two for a normal kaiju (7, 18 s), three for a boss (6.5, 16.5, 26.
     expect(starts[0]).toBeCloseTo(pace.firstSpecial, 1);
     expect(starts[1] - starts[0]).toBeGreaterThanOrEqual(pace.specialEvery - 0.05);
     expect(durations).toEqual(pace.specials === 3 ? [2, 2, 3] : [2, 2]);
-    expect(e.act).toBe('down');
+    expect(e.act).toBe('idle');
+    expect(e.hp).toBe(e.max);
   }
 });
-it('every card and input ends in an automatic finisher at the limit, even mid-special or mid-combo', () => {
+it('every card at timeout preserves remaining HP, even mid-special or mid-combo', () => {
   for (const spec of Object.values(kaiju)) {
     for (const input of [shield, jump, none, { guard: true, airborne: true }]) {
       for (const busy of [false, true]) {
         let e = spawn(spec.card);
-        for (let i = 1; i <= e.limit * 10; i++) e = advance(e, i / 10, input, busy);
-        expect(e.act).toBe('down');
-        expect(e.hp).toBe(0);
+        for (let i = 1; i < e.limit * 10; i++) e = advance(e, i / 10, input, busy);
+        const atLimit = advance(e, e.limit, input, busy);
+        expect(atLimit.hp).toBe(e.hp);
+        expect(atLimit.impact).toBe(e.impact);
+        if (e.hp > 0) expect(conclude(atLimit).act).toBe('idle');
       }
       const limit = battleLength(spawn(spec.card).boss);
       const charging = advance(idle(spec.card), limit - 0.1, input);
       expect(charging.act).toBe('charge');
-      expect(advance(charging, limit, input, true).act).toBe('down');
-      expect(autoFinish(charging).act).toBe('down');
+      const escaped = advance(charging, limit, input, true);
+      expect(escaped.act).toBe('idle');
+      expect(strike(escaped, 'beam').hp).toBe(charging.hp);
     }
   }
 });

@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
 import { cleanStoryInput, storyInputSolved, type StoryInput } from '../game/storyPractice';
 import { storyJudgement, storyValidSelection, type StoryCard, type StoryQuestion } from '../learning/story';
@@ -59,6 +60,7 @@ export function StoryMission(props:Props) {
 
 function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=true,reduced}:Props){
   const title=useId();
+  const gate=useAnswerScaffold();
   const [saved]=useState(()=>cleanStoryInput(q,progress));
   const restored=storyInputSolved(q,saved);
   const [input,setInput]=useState<StoryInput>(saved??{id:q.id});
@@ -76,6 +78,16 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
   const answers=input.answers??[];
   const choices=q.mode==='delivery'&&answers.length?q.stations:q.cards;
 
+  // Playback is a separate prerequisite, not an observation timer. A
+  // hint must never pre-empt a recording, including during a free replay.
+  useLayoutEffect(()=>{
+    gate.busy(gated);
+    return ()=>gate.busy(false);
+  },[gated,gate.busy]);
+  useLayoutEffect(()=>{
+    if(visual)gate.practice();
+  },[visual,gate.practice]);
+
   function transition(next:Phase) {
     live.current.phase=next;
     setPhase(next);
@@ -87,6 +99,7 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
   }
   function commit(){
     if(outcome.current)return;
+    gate.finish();
     const {exposure,replayed,wrong}=live.current.input;
     const eligible=exposure==='heard'&&voiceAllowed;
     outcome.current=[eligible&&!replayed&&!wrong,2,wrong?1:0,eligible];
@@ -137,11 +150,12 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
   function pick(id:string){
     // Ignore taps queued against the previous step, including the second
     // half of a double tap when a cargo card turns into a station card.
-    if(live.current.phase!=='answer'||input!==live.current.input||!input.exposure)return;
+    if(live.current.phase!=='answer'||input!==live.current.input||!input.exposure||!gate.canAnswer())return;
     const next=[...answers,id];
     if(!storyValidSelection(q,next))return;
     const result=storyJudgement(q,next);
     if(result==='wrong'||result==='reversed'){
+      gate.wrong();
       update({...input,wrong:true,answers:[]});
       setError(result);
       sound.effect('hint');
@@ -199,8 +213,8 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
       </div>
     </div>
     {!gated&&<div className="story-choices" role="group" aria-labelledby={title}>
-      {choices.map(card=><button key={card.id} type="button" data-story-choice={card.id} aria-label={card.label}
-        data-loaded={answers.includes(card.id)||undefined} disabled={frozen||answers.includes(card.id)}
+      {gate.order(choices).map(card=><button key={card.id} type="button" data-story-choice={card.id} aria-label={card.label}
+        data-loaded={answers.includes(card.id)||undefined} disabled={frozen||gate.locked||answers.includes(card.id)}
         onClick={()=>pick(card.id)}>
         <Icon card={card}/><span>{card.label}</span>
       </button>)}

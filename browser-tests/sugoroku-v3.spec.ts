@@ -178,7 +178,8 @@ async function solveQuestion(field:Locator,browserName:string,index:number,keyMa
       house=editBridge(q,house,next.cell,next.edit);
     }
     expect(house).toEqual(q.target);
-    await expect(panel).toHaveAttribute('data-matched','true');
+    await expect(panel).not.toHaveAttribute('data-matched', /.+/);
+    await expect(panel.locator('[data-bridge-tool=check]')).toBeEnabled();
     await panel.locator('[data-bridge-tool=check]').tap();
   } else if(q.kind==='camera'){
     await expect(panel.locator('[data-spatial-presentation]')).toHaveAttribute('data-spatial-view','iso');

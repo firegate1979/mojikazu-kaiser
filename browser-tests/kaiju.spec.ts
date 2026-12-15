@@ -49,15 +49,23 @@ async function checkFrame(page: Page, cue: string) {
   await expect(gl).toHaveAttribute('data-cue', cue, { timeout: 2000 });
   await expect(page.locator('.pilot-scene,.startup,.render-retry')).toHaveCount(0);
 }
-// Steps the clock in small slices until the pilot reaches a state (a cue, or any attribute check).
-async function until(page: Page, done: () => Promise<boolean>, maxMs: number, slice = 60) {
-  for (let t = 0; t <= maxMs; t += slice + 40) {
-    if (await done()) return;
-    await step(page, slice);
+// Preserve real renderer/input paths: only skip wall-clock waits. Together
+// pauses at the shield and star, but never chooses either input for the child.
+async function finishByPlaying(page:Page) {
+  const pilot = page.locator('.pilot');
+  await press(pilot.locator('[data-assist=together]'));
+  for (let round = 0; round < 5 && await pilot.getAttribute('data-v90-phase') !== 'won'; round++) {
+    await step(page,5400);
+    await expect(pilot).toHaveAttribute('data-v90-phase','reflect');
+    await press(pilot.locator('[data-action-v9=guard]'));
+    if (await pilot.getAttribute('data-v90-phase') === 'won') break;
+    await step(page,750);
+    await expect(pilot).toHaveAttribute('data-ready','true');
+    await press(pilot.locator('[data-action-v9=weak]'));
   }
-  expect(await done(), 'state not reached in ' + maxMs + ' ms').toBe(true);
+  await expect(pilot).toHaveAttribute('data-v90-phase','won');
+  await expect(pilot).toHaveAttribute('data-hp','0');
 }
-const cueIs = (page: Page, cue: string) => async () => (await page.locator('.pilot-3d').getAttribute('data-cue')) === cue;
 for (const distance of [22, 12, 29, 19, 39]) {
   const spec = kaijuFor(station(distance).enemy);
   test('怪獣 ' + spec.rig + ' 反射・気絶・とどめ・浄化（1戦1体）', async ({ page }, info) => {
@@ -76,11 +84,13 @@ for (const distance of [22, 12, 29, 19, 39]) {
     await expect(pilot).toHaveAttribute('data-limit', spec.form ? '35' : '30');
     await step(page, 600);
     await checkFrame(page, 'roar');
-    // First normal attack at 3 s.
-    await until(page, cueIs(page, 'attack'), 3000);
-    await expect(pilot).toHaveAttribute('data-normal', spec.attacks[0]);
-    // The special warning at 7 s (bosses 6.5 s).
-    await until(page, cueIs(page, 'charge'), 6000, 30);
+    await expect(pilot).toHaveAttribute('data-hp',spec.form ? '74':'36');
+    await step(page,480);
+    await checkFrame(page,'charge');
+    await expect(pilot).toHaveAttribute('data-v90-phase','warning');
+    await step(page,790);
+    await checkFrame(page,'fire');
+    await expect(pilot).toHaveAttribute('data-v90-phase','reflect');
     const alert = page.locator('.enemy-alert');
     await expect(alert).toHaveAttribute('data-special', spec.special.label);
     await expect(page.locator('.pilot-pad[data-warn] .defend.pulse')).toBeVisible();
@@ -93,37 +103,22 @@ for (const distance of [22, 12, 29, 19, 39]) {
     expect(band.y + band.height).toBeLessThanOrEqual(box.y + 1);
     if (distance === 39) await page.screenshot({ path: info.outputPath('warning.png'), scale: 'css' });
     await press(page.locator('.defend .blue'));
-    await step(page, 1990);
-    await checkFrame(page, 'fire');
-    await step(page, spec.special.form === 'orb' ? 870 : 240);
-    await checkFrame(page, 'block');
-    await step(page, 350);
-    await step(page, 400);
-    await checkFrame(page, 'knock');
-    await step(page, 760);
-    await checkFrame(page, 'stun');
-    const max = spec.form ? 52 : 40;
-    await expect(pilot).toHaveAttribute('data-hp', String(max - Math.round(max * (spec.form ? 0.25 : 0.3))));
-    if (distance === 22 || distance === 29) {
-      // Dizzy combo: double damage, but melee alone can never finish (finishing lock).
-      const before = Number(await pilot.getAttribute('data-hp'));
-      for (let i = 0; i < 3; i++) {
-        await press(page.locator('.pilot-pad .red'));
-        await step(page, 570);
-        await step(page, 230);
-      }
-      await expect(pilot).toHaveAttribute('data-move', 'dive');
-      expect(Number(await pilot.getAttribute('data-hp'))).toBeLessThan(before);
-      expect(Number(await pilot.getAttribute('data-hp'))).toBeGreaterThan(0);
-    }
-    // The rainbow beam lights up by 20 s (boss 24 s); fire it once no warning is running.
-    await until(page, async () => (await pilot.getAttribute('data-ready')) === 'true', 24000, 200);
-    await until(page, async () => !(await page.locator('.pilot-pad[data-warn]').count()), 6000, 100);
-    await expect(page.locator('.pilot-pad .gold.charged')).toBeVisible();
-    await press(page.locator('.pilot-pad .gold'));
-    await step(page, 1550);
-    await step(page, 360);
-    await expect(pilot).toHaveAttribute('data-hp', '0');
+    await step(page,160);
+    await checkFrame(page,'block');
+    await expect(pilot).toHaveAttribute('data-hp',spec.form ? '70' : '32');
+    await step(page,650);
+    await checkFrame(page,'stun');
+    await expect(pilot.locator('.pilot-pad .gold.charged')).toBeVisible();
+    await press(page.locator('[data-action-v9=weak]'));
+    await step(page,200);
+    await checkFrame(page,'knock');
+    await expect(pilot).toHaveAttribute('data-armor','false');
+    await expect(pilot).toHaveAttribute('data-hp',spec.form ? '58' : '20');
+    await step(page,800);
+    await checkFrame(page,'attack');
+    await expect(pilot).toHaveAttribute('data-normal',spec.attacks[0]);
+    await finishByPlaying(page);
+    await step(page,50);
     await checkFrame(page, 'down');
     await step(page, 1400);
     await checkFrame(page, 'thud');
@@ -134,11 +129,12 @@ for (const distance of [22, 12, 29, 19, 39]) {
     await step(page, 450);
     await checkFrame(page, 'purify');
     await expect(page.locator('.kaiju-card')).toBeVisible();
-    // One kaiju per battle: no second one, the battle ends and returns to the hangar.
+    // No second kaiju, no auto-exit. The pilot can enjoy the result.
     await step(page, spec.form ? 1800 : 1200);
     await expect(pilot).toHaveAttribute('data-action', 'victory');
     await expect(pilot).toHaveAttribute('data-card', String(station(distance).enemy));
     console.log(spec.rig, await gl.getAttribute('data-renderer'));
+    await press(pilot.locator('[data-v90-exit]'));
     await step(page, 1000);
     await expect(page.locator('.hangar-3d canvas[data-memory]')).toBeVisible();
     expect(errors).toEqual([]);
@@ -156,17 +152,20 @@ test('怪獣と格納庫への30往復', async ({ page }, info) => {
     await step(page, 300);
     await checkFrame(page, 'spawn');
     await expect(page.locator('.pilot-3d')).toHaveAttribute('data-rig', 'cosmic');
-    // Jump to the unlock time of the boss beam, then finish it.
-    await step(page, 24000);
-    await expect(page.locator('.pilot')).toHaveAttribute('data-ready', 'true');
-    await press(page.locator('.pilot-pad .gold'));
-    await step(page, 1550);
-    await step(page, 360);
-    await checkFrame(page, 'down');
-    await step(page, 1400);
-    await checkFrame(page, 'thud');
-    await step(page, 1200);
-    await checkFrame(page, 'explode');
+    // Alternate genuine victories with uneventful escapes: both paths release the rig.
+    if (i % 2 === 0) {
+      await finishByPlaying(page);
+      await step(page,100);
+      await checkFrame(page,'down');
+      await step(page,1320);
+      await checkFrame(page,'thud');
+      await step(page,1100);
+      await checkFrame(page,'explode');
+    } else {
+      await step(page,35000);
+      await expect(page.locator('.pilot')).toHaveAttribute('data-v90-phase','escaped');
+      await expect(page.locator('.pilot')).toHaveAttribute('data-hp','74');
+    }
     await expect(page.locator('.pilot')).toHaveAttribute('data-card', '26');
     await press(page.locator('.pilot-top .tap'));
     await step(page, 160);
@@ -181,49 +180,38 @@ test('怪獣と格納庫への30往復', async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-test('ジャンプ・押し戻し・遅れシールドと35秒の自動フィニッシュ', async ({ page }, info) => {
+test('v9.0 みているあいだだけすすむ・まもるとほし・じかんぎれでにげる', async ({ page }, info) => {
   test.skip(!info.project.name.endsWith('375x560'));
-  test.setTimeout(120000);
   const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await start(page, 14);
+  page.on('pageerror', e => errors.push(e.message));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await start(page,14);
   await press(page.locator('.test-trigger'));
-  const pilot = page.locator('.pilot');
-  await step(page, 650);
-  await expect(pilot).toHaveAttribute('data-limit', '35');
-  // 6.5 s: jump over the first special.
-  await until(page, cueIs(page, 'charge'), 8000, 30);
-  await page.locator('.flight-zone').tap();
-  await step(page, 2070);
-  await step(page, 260);
-  await checkFrame(page, 'dodge');
-  // 16.5 s: the second one hits.
-  await until(page, cueIs(page, 'charge'), 12000, 30);
-  await step(page, 2050);
-  await step(page, 270);
-  await checkFrame(page, 'push');
-  // 26.5 s: the third one hits too, but a late shield still reflects it.
-  await until(page, cueIs(page, 'charge'), 12000, 30);
-  await step(page, 2050);
-  await step(page, 270);
-  await checkFrame(page, 'push');
-  await step(page, 540);
-  await press(page.locator('.defend .blue'));
-  await step(page, 100);
-  await checkFrame(page, 'block');
-  await step(page, 750);
-  await step(page, 750);
-  await checkFrame(page, 'stun');
-  // 32 s: the last-chance call.
-  await until(page, async () => (await pilot.getAttribute('data-last')) === 'true', 4000, 100);
-  await expect(page.locator('.pilot-pad .gold.last')).toBeVisible();
-  // 35 s: Kaiser fires the rainbow beam by itself and always wins.
-  await until(page, async () => (await pilot.getAttribute('data-action')) === 'beam', 6000, 100);
-  await until(page, cueIs(page, 'down'), 2000, 60);
-  await expect(pilot).toHaveAttribute('data-hp', '0');
-  await until(page, async () => (await pilot.getAttribute('data-action')) === 'victory', 6000, 100);
-  await step(page, 1000);
+  const pilot=page.locator('.pilot');
+  await expect(pilot).toHaveAttribute('data-limit','35');
+  await step(page,1400);
+  await expect(pilot).toHaveAttribute('data-v90-phase','warning');
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  await step(page,40000);
+  await expect(pilot).toHaveAttribute('data-paused','true');
+  await expect(pilot).toHaveAttribute('data-v90-phase','warning');
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await step(page,850);
+  await press(pilot.locator('[data-action-v9=guard]'));
+  await step(page,200);
+  await checkFrame(page,'block');
+  await step(page,610);
+  await checkFrame(page,'stun');
+  await expect(pilot).toHaveAttribute('data-hp','70');
+  await step(page,34000);
+  await expect(pilot).toHaveAttribute('data-v90-phase','escaped');
+  await expect(pilot).toHaveAttribute('data-hp','70');
+  await expect(pilot).toHaveAttribute('data-action','idle');
+  await expect(pilot.locator('.kaiju-card')).toHaveCount(0);
+  await press(page.locator('.pilot-top .tap'));
+  await step(page,160);
   await expect(page.locator('.hangar-3d canvas[data-memory]')).toBeVisible();
+  const stored = await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),saveKey);
+  expect(stored.wanted).toBeUndefined();
   expect(errors).toEqual([]);
 });

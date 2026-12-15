@@ -1,11 +1,11 @@
 // ⚡ ひかりメモリー inside the battle. Panels cannot be tapped while they flash
 // (data-phase="show"); after "ひかった ところを おしてね！" they can (data-phase="input").
-// A wrong panel costs nothing that was found: the same flash comes again, slower,
-// and from the second miss the panels still to find glow. 🔊 shows it again too,
-// but then the clear is no longer a one-look full charge.
+// v9: the exposure belongs to the current variant. A replay remains available;
+// an incomplete audio presentation goes to visible, unscored practice.
 // v6.6: a badge per task (👀 / 👂 / 1→2→3), a 3・2・1 count before the flash, and for the
 // listening task the two colour chips flash for two seconds after the voice, then hide.
 import { useEffect, useRef, useState } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { carColors } from '../learning/patterns';
@@ -25,6 +25,10 @@ export const watchDelay = 1400;
 export const chipMs = 2000;
 
 export function MemoryMission({ question: q, onSolve, onMiss, reduced }: Props) {
+  const gate = useAnswerScaffold();
+  const showing = useRef(true);
+  const playback = useRef(0);
+  const [fallback,setFallback] = useState(false);
   const [phase, setPhase] = useState<'show' | 'input'>('show');
   const [lit, setLit] = useState<number[]>([]);
   const [found, setFound] = useState<number[]>([]);
@@ -45,9 +49,10 @@ export function MemoryMission({ question: q, onSolve, onMiss, reduced }: Props) 
     timers.current.add(timer);
   };
   const clear = () => { for (const timer of timers.current) clearTimeout(timer); timers.current.clear(); };
-  useEffect(() => clear, []);
 
   function open(sayGo: boolean) {
+    showing.current = false;
+    gate.busy(false);
     setLit([]);
     setCount(0);
     setChips(false);
@@ -59,11 +64,28 @@ export function MemoryMission({ question: q, onSolve, onMiss, reduced }: Props) 
   /** Shows the panels (again). Heard questions have nothing to show: the voice is the question. */
   function flash(slow: boolean, wait: number) {
     clear();
+    showing.current = true;
+    gate.busy(true);
     setPhase('show');
     setLit([]);
     setChips(false);
     if (!q.flashMs) {
-      // The voice first, then the two chips for a moment, then the panels can be pressed.
+      if (gate.active) {
+        const seq = ++playback.current;
+        const complete = (heard:boolean)=>{
+          if (seq!==playback.current) return;
+          if (heard) return open(false);
+          // Muted or interrupted: teach the visual sequence without creating
+          // evidence of a listening success, even after a retry or reload.
+          gate.practice();
+          setFallback(true);
+          setChips(true);
+          after(chipMs,()=>open(false));
+        };
+        void sound.playStory([q.voice]).then(complete,()=>complete(false));
+        return;
+      }
+      // Legacy sessions: the voice first, then both chips for a moment.
       after(wait, () => setChips(true));
       after(wait + chipMs, () => open(false));
       return;
@@ -87,11 +109,18 @@ export function MemoryMission({ question: q, onSolve, onMiss, reduced }: Props) 
     }
   }
   useEffect(() => {
-    flash(false, q.flashMs ? watchDelay : 1500);
-  }, []);
+    if (gate.hinting) return;
+    flash(!!gate.misses, q.flashMs ? watchDelay : 1500);
+    return ()=>{
+      clear();
+      playback.current++;
+      if (gate.active && !q.flashMs && showing.current) sound.cancelStory();
+      gate.busy(false);
+    };
+  }, [gate.revision,gate.hinting]);
 
   function tap(panel: number) {
-    if (phase !== 'input' || done.current) return;
+    if (phase !== 'input' || showing.current || done.current || !gate.canAnswer()) return;
     if (memoryTap(q, foundRef.current, panel)) {
       const next = [...foundRef.current, panel];
       foundRef.current = next;
@@ -99,34 +128,38 @@ export function MemoryMission({ question: q, onSolve, onMiss, reduced }: Props) 
       sound.effect('connect');
       if (next.length < q.lit.length) return;
       done.current = true;
-      const first = misses === 0;
-      const energy = answerEnergy(q, first, performance.now() - readyAt.current, replays.current);
+      gate.finish();
+      const first = misses === 0 && (!gate.active || (!replays.current && !fallback && !gate.practiceOnly));
+      const energy = answerEnergy(q, first && !gate.assisted, performance.now() - readyAt.current, replays.current);
       setBonus(energy);
       sound.effect('bigclank');
-      if (first) sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
+      if (first && !gate.assisted) sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
       sound.say(q.win);
       onSolve(first, energy);
       return;
     }
     if (foundRef.current.includes(panel)) return;
+    gate.wrong();
     setMisses(n => n + 1);
-    setBad(panel);
+    if (!gate.active) setBad(panel);
     onMiss();
     sound.effect('hint');
+    if (gate.active) return;
     sound.say(q.hint);
     // The same panels again, a little slower, once "もういちど ひかるよ！" has been said.
     flash(true, q.flashMs ? 1500 : 2600);
   }
 
   function replay() {
-    if (phase !== 'input' || solved) return;
+    if (phase !== 'input' || showing.current || solved || gate.hinting) return;
+    gate.support();
     replays.current++;
-    sound.say(q.voice);
+    if (!gate.active || q.flashMs) sound.say(q.voice);
     flash(false, q.flashMs ? watchDelay : 1800);
   }
 
   // From the second miss, what is still to find glows (only the next one when the order matters).
-  const glowing = misses >= 2 && phase === 'input' && !solved
+  const glowing = !gate.active && misses >= 2 && phase === 'input' && !solved
     ? q.ordered ? [q.lit[found.length]] : q.lit.filter(panel => !found.includes(panel)) : [];
   return <section className={`mission brain-mission mission-memory scan-mission ${solved ? 'is-solved' : ''}`} data-screen="memory"
     data-task={q.task} data-level={q.level} data-phase={phase} data-hint={Math.min(misses, 2) || undefined} data-reduced={reduced || undefined}>
@@ -149,17 +182,17 @@ export function MemoryMission({ question: q, onSolve, onMiss, reduced }: Props) 
             const color = q.colors?.[panel];
             return <HapticButton key={panel} label={`パネル ${panel + 1}`}
               className={`memory-panel ${lit.includes(panel) ? 'lit' : ''} ${got ? 'got' : ''} ${glowing.includes(panel) ? 'glow' : ''} ${bad === panel ? 'bad' : ''} ${color ? 'c-' + color : ''}`}
-              disabled={phase !== 'input' || solved || got} onClick={() => tap(panel)}>
+              disabled={phase !== 'input' || gate.locked || solved || got} onClick={() => tap(panel)}>
               <span className="memory-face" data-correct={order >= 0 || undefined} data-order={order >= 0 ? order + 1 : undefined}>
                 {color ? <b>{carColors[color].mark}</b> : got && q.ordered ? <b>{found.indexOf(panel) + 1}</b> : null}
               </span>
             </HapticButton>;
           })}
         </div>
-        <div className="mission-feedback" role="status">{solved ? `⭐ +${bonus}` : misses ? '👀' : ''}</div>
+        <div className="mission-feedback" role="status">{solved ? `⭐ +${bonus}` : fallback ? '👀 みて れんしゅう' : misses ? '👀' : ''}</div>
       </div>
       <div className="mission-tools">
-        <HapticButton className="replay full" label="きく" disabled={phase !== 'input' || solved} onClick={replay}>🔊</HapticButton>
+        <HapticButton className="replay full" label={fallback ? "もういちど みる" : "きく"} disabled={phase !== 'input' || gate.hinting || solved} onClick={replay}>🔊</HapticButton>
       </div>
     </div>
   </section>;

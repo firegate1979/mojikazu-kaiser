@@ -4,10 +4,10 @@ import type { Question } from './curriculum';
 
 describe('イッパツ・フルチャージ', () => {
   it.each([['count', 1, 2500], ['pods', 4, 2500], ['count', 5, 3500], ['pods', 10, 3500], ['read', 'し', 3000]])(
-    '%s（%s）の受付時間とリトライを判定する', (kind, value, ms) => {
+    '%s（%s）は熟考でも同じ初回ボーナス、リトライには付けない', (kind, value, ms) => {
       const question = { kind, value } as Question;
       expect(answerEnergy(question, true, ms)).toBe(4);
-      expect(answerEnergy(question, true, ms + 1)).toBe(2);
+      expect(answerEnergy(question, true, ms + 60000)).toBe(4);
       expect(answerEnergy(question, false, 0)).toBe(1);
     },
   );

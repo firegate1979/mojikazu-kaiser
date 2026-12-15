@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { lines } from '../audio/lines';
@@ -42,6 +43,12 @@ type Props = {
 };
 
 export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed, reduced }: Props) {
+  const gate = useAnswerScaffold();
+  const listening = gate.active && q.kind==='read' && !q.support;
+  const [play,setPlay] = useState(0);
+  const [hearing,setHearing] = useState(listening);
+  const hearingRef = useRef(listening);
+  const [visual,setVisual] = useState(false);
   const miss = useRef(false);
   const done = useRef(false);
   const value = useRef(0);
@@ -63,15 +70,52 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     return () => { clearTimeout(timer); clearTimeout(flash); };
   }, []);
 
+  // Only an audio-only reading needs proof of a complete clip. A picture
+  // matching lesson remains available even with the speaker switched off.
+  useEffect(()=>{
+    if (!listening || gate.hinting || answer) return;
+    let live = true;
+    hearingRef.current = true;
+    setHearing(true);
+    gate.busy(true);
+    const heard = (ok:boolean)=>{
+      if (!live) return;
+      if (!ok || !voiceAllowed) {
+        gate.practice();
+        setVisual(true);
+      }
+      hearingRef.current = false;
+      setHearing(false);
+      gate.busy(false);
+    };
+    if (voiceAllowed) void sound.playStory([q.voice]).then(heard,()=>heard(false));
+    else heard(false);
+    return ()=>{
+      live=false;
+      gate.busy(false);
+      if (hearingRef.current) sound.cancelStory();
+    };
+  },[listening,gate.hinting,answer,voiceAllowed,play,q.voice,gate.busy,gate.practice]);
+
+  function replay() {
+    if (!listening) return sound.say(hint ?? q.voice);
+    if (hearingRef.current || done.current || gate.hinting) return;
+    hearingRef.current=true;
+    setHearing(true);
+    setPlay(n=>n+1);
+  }
+
   function solve() {
     if (done.current) return;
     done.current = true;
-    const first = !miss.current;
-    const energy = answerEnergy(q, first, performance.now() - readyAt.current, traceAttempt);
+    gate.finish();
+    const first = !miss.current && !visual && !gate.practiceOnly && !traceAttempt;
+    const independent = first && !gate.assisted;
+    const energy = answerEnergy(q, independent, performance.now() - readyAt.current, traceAttempt);
     setBonus(energy);
     setAnswer(true);
     setHint(null);
-    if (first) sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
+    if (independent) sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
     if (energy === 4) sound.say('イッパツ・フルチャージ！');
     else if (q.kind === 'count' || q.kind === 'pods') sound.say(numberFeedback(q.value));
     onSolve(first, energy);
@@ -79,7 +123,12 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
 
   function retry(message: string, choice?: string) {
     miss.current = true;
+    gate.wrong();
     onMiss();
+    if (gate.active) {
+      sound.effect('hint');
+      return;
+    }
     setHint(message);
     if (choice !== undefined) setWrong(previous => [...previous, choice]);
     sound.effect('hint');
@@ -87,7 +136,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
   }
 
   function choose(choice: number | string) {
-    if (locked || done.current) return;
+    if (locked || done.current || hearingRef.current || !gate.canAnswer()) return;
     if (q.kind === 'word') {
       const position = connectCar(q.value, value.current, String(choice));
       if (position === value.current) {
@@ -122,13 +171,18 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
   }
 
   function launchCharge() {
-    if (q.kind !== 'load' || locked || done.current) return;
+    if (q.kind !== 'load' || locked || done.current || !gate.canAnswer()) return;
     if (lit === q.value) {
       solve();
       return;
     }
+    gate.wrong();
     onLoadMiss?.();
     miss.current = true;
+    if (gate.active) {
+      sound.effect('hint');
+      return;
+    }
     const message = lit < q.value ? lines.more(q.value - lit) : lines.fewer(lit - q.value);
     setHint(message);
     sound.effect('hint');
@@ -136,6 +190,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
   }
 
   const inactive = locked || answer;
+  const submitting = inactive || hearing || gate.locked;
   return <section className={`mission mission-${q.kind} ${answer ? 'is-solved' : ''}`} data-screen={q.kind}>
     <div className="mission-body">
       <div className="mission-main">
@@ -157,7 +212,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
               return <div className={`core-row row-${row}`} key={row} data-full={slots.every(Boolean) || undefined}>
                 {slots.map((on, column) => {
                   const index = row * 5 + column;
-                  return <HapticButton key={index} className={`charge-core ${on ? 'lit' : ''} ${lit !== q.value && cores.indexOf(lit > q.value) === index ? 'guide' : ''}`}
+                  return <HapticButton key={index} className={`charge-core ${on ? 'lit' : ''} ${!gate.active && lit !== q.value && cores.indexOf(lit > q.value) === index ? 'guide' : ''}`}
                     label={`コア ${index + 1}`} selected={on} disabled={inactive} onClick={() => toggleCore(index)}>
                     <span className="core-gem" aria-hidden="true">{on ? '✦' : ''}</span>
                   </HapticButton>;
@@ -165,7 +220,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
               </div>;
             })}
           </div>
-          <div className="charge-guide">{lit === q.value ? '🌈' : lit < q.value ? `あと ${q.value-lit}こ！` : `${lit-q.value}こ けそう！`}</div>
+          <div className="charge-guide">{gate.active && !answer ? <>🎯 {q.value}こ</> : lit === q.value ? '🌈' : lit < q.value ? `あと ${q.value-lit}こ！` : `${lit-q.value}こ けそう！`}</div>
         </div>}
         {q.kind === 'count' && <div className="belt">
           <div className="turbine"><b>{answer ? q.value : '✦'}</b></div>
@@ -173,8 +228,8 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
         </div>}
         {q.kind === 'pods' && <div className="number-display" aria-hidden="true">{q.value}</div>}
         {q.kind === 'read' && <div className="letter-display" aria-hidden="true">
-          <span>{q.support ? picture(q.value)[0] : '♫'}</span>
-          <strong>{q.support || !voiceAllowed || hint || answer ? q.value : '?'}</strong>
+          <span>{q.support || visual ? picture(q.value)[0] : '♫'}</span>
+          <strong>{q.support || visual || !voiceAllowed || hint || answer ? q.value : '?'}</strong>
         </div>}
         {q.kind === 'word' && <div className="word-display" aria-label={q.value}>
           <div className="word-icon">{q.icon}</div>
@@ -186,14 +241,14 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
         {q.kind === 'trace' && <TracePad key={traceAttempt} glyph={q.value} disabled={inactive} onComplete={solve} reducedFx={reduced}/>}
       </div>
       <div className="mission-controls">
-        {q.kind === 'load' && <HapticButton className={'gold charge-launch' + (lit === q.value ? ' ready' : '')} disabled={inactive} onClick={launchCharge}>
+        {q.kind === 'load' && <HapticButton className={'gold charge-launch' + (!gate.active && lit === q.value ? ' ready' : '')} disabled={submitting} onClick={launchCharge}>
           🔥 はっしゃ！
         </HapticButton>}
         {q.kind !== 'load' && q.kind !== 'trace' && <div className={`choices ${q.options.length < 4 ? 'three' : q.options.length === 5 ? 'five' : 'four'} ${q.kind === 'pods' ? 'pods' : ''}`}>
-          {q.options.map((option, i) => {
+          {gate.order<string|number>(q.options).map((option, i) => {
             const selected = q.kind === 'word' ? q.value[progress] === option : option === q.value;
             return <HapticButton key={option} className={`choice ${wrong.includes(String(option)) ? 'tried' : ''} ${answer && selected ? 'gold' : ''}`}
-              disabled={inactive || wrong.includes(String(option))} label={q.kind === 'pods' ? `ポッド ${i + 1}` : String(option)}
+              disabled={submitting || wrong.includes(String(option))} label={q.kind === 'pods' ? `ポッド ${i + 1}` : String(option)}
               onClick={() => choose(option)}>
               {q.kind === 'pods' ? <Frame value={Number(option)} hint={!!hint && selected}/> : <>
                 <b>{option}</b>
@@ -202,12 +257,12 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
           })}
         </div>}
         <div className="mission-feedback" role="status">
-          {answer ? `⭐ +${bonus}` : hint && q.kind !== 'load' ? '👀' : ''}
+          {answer ? `⭐ +${bonus}` : visual ? '👀 みて れんしゅう' : hearing ? '👂 きいてね' : hint && q.kind !== 'load' ? '👀' : ''}
         </div>
       </div>
       <div className="mission-tools">
-        <HapticButton className="replay full" label="きく" disabled={answer} onClick={() => sound.say(hint ?? q.voice)}>🔊</HapticButton>
-        {q.kind === 'trace' && <HapticButton label="かきなおす" disabled={inactive} onClick={() => setTraceAttempt(attempt => attempt + 1)}>↶</HapticButton>}
+        <HapticButton className="replay full" label="きく" disabled={answer || hearing || gate.hinting} onClick={replay}>🔊</HapticButton>
+        {q.kind === 'trace' && <HapticButton label="かきなおす" disabled={inactive} onClick={() => { gate.support(); setTraceAttempt(attempt => attempt + 1); }}>↶</HapticButton>}
       </div>
     </div>
   </section>;

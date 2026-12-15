@@ -110,7 +110,7 @@ const teensPools:Record<Lv4,readonly number[]> = {
 };
 const closeKana:Readonly<Record<string,string>> = {が:'か',ば:'は',だ:'た',び:'ひ',ず:'す',ぱ:'は',ご:'こ',ど:'と'};
 
-export function createMission(mode: Mode, profile: Profile, plays: number, rng = Math.random, line = 0, boss = false, requested?: readonly TraditionalQuestion['kind'][]): TraditionalQuestion[] {
+export function createMission(mode: Mode, profile: Profile, plays: number, rng = Math.random, line = 0, boss = false, requested?: readonly TraditionalQuestion['kind'][], legacy=false): TraditionalQuestion[] {
   const brain = profile.brain ?? {};
   const numberLevel=progressLevel(profile.progressSettings,'numbers');
   const letterLevel=progressLevel(profile.progressSettings,'letters');
@@ -167,7 +167,7 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     return value;
   };
   const brainUsed = new Set<string>();
-  const ctx = { known: profile.known, dotsProgress: profile.dotsProgress, tangramProgress: profile.tangramProgress };
+  const ctx = { known: profile.known, dotsProgress: profile.dotsProgress, tangramProgress: profile.tangramProgress, legacy };
   return kinds.map((kind, index): TraditionalQuestion => {
     if (isBrainKind(kind)) {
       const game = brainGames[kind];
@@ -176,7 +176,7 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
       const ladder = mode === kind && game.levels === 4;
       const level = forced ?? (ladder ? Math.min(4, index + 1) as Lv4
         : Math.min(brainLevel(kind, brain, line, rng), (mode === 'patrol' && patrolLevelCap[kind]) || 4) as Lv4);
-      const question = forced===undefined ? game.create(level,rng,brainUsed,ctx) : createForcedBrain(kind,forced,rng,brainUsed,ctx);
+      const question = forced===undefined ? game.create(level,rng,brainUsed,ctx) : createForcedBrain(kind,forced,rng,brainUsed,ctx,legacy);
       brainUsed.add(game.signature(question));
       // 🌀 めいろ: the tap rings get quieter once this level has been cleared without a dead end.
       if (question.kind === 'maze') question.rings ??= (brain[`maze:${question.level}`] ?? 0) >= 1 ? 'soft' : 'bright';
@@ -260,7 +260,7 @@ export function createSugorokuDeck(profile: Profile, plays: number, rng: () => n
     ? ['count', 'read', picks[0], 'pods', 'word', picks[1], 'load', picks[2], 'read', picks[3]]
     : ['count', 'read', picks[0], 'load', picks[1], 'pods', 'read', picks[2], 'word', picks[3], 'count'];
   const fixedProfile=profile.progressSettings ? {...profile,progressSettings:undefined} : profile;
-  const legacy=createMission('patrol', fixedProfile, plays, rng, line, false, slots);
+  const legacy=createMission('patrol', fixedProfile, plays, rng, line, false, slots, true);
   // Snapshot the exact old RNG sequence first. An in-progress pre-v7.6
   // session has no marker and always gets its original questions verbatim.
   if(version!==2 || cognitive?.v!==1) return legacy;
@@ -317,14 +317,14 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
     typeof profile.progressSettings?.perTheme?.[kind]==='number';
   const theme=Math.max(0,Math.min(3,Math.trunc(line)||0));
   const solo=(slot:BoardSlotId,kind:TraditionalQuestion['kind'])=>
-    createMission('patrol',profile,plays,random[slot],theme,false,[kind])[0];
+    createMission('patrol',profile,plays,random[slot],theme,false,[kind],true)[0];
   const brain=profile.brain ?? {};
-  const ctx={known:profile.known,dotsProgress:profile.dotsProgress,tangramProgress:profile.tangramProgress};
+  const ctx={known:profile.known,dotsProgress:profile.dotsProgress,tangramProgress:profile.tangramProgress,legacy:true};
   const useBrain=(kind:BrainKind,slot:BoardSlotId,cap:Lv4,avoid:ReadonlySet<string>=new Set())=>{
     const forced=progressLevel(profile.progressSettings,brainProgressTheme(kind));
     return forced===undefined
       ? brainGames[kind].create(Math.min(cap,brainLevel(kind,brain,theme,random[slot])) as Lv4,random[slot],avoid,ctx)
-      : createForcedBrain(kind,forced,random[slot],avoid,ctx);
+      : createForcedBrain(kind,forced,random[slot],avoid,ctx,true);
   };
   const composeLevel=progressLevel(profile.progressSettings,'compose');
   const moraLevel=progressLevel(profile.progressSettings,'mora');
@@ -338,7 +338,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
     const [turntable,cargo]=flexible()<.5 ? [a,b] : [b,a];
     const seed=(slot:FlexibleStation)=>Math.floor(random[slot]()*0x100000000)>>>0;
     expansion[turntable]=createTurntableQuestion(stationLevel('turntable'),seed(turntable));
-    expansion[cargo]=createCargoQuestion(stationLevel('cargo'),seed(cargo));
+    expansion[cargo]=createCargoQuestion(stationLevel('cargo'),seed(cargo),true);
     if(policy>=3) {
       // Share is playable on an existing required gate without requiring a
       // lucky detour. Keep rescue after hands-on bridge work short whenever

@@ -1,3 +1,6 @@
+import { readLearningEngine, learningOffer, type LearningEngineV1 } from '../learning/learningEngine';
+import { readWanted, type WantedProgress } from './wanted';
+import { boardStudyQuestion, readBoardStudy, studyOffer, studySeed, type BoardStudy } from './studyV90';
 import { dotFigures, recordDots } from '../learning/dots';
 import { tangramPuzzles, recordTangram } from '../learning/tangram';
 import type { DotsRecord, TangramRecord } from '../learning/brainTypes';
@@ -38,6 +41,8 @@ import {cleanTier2Input,isTier2,tier2AttemptId,tier2AutoLevel,tier2QuestionFor,t
   readTier2Observations,recordTier2Observation,type Tier2Exercise,type Tier2Input,type Tier2Kind,type Tier2Observations} from './tier2Practice';
 
 export type Save = Profile & {
+  wanted?: WantedProgress;
+  learningEngineV1?: LearningEngineV1;
   /** Optional label for a parent on this device, separate from the learner's kana name. */
   parentPilotLabel?: string;
   sugoroku?: SugorokuRun;
@@ -86,6 +91,7 @@ export type CognitiveRun = {
   moraVersion?:2; moraStep?:1; moraWrong?:true; moraRetired?:true;
 };
 export type SugorokuRun = {
+  learningVersion?: 1; study?:BoardStudy;
   v: 1 | 2; theme: number; seed: number; atDistance: number; atPlay: number;
   profile: DeckProfile; board: BoardState; earned: number; pending?: BoardAnswer;
   cognitiveDeck?: CognitiveDeck;
@@ -190,6 +196,8 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
       oldMix || typeof v !== 'number' || !Number.isFinite(v) ? fallback : Math.max(0, Math.min(1, v));
     return withToday({
       ...defaults, ...value, name, robot, owned,
+      wanted:value.wanted===undefined?undefined:readWanted(value.wanted),
+      learningEngineV1:readLearningEngine(value.learningEngineV1),
       parentPilotLabel: sanitizePilotLabel(value.parentPilotLabel) || undefined,
       sugoroku: readSugorokuRun(value.sugoroku),
       sugorokuReward: readSugorokuReward(value.sugorokuReward),
@@ -371,7 +379,7 @@ function nextCognitive(save:Save,kind:CognitiveKind,random:()=>number,previous?:
   const q=questionForCognitive(previous);
   const avoid=q && previous ? [...previous.avoid,q.id].slice(-5) : [];
   const forcedLevel=progressLevel(save.progressSettings,kind);
-  const level=forcedLevel??progressFor(save.cognitiveProgress,kind).level;
+  const level=learningOffer(save.learningEngineV1,kind,progressFor(save.cognitiveProgress,kind).level,forcedLevel).level;
   const run:CognitiveRun={v:1,kind,level,seed:drawSeed(random),serial,index:previous ? previous.index+1 : 0,
     id:practiceId(kind,serial),mode:'practice',avoid,...(forcedLevel===undefined?{}:{forcedLevel}),...(kind==='mora'?{moraVersion:2 as const}:{})};
   return {...save,cognitiveRun:run,cognitiveSerial:serial,...(kind==='mora'?{moraCourse:2 as const}:{})};
@@ -444,14 +452,14 @@ export function startSpatialPractice(save:Save,kind:SpatialKind,random=Math.rand
   const forced=progressLevel(s.progressSettings,kind);
   if(existing&&existing.forced===forced) return s;
   return {...s,spatialExercises:{...s.spatialExercises,[kind]:newSpatialExercise(kind,existing,
-    forced??spatialAutoLevel(s.spatialScores,kind),forced,random)}};
+    learningOffer(s.learningEngineV1,kind,spatialAutoLevel(s.spatialScores,kind),forced).level,forced,random)}};
 }
 export function advanceSpatialPractice(save:Save,kind:SpatialKind,id:string,random=Math.random):Save {
   const s=withToday(save), prev=s.spatialExercises?.[kind];
   if(!prev?.answered||spatialAttemptId(kind,prev)!==id||dailyLimitReached(s)) return s;
   const forced=progressLevel(s.progressSettings,kind);
   return {...s,spatialExercises:{...s.spatialExercises,[kind]:newSpatialExercise(kind,prev,
-    forced??spatialAutoLevel(s.spatialScores,kind),forced,random)}};
+    learningOffer(s.learningEngineV1,kind,spatialAutoLevel(s.spatialScores,kind),forced).level,forced,random)}};
 }
 export function saveSpatialPracticeInput(save:Save,kind:SpatialKind,id:string,input:SpatialInput):Save {
   const e=save.spatialExercises?.[kind];
@@ -483,13 +491,13 @@ export function startSharePractice(save:Save,random=Math.random):Save {
   if(dailyLimitReached(s))return s;
   const existing=s.shareExercise, forced=progressLevel(s.progressSettings,'share');
   if(existing&&existing.forced===forced)return s;
-  return {...s,shareExercise:newShareExercise(existing,forced??shareAutoLevel(s.shareProgress),forced,random)};
+  return {...s,shareExercise:newShareExercise(existing,learningOffer(s.learningEngineV1,'share',shareAutoLevel(s.shareProgress),forced).level,forced,random)};
 }
 export function advanceSharePractice(save:Save,id:string,random=Math.random):Save {
   const s=withToday(save), old=s.shareExercise;
   if(!old?.answered||shareAttemptId(old)!==id||dailyLimitReached(s))return s;
   const forced=progressLevel(s.progressSettings,'share');
-  return {...s,shareExercise:newShareExercise(old,forced??shareAutoLevel(s.shareProgress),forced,random)};
+  return {...s,shareExercise:newShareExercise(old,learningOffer(s.learningEngineV1,'share',shareAutoLevel(s.shareProgress),forced).level,forced,random)};
 }
 export function saveSharePracticeInput(save:Save,id:string,input:ShareInput):Save {
   const e=save.shareExercise;
@@ -517,13 +525,13 @@ export function startGridMapPractice(save:Save,random=Math.random):Save {
   if(dailyLimitReached(s))return s;
   const existing=s.gridMapExercise, forced=progressLevel(s.progressSettings,'gridMap');
   if(existing&&existing.forced===forced)return s;
-  return {...s,gridMapExercise:newGridMapExercise(existing,forced??gridMapAutoLevel(s.gridMapProgress),forced,random)};
+  return {...s,gridMapExercise:newGridMapExercise(existing,learningOffer(s.learningEngineV1,'gridMap',gridMapAutoLevel(s.gridMapProgress),forced).level,forced,random)};
 }
 export function advanceGridMapPractice(save:Save,id:string,random=Math.random):Save {
   const s=withToday(save), old=s.gridMapExercise;
   if(!old?.answered||gridMapAttemptId(old)!==id||dailyLimitReached(s))return s;
   const forced=progressLevel(s.progressSettings,'gridMap');
-  return {...s,gridMapExercise:newGridMapExercise(old,forced??gridMapAutoLevel(s.gridMapProgress),forced,random)};
+  return {...s,gridMapExercise:newGridMapExercise(old,learningOffer(s.learningEngineV1,'gridMap',gridMapAutoLevel(s.gridMapProgress),forced).level,forced,random)};
 }
 export function saveGridMapPracticeInput(save:Save,id:string,input:GridMapInput):Save {
   const e=save.gridMapExercise;
@@ -551,13 +559,13 @@ export function startStoryPractice(save:Save,random=Math.random):Save {
   if(dailyLimitReached(s))return s;
   const existing=s.storyExercise, forced=progressLevel(s.progressSettings,'story');
   if(existing&&existing.forced===forced)return s;
-  return {...s,storyExercise:newStoryExercise(existing,forced??storyAutoLevel(s.storyProgress),forced,random)};
+  return {...s,storyExercise:newStoryExercise(existing,learningOffer(s.learningEngineV1,'story',storyAutoLevel(s.storyProgress),forced).level,forced,random)};
 }
 export function advanceStoryPractice(save:Save,id:string,random=Math.random):Save {
   const s=withToday(save), old=s.storyExercise;
   if(!old?.answered||storyAttemptId(old)!==id||dailyLimitReached(s))return s;
   const forced=progressLevel(s.progressSettings,'story');
-  return {...s,storyExercise:newStoryExercise(old,forced??storyAutoLevel(s.storyProgress),forced,random)};
+  return {...s,storyExercise:newStoryExercise(old,learningOffer(s.learningEngineV1,'story',storyAutoLevel(s.storyProgress),forced).level,forced,random)};
 }
 export function saveStoryPracticeInput(save:Save,id:string,input:StoryInput):Save {
   const e=save.storyExercise;
@@ -593,13 +601,13 @@ export function startTier2Practice(save:Save,kind:Tier2Kind,random=Math.random):
   if(dailyLimitReached(s))return s;
   const e=s[key], forced=progressLevel(s.progressSettings,kind);
   if(e&&e.forced===forced)return s;
-  return {...s,[key]:newTier2Exercise(kind,e,forced??tier2AutoLevel(s[`${kind}Progress`]),forced,random)};
+  return {...s,[key]:newTier2Exercise(kind,e,learningOffer(s.learningEngineV1,kind,tier2AutoLevel(s[`${kind}Progress`]),forced).level,forced,random)};
 }
 export function advanceTier2Practice(save:Save,kind:Tier2Kind,id:string,random=Math.random):Save {
   const s=withToday(save), key=`${kind}Exercise` as const,e=s[key];
   if(!e?.answered||tier2AttemptId(kind,e)!==id||dailyLimitReached(s))return s;
   const forced=progressLevel(s.progressSettings,kind);
-  return {...s,[key]:newTier2Exercise(kind,e,forced??tier2AutoLevel(s[`${kind}Progress`]),forced,random)};
+  return {...s,[key]:newTier2Exercise(kind,e,learningOffer(s.learningEngineV1,kind,tier2AutoLevel(s[`${kind}Progress`]),forced).level,forced,random)};
 }
 export function saveTier2PracticeInput(s:Save,kind:Tier2Kind,id:string,input:Tier2Input):Save {
   const key=`${kind}Exercise` as const,e=s[key];
@@ -658,7 +666,7 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
     return l===1||l===2||l===3||l===4?[[k,l]]:[];
   }));
   const deferred=s.nextProgressSettings===null?null:boardQuestionSettings(readProgressSettings(s.nextProgressSettings),spatialVersion);
-  const run:SugorokuRun={v:s.v, theme:boardTheme(s.theme), seed:s.seed, atDistance:nonnegativeInt(s.atDistance),
+  const run:SugorokuRun={...(s.learningVersion===1&&board.v===3?{learningVersion:1 as const,study:board.phase==='question'?readBoardStudy(s.study,board.solved):undefined}:{}),v:s.v, theme:boardTheme(s.theme), seed:s.seed, atDistance:nonnegativeInt(s.atDistance),
     atPlay:nonnegativeInt(s.atPlay), profile:boardProfile(s.profile,modernSpatial?boardQuestionSettings(readProgressSettings(s.profile?.progressSettings),spatialVersion):undefined), board, earned:Math.min(board.v===1?40:4*board.solved, nonnegativeInt(s.earned)), pending,
     ...(cognitiveDeck ? {cognitiveDeck} : {}),
     ...(modernSpatial ? {spatialVersion,spatialAuto,...(deferred!==undefined?{nextProgressSettings:deferred}:{})}:{}),
@@ -757,13 +765,25 @@ export function questionsForSugoroku(run: SugorokuRun) {
     station(run.atDistance).line,run.board.v,run.cognitiveDeck);
 }
 /** The rendered prompt and the commit use the same stable slot, independent of skipped detours. */
-export function currentSugorokuQuestion(run:SugorokuRun) {
+export function currentSugorokuQuestion(run:SugorokuRun, baseline=false) {
   if(run.board.phase!=='question') return;
   if(run.board.v===3) {
     const slot=currentBoardChallenge(run.board)?.slotId;
-    return slot ? modernDeck(run)[slot] : undefined;
+    if(!slot)return;
+    const q=modernDeck(run)[slot];
+    return baseline? q:boardStudyQuestion(q,run.study,studySeed(run.seed+':'+slot),
+      {...run.profile,name:'',focus:'patrol'});
   }
   return questionsForSugoroku(run)[run.board.solved];
+}
+export function prepareBoardStudy(save:Save):Save {
+  const run=save.sugoroku;
+  if(!run?.learningVersion||run.study||run.pending||run.board.phase!=='question')return save;
+  const base=currentSugorokuQuestion(run,true);
+  if(!base)return save;
+  const offer=studyOffer(save,base,run.profile.progressSettings);
+  return {...save,sugoroku:{...run,study:{ordinal:run.board.solved,revision:0,
+    level:offer.level,initialLevel:offer.initialLevel,guide:offer.guide,fixed:offer.fixed}}};
 }
 export function storeSugorokuMaze(run:SugorokuRun,progress:MazeProgress):SugorokuRun {
   if(run.board.v!==3 || currentBoardChallenge(run.board)?.slotId!=='maze' || run.pending) return run;
@@ -885,14 +905,14 @@ export function commitSugorokuAnswer(save: Save): Save {
     const key = question.kind === 'complement' ? 'to10-' + question.value : String(question.value);
     const map = next[field], mastery = map[key] ?? 0;
     next = { ...next, [field]:{ ...map, [key]:Math.min(2, mastery + Number(a.first || !mastery)) } };
-    if ((question.kind === 'count' || question.kind === 'pods') && question.value > 0) {
+    if (!run.learningVersion && (question.kind === 'count' || question.kind === 'pods') && question.value > 0) {
       const q = next.quick[key] ?? { seen:0, fast:0 };
       next = { ...next, quick:{ ...next.quick, [key]:{ seen:q.seen+1, fast:q.fast+Number(a.charge===4) } } };
     }
   }
   const charge=question.kind==='share'||question.kind==='gridMap'||question.kind==='story'||isTier2(question)?2:a.charge;
   const finalized:SugorokuRun={ ...run, board, earned:Math.min(board.v===1?40:4*board.solved,run.earned+charge),
-    pending:undefined,cognitiveAssisted:undefined,cognitiveUnassessed:undefined,mazeProgress:undefined,turntableAngle:undefined,spatialInput:undefined,shareInput:undefined,gridMapInput:undefined,storyInput:undefined,tier2Input:undefined,
+    pending:undefined,study:undefined,cognitiveAssisted:undefined,cognitiveUnassessed:undefined,mazeProgress:undefined,turntableAngle:undefined,spatialInput:undefined,shareInput:undefined,gridMapInput:undefined,storyInput:undefined,tier2Input:undefined,
     diceOrigin:diceOrigin(run.diceOrigin,board) };
   return {...next,sugoroku:run.nextProgressSettings!==undefined
     ? useBoardDifficulty(finalized,run.nextProgressSettings??undefined):finalized};

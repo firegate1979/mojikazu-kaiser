@@ -641,6 +641,23 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
     <h1>おうちのひと</h1>
     {pilot && <PilotSettings {...{pilot,save,update}}/>}
     <ProgressPanel key={pilot?.active ?? 'default'} {...{save,update}} alias={pilot && pilotInfo[pilot.active].alias}/>
+    {save.learningEngineV1&&Object.keys(save.learningEngineV1.skills).length>0&&
+      <details className="panel settings" data-adaptive-observations="">
+        <summary>自分で解けたことと、ヒントの記録</summary>
+        <p>練習中の難しさを調整するための目安です。過去の到達・勲章は下がりません。</p>
+        {Object.entries(save.learningEngineV1.skills).map(([key,track])=>{
+          const names:Record<string,string>={count:'かぞえる',pods:'ポッド',load:'コアを つむ',complement:'10の くみあわせ',
+            teens:'10と いくつ',read:'よむ',word:'ことば',trace:'なぞる',compose:'かずの くみあわせ',mora:'しりとり',
+            share:'わけっこ',gridMap:'マップえき',story:'おはなし',balance:'シーソー',fold:'かさね・かがみ・おりがみ',
+            ...kindNames,...spatialStations};
+          return <p key={key} data-adaptive-skill={key}>{names[key]??'れんしゅう'}：
+            {track.recoveredTransfer>0? `別の問題で自力 ${track.recoveredTransfer}回 ／ ` : ''}
+            {track.independent>0? `自力 ${track.independent}回 ／ `:''}
+            {track.supported>0? `ヒントと一緒に ${track.supported}回` : track.practiceOnly>0?'練習の記録あり':'観察中'}
+            {track.guide>0||track.fixed&&track.fixed.guide>0?'（次は手掛かりつき）':''}
+          </p>;
+        })}
+      </details>}
     {save.distance < 40 && <button className="utility" aria-pressed={!!save.rival}
       onClick={() => update(prev => ({ ...prev, rival: !prev.rival }))}>
       ⚡ ダークカイザー決戦を解放　{save.rival ? 'ON' : 'OFF'}
@@ -650,8 +667,8 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
       <p>今日 {today.stamps}回（約{today.stamps}分） ／ 累計 {save.plays}回（約{save.plays}分）</p>
       <p>学習1回を約1分として推定。テスト操縦は別に今日{today.tests}回、累計{save.totalTests}回。</p>
       {(today.cognitiveDaily ?? 0) > 0 && <p>新テーマの専用練習：今日 {today.cognitiveDaily}問。4問で今日の上限1回分になります。</p>}
-      <h3>⚡ パッと見 フルチャージ率</h3>
-      <p>数量と数字を選ぶ問題で、初回に正解した速さの目安です。1〜4は2.5秒以内、5〜10は3.5秒以内。集計開始後の成功数／解答数を表示します。</p>
+      <h3>⚡ 旧版のフルチャージ記録</h3>
+      <p>以前の版で保存した記録です。v9.0以降は答える速さで加点しません。</p>
       <div className="quick-grid">{digits.slice(1).map(n => {
         const { fast, seen } = save.quick[n] ?? { fast: 0, seen: 0 };
         return <span key={n}><b>{n}</b> {seen ? Math.round(100 * fast / seen) + '%' : '—'}

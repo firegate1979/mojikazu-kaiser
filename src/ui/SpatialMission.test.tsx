@@ -76,13 +76,15 @@ describe('はしを なおそう', () => {
     const wrong = q.palette.find(c => c !== actual)!;
     useColor(wrong); press(cell(needed));
     expect(find(cell(needed)).dataset.topColor).toBe(wrong);
-    expect(find<HTMLButtonElement>(tool('check')).disabled).toBe(true);
+    expect(find<HTMLButtonElement>(tool('check')).disabled).toBe(false);
+    expect(find('.spatial-mission').hasAttribute('data-matched')).toBe(false);
     press(tool('undo'));
     expect(find(cell(needed)).dataset.height).toBe(String(q.initial.stacks[needed].length));
     useColor(wrong); press(cell(needed));
     press(tool('remove')); press(cell(needed));
     editToTarget(q);
-    expect(find('.spatial-mission').dataset.matched).toBe('true');
+    expect(find('.spatial-mission').hasAttribute('data-matched')).toBe(false);
+    expect(find('.spatial-feedback').textContent).toBe('');
     expect(find<HTMLButtonElement>(tool('check')).disabled).toBe(false);
     press(tool('check')); press(tool('check'));
     expect(getPhase()).toBe('reveal');
@@ -98,6 +100,28 @@ describe('はしを なおそう', () => {
     expect(calls.onSolve).not.toHaveBeenCalled();
     tick(1);
     expect(calls.onSolve).toHaveBeenCalledExactlyOnceWith(true,4,0);
+  });
+
+  it('不正解でも送信でき、同じ配置の連打は数えず、再開・修正後も初見扱いしない', () => {
+    const q = createBridgeQuestion(4, () => 0);
+    const calls = mount(q);
+    const index = q.target.stacks.findIndex((s,i) => s.length > q.initial.stacks[i].length);
+    const need = q.target.stacks[index][q.initial.stacks[index].length];
+    useColor(q.palette.find(c => c !== need)!);
+    press(cell(index));
+    expect(calls.onProgress.mock.lastCall![0].wrong).toBeUndefined();
+    press(tool('check')); press(tool('check'));
+    const progress = calls.onProgress.mock.lastCall![0];
+    expect(progress.wrong).toBe(1);
+    expect(calls.onProgress).toHaveBeenCalledTimes(2);
+    expect(calls.onCommit).not.toHaveBeenCalled();
+    expect(getPhase()).toBe('play');
+    act(() => root.render(null));
+    const resumed = mount(q, {progress});
+    press(tool('remove')); press(cell(index));
+    editToTarget(q);
+    press(tool('check'));
+    expect(resumed.onCommit).toHaveBeenCalledExactlyOnceWith(false,2,1);
   });
 
   it('同じ問題だけ積み木とヒントを復元し、ヒントは何度押しても初回だけ記録', () => {

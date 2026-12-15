@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
 import { cleanGridMapInput, gridMapInputSolved, type GridMapInput } from '../game/gridMapPractice';
 import { gridMapCorrect, gridMapPath, type GridDir, type GridMapQuestion } from '../learning/gridMap';
@@ -86,11 +87,12 @@ function Commands({steps,completed,active}:{steps:readonly GridDir[];completed:n
 function Cue({q,completed,accepted,wrong,pick}:{
   q:GridMapQuestion; completed:number; accepted:boolean; wrong?:number; pick:(i:number)=>void;
 }){
+  const gate=useAnswerScaffold();
   if(q.mode==='reverse')return <div className="gm-options" role="group" aria-label="やじるしを えらぼう">
-    {q.choices.map((steps,i)=>{
+    {gate.order(q.choices.map((steps,i)=>({steps,i}))).map(({steps,i})=>{
       const selected=accepted&&i===q.answer;
       return <button type="button" key={i} data-gridmap-choice={i} aria-label={commandText(steps)}
-        disabled={accepted} data-retry={wrong===i||undefined} data-picked={selected||undefined} onClick={()=>pick(i)}>
+        disabled={accepted||gate.locked} data-retry={!gate.active&&wrong===i||undefined} data-picked={selected||undefined} onClick={()=>pick(i)}>
         <Commands steps={steps} completed={completed} active={selected}/>
       </button>;
     })}
@@ -135,6 +137,7 @@ export function GridMapMission(props:Props){
 
 function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=true,reduced}:Props){
   const title=useId();
+  const gate=useAnswerScaffold();
   const input=useRef<GridMapInput>(cleanGridMapInput(q,progress)??{id:q.id});
   const restored=useRef(gridMapInputSolved(q,input.current)).current;
   const [phase,setPhase]=useState<Phase>(restored?'reveal':'play');
@@ -160,6 +163,7 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
   function commit(){
     if(committed.current)return;
     committed.current=true;
+    gate.finish();
     onCommit?.(...outcome());
   }
   // Recovery at the narrow write-before-latch boundary uses the same
@@ -168,6 +172,7 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
   function sync(next:GridMapInput){input.current=next;onProgress?.(next);}
   function showHint(){
     if(committed.current)return;
+    gate.support();
     if(!input.current.assisted)sync({...input.current,assisted:true});
     setMistake(undefined);
     setHint(true);
@@ -175,8 +180,9 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
     if(voiceAllowed)sound.say(q.hint);
   }
   function pick(i:number){
-    if(committed.current||input.current.choice!==undefined)return;
+    if(committed.current||!gate.canAnswer()||input.current.choice!==undefined)return;
     if(!gridMapCorrect(q,i)){
+      gate.wrong();
       if(!input.current.wrong)sync({...input.current,wrong:true});
       setMistake(i);
       sound.effect('hint');
@@ -235,6 +241,7 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
     };
   },[phase,step,still,arrived]);
 
+  const guideRow=hint||(!frozen&&gate.guide===2);
   const message=arrived?q.win:mistake!==undefined?'もういちど みてみよう':hint?q.hint:'';
   const reverse=q.mode==='reverse';
   return <section className="gm-mission" data-screen="gridMap" data-gridmap-mission="" data-gridmap-level={q.level}
@@ -257,7 +264,7 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
       style={{'--gm-cols':q.cols,'--gm-rows':q.rows} as CSSProperties}>
       {q.rows>1&&<div className="gm-axis gm-axis-y" data-axis="y" aria-hidden="true">
         <Arrow dir="D"/>{indices(q.rows).map(i=>
-          <span key={i} data-gridmap-row={i} data-tell={hint&&q.mode==='intersection'&&i===row(q.target,q.cols)||undefined}>
+          <span key={i} data-gridmap-row={i} data-tell={guideRow&&q.mode==='intersection'&&i===row(q.target,q.cols)||undefined}>
             <Count n={i+1}/>
           </span>)}
       </div>}
@@ -271,10 +278,10 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
           const start=q.start===i,goal=reverse&&q.target===i;
           const arrivedHere=arrived&&q.target===i;
           const reached=step>0&&route.slice(0,step+1).includes(i);
-          return <button type="button" key={i} className="gm-cell" disabled={reverse||frozen} aria-label={cellName(q,i)}
+          return <button type="button" key={i} className="gm-cell" disabled={reverse||frozen||gate.locked} aria-label={cellName(q,i)}
             data-gridmap-cell={i} data-gridmap-start={start||undefined} data-gridmap-goal={goal||undefined}
-            data-retry={!reverse&&mistake===i||undefined} data-picked={arrivedHere||undefined} data-visited={reached||undefined}
-            data-tell={hint&&(q.mode==='intersection'?row(i,q.cols)===row(q.target,q.cols):start)||undefined}
+            data-retry={!gate.active&&!reverse&&mistake===i||undefined} data-picked={arrivedHere||undefined} data-visited={reached||undefined}
+            data-tell={guideRow&&(q.mode==='intersection'?row(i,q.cols)===row(q.target,q.cols):start)||undefined}
             onClick={()=>pick(i)}>
             <span className="gm-platform">
               {goal?<Flag/>:<Station/>}

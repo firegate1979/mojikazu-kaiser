@@ -104,7 +104,7 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
     if (m.text().includes('3D renderer restart') || m.type() === 'error') errors.push(m.text());
   });
   await start(page, 49);
-  await expect(page.locator('.version')).toHaveText('3D v8.4');
+  await expect(page.locator('.version')).toHaveText('3D v9.0');
   const click = (selector: string) => press(page.locator(selector));
   await click('.map-link');
   await click('.route-map > .gold');
@@ -191,21 +191,30 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
   for (let t = 0; t < 3000 && !(await page.locator('.movie-skip .tap').count()); t += 100) await step(page, 60);
   await click('.movie-skip .tap');
   await step(page, 850);
-  await expect(page.locator('.pilot')).toHaveAttribute('data-card', '32');
-  await layout(page, '.pilot-pad .tap,.pilot-top .tap');
-  await expect(page.locator('.pilot')).toHaveAttribute('data-limit', '35');
-  // The rival's finishing beam unlocks at 24 s at the latest.
-  await step(page, 24000);
-  await expect(page.locator('.pilot')).toHaveAttribute('data-ready', 'true');
-  for (let i = 0; i < 3; i++) await click('.pilot-pad .gold');
-  await step(page, 1570);
-  await step(page, 380);
-  await expect(page.locator('.pilot')).toHaveAttribute('data-hp', '0');
-  await step(page, 2600);
-  await expect(page.locator('.pilot-3d')).toHaveAttribute('data-cue', 'explode');
-  // One kaiju: the knockout scene ends the battle by itself.
-  await step(page, 2300);
-  await step(page, 1000);
+  // The route collection is still the rival card. The separate wanted
+  // battle uses its armored mecha, never an automatic finishing beam.
+  const pilot = page.locator('.pilot');
+  await expect(pilot).toHaveAttribute('data-card','15');
+  await expect(pilot).toHaveAttribute('data-limit','35');
+  await expect(pilot).toHaveAttribute('data-hp','74');
+  await layout(page,'.pilot-pad .tap,.pilot-top .tap');
+  await click('[data-assist=together]');
+  for (let round=0;round<5;round++) {
+    await step(page,5400);
+    await expect(pilot).toHaveAttribute('data-v90-phase','reflect');
+    await click('[data-action-v9=guard]');
+    if (await pilot.getAttribute('data-v90-phase')==='won') break;
+    await step(page,750);
+    await click('[data-action-v9=weak]');
+    if (await pilot.getAttribute('data-v90-phase')==='won') break;
+  }
+  await expect(pilot).toHaveAttribute('data-hp','0');
+  await step(page,2600);
+  await expect(page.locator('.pilot-3d')).toHaveAttribute('data-cue','explode');
+  await step(page,2300);
+  await expect(pilot).toHaveAttribute('data-action','victory');
+  await click('.pilot-top .tap');
+  await step(page,1000);
   await expect(page.locator('[data-screen=capsule]')).toBeVisible();
   await click('.back');
   const save = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), saveKey);

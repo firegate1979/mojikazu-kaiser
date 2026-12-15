@@ -134,7 +134,7 @@ function mirror(heights:readonly number[],cols:number) {
   return heights.map((_,i)=>heights[Math.floor(i/cols)*cols+cols-1-i%cols]);
 }
 
-export function createCargoQuestion(level:SpatialLevel,rng:()=>number=Math.random,avoid:ReadonlySet<string>=new Set()):CargoQuestion {
+export function createCargoQuestion(level:SpatialLevel,rng:()=>number=Math.random,avoid:ReadonlySet<string>=new Set(),legacy=false):CargoQuestion {
   const bank:readonly Template[]=templates[level];
   const prefix=`cargo:${level}:`;
   const fresh=bank.map((_,i)=>i).filter(i=>!avoid.has(prefix+i));
@@ -151,15 +151,20 @@ export function createCargoQuestion(level:SpatialLevel,rng:()=>number=Math.rando
   const house={cols,rows,stacks:heights.map((height,cell)=>
     Array.from({length:height},(_,layer)=>palette[(cell+layer+template)%palette.length]))};
   const {visible,hidden}=splitCargoVisibility(house);
-  // Missing every obscured cube is a realistic wrong answer; counting one
-  // extra cube is another. When nothing is hidden, offer the nearest counts.
-  const choices=shuffle([hidden.length ? visible.length : proof.total-1,proof.total,proof.total+1],rng);
+  // In v8.4 the median was *always* correct. Draw rank independently of
+  // template, paint and button position. Keeping consecutive integers for
+  // all three ranks avoids a new giveaway via the sizes of the gaps.
+  // Templates have totals 3–8, so every distractor stays within 1–10.
+  const rank=legacy ? 1 : pickIndex(3,rng);
+  const choices=shuffle(legacy
+    ? [hidden.length ? visible.length : proof.total-1,proof.total,proof.total+1]
+    : [0,1,2].map(i=>proof.total-rank+i),rng);
   return {kind:'cargo',level,id:prefix+template,house,...evidence,visible,hidden,
     choices,answer:choices.indexOf(proof.total),...cargoCopy,voice:cargoCopy.prompt,
     badge:{icon:'📦',text:'ぜんぶで いくつ？'}};
 }
 
-export function makeCargoQuestion(level:SpatialLevel,seed:number):CargoQuestion {
+export function makeCargoQuestion(level:SpatialLevel,seed:number,legacy=false):CargoQuestion {
   let state=seed>>>0;
   const rng=()=>{
     state=(state+0x6d2b79f5)|0;
@@ -167,5 +172,5 @@ export function makeCargoQuestion(level:SpatialLevel,seed:number):CargoQuestion 
     t=(t+Math.imul(t^(t>>>7),61|t))^t;
     return ((t^(t>>>14))>>>0)/0x100000000;
   };
-  return createCargoQuestion(level,rng);
+  return createCargoQuestion(level,rng,undefined,legacy);
 }

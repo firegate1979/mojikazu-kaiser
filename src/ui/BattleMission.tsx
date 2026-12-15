@@ -1,7 +1,7 @@
 import { kaijuFor } from '../game/kaiju';
 import { places, type Arena } from '../game/stages';
 import { awakenedName, awakenedSet } from '../game/sets';
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { sound } from '../audio/sound';
 import { lines } from '../audio/lines';
 import { attackDuration, missionMoves, attackFor, isCannon, autoFireDelay, beamDuration, chargeDuration,
@@ -36,6 +36,7 @@ import type { BoardAngle } from '../game/save';
 import { BoardTurntable } from './BoardTurntable';
 
 type Props = {
+  lessonKey?:string; wrapLesson?:(child:ReactNode)=>ReactNode;
   arena: Arena;
   spatialInput?:SpatialInput; onSpatialProgress?:(p:SpatialInput)=>void;
   tier2Input?:Tier2Input; onTier2Progress?:(p:Tier2Input)=>void;
@@ -53,7 +54,7 @@ type Props = {
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
-export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice, onCognitiveMiss, slotId, ordinal, mazeProgress, onMazeProgress, turntableAngle, onTurntableAngle, spatialInput, onSpatialProgress, shareInput, onShareProgress, gridMapInput, onGridMapProgress, storyInput, onStoryProgress, tier2Input, onTier2Progress }: Props) {
+export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice, onCognitiveMiss, slotId, ordinal, mazeProgress, onMazeProgress, turntableAngle, onTurntableAngle, spatialInput, onSpatialProgress, shareInput, onShareProgress, gridMapInput, onGridMapProgress, storyInput, onStoryProgress, tier2Input, onTier2Progress, lessonKey, wrapLesson }: Props) {
   const move = missionMoves[index];
   const awakened = awakenedSet(robot);
   const total = segmentLength ?? (isBoss(variant) ? 5 : 4);
@@ -115,6 +116,7 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
 
   const idleFire = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function charge() {
+    if(wrapLesson){ fire();return; }
     if (phaseRef.current === 'ready') {
       if (idleFire.current !== undefined) {
         clearTimeout(idleFire.current);
@@ -158,18 +160,50 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
         finish();
       } else {
         transition('ready');
-        sound.say('れんだ！');
+        if(!wrapLesson)sound.say('れんだ！');
         idleFire.current = after(autoFireDelay, fire);
       }
     });
   }
 
   function guard() {
+    if(wrapLesson)return;
     setMiss(n => n + 1);
     sound.effect('roar', {skeleton: kaijuFor(variant).rig});
     after(360, () => { if (phaseRef.current === 'question') sound.effect('reflect'); });
   }
 
+  const lesson=isTier2(question)
+      ? <Tier2Mission key={lessonKey??question.id} question={question} progress={tier2Input} onProgress={onTier2Progress}
+          voiceAllowed={voiceAllowed} reduced={reduced} onCommit={onSolve} onSolve={attack}/>
+      : question.kind==='story'
+      ? <StoryMission key={lessonKey??question.id} question={question} progress={storyInput} onProgress={onStoryProgress}
+          voiceAllowed={voiceAllowed} reduced={reduced} onCommit={onSolve} onSolve={attack}/>
+      : question.kind==='gridMap'
+      ? <GridMapMission key={lessonKey??question.id} question={question} progress={gridMapInput} onProgress={onGridMapProgress}
+          voiceAllowed={voiceAllowed} reduced={reduced} onCommit={onSolve} onSolve={attack}/>
+      : question.kind==='share'
+      ? <ShareMission key={lessonKey??question.id} question={question} progress={shareInput} onProgress={onShareProgress}
+          voiceAllowed={voiceAllowed} reduced={reduced} onCommit={onSolve} onSolve={attack}/>
+      : isSpatial(question)
+      ? <SpatialMission key={lessonKey??question.id} question={question} robot={robot} stars={stars} reduced={reduced}
+          voiceAllowed={voiceAllowed} progress={spatialInput} onProgress={onSpatialProgress}
+          onCommit={onSolve} onSolve={attack}/>
+      : slotId==='final-scan' && question.kind==='shape' && question.task==='rotate'
+      ? <BoardTurntable key={lessonKey??slotId} question={question} onSolve={attack}
+          onMiss={() => {onCognitiveMiss?.(); guard();}} assisted={cognitiveAssisted} reduced={reduced}
+          angle={turntableAngle} onAngle={onTurntableAngle} voiceAllowed={voiceAllowed}/>
+      : isCognitive(question)
+      ? <CognitivePuzzle key={lessonKey??`${index}:${question.id}`} question={question} reduced={reduced}
+          assisted={cognitiveAssisted} practiceOnly={cognitiveUnassessed} onPracticeStart={onCognitivePractice}
+          voiceAllowed={voiceAllowed} onMiss={() => { if(question.kind==='mora') onCognitiveMiss?.(); guard(); }}
+          onFirstAssist={onCognitiveAssist ?? (() => {})} onSolve={first=>attack(first, first ? 2 : 1, undefined,true)}
+          onPracticeComplete={()=>attack(false,1,undefined,false)}/>
+      : isBrain(question)
+      ? <BrainMission key={lessonKey??index} question={question} onSolve={attack} onMiss={guard} reduced={reduced}
+          mazeProgress={mazeProgress} onMazeProgress={onMazeProgress}/>
+      : <Mission key={lessonKey??index} question={question} onSolve={attack} onMiss={guard} onLoadMiss={guard}
+        voiceAllowed={voiceAllowed} reduced={reduced}/>;
   const special = phase === 'ready' || phase === 'charge' || phase === 'beam';
   return <div className="battle-mission" data-question-slot={slotId} data-question-ordinal={ordinal}
     data-requested-level={isBrain(question)?question.requestedLevel:undefined}>
@@ -200,38 +234,8 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
         </div>
       </div>
       <Tap className="gold full beam-trigger" disabled={phase === 'beam'} onClick={charge}>
-        {phase === 'beam' ? '🌈 ビーム！' : '👆 れんだ！！'}
+        {phase === 'beam' ? '🌈 ビーム！' : wrapLesson ? '🌈 ビームを うつ' : '👆 れんだ！！'}
       </Tap>
-    </section> : isTier2(question)
-      ? <Tier2Mission key={question.id} question={question} progress={tier2Input} onProgress={onTier2Progress}
-          voiceAllowed={voiceAllowed} reduced={reduced} onCommit={onSolve} onSolve={attack}/>
-      : question.kind==='story'
-      ? <StoryMission key={question.id} question={question} progress={storyInput} onProgress={onStoryProgress}
-          voiceAllowed={voiceAllowed} reduced={reduced} onCommit={onSolve} onSolve={attack}/>
-      : question.kind==='gridMap'
-      ? <GridMapMission key={question.id} question={question} progress={gridMapInput} onProgress={onGridMapProgress}
-          voiceAllowed={voiceAllowed} reduced={reduced} onCommit={onSolve} onSolve={attack}/>
-      : question.kind==='share'
-      ? <ShareMission key={question.id} question={question} progress={shareInput} onProgress={onShareProgress}
-          voiceAllowed={voiceAllowed} reduced={reduced} onCommit={onSolve} onSolve={attack}/>
-      : isSpatial(question)
-      ? <SpatialMission key={question.id} question={question} robot={robot} stars={stars} reduced={reduced}
-          voiceAllowed={voiceAllowed} progress={spatialInput} onProgress={onSpatialProgress}
-          onCommit={onSolve} onSolve={attack}/>
-      : slotId==='final-scan' && question.kind==='shape' && question.task==='rotate'
-      ? <BoardTurntable key={slotId} question={question} onSolve={attack}
-          onMiss={() => {onCognitiveMiss?.(); guard();}} assisted={cognitiveAssisted} reduced={reduced}
-          angle={turntableAngle} onAngle={onTurntableAngle} voiceAllowed={voiceAllowed}/>
-      : isCognitive(question)
-      ? <CognitivePuzzle key={`${index}:${question.id}`} question={question} reduced={reduced}
-          assisted={cognitiveAssisted} practiceOnly={cognitiveUnassessed} onPracticeStart={onCognitivePractice}
-          voiceAllowed={voiceAllowed} onMiss={() => { if(question.kind==='mora') onCognitiveMiss?.(); guard(); }}
-          onFirstAssist={onCognitiveAssist ?? (() => {})} onSolve={first=>attack(first, first ? 2 : 1, undefined,true)}
-          onPracticeComplete={()=>attack(false,1,undefined,false)}/>
-      : isBrain(question)
-      ? <BrainMission key={index} question={question} onSolve={attack} onMiss={guard} reduced={reduced}
-          mazeProgress={mazeProgress} onMazeProgress={onMazeProgress}/>
-      : <Mission key={index} question={question} onSolve={attack} onMiss={guard} onLoadMiss={guard}
-        voiceAllowed={voiceAllowed} reduced={reduced}/>}
+    </section> : (wrapLesson?wrapLesson(lesson):lesson)}
   </div>;
 }

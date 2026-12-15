@@ -125,7 +125,7 @@ describe('カプセルとフィニッシュ', () => {
     expect(readSave().stars['head:0']).toBe(3);
     click('もういっかい！');
     expect(container.querySelector('[data-screen="break"]')).toBeNull();
-    expect(createMission.mock.calls.map(([mode, , play]) => [mode, play])).toEqual([['numbers', 0], ['numbers', 1]]);
+    expect(createMission.mock.calls.filter(call=>call[6]===undefined).map(([mode, , play]) => [mode, play])).toEqual([['numbers', 0], ['numbers', 1]]);
     expect(container.textContent).toContain('テスト解答 1');
   });
 
@@ -197,92 +197,44 @@ describe('カプセルとフィニッシュ', () => {
 
 describe('そうじゅう', () => {
   const tick = (ms:number) => act(()=>vi.advanceTimersByTime(ms));
-  it('連打した6回分を順番に再生し、変形で残りを取り消す', () => {
+  it('連打では一度しか打てず、間を取れば次の技へ進む', () => {
     reachMovie('しゅつどう');
     click('スキップ');
     const pilot = container.querySelector<HTMLElement>('.pilot')!;
-    for (let i=0; i<6; i++) click('アタック');
-    for (const move of ['high','axe','dive','rush','spin','weapon']) {
-      expect(pilot.dataset.move).toBe(move);
-      expect(pilot.dataset.action).toBe('attack');
-      tick(780);
-    }
-    expect(pilot.dataset.action).toBe('idle');
+    for (let i=0;i<6;i++) click('アタック');
+    expect(pilot.dataset).toMatchObject({move:'high',action:'attack',combo:'1',hp:'34'});
+    tick(820);
     click('アタック');
-    click('アタック');
-    click('トレイン');
-    tick(1000);
-    expect(pilot.dataset.action).toBe('idle');
-    expect(pilot.dataset.combo).toBe('7');
+    expect(pilot.dataset).toMatchObject({move:'axe',action:'attack',combo:'2',hp:'32'});
   });
 
-  it('7秒目の必殺をガードではねかえし、ピヨリ中に連打、虹ビームでとどめ、1体で即カプセルへ', ()=>{
+  it('予告後の盾と別の星入力でHPが削れ、学習の賞品を失わずカプセルに戻る', ()=>{
     reachMovie('しゅつどう');
-    tick(8050);
+    click('スキップ');
     const pilot=container.querySelector<HTMLElement>('[data-screen="pilot"]')!;
-    expect(pilot.dataset).toMatchObject({limit:'30', hp:'40'});
-    expect(pilot.querySelector<HTMLElement>('.fuel')!.style.getPropertyValue('--battle')).toBe('30s');
-    click('トレイン');
-    tick(200);
-    expect(pilot.getAttribute('data-form')).toBe('train');
-    click('ロボ');
-    expect(pilot.getAttribute('data-form')).toBe('robot');
-    tick(6000);
-    // Super armour: the special warning starts at 7 s even in the middle of a combo.
-    click('アタック');
-    click('アタック');
-    tick(900);
-    expect(pilot.dataset.cue).toBe('charge');
-    expect(pilot.querySelector('.pilot-pad')!.hasAttribute('data-warn')).toBe(true);
-    click('アタック');
-    expect(pilot.dataset.cue).toBe('charge');
-    click('ガード');
-    tick(3000);
-    expect(pilot.dataset.counters).toBe('1');
-    tick(800);
-    expect(pilot.dataset.enemy).toBe('stun');
-    expect(Number(pilot.dataset.hp)).toBeLessThanOrEqual(40 - 12);
-    for (let i=0;i<4;i++) { click('アタック'); tick(780); }
-    // Second special around 18 s: this time it is not guarded.
-    tick(18000 - 200 - 6000 - 900 - 3000 - 800 - 4*780);
-    for (let i=0; i<40 && pilot.dataset.cue!=='charge'; i++) tick(100);
-    expect(pilot.dataset.cue).toBe('charge');
-    for (let i=0; i<60 && pilot.querySelector('.pilot-pad[data-warn]'); i++) tick(100);
-    expect(pilot.dataset.enemy).not.toBe('down');
-    // The beam lights up (HP 25% or less, or 20 s at the latest) with the call to finish.
-    expect(pilot.dataset.ready).toBe('true');
-    expect(vi.mocked(sound.say)).toHaveBeenCalledWith('いまだ！ ビームで とどめだ！');
-    expect(pilot.querySelector('.pilot-pad .gold')!.classList.contains('charged')).toBe(true);
-    click('ビーム');
-    click('ビーム');
-    expect(pilot.textContent).toContain('★');
-    tick(1500);
-    expect(pilot.getAttribute('data-action')).toBe('beam');
+    expect(pilot.dataset).toMatchObject({limit:'30',hp:'36'});
+    click('いっしょに');
+    tick(2600);
+    expect(pilot.dataset.v90Phase).toBe('reflect');
+    click('まもる');
+    expect(pilot.dataset).toMatchObject({v90Phase:'weak',counters:'1',hp:'32'});
     tick(400);
-    expect(pilot.dataset.enemy).toBe('down');
-    expect(pilot.dataset.hp).toBe('0');
-    // No second kaiju: the short knockout scene leads straight to the capsule.
-    tick(4300);
-    expect(pilot.getAttribute('data-action')).toBe('victory');
-    expect(readSave().collected).toContain(Number(pilot.dataset.card));
-    tick(900);
+    act(()=>pilot.querySelector<HTMLButtonElement>('[data-action-v9="weak"]')!.click());
+    expect(pilot.dataset.hp).toBe('20');
+    click('カプセルへ');
     expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
     expect(readSave()).toMatchObject({distance:1,stamps:1,plays:1});
   });
-  it('30秒になるとカイザーが自動で虹ビームを撃って必ず勝つ', ()=>{
+
+  it('30秒放置は自動勝利にならず、学習の賞品は受け取れる', ()=>{
     reachMovie('しゅつどう');
-    tick(8050);
+    click('スキップ');
     const pilot=container.querySelector<HTMLElement>('[data-screen="pilot"]')!;
-    tick(27100);
-    expect(pilot.dataset.last).toBe('true');
-    expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ラストチャンス！');
-    tick(2500);
-    expect(pilot.getAttribute('data-action')).toBe('beam');
-    tick(500);
-    expect(pilot.dataset.enemy).toBe('down');
-    tick(4300);
-    expect(pilot.getAttribute('data-action')).toBe('victory');
-    tick(900);
+    tick(30100);
+    expect(pilot.dataset).toMatchObject({v90Phase:'escaped',hp:'36'});
+    expect(pilot.dataset.enemy).not.toBe('down');
+    expect(pilot.dataset.action).not.toBe('beam');
+    click('ごほうびへ');
     expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
     expect(readSave()).toMatchObject({stamps:1,plays:1});
   });
@@ -396,7 +348,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v8.4');
+    expect(container.textContent).toContain('3D v9.0');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -417,7 +369,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     click('ひらめき');
     click('スキャン');
-    expect(vi.mocked(sound.say).mock.calls.at(-1)?.[0]).toMatch(/^スキャン！ /);
+    expect(vi.mocked(sound.say).mock.calls.some(([line])=>line.startsWith('スキャン！'))).toBe(true);
     const scan = createMission.mock.results.at(-1)!.value as curriculum.Question[];
     expect(new Set(scan.map(q => q.kind))).toEqual(new Set(['compare', 'order', 'odd']));
     for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
@@ -432,7 +384,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     click('ひらめき');
     click('メモリー');
-    expect(vi.mocked(sound.say).mock.calls.at(-1)?.[0]).toBe('メモリー！ よく みててね！');
+    expect(vi.mocked(sound.say).mock.calls.some(([line])=>line.startsWith('メモリー！'))).toBe(true);
     const memory = createMission.mock.results.at(-1)!.value as curriculum.Question[];
     expect(memory.every(q => q.kind === 'memory')).toBe(true);
     for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);

@@ -3,6 +3,7 @@
 // tap on the next dot works too). A wrong dot never fails — the voice says which one is next
 // and that dot sparkles. When the outline closes, the armour, windows and emblem light up.
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { brainLines, lines } from '../audio/lines';
@@ -26,6 +27,8 @@ export const dotsIdleMs = 3000;
 const dotsSayMs = 7000;
 
 export function DotsMission({ question: q, onSolve, reduced }: Props) {
+  const gate=useAnswerScaffold();
+  const revealed=useRef(gate.assisted && q.assist===2);
   const f = figureById(q.figure)!;
   const L = dotLevels[f.lv];
   const board = useRef<SVGSVGElement>(null);
@@ -41,17 +44,30 @@ export function DotsMission({ question: q, onSolve, reduced }: Props) {
   const idleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const sayTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  function reveal() {
+    revealed.current = gate.active;
+    gate.support();
+  }
   function wake() {
     clearTimeout(idleTimer.current);
     clearTimeout(sayTimer.current);
     setIdle(false);
     if (stateRef.current.done) return;
-    idleTimer.current = setTimeout(() => setIdle(true), dotsIdleMs);
+    idleTimer.current = setTimeout(() => {
+      if (document.hidden || stateRef.current.done) return;
+      if (q.assist===2) reveal();
+      setIdle(true);
+    }, dotsIdleMs);
     sayTimer.current = setTimeout(() => {
-      if (!stateRef.current.done) sound.say(lines.dotNext(dotLabel(f, stateRef.current.idx)));
+      if (!document.hidden && !stateRef.current.done) {
+        reveal();
+        sound.say(lines.dotNext(dotLabel(f, stateRef.current.idx)));
+      }
     }, dotsSayMs);
   }
   useEffect(() => {
+    // Built-in pulse and arrow are a teaching stage, not an unassisted test.
+    if (q.assist<2) gate.support();
     wake();
     return () => { clearTimeout(idleTimer.current); clearTimeout(sayTimer.current); sound.stopLaser(); };
   }, []);
@@ -62,15 +78,19 @@ export function DotsMission({ question: q, onSolve, reduced }: Props) {
     setDrag(false);
     setRubber(undefined);
     sound.stopLaser();
-    const flawless = s.misses === 0;
-    const energy = answerEnergy(q, true, 0, s.misses);
+    gate.finish();
+    // Fade the standard starter guide after a clean completion, but don't
+    // grant a no-guide rank if the idle cue supplied the next dot.
+    const slips = s.misses || Number(revealed.current);
+    const flawless = slips === 0 && (!gate.active || q.assist===2);
+    const energy = answerEnergy(q, true, 0, slips);
     setBonus(energy);
-    setRank(Math.max(q.rank, recordDots({}, q.figure, q.assist, s.misses)[q.figure].rank) as DotsQuestion['rank']);
+    setRank(Math.max(q.rank, recordDots({}, q.figure, q.assist, slips)[q.figure].rank) as DotsQuestion['rank']);
     sound.effect('bigclank');
     sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
     const lead = energy === 4 ? brainLines.dotsPerfect + ' ' : '';
     sound.say(`${lead}${q.win}${flawless && q.assist < 2 ? ' ' + brainLines.dotsLess : ''}`);
-    onSolve(flawless, energy, s.misses);
+    onSolve(flawless, energy, slips);
   }
   /** The finger reached dot `i` (or tapped it). */
   function touch(i: number) {
@@ -79,6 +99,7 @@ export function DotsMission({ question: q, onSolve, reduced }: Props) {
     stateRef.current = s;
     setState(s);
     if (event === 'wrong') {
+      gate.slip();
       // Errorless: no buzzer — the right dot sparkles and the voice says which one.
       setSpark(s.idx);
       setSparkKey(n => n + 1);
@@ -139,6 +160,7 @@ export function DotsMission({ question: q, onSolve, reduced }: Props) {
     .map(p => `${p.x},${p.y}`).join(' ');
   const fill = close >= 0 ? pts.slice(close).map(p => `${p.x},${p.y}`).join(' ') : '';
   const pulse = (i: number) => i === idx && !done && (a <= 1 || idle);
+  const markNext = (i:number) => i===idx && !done && (!gate.active || pulse(i) || spark===i);
   const arrow = a === 0 && !done && idx > 0 && !drag ? [pts[idx - 1], pts[idx]] : undefined;
   return <section className={`mission brain-mission scan-mission mission-board mission-dots ${done ? 'is-solved' : ''}`} data-screen="dots"
     data-figure={q.figure} data-level={q.level} data-assist={a} data-idx={idx} data-misses={state.misses} data-won={done || undefined}
@@ -165,11 +187,11 @@ export function DotsMission({ question: q, onSolve, reduced }: Props) {
             {arrow && <line x1={arrow[0].x} y1={arrow[0].y} x2={arrow[0].x + (arrow[1].x - arrow[0].x) * 0.55}
               y2={arrow[0].y + (arrow[1].y - arrow[0].y) * 0.55} className="dots-arrow"/>}
             {pts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={L.radius}
-              className={'dot' + (i < idx ? ' joined' : i === idx && !done ? ' next' : '') + (pulse(i) ? ' pulse' : '')}
+              className={'dot' + (i < idx ? ' joined' : markNext(i) ? ' next' : '') + (pulse(i) ? ' pulse' : '')}
               data-i={i}/>)}
             {spark >= 0 && !done && <circle key={'s' + sparkKey} cx={pts[spark].x} cy={pts[spark].y} r={L.radius * 1.9} className="dot-spark"/>}
             {pts.map((_, i) => { const [x, y] = labelAt(f, i);
-              return <text key={'t' + i} x={x} y={y} fontSize={L.font} className={'dot-label' + (i < idx ? ' joined' : i === idx && !done ? ' next' : '')}>
+              return <text key={'t' + i} x={x} y={y} fontSize={L.font} className={'dot-label' + (i < idx ? ' joined' : markNext(i) ? ' next' : '')}>
                 {dotLabel(f, i)}</text>; })}
           </svg>
           {done && <span className="board-win" aria-hidden="true">{f.icon}</span>}
@@ -177,7 +199,7 @@ export function DotsMission({ question: q, onSolve, reduced }: Props) {
         <div className="mission-feedback" role="status">{done ? `⭐ +${bonus}` : ''}</div>
       </div>
       <div className="mission-tools">
-        <HapticButton className="replay full" label="きく" disabled={done} onClick={() => { wake(); sound.say(idx ? lines.dotNext(dotLabel(f, idx)) : q.voice); }}>🔊</HapticButton>
+        <HapticButton className="replay full" label="きく" disabled={done} onClick={() => { wake(); if (idx) reveal(); sound.say(idx ? lines.dotNext(dotLabel(f, idx)) : q.voice); }}>🔊</HapticButton>
       </div>
     </div>
   </section>;

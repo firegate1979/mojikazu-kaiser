@@ -83,7 +83,7 @@ async function answered(page:Page) {
 
 // Solve what is actually drawn; don't read an answer marker or ask the generator
 // which answer to choose. For Lv3 the garage must not expose the hidden count.
-async function compose(page:Page, level:Level) {
+async function compose(page:Page, level:Level, probeMirror=true):Promise<Save> {
   const panel=page.locator('[data-compose]');
   await expect(panel).toHaveAttribute('data-compose-level',String(level));
   const scene=panel.locator('.compose-scene');
@@ -101,14 +101,23 @@ async function compose(page:Page, level:Level) {
     await expect(panel.locator('[data-compose-garage=closed]')).toBeVisible();
     await expect(panel.locator('[data-compose-garage] [data-compose-count]')).toHaveCount(0);
   }
-  if (level===4) {
+  if (level===4 && probeMirror) {
     // Exchanging the groups does not give a new partition.
     const swapped=values.findIndex(([a,b])=>a===counts[1] && b===counts[0]);
     expect(swapped).toBeGreaterThanOrEqual(0);
     await options.nth(swapped).locator('.tap').tap();
     await expect(panel.locator('.compose-feedback')).toContainText('いれかえ');
-    expect((await read(page)).cognitiveRun?.assisted).toBe(true);
+    const previous=(await read(page)).cognitiveRun!;
+    expect(previous.assisted).toBe(true);
     await child(page,'cognitive');
+    const gate=page.locator('[data-answer-scaffold]');
+    await expect(gate).toHaveAttribute('data-revision','1');
+    await expect(gate).toHaveAttribute('data-misses','1');
+    const retry=(await read(page)).cognitiveRun!;
+    expect(retry.id).toBe(previous.id);
+    expect(questionForCognitive(retry)?.id).not.toBe(questionForCognitive(previous)?.id);
+    // Re-count the replacement, not the location that was right before the hint.
+    return compose(page,level,false);
   }
   await options.nth(valid.indexOf(true)).locator('.tap').tap();
   if (level===3) {
@@ -136,8 +145,8 @@ async function silentMora(page:Page,level:Level) {
     await expect(q).toHaveAttribute('data-step',String(step+1));
     await expect(q.locator('.mora-pick')).toHaveCount(level===4?3:2);
     await child(page,'cognitive');
-    const card=q.locator('.mora-pick[data-guide=true]');
-    await expect(card).toHaveAttribute('data-option',expected[step]);
+    await expect(q.locator('.mora-pick[data-guide=true]')).toHaveCount(0);
+    const card=q.locator('.mora-pick[data-option="'+expected[step]+'"]');
     if(run.task==='chain'){
       await expect(q.locator('.mora-station[data-placed=true]')).toHaveCount(step+1);
       await expect(q.locator('.mora-bridge[data-linked=true]')).toHaveCount(step);
@@ -316,16 +325,23 @@ test('v7.8 ことば Lv4：3+3、初回ミスと2駅目を再読込で維持',as
   await child(page,'cognitive');
   const bad=run.choices[0].find(v=>v!==run.route[1])!;
   await card(bad).tap();
-  await expect(card(bad)).toHaveAttribute('data-tried','true');
-  if(audio) await expect.poll(async()=>(await read(page)).cognitiveRun?.moraWrong).toBe(true);
-  await card(run.route[1]).tap();
+  const gate=page.locator('[data-answer-scaffold]');
+  await expect(gate).toHaveAttribute('data-phase','hint');
+  await expect(q.locator('[data-tried=true],[data-guide=true]')).toHaveCount(0);
+  await expect(gate).toHaveAttribute('data-revision','1');
+  await expect(gate).toHaveAttribute('data-phase','ready');
+  const next=questionForCognitive((await read(page)).cognitiveRun);
+  if(next?.kind!=='mora'||next.task!=='chain') throw Error('missing replacement chain');
+  if(audio) expect(next.id).not.toBe(run.id);
+  await card(next.route[1]).tap();
   await expect(q).toHaveAttribute('data-step','2');
   await expect(q.locator('.mora-pick')).toHaveCount(3);
   await expect(q.locator('.mora-station[data-placed=true]')).toHaveCount(2);
   await expect(q.locator('.mora-bridge[data-linked=true]')).toHaveCount(1);
   const secondCards=await choices();
   const partial=await read(page);
-  const progress={id:initial.cognitiveRun?.id,moraStep:1,...(audio?{moraWrong:true}:{unassessed:true})};
+  const progress={id:initial.cognitiveRun?.id,moraStep:1,...(audio?{}:{unassessed:true})};
+  await expect(gate).toHaveAttribute('data-misses','1');
   expect(partial.cognitiveRun).toMatchObject(progress);
   expect(partial.cognitiveProgress).toEqual(initial.cognitiveProgress);
   await page.reload();
@@ -337,7 +353,8 @@ test('v7.8 ことば Lv4：3+3、初回ミスと2駅目を再読込で維持',as
   await expect(q).toHaveAttribute(audio?'data-audible':'data-practice','true',{timeout:18000});
   await child(page,'cognitive');
   await shot(page,info,'mora-lv4-second-link');
-  await card(run.route[2]).tap();
+  await expect(gate).toHaveAttribute('data-misses','1');
+  await card(next.route[2]).tap();
   const done=await answered(page);
   expect(done.cognitiveProgress?.mora).toMatchObject({level:4,seen:audio?16:15,first:12,window:audio?[false]:[]});
   await page.reload();

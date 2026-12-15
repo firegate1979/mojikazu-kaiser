@@ -59,8 +59,8 @@ export type SpatialQuestion = BridgeQuestion | CameraQuestion | TurntableSpatial
 export const createTurntableQuestion=(level:SpatialLevel,seed:number):TurntableSpatialQuestion=>({
   ...makeTurntableQuestion(level,seed),...newSpatialCopy.turntable,badge:{icon:'🔄',text:'てんしゃだい'},
 });
-export const createCargoQuestion=(level:SpatialLevel,seed:number):CargoSpatialQuestion=>({
-  ...makeCargoQuestion(level,seed),...newSpatialCopy.cargo,
+export const createCargoQuestion=(level:SpatialLevel,seed:number,legacy=false):CargoSpatialQuestion=>({
+  ...makeCargoQuestion(level,seed,legacy),...newSpatialCopy.cargo,
   ...(level===1?{...cargoIntro,voice:newSpatialCopy.cargo.prompt}:{}),badge:{icon:'🧱',text:'かくれた はこ'},
 });
 export const isSpatialKind=(kind:unknown):kind is SpatialKind => kind==='bridge' || kind==='camera' || kind==='turntable' || kind==='cargo';

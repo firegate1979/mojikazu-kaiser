@@ -164,7 +164,7 @@ for (const kind of kinds) {
       ao.progressSettings = { preset: 'auto', perTheme: { [kind]: level } };
       ao.reducedFx = /667x375|844x320/.test(info.project.name);
       const errors = await prepare(page, ao, true);
-      const q = await practice(page, kind, level);
+      let q = await practice(page, kind, level);
       const m = mission(page, kind);
       if (level === 2 || level === 4) {
         if (level === 2) await tap(pick(m, kind, q.answer ? 0 : 1));
@@ -173,6 +173,14 @@ for (const kind of kinds) {
         await expect.poll(async () => exercise(await stored(page), kind)?.progress?.[flag]).toBe(true);
         expect(record(await stored(page), kind)).toBeUndefined();
         await expect(m).toHaveAttribute('data-' + kind + '-phase', 'play');
+        if (level === 2) {
+          await expect(page.locator('[data-answer-scaffold]')).toHaveAttribute('data-revision', '1');
+          const original = q;
+          q = tier2QuestionFor(kind, exercise(await stored(page), kind)!);
+          expect(q.id).not.toBe(original.id);
+          expect(q.mode).toBe(original.mode);
+          await check(page, q);
+        }
       }
       await solve(page, q, ao.reducedFx);
       await expect(session(page).locator('.cog-result')).toBeVisible();
@@ -248,7 +256,7 @@ test('v8.4 保護者：自動と手動・二つの観察カードと実物ヒン
   test.setTimeout(190000);
   // Distinctive test names avoid matching the middle of a word like 量りくらべ.
   const errors = await prepare(page, { ...empty('ao'), name: 'あおいろ' }, true, { ...empty('riku'), name: 'そらいろ' });
-  await expect(home(page).locator('.version')).toHaveText('3D v8.4');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.0');
   const settings = await parent(page);
   await expect(settings.locator('[data-progress-theme]')).toHaveCount(20);
   const menu = settings.locator('[data-progress-themes]');

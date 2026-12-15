@@ -271,7 +271,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
     };
     const errors = await prepare(page, save, cpu);
     let dial = await practice(page, 'turntable');
-    const t = await question(page, 'turntable');
+    let t = await question(page, 'turntable');
     expect(t.level).toBe(lvl);
     expect(t.choices[t.answer]).toEqual(rotateTurntable(t.house, t.quarters));
     await expect(dial).toHaveAttribute('data-spatial-level', String(lvl));
@@ -288,7 +288,9 @@ for (const lvl of [1, 2, 3, 4] as const) {
       expect(mirrorChoice).not.toBe(t.answer);
       const opponent = pick(dial, mirrorChoice);
       await realTap(opponent);
-      await expect(opponent).toHaveAttribute('data-choice-state', 'retry');
+      const gate = page.locator('[data-answer-scaffold]');
+      await expect(gate).toHaveAttribute('data-phase', 'hint');
+      await expect(dial.locator('[data-choice-state]')).toHaveCount(0);
       await expect(dial).toHaveAttribute('data-spatial-phase', 'play');
       await expect(tArt.locator('[data-spatial-turntable]')).toHaveAttribute('data-spatial-turntable', 'waiting');
       await expect.poll(async () => (await trial(page, 'turntable')).progress?.wrong).toBe(1);
@@ -296,8 +298,15 @@ for (const lvl of [1, 2, 3, 4] as const) {
       await page.reload({ waitUntil: 'domcontentloaded' });
       await enter(page);
       dial = await practice(page, 'turntable');
-      expect(await trial(page, 'turntable')).toEqual(before);
-      expect(await question(page, 'turntable')).toEqual(t);
+      await expect(gate).toHaveAttribute('data-misses', '1');
+      await expect(gate).toHaveAttribute('data-revision', '1');
+      const revised = await trial(page, 'turntable');
+      expect(revised.serial).toBe(before.serial);
+      const original = t;
+      t = await question(page, 'turntable');
+      expect(t.id).not.toBe(original.id);
+      expect(t.level).toBe(original.level);
+      expect(t.choices[t.answer]).toEqual(rotateTurntable(t.house, t.quarters));
       await actualRenderer(dial, cpu);
     }
     await assertRealReveal(dial, 'turntable', pick(dial, t.answer),
@@ -347,7 +356,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
 test('v8.0 ひらめき：縦横の最短画面で4つの立体入口を同時に押せる', async ({ page }, info) => {
   test.skip(!projectPair.test(info.project.name), '最短画面の実タッチ領域を検証');
   const errors = await prepare(page, empty('ao'), true);
-  await expect(home(page).locator('.version')).toHaveText('3D v8.4');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.0');
   await home(page).locator('.brain-link').tap();
   const menu = screen(page, 'brain');
   const actions = menu.locator('[data-spatial-launch]');
@@ -490,7 +499,8 @@ async function solveBoard(field: Locator, browserName: string, cpu: boolean) {
       house = editBridge(q, house, next.cell, next.edit);
     }
     expect(house).toEqual(q.target);
-    await expect(mission).toHaveAttribute('data-matched', 'true');
+    await expect(mission).not.toHaveAttribute('data-matched', /.+/);
+    await expect(mission.locator('[data-bridge-tool=check]')).toBeEnabled();
     await mission.locator('[data-bridge-tool=check]').tap();
   } else if (q.kind === 'camera') {
     const mission = field.locator('.spatial-mission[data-spatial-kind=camera]');

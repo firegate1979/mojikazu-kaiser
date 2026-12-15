@@ -112,7 +112,8 @@ describe('隠れた荷物の問題',()=>{
       expect(new Set(q.choices).size).toBe(3);
       expect(q.choices.filter(n=>n===total)).toHaveLength(1);
       expect(q.choices[q.answer]).toBe(total);
-      if(level>1) expect(q.choices).toContain(visible.size);
+      expect(Math.max(...q.choices)-Math.min(...q.choices)).toBe(2);
+      expect(q.choices.every(n=>Number.isInteger(n)&&n>=1&&n<=10)).toBe(true);
       if(level===2) {
         const [under]=q.hidden;
         expect(visible.has(cubeKey(under.cell,under.layer+1))).toBe(true);
@@ -148,5 +149,29 @@ describe('隠れた荷物の問題',()=>{
       const q=createCargoQuestion(level,()=>0);
       expect(createCargoQuestion(level,()=>0,new Set([q.id])).id).not.toBe(q.id);
     }
+  });
+});
+
+describe('v9 合計の数値順位とボタン位置を独立にする',()=>{
+  it.each(levels)('Lv%i: 全ひな形で最小・中央・最大と全ボタンに正解が出る',level=>{
+    const ranks=[0,0,0];
+    const cells=new Map<string,Set<string>>();
+    for(let seed=0;seed<1200;seed++){
+      const q=makeCargoQuestion(level,seed);
+      const total=sum(truth(q));
+      const rank=q.choices.filter(n=>n<total).length;
+      ranks[rank]++;
+      if(!cells.has(q.id)) cells.set(q.id,new Set());
+      cells.get(q.id)!.add(rank+':'+q.answer);
+      if(seed<12) {
+        const old=makeCargoQuestion(level,seed,true);
+        expect(q.house).toEqual(old.house);
+        expect(old.choices.filter(n=>n<total)).toHaveLength(1);
+        expect(old.choices[old.answer]).toBe(total);
+      }
+    }
+    expect(cells.size).toBe(level===4?7:6);
+    for(const [id,set] of cells) expect(set.size,id).toBe(9);
+    for(const count of ranks) expect(count>=340 && count<=460).toBe(true);
   });
 });

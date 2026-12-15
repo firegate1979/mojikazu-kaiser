@@ -279,7 +279,7 @@ test('v8.3 保護者：自動・手動と聞き直し・絵の記録を二人で
   for (let i = 0; i < 5; i++) ao.storyProgress = recordStoryObservation(ao.storyProgress, 1, i ? 'independent' : 'supported');
   ri.storyProgress = recordStoryObservation(undefined, 3, 'visual');
   const errors = await prepare(page, ao, true, ri);
-  await expect(home(page).locator('.version')).toHaveText('3D v8.4');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.0');
   await expect(page.locator('[data-story-observations]')).toHaveCount(0);
   const settings = await parent(page);
   const card = settings.locator('[data-story-observations]');
@@ -380,7 +380,7 @@ test('v8.3 盤の実録音：救援駅でも案内を重ねずに全編聞いて
   const ao = empty('ao'), ri = empty('riku');
   ao.sound = ao.voice = true;
   ao.progressSettings = { preset: 'auto', perTheme: { story: 4 } };
-  ao.sugoroku = seek(makeSugorokuRun(ao, () => .05), 'rescue');
+  ao.sugoroku = seek({ ...makeSugorokuRun(ao, () => .05), learningVersion: 1 }, 'rescue');
   const q = currentSugorokuQuestion(ao.sugoroku);
   if (q?.kind !== 'story' || q.mode !== 'what' || q.level !== 4) throw Error('Expected a spoken item memory');
   const { ids, trace } = await watchAudio(page, q);
@@ -390,6 +390,7 @@ test('v8.3 盤の実録音：救援駅でも案内を重ねずに全編聞いて
   await expect(questionSlot(field)).toHaveAttribute('data-question-slot', 'rescue');
   await expect(m).toHaveAttribute('data-story-phase', 'listening');
   await expect(controls(m)).toHaveCount(0);
+  await expect(page.locator('[data-answer-help]')).toHaveCount(0);
   await answerPhase(m, q, 'heard');
   expect(await trace()).toEqual({ started: ids, ended: ids, canceled: [], exposedAfter: [ids], leaks: [] });
   const before = await run(page);
@@ -398,6 +399,7 @@ test('v8.3 盤の実録音：救援駅でも案内を重ねずに全編聞いて
   await solve(m, q);
   await expect.poll(async () => (await run(page)).board.solved).toBe(before.board.solved + 1);
   expect((await stored(page))?.storyProgress).toEqual({ 4: observation('independent') });
+  expect((await stored(page))?.learningEngineV1?.skills.story).toMatchObject({ independent: 1, recoveredTransfer: 0 });
   expect((await stored(page, 'riku'))?.storyProgress).toBeUndefined();
   expect(errors).toEqual([]);
 });

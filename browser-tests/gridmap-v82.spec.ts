@@ -166,7 +166,7 @@ for (const [lv, name, useful] of cases) {
     save.progressSettings = { preset: 'auto', perTheme: { gridMap: lv } };
     save.reducedFx = lv < 3;
     save.gridMapExercise = fixture(lv, useful);
-    const q = gridMapQuestionFor(save.gridMapExercise);
+    let q = gridMapQuestionFor(save.gridMapExercise);
     const errors = await prepare(page, save, browserName === 'webkit');
     const m = await openMap(page);
     await checkMap(m, q);
@@ -181,6 +181,12 @@ for (const [lv, name, useful] of cases) {
       await expect.poll(async () => (await stored(page))?.gridMapExercise?.progress?.wrong).toBe(true);
       expect((await stored(page))?.gridMapProgress).toBeUndefined();
       await expect(m).toHaveAttribute('data-gridmap-phase', 'play');
+      await expect(page.locator('[data-answer-scaffold]')).toHaveAttribute('data-revision', '1');
+      const original = q;
+      q = gridMapQuestionFor((await stored(page))!.gridMapExercise!);
+      expect(q.id).not.toBe(original.id);
+      expect(q.mode).toBe(original.mode);
+      await checkMap(m, q);
     }
     if (q.mode === 'reverse') {
       await tap(m.locator('[data-gridmap-hint]'));
@@ -213,7 +219,7 @@ test('v8.2 位置と移動：保護者の観察・自動と手動・パイロッ
   for (let i = 0; i < 5; i++) ao.gridMapProgress = recordGridMapObservation(ao.gridMapProgress, 1, i !== 0);
   ri.gridMapProgress = recordGridMapObservation(undefined, 3, false);
   const errors = await prepare(page, ao, true, ri);
-  await expect(home(page).locator('.version')).toHaveText('3D v8.4');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.0');
   await expect(card(page.locator('main'))).toHaveCount(0);
   const settings = await parent(page);
   const map = card(settings);

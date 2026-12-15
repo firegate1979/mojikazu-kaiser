@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
 import { cleanTier2Input, tier2Solved, type Tier2Input } from '../game/tier2Practice';
 import { foldCorrect, foldReflection, foldSolution, type FoldPattern, type FoldQuestion } from '../learning/fold';
@@ -146,6 +147,7 @@ export function FoldMission(props:Props){
 
 function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=true,reduced}:Props){
   const title=useId();
+  const gate=useAnswerScaffold();
   const input=useRef<Tier2Input>(cleanTier2Input(q,progress)??{id:q.id});
   const restored=useRef(tier2Solved(q,input.current)).current;
   const [phase,setPhase]=useState<Phase>(restored?'reveal':'play');
@@ -168,14 +170,16 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
   function commit(){
     if(committed.current)return;
     committed.current=true;
+    gate.finish();
     onCommit?.(...outcome());
   }
   // An exit between saving the tap and latching it resumes the same proof.
   useLayoutEffect(()=>{if(restored)commit();},[restored]);
 
   function pick(choice:number){
-    if(committed.current||input.current.choice!==undefined)return;
+    if(committed.current||!gate.canAnswer()||input.current.choice!==undefined)return;
     if(!foldCorrect(q,choice)){
+      gate.wrong();
       if(!input.current.wrong)sync({...input.current,wrong:true});
       setWrong(choice);
       sound.effect('hint');
@@ -191,6 +195,7 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
   }
   function help(){
     if(committed.current)return;
+    gate.support();
     if(!input.current.assisted)sync({...input.current,assisted:true});
     setHint(true);
     setWrong(undefined);
@@ -250,9 +255,9 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
       <Scene q={q} t={t}/>
     </div>
     <div className="fold-choices" role="group" aria-label="えらぼう">
-      {q.choices.map((p,i)=><button type="button" key={i} disabled={frozen} data-fold-choice={i}
-        data-retry={wrong===i||undefined} data-picked={frozen&&i===input.current.choice||undefined}
-        aria-label={(i+1)+'ばん。'+describe(q,p)} onClick={()=>pick(i)}>
+      {gate.order(q.choices.map((p,i)=>({p,i}))).map(({p,i},position)=><button type="button" key={i} disabled={frozen||gate.locked} data-fold-choice={i}
+        data-retry={!gate.active&&wrong===i||undefined} data-picked={frozen&&i===input.current.choice||undefined}
+        aria-label={(position+1)+'ばん。'+describe(q,p)} onClick={()=>pick(i)}>
         <Choice q={q} p={p}/>
       </button>)}
     </div>

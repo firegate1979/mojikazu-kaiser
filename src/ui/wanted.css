@@ -1,0 +1,79 @@
+/* Pilot v9. Keep the stage and pad in the original portrait/landscape grid. */
+.pilot.pilot-v90 { width:100%; min-width:0; }
+.pilot-v90 .pilot-top > div { min-width:0 }
+.pilot-v90 .assist-switch { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px }
+.assist-switch button {
+  padding:3px 0; border:1px solid #547498; color:#e0edff; font-weight:800;
+  font-size:clamp(12px,3.1vmin,16px); border-radius:13px; min-height:44px;
+  background:#142947; white-space:nowrap;
+}
+.assist-switch button[aria-pressed=true] { color:#08254b; background:#82f6e5; border-color:#b9ffea }
+.pilot.pilot-v90 .fuel i { height:6px; animation:none!important }
+.pilot.pilot-v90 .pilot-stage { --hud:68px; min-height:0; min-width:0 }
+.pilot-v90 .pilot-call .enemy-status { min-height:26px; font-size:clamp(12px,3.1vmin,17px) }
+.pilot-v90 .pilot-call .enemy-status small { font-size:inherit; white-space:nowrap }
+.pilot-v90 .enemy-bars span i { height:10px; width:100% }
+.pilot-v90 .enemy-status > b { color:#fef4d3; font-variant-numeric:tabular-nums; white-space:nowrap }
+.pilot.pilot-v90 .pilot-call :is(strong,.enemy-alert) {
+  display:block; line-height:1.5; margin:2px 0 0; padding:0; font-size:clamp(14px,4vmin,20px);
+}
+.pilot-v90 .pilot-ring {
+  --ring:#ffc759;
+  position:absolute; pointer-events:none; top:calc(var(--hud) + 8%); right:6%;
+  display:grid; place-items:center; width:clamp(54px,14vmin,100px); aspect-ratio:1;
+  border-radius:50%; border:2px solid #fff9ca; box-shadow:0 3px 18px #06153da8;
+  background:conic-gradient(var(--ring) var(--remaining),#07152fba var(--remaining));
+}
+.pilot-v90[data-v90-phase=reflect] .pilot-ring { --ring:#53faff }
+.pilot-v90[data-v90-phase=weak] .pilot-ring { --ring:#ffeb64 }
+.pilot-v90 .pilot-ring b {
+  width:78%; aspect-ratio:1; display:grid; place-items:center; background:#0f244b;
+  border-radius:50%; color:var(--ring); font-size:clamp(24px,6vmin,43px);
+}
+.pilot-v90 .wanted-memo,.pilot-v90 .wanted-choose {
+  position:absolute; left:50%; bottom:5%; transform:translateX(-50%); white-space:nowrap;
+  padding:6px 12px; border:1px solid #70d5ff; border-radius:13px;
+  font-weight:900; font-size:clamp(12px,3.4vmin,17px); background:#0f204ee8; color:#eafdff;
+}
+.pilot-v90 .wanted-memo { pointer-events:none }
+.pilot-v90 .wanted-choose { min-height:46px }
+.pilot-v90 .wanted-summary {
+  display:flex; align-items:center; justify-content:center; gap:14px; padding:12px;
+  text-align:center; background:#132746; border-radius:18px; border:1px solid #547498;
+}
+.wanted-summary b,.wanted-summary small { display:block; line-height:1.7 }
+.wanted-summary b { font-size:clamp(16px,4.2vmin,22px); color:#ffea85 }
+.wanted-summary .tap { min-height:54px; padding:10px; white-space:nowrap }
+.pilot.pilot-v90 .pilot-pad .tap { min-width:0; font-size:clamp(13px,3.8vmin,20px) }
+.pilot.pilot-v90 .pilot-pad .tap span { font-size:clamp(22px,7vmin,38px) }
+.pilot-v90[data-v90-phase=weak] .pilot-pad .charged { outline:3px solid #fff3a4; outline-offset:-2px }
+@media (orientation:landscape) {
+  .pilot-v90 .wanted-summary { grid-area:1/2/3/3; flex-direction:column; padding:5px }
+}
+@media (orientation:landscape) and (max-height:500px) {
+  .pilot.pilot-v90 .pilot-stage { --hud:53px }
+  .pilot-v90 .pilot-call .enemy-status { min-height:22px }
+  .pilot.pilot-v90 .pilot-call :is(strong,.enemy-alert) { font-size:15px }
+  .pilot-v90 .wanted-summary small { font-size:12px }
+}
+@media (max-width:355px) {
+  .pilot.pilot-v90 .pilot-pad .tap { padding-inline:3px }
+  .pilot-v90 .wanted-summary { padding:6px; gap:8px }
+}
+.pilot-v90 .enemy-bars span i { position:relative }
+.pilot-v90 .enemy-bars span i em {
+  position:absolute; inset:0 auto 0 0; border-right:2px solid #fff;
+  background:repeating-linear-gradient(120deg,#7182a1 0 4px,#a2c2f9 4px 7px);
+}
+.pilot-v90 .pilot-stage:has(.wanted-choose) .flight-zone { bottom:calc(5% + 48px) }
+.pilot-departure {
+  position:absolute; inset:var(--hud) 0 0; display:grid; align-content:center;
+  justify-items:center; gap:6px; color:#fff4bf; font-weight:900; pointer-events:none;
+  background:radial-gradient(ellipse at center,#203763ee,#071832e0);
+}
+.pilot-departure > div { width:min(68%,360px); display:flex; align-items:center; gap:10px; font-size:clamp(28px,7vmin,48px) }
+.pilot-departure i { flex:1; border-top:3px dashed #93c0ff }
+.pilot-departure b { font-size:.8em; white-space:nowrap }
+.pilot-departure small { font-size:clamp(14px,3.5vmin,19px) }
+.app:not([data-reduced]) .pilot-departure b { animation:pilot-return .9s ease-out both }
+@keyframes pilot-return { from { transform:translate(-85%,25%) scale(1.2) } to { transform:translate(15%,-12%) scale(.86) } }

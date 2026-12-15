@@ -2,8 +2,9 @@
 // the train stays on the centre line (magnet snap), lays a glowing シンカ・レーザーレール and
 // never fails on a wall. A dead end bounces gently, going back rewinds the rail, a tap on the
 // rail restarts from there, and a tap on a glowing ring drives to the next fork. Traced alone
-// with no dead end is イッパツ・ルート! (full charge); taps and idle hints are a normal clear.
+// with no dead end is イッパツ・ルート! (full charge); v9 counts tap and keys as equivalent input.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { brainLines, lines } from '../audio/lines';
@@ -34,7 +35,9 @@ export function MazeMission(props:Props) {
 }
 
 function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMazeProgress }: Props) {
+  const gate=useAnswerScaffold();
   const resumable=!!onMazeProgress;
+  const keyboard = resumable || gate.active;
   const keyboardNote=useId();
   const [initial]=useState(()=>onMazeProgress ? readMazeProgress(q,mazeProgress) : undefined);
   const C = (c: number): P => ({ x: (c % q.cols) * MAZE_UNIT + MAZE_UNIT / 2, y: Math.floor(c / q.cols) * MAZE_UNIT + MAZE_UNIT / 2 });
@@ -47,7 +50,7 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
   const [bump, setBump] = useState(0);
   const [idle, setIdle] = useState(false);
   const [bonus, setBonus] = useState(0);
-  const assisted = useRef(initial?.assisted ?? false);
+  const assisted = useRef(!!initial?.assisted || gate.assisted);
   const riding = useRef(false);
   const down = useRef<{ x: number; y: number; p: P; id: number } | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -69,9 +72,10 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
     if (stateRef.current.won) return;
     idleTimer.current = setTimeout(() => {
       // A hint: the ring on the right road glows. It still counts as a clear, just not イッパツ.
-      if (resumable && document.hidden) return;
+      if ((resumable || gate.active) && document.hidden) return;
       if (!assisted.current) {
         assisted.current = true;
+        gate.support();
         checkpoint();
       }
       setIdle(true);
@@ -85,10 +89,10 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
       if (document.hidden) clearTimeout(idleTimer.current);
       else wake();
     }
-    if (resumable) document.addEventListener('visibilitychange',visibility);
+    if (resumable || gate.active) document.addEventListener('visibilitychange',visibility);
     return () => {
       clearTimeout(idleTimer.current);
-      if (resumable) document.removeEventListener('visibilitychange',visibility);
+      if (resumable || gate.active) document.removeEventListener('visibilitychange',visibility);
       for (const t of pending) clearTimeout(t);
       pending.clear();
       sound.stopLaser();
@@ -100,7 +104,8 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
     setDrag(false);
     sound.stopLaser();
     setPos(C(q.goal));
-    const first = s.bumps === 0 && (!resumable || !assisted.current);
+    gate.finish();
+    const first = s.bumps === 0 && (!(resumable || gate.active) || !assisted.current);
     const energy = answerEnergy(q, first, 0, assisted.current ? 1 : 0);
     setBonus(energy);
     sound.effect('bigclank');
@@ -116,6 +121,7 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
     if (has('wall')) return false;
     stateRef.current = s;
     setState(s);
+    if (has('locked') || has('dead')) gate.slip();
     if (has('locked')) {
       checkpoint(s);
       if (resumable) onMiss();
@@ -129,7 +135,10 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
     if (has('star')) { sound.effect('spark'); sound.say(brainLines.mazeStar); }
     if (has('core')) { sound.effect('spark'); sound.say(brainLines.mazeCoreGot); }
     if (has('num')) { sound.effect('spark'); sound.say(s.nextNum > 3 ? brainLines.mazeAllStops : lines.mazeCleared(s.nextNum - 1)); }
-    if (has('early')) sound.say(lines.mazeFirst(s.nextNum));
+    if (has('early')) {
+      if (gate.active) { assisted.current=true; gate.support(); }
+      sound.say(lines.mazeFirst(s.nextNum));
+    }
     if (has('dead')) {
       if (resumable) onMiss();
       setBump(n => n + 1);
@@ -168,7 +177,7 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
   /** Drives along `cells` one by one (taps). */
   function ride(cells: number[]) {
     if (riding.current) return;
-    if (!resumable) assisted.current = true;
+    if (!resumable && !gate.active) assisted.current = true;
     riding.current=true;
     setBusy(true);
     let i = 0;
@@ -242,7 +251,7 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
   }
 
   function onKeys(event:KeyboardEvent<SVGSVGElement>) {
-    if (!resumable || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key) ||
+    if ((!resumable && !gate.active) || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key) ||
         event.metaKey || event.altKey || event.ctrlKey || stateRef.current.won || riding.current || down.current) return;
     event.preventDefault();
     const next=mazeArrow(q,mazeAt(stateRef.current),event.key);
@@ -275,8 +284,8 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
         </QBadge></div>
         <div className="maze-wrap">
           <svg ref={board} className="maze-board" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="めいろ"
-            tabIndex={resumable ? 0 : undefined} aria-describedby={resumable ? keyboardNote : undefined}
-            aria-keyshortcuts={resumable ? "ArrowLeft ArrowUp ArrowRight ArrowDown" : undefined} onKeyDown={resumable ? onKeys : undefined}
+            tabIndex={keyboard ? 0 : undefined} aria-describedby={keyboard ? keyboardNote : undefined}
+            aria-keyshortcuts={keyboard ? "ArrowLeft ArrowUp ArrowRight ArrowDown" : undefined} onKeyDown={keyboard ? onKeys : undefined}
             data-cols={q.cols} data-rows={q.rows} data-start={q.start} data-goal={q.goal} data-adj={JSON.stringify(q.adj)}
             data-items={JSON.stringify(q.items)} data-mission={q.mission} data-road={MAZE_ROAD}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onLostPointerCapture={onCancel}>
@@ -328,7 +337,7 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
             </g>
           </svg>
         </div>
-        {resumable && <span id={keyboardNote} hidden>やじるしキーで すすむ。ゆびで なぞるか、まるを おしても すすむよ。</span>}
+        {keyboard && <span id={keyboardNote} hidden>やじるしキーで すすむ。ゆびで なぞるか、まるを おしても すすむよ。</span>}
         <div className="mission-feedback" role="status">{solved ? `⭐ +${bonus}` : ''}</div>
       </div>
       <div className="mission-tools">

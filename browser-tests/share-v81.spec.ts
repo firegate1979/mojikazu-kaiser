@@ -234,6 +234,12 @@ for (const lvl of [1, 2, 3, 4] as const) {
           await tap(confirm(round));
           await expect(round).toHaveAttribute('data-share-phase', 'play');
           await expect.poll(async () => (await getShareTrial(page)).progress?.wrong).toBe(1);
+          await expect(page.locator('[data-answer-scaffold]')).toHaveAttribute('data-revision', '1');
+          const original = q;
+          q = await activeQuestion(page);
+          expect(q.id).not.toBe(original.id);
+          expect(q.level).toBe(lvl);
+          await pairAll(round, q);
         }
         await chooseRelation(round, q);
       }
@@ -264,16 +270,24 @@ for (const lvl of [1, 2, 3, 4] as const) {
       await page.reload({ waitUntil: 'domcontentloaded' });
       await enter(page);
       round = await practice(page);
+      const gate = page.locator('[data-answer-scaffold]');
+      await expect(gate).toHaveAttribute('data-misses', '1');
+      await expect(gate).toHaveAttribute('data-revision', '1');
+      const original = q;
       q = await activeQuestion(page);
-      expect(await getShareTrial(page)).toEqual(defeated);
-      for (const item of misplaced) await place(round, item, Math.floor(item / plan.each));
-      await expect(round.locator('[data-share-remainder]')).toHaveCount(plan.extra);
+      expect((await getShareTrial(page)).serial).toBe(defeated.serial);
+      expect(q.id).not.toBe(original.id);
+      expect(q.level).toBe(lvl);
+      const retry = distribution(q);
+      for (const [item, where] of retry.placements.entries()) await place(round, item, where);
+      await expect(round.locator('[data-share-remainder]')).toHaveCount(retry.extra);
       for (let car = 0; car < q.carriages; car++) {
-        await expect(round.locator('[data-share-cargo][data-share-assigned="' + car + '"]')).toHaveCount(plan.each);
+        await expect(round.locator('[data-share-cargo][data-share-assigned="' + car + '"]')).toHaveCount(retry.each);
       }
     }
     const pregrade = await getShareTrial(page);
-    const expectedIndependent = !pregrade.progress?.assisted && !pregrade.progress?.wrong;
+    const expectedIndependent = !pregrade.progress?.assisted && !pregrade.progress?.wrong &&
+      await page.locator('[data-answer-scaffold]').getAttribute('data-assisted') === 'false';
     const watch = await observeProof(round);
     await tap(confirm(round));
     await expect.poll(async () => Boolean((await getShareTrial(page)).answered), { timeout: 20000 }).toBe(true);
@@ -313,7 +327,7 @@ test('v8.1 親の観察：個別・唯一の提案・無順位・自動の次の
   for (let i = 0; i < 5; i++) ao.shareProgress = recordShareObservation(ao.shareProgress, 1, i !== 0);
   ri.shareProgress = recordShareObservation(ri.shareProgress, 3, false);
   const errors = await prepare(page, ao, true, ri);
-  await expect(home(page).locator('.version')).toHaveText('3D v8.4');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.0');
   await expect(page.locator('[data-share-observations]')).toHaveCount(0);
   await expect(page.locator('[data-share-home-tip]')).toHaveCount(0);
   const settings = await parent(page);

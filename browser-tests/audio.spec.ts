@@ -144,7 +144,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v8.4');
+  await expect(q('.version')).toHaveText('3D v9.0');
   await check('.patrol,.menu-grid .tap,.stage-picker button');
   await press(q('.stage-picker button').nth(layoutIndex + 1));
   await expect(q('.home-3d')).toHaveAttribute('data-arena',stageIds[layoutIndex]);
@@ -189,7 +189,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   }
   const goal = Number(await q('.question-bar strong').textContent());
   for (let i=goal;i<10;i++) await press(q('.charge-core').nth(i));
-  await click('.charge-launch.ready');
+  await click('.charge-launch');
   await expect(q('.mission-load.is-solved')).toBeVisible();
   await click('.back');
   await click('.map-link');
@@ -224,16 +224,18 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await music('pilot');
   await expect(q('.pilot-3d')).toHaveAttribute('data-arena', stageIds[layoutIndex]);
   await check('.pilot-pad .tap,.pilot-top .tap');
-  for (let i = 0; i < 6; i++) await click('.pilot-pad .red');
-  await expect(q('.pilot')).toHaveAttribute('data-combo', '6', { timeout: 15000 });
-  await expect(q('.enemy-alert')).toBeVisible({ timeout: 21000 });
+  await click('.pilot-pad .red');
+  await expect(q('.pilot')).toHaveAttribute('data-combo','1');
+  await click('[data-assist=together]');
+  await expect(q('.enemy-alert')).toBeVisible({timeout:12000});
   await click('.defend .blue');
-  await expect(q('.pilot')).toHaveAttribute('data-counters', '1', { timeout: 8000 });
-  // v6.3: the rainbow beam lights up by 20 s and finishes the only kaiju (30 s auto finish otherwise).
-  await expect(q('.pilot')).toHaveAttribute('data-ready', 'true', { timeout: 22000 });
-  await click('.pilot-pad .gold');
-  await expect(q('.pilot')).toHaveAttribute('data-cue', 'purify', { timeout: 15000 });
+  await expect(q('.pilot')).toHaveAttribute('data-counters','1');
+  await expect(q('.pilot')).toHaveAttribute('data-ready','true');
+  await click('[data-action-v9=weak]');
+  await expect(q('.pilot')).toHaveAttribute('data-armor','false');
   await music('pilot');
+  // A child returning early keeps the already-earned capsule.
+  await click('.pilot-top .tap');
   await music('capsule');
   await expect(q('.capsule-screen')).toHaveAttribute('data-phase',/^(ready|unopened)$/);
   await check('.capsule-knock');

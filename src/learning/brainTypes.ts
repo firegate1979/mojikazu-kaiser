@@ -1,6 +1,7 @@
 // Shared shapes of question data, kept apart so curriculum.ts and the
 // ひらめき generators can import each other's types without a runtime cycle.
-export type Base = { prompt: string; voice: string };
+/** Older numbers and kana have no level field. Only a v9 redraw marks its pool. */
+export type Base = { prompt: string; voice: string; adaptiveLevel?: Lv4 };
 export type Lv = 1 | 2 | 3;
 export type LevelMap = Record<string, number>;
 
@@ -16,6 +17,8 @@ export type Badge = { icon: string; text: string; n?: number; tail?: string; bar
 export type Lv4 = 1 | 2 | 3 | 4;
 /** What a ひらめき generator may read from the child's profile (known letters, per-figure progress). */
 export type BrainContext = {
+  /** Only when replaying a saved board with the pre-v9 generator policy. */
+  legacy?: boolean;
   known?: readonly string[];
   dotsProgress?: Readonly<Record<string, DotsRecord>>;
   tangramProgress?: Readonly<Record<string, TangramRecord>>;

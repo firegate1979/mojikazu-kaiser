@@ -32,6 +32,7 @@ const maxStrokes = Math.max(...Object.values(strokes).map(paths => paths.length)
 
 // Literal sentences written directly at call sites (also cross-checked by a source scan test).
 export const fixedLines = [
+  'こうてつアームだ！', 'わっかを みてね！', 'いま！ まもる！', 'ほしを タッチ！', 'よろいが はずれた！', 'つぎは ここから！', 'パトロール おつかれさま！', 'やったね！', 'ゆっくり いこう！', 'いっしょに やろう！', 'そうじゅう スタート！',
   'おうちのひとが ながおし！', 'パーツを そうび したぞ！', 'おと オン！', 'あした パトロールで そうじゅう しよう！',
   'もじレーザー！ すきな あそびを えらぼう！', 'ボスに とどめだ！ ひっさつ こうせん！', 'そうじゅう スタート！ そらを タップで ジャンプ！',
   'ロケットで しゅつどう！', 'えきを タップ！', 'パーツを えらぼう！', 'なかまを タップ！', 'もじを えらぼう！',

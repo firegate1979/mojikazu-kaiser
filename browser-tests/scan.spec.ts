@@ -66,7 +66,7 @@ async function boot(page: Page, info: { outputPath: (name: string) => string }, 
 async function setBrain(page: Page, brain: Record<string, number>) {
   await page.evaluate(({ key, brain }) => {
     const save = JSON.parse(localStorage.getItem(key)!);
-    localStorage.setItem(key, JSON.stringify({ ...save, brain, todayRuns: 0, stamps: 0 }));
+    localStorage.setItem(key, JSON.stringify({ ...save, brain, learningEngineV1: undefined, todayRuns: 0, stamps: 0 }));
   }, { key: saveKey, brain });
 }
 async function openGame(page: Page, label: string) {
@@ -131,19 +131,17 @@ test('v6.5 ひらめき lab and 📡 スキャン: every くらべる, なんば
         if (task0 === 'top') await expect(q.locator('.q-badge')).toContainText('うえから');
         await expect(q.locator('.scan-radar, .radar-sweep')).toHaveCount(0);
         if (!shots.has(key)) { shots.add(key); await shot(key.replace(/:/g, '-')); }
-        // First miss: the moving hint (and its voice), still fitting the screen.
+        // Model a different example, never mark a correct or discarded answer.
+        const gate=page.locator('[data-answer-scaffold]');
         await press(q.locator('.choice:not(:has([data-correct]))').first());
-        await expect(q).toHaveAttribute('data-hint', '1');
-        await expect(page.locator('.battle-enemy .enemy-call')).toBeVisible();
-        const task = key.split(':')[2];
-        if (kind === 'odd') await expect(q.locator('.choice.family-hop')).toHaveCount(3);
-        if (task === 'heavy') await expect(q.locator('.seesaw-down')).toBeVisible();
-        if (kind === 'compare' && key.startsWith('compare:3')) await expect(q.locator('.scan-choices[data-aligned]')).toBeVisible();
-        if (task === 'front' || task === 'top') await expect(q.locator('.count-badge').first()).toBeVisible();
-        if (task === 'right') await expect(q.locator('.kaiser-hand')).toBeVisible();
-        await page.waitForTimeout(700);
-        await verifyLayout(page, kind);
+        await expect(gate).toHaveAttribute('data-phase','hint');
+        await expect(gate.locator('[data-answer-hint]')).toBeInViewport({ratio:.95});
+        await expect(q.locator('.choice.family-hop,.choice.glow,.choice.tried,.count-badge,.kaiser-hand')).toHaveCount(0);
         await shot(key.replace(/:/g, '-') + '-hint');
+        await expect(gate).toHaveAttribute('data-revision','1');
+        await expect(gate).toHaveAttribute('data-phase','ready');
+        const task=await q.getAttribute('data-task');
+        await verifyLayout(page, kind);
         await press(q.locator('.choice:has([data-correct])'));
         await expect(q.locator('.lock-on')).toBeVisible();
         await expect(q.getByRole('status')).toHaveText('⭐ +1');
@@ -216,46 +214,49 @@ test('v6.5 ⚡ メモリー: flash, voice and order memory with input guard, slo
           if (tappedWhileShowing) await expect(q.locator('.memory-panel.got')).toHaveCount(0);
         }
         if (key === '2:heard' && fresh) {
-          // v6.6: after the voice the heard colours show as chips for a moment, then hide.
-          await expect(q.locator('.memory-chips .memory-chip').first()).toBeVisible({ timeout: 8000 });
-          await verifyLayout(page, 'memory');
-          await shot('memory-2-heard-chips');
+          // On real audio success the heard colors aren't also shown. A
+          // non-audible source instead marks a visual-only practice.
+          await expect(q).toHaveAttribute('data-phase','input',{timeout:18000});
+          await shot('memory-2-heard-input');
         }
-        await expect(q).toHaveAttribute('data-phase', 'input', { timeout: 10000 });
+        await expect(q).toHaveAttribute('data-phase', 'input', { timeout: 15000 });
+        await expect(page.locator('[data-answer-scaffold]')).toHaveAttribute('data-phase','ready');
         await expect(q.locator('.memory-chips')).toHaveCount(0);
         await verifyLayout(page, 'memory');
         if (fresh) await shot(`memory-${key.replace(':', '-')}`);
         if (fresh) {
-          // One right panel, then a wrong one: nothing found is lost, the same panels flash again (slower).
+          // A miss triggers a separate visual model, followed by fresh memory
+          // material. The child sees the new flash before input re-opens.
           const first = (await order())[0];
           await press(q.locator(`.memory-panel:has([data-order="${first}"])`));
           await expect(q.locator('.memory-panel.got')).toHaveCount(1);
-          await press(q.locator('.memory-panel:not(:has([data-correct]))').first());
-          await expect(q).toHaveAttribute('data-hint', '1');
-          await expect(page.locator('.battle-enemy .enemy-call')).toBeVisible();
-          await expect(q).toHaveAttribute('data-phase', 'show');
-          await expect(q.locator('.memory-panel.got')).toHaveCount(1);
-          await expect(q).toHaveAttribute('data-phase', 'input', { timeout: 12000 });
-          // A second miss: what is left glows.
-          await press(q.locator('.memory-panel:not(:has([data-correct]))').first());
-          await expect(q).toHaveAttribute('data-hint', '2');
-          await expect(q).toHaveAttribute('data-phase', 'input', { timeout: 12000 });
-          await expect(q.locator('.memory-panel.glow').first()).toBeVisible();
+          const gate=page.locator('[data-answer-scaffold]');
+          for(let n=1;n<=2;n++){
+            await press(q.locator('.memory-panel:not(:has([data-correct]))').first());
+            await expect(gate).toHaveAttribute('data-phase','hint');
+            await expect(gate).toHaveAttribute('data-misses',String(n));
+            await expect(q.locator('.memory-panel.glow,.memory-panel.bad')).toHaveCount(0);
+            await expect(gate).toHaveAttribute('data-revision',String(n));
+            await expect(gate).toHaveAttribute('data-phase','ready');
+            await expect(q).toHaveAttribute('data-phase','input',{timeout:15000});
+            await expect(q.locator('.memory-panel.glow')).toHaveCount(0);
+          }
           await verifyLayout(page, 'memory');
           if (fresh) await shot(`memory-${key.replace(':', '-')}-hint`);
           await tapInOrder();
           await expect(q.getByRole('status')).toHaveText('⭐ +1');
         } else if (!replayed) {
-          // 🔊 shows it again: still solved first try, but no longer a one-look full charge.
+          // 🔊 replay is supported, not an independent or one-look solve.
           replayed = true;
           await press(q.locator('.replay'));
           await expect(q).toHaveAttribute('data-phase', 'show');
           await expect(q).toHaveAttribute('data-phase', 'input', { timeout: 10000 });
           await tapInOrder();
-          await expect(q.getByRole('status')).toHaveText('⭐ +2');
+          await expect(q.getByRole('status')).toHaveText('⭐ +1');
         } else {
           await tapInOrder();
-          await expect(q.getByRole('status')).toHaveText('⭐ +4');
+          const visual=await page.locator('[data-answer-scaffold]').getAttribute('data-practice-only');
+          await expect(q.getByRole('status')).toHaveText(visual==='true'?'⭐ +1':'⭐ +4');
         }
         await expect(page.getByLabel(`バリア のこり ${left}まい`)).toBeVisible();
       }
@@ -265,7 +266,7 @@ test('v6.5 ⚡ メモリー: flash, voice and order memory with input guard, slo
   console.log(info.project.name, [...seen].sort().join(' '));
   expect(needed.filter((key) => !seen.has(key))).toEqual([]);
   await recorded('メモリー！ よく みててね！');
-  for (const line of [brainLines.tapLit, brainLines.tapOrder, brainLines.again, brainLines.sayAgain, brainLines.memoryWin]) await recorded(line);
+  for (const line of [brainLines.tapLit, brainLines.tapOrder, brainLines.memoryWin]) await recorded(line);
   await checkVoice();
   expect(errors).toEqual([]);
 });

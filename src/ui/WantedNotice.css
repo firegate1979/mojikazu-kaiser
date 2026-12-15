@@ -1,0 +1,27 @@
+/* The hangar's old two-row template cannot contain the new notice safely.
+ * Allocate a real row or a left-side cell; never float this over part tabs. */
+.app .hangar.stack[data-screen="hangar"] {
+  grid-template-areas: "robo" "wanted" "parts";
+  grid-template-columns: minmax(0,1fr);
+  grid-template-rows: minmax(92px,1fr) auto minmax(120px,1.15fr);
+}
+.hangar > .hangar-preview { grid-area:robo; min-height:0; }
+.hangar > .hangar-controls { grid-area:parts; min-height:0; overflow:hidden; }
+.hangar > .wanted-notice {
+  grid-area:wanted; display:grid; grid-template-columns:minmax(0,1fr) auto;
+  gap:0 .65rem; align-items:center; padding:6px 9px;
+}
+.wanted-notice h2,.wanted-notice p { margin:0; line-height:1.15; }
+.wanted-notice h2 { grid-column:1; font-size:clamp(13px,4.05vw,18px); }
+.wanted-notice p { grid-column:1; font-size:clamp(11px,3.5vw,14px); }
+.wanted-notice .tap { grid-area:1/2/3/3; min-height:44px; font-size:clamp(12px,3.5vw,16px); padding:4px 7px; }
+@media (orientation:landscape) {
+  .app .hangar.stack[data-screen="hangar"] {
+    grid-template-areas: "robo parts" "wanted parts";
+    grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);
+    grid-template-rows:minmax(0,1fr) auto;
+  }
+  .wanted-notice h2 {font-size:15px}
+  .wanted-notice p {font-size:12px}
+  .wanted-notice .tap {font-size:13px}
+}

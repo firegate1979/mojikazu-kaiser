@@ -108,9 +108,10 @@ describe('保護者が選んだ難易度が、実際の問題にだけ反映さ�
       expect(shape.options).toContain(shape.value);
       const pattern=createForcedBrain('pattern',4,rng(seed),new Set(),{});
       if(pattern.kind!=='pattern') throw new Error('wrong pattern question');
-      expect(pattern.sequence.indexOf(null)).toBe(pattern.unit);
+      const hole=pattern.sequence.indexOf(null);
+      expect(hole).toBeGreaterThanOrEqual(pattern.unit);
       expect(pattern.sequence.at(-1)).not.toBeNull();
-      expect(pattern.value).toBe(pattern.sequence[0]);
+      expect(pattern.value).toBe(pattern.sequence[hole%pattern.unit]);
       expect(new Set(pattern.options).size).toBe(3);
       expect(pattern.options.filter(value=>value===pattern.value)).toHaveLength(1);
     }

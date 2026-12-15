@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
 import { moraFirst, moraLast, moraParts, moraPictures, moraSoundVoice, moraWordVoice,
   type MoraQuestion, type MoraWord } from '../learning/mora';
@@ -62,6 +63,7 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
   // The run ID and the outer key own the question; live save updates must not
   // restart narration or reroll the options for a partially completed chain.
   const q=useRef(question).current;
+  const gate=useAnswerScaffold();
   const [step,setStep]=useState<0|1>(q.level===4 ? initialStep : 0);
   const [feedback,setFeedback]=useState('');
   const [checked,setChecked]=useState<string>();
@@ -81,9 +83,17 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
   const supported=hinted || !playable;
   const head=q.task==='first' ? undefined : q.task==='last' ? q.word : q.route[step];
   const wanted=q.task==='first' ? q.sound : moraLast(head!);
-  const choices:readonly string[]=q.task==='chain' ? q.choices[step]! : q.choices;
+  const choicesRaw:readonly string[]=q.task==='chain' ? q.choices[step]! : q.choices;
+  // Narration and pictures must keep the same order. A progress save
+  // shouldn't restart the audio; a genuinely new variant should.
+  const choices=useMemo(()=>gate.order(choicesRaw),[gate.order,choicesRaw]);
   const expected=q.task==='chain' ? q.route[step+1] : q.answer;
-  const canAnswer=!playable || heard===step;
+  const canAnswer=!playable || (heard===step && !reading);
+  const activeStep=useRef(step);
+  useLayoutEffect(()=>{
+    gate.busy(!canAnswer);
+    return ()=>gate.busy(false);
+  },[canAnswer,gate.busy]);
 
   const stopReading=useCallback(()=>{
     ++audioToken.current;
@@ -143,6 +153,7 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
   },[previouslyAssisted]);
   useLayoutEffect(()=>{
     if (!playable) {
+      gate.practice();
       setUnavailable(true); // revealing visual support is irreversible for this attempt
       setReading('');
       if (!practiced.current) {
@@ -150,7 +161,7 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
         if (!practiceOnly) onPracticeStart?.();
       }
     }
-  },[playable,practiceOnly,onPracticeStart]);
+  },[playable,practiceOnly,onPracticeStart,gate.practice]);
   useEffect(()=>{
     if (playable) void listen();
     return stopReading;
@@ -166,21 +177,23 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
   function clear() {
     if (finished.current) return;
     finished.current=true;
+    gate.finish();
     setDone(true);
     const scored=playable && canAnswer, first=!assisted.current;
     if (scored) sound.effect('connect');
     // Save the decision before another screen, tab closure or reload can
     // end this view. The parent owns result and board animations.
-    if (scored) onSolve(first,first ? 2 : 1);
+    if (scored) onSolve(first,first && !gate.assisted ? 2 : 1);
     else onPracticeComplete();
   }
 
   function choose(choice:string) {
-    if (finished.current || !canAnswer) return;
+    if (finished.current || activeStep.current!==step || !canAnswer || ownsVoice.current || !gate.canAnswer()) return;
     stopReading();
     setReading('');
     if (choice!==expected) {
-      if (checked===choice) return;
+      if (!gate.active && checked===choice) return;
+      gate.wrong();
       assist();
       if (playable) onMiss();
       setChecked(choice);
@@ -191,6 +204,7 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
     setChecked(undefined);
     setHinted(false);
     if(q.level===4 && step===0) {
+      activeStep.current=1;
       onStep?.(1);
       setStep(1);
       if (playable) sound.effect('connect');
@@ -221,19 +235,19 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
         <Tap className="mora-replay" label="おだいを きく" onClick={()=>void listen(true)} disabled={done || !!reading}>🔊 きく</Tap>
         {retryOffered
           ? <Tap className="mora-hint" onClick={()=>setUnavailable(true)}>👀 えで れんしゅう</Tap>
-          : <Tap className="mora-hint" label="つなぐ おとの ヒント" onClick={()=>{assist(); setHinted(true);}} disabled={done}>💡 ヒント</Tap>}
+          : <Tap className="mora-hint" label="つなぐ おとの ヒント" onClick={()=>{gate.support(); assist(); setHinted(true);}} disabled={done}>💡 ヒント</Tap>}
       </div>}
     </div>
     <div className={'mora-options'+(q.task==='last' ? ' mora-sounds' : '')} data-options={choices.length} role="group"
       aria-label={q.task==='last' ? 'えらぶ おと' : 'えらぶ え'}>
       {choices.map((choice,index)=>{
-        const isWord=isPictureWord(choice), guiding=!playable && choice===expected;
+        const isWord=isPictureWord(choice), guiding=!gate.active && !playable && choice===expected;
         return <Tap className="mora-pick" key={choice} label={isWord
           ? supported ? `${choice}を えらぶ` : `え ${index+1} を えらぶ`
           : `「${choice}」を えらぶ`}
           data-option={choice} data-reading={reading===choice || undefined}
-          data-tried={checked===choice || undefined} data-guide={guiding || undefined}
-          disabled={done || !canAnswer} onClick={()=>choose(choice)}>
+          data-tried={!gate.active && checked===choice || undefined} data-guide={guiding || undefined}
+          disabled={done || !canAnswer || gate.locked} onClick={()=>choose(choice)}>
           <span className={isWord ? 'mora-picture' : 'mora-sound'} aria-hidden="true">{isWord ? moraPictures[choice] : choice}</span>
           {supported && isWord && <Parts word={choice} mark="head"/>}
           {guiding && <span className="mora-match" aria-hidden="true">✦</span>}

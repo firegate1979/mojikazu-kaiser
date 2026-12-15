@@ -10,11 +10,13 @@ export function resolve(d: Defence, kind: Attack | 'special', late = 0): Outcome
 export const warningTime = (card: number, misses: number) => (misses >= 2 ? 3 : kaijuFor(card).special.charge);
 export const flightTime = (card: number) => (card === 13 || kaijuFor(card).special.form === 'orb' ? 0.85 : 0.22);
 export const stunDuration = 3.0;
-// One battle is one kaiju: 30 s (35 s for a boss), ending with the finishing beam.
+// Shared combat constants and scene vocabulary. Pilot v9 runs on wanted.ts.
+export const ORDINARY_HP = 36;
+export const WANTED_HP = 74;
 export const isBossCard = (card: number) => !!kaijuFor(card).form;
 export const battleLength = (boss: boolean) => (boss ? 35 : 30);
 export const tempo = (boss: boolean) => ({
-  hp: boss ? 52 : 40,
+  hp: boss ? WANTED_HP : ORDINARY_HP,
   spawn: 0.4,
   roar: boss ? 1.4 : 1.0,
   firstNormal: 3,
@@ -23,7 +25,6 @@ export const tempo = (boss: boolean) => ({
   specialEvery: boss ? 10 : 11,
   specials: boss ? 3 : 2,
   reflect: boss ? 0.25 : 0.3,
-  unlock: boss ? 24 : 20,
   lastChance: boss ? 32 : 27,
   exit: boss ? 4.8 : 4.2,
 });
@@ -67,10 +68,8 @@ export type Enemy = {
   special: boolean;
   prone: boolean;
   boss: boolean;
-  /** Battle clock (seconds) at which the battle ends with an automatic finisher. */
+  /** Active seconds before the foe escapes, without a victory or hit. */
   limit: number;
-  /** Battle clock at which the finishing beam unlocks regardless of HP. */
-  unlockAt: number;
 };
 export function spawn(card: number, now = 0, previous?: Enemy): Enemy {
   const boss = isBossCard(card);
@@ -99,7 +98,6 @@ export function spawn(card: number, now = 0, previous?: Enemy): Enemy {
     prone: false,
     boss,
     limit: previous?.limit ?? now + battleLength(boss),
-    unlockAt: previous?.unlockAt ?? now + t.unlock,
   };
 }
 export const age = (e: Enemy) => e.now - e.start;
@@ -111,8 +109,8 @@ export const gauge = (e: Enemy) => {
   return warning(e) ? 1 : e.specials >= t.specials ? 0
     : Math.min(1, Math.max(0, 1 - (e.nextSpecial - e.now) / (e.specials ? t.specialEvery : t.firstSpecial)));
 };
-/** The rainbow beam can finish the kaiju: HP at 25% or less, or late in the battle. */
-export const beamReady = (e: Enemy) => e.hp <= e.max * 0.25 || e.now >= e.unlockAt;
+/** The rainbow beam can finish the kaiju: HP at 25% or less. Time is never a finisher. */
+export const beamReady = (e: Enemy) => e.hp <= e.max * 0.25;
 export const lastChance = (e: Enemy) => e.now >= e.limit - (battleLength(e.boss) - tempo(e.boss).lastChance);
 /** Seconds of the knockout scene before the battle concludes (bosses linger a little). */
 export const exitTime = (e: Enemy) => tempo(e.boss).exit;
@@ -143,7 +141,7 @@ function enter(e: Enemy, act: Act): Enemy {
   return { ...e, act, start: e.now };
 }
 export function strike(e: Enemy, hit: Hit, index = 0, power = 1): Enemy {
-  if (e.act === 'victory' || e.act === 'down') return e;
+  if (e.now >= e.limit || e.act === 'victory' || e.act === 'down') return e;
   const prone = e.act === 'stun' || (e.act === 'knock' && age(e) > 0.6);
   // Finishing lock: melee, train and counters stop at 1 HP. Only the rainbow beam
   // (once ready) or a reflected special may land the final blow.
@@ -168,17 +166,12 @@ function outcome(e: Enemy, at: number): Enemy {
   const result = resolve(e, e.special ? 'special' : e.attack);
   return { ...enter(e, result), start: at, misses: e.special && result !== 'push' ? 0 : e.misses };
 }
-/** Time is up (or the player asked): Kaiser's automatic rainbow beam always wins. */
-export function autoFinish(e: Enemy): Enemy {
-  if (e.act === 'down' || e.act === 'victory') return e;
-  return strike({ ...e, special: false, guard: false, airborne: false, unlockAt: Math.min(e.unlockAt, e.now) }, 'beam');
-}
-export const conclude = (e: Enemy): Enemy => (e.act === 'victory' ? e : enter({ ...e, special: false }, 'victory'));
+export const conclude = (e: Enemy): Enemy => (e.act === 'down' && e.hp === 0 ? enter({ ...e, special: false }, 'victory') : e);
 // All times in seconds since entering Pilot.
 export function advance(prev: Enemy, now: number, d: Defence, busy = false, practice = false): Enemy {
   const e = { ...prev, now };
   // Defeat stops the battle clock: the knockout scene never races the time limit.
-  if (now >= e.limit && e.act !== 'down' && e.act !== 'victory') return autoFinish(e);
+  if (now >= e.limit && e.act !== 'down' && e.act !== 'victory') return { ...e, now:e.limit, act:'idle', special:false, guard:false, airborne:false };
   const t = age(e);
   const idle = () => enter({ ...e, special: false, guard: false, airborne: false }, 'idle');
   if (e.act === 'push' && e.special && resolve(d, 'special', t) === 'block')

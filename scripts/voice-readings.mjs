@@ -491,6 +491,21 @@ const patterns = [
   [/^(.+)！$/, (m, n) => `${name(n)}！`],
 ];
 
+// v9.0 Wanted Patrol: UI phrases map to deterministic Japanese readings.
+Object.assign(exact, {
+  'こうてつアームだ！': '鋼鉄アームだ！',
+  'わっかを みてね！': '輪っかを見てね！',
+  'いま！ まもる！': '今！ 守る！',
+  'ほしを タッチ！': '星をタッチ！',
+  'よろいが はずれた！': '鎧が外れた！',
+  'つぎは ここから！': '次はここから！',
+  'パトロール おつかれさま！': 'パトロール、お疲れさま！',
+  'やったね！': 'やったね！',
+  'ゆっくり いこう！': 'ゆっくり行こう！',
+  'いっしょに やろう！': '一緒にやろう！',
+  'そうじゅう スタート！': '操縦、スタート！',
+});
+
 export function reading(sentence) {
   if (exact[sentence] !== undefined)
     return { ...(heroLines.has(sentence) ? hero : navigator), text: exact[sentence] };

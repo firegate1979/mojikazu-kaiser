@@ -131,20 +131,22 @@ export function misleadingEnds(sizes: number[], offsets: number[], axis: 'long' 
 // ---------- なんばんめ ----------
 export const cargoIcons = ['🍎', '⭐', '🛸', '💎', '🍙', '🎁', '🐟', '🌷'];
 export const orderFroms: Record<Lv, OrderFrom[]> = { 1: ['front', 'top', 'next'], 2: ['front', 'top', 'next'], 3: ['right', 'front', 'top'] };
-export function createOrder(level: Lv, rng: () => number, avoid: ReadonlySet<string> = new Set()): OrderQuestion {
+export function createOrder(level: Lv, rng: () => number, avoid: ReadonlySet<string> = new Set(), legacy=false): OrderQuestion {
   // Lv3 is mostly the new みぎ (left/right is only expected around age 6), sometimes a long count.
   const from: OrderFrom = level === 3 ? (rng() < 0.6 ? 'right' : fresh(['front', 'top'], avoid, rng)) : fresh(orderFroms[level], avoid, rng);
   const base = { kind: 'order' as const, level, from, prompt: '📡', facing: 'right' as 'right' | 'left' };
-  const badges: Record<'next' | 'right', Badge> = { next: { icon: '🤖', text: 'となり' }, right: { icon: '✊', text: 'カイザーの みぎ' } };
+  const badges: Record<'next' | 'right', Badge> = { next: { icon: '🤖', text: 'となり' }, right: { icon: legacy ? '✊' : '🤖', text: legacy ? 'カイザーの みぎ' : 'みぎどなり' } };
   if (from === 'next' || from === 'right') {
     const cargo = shuffle(cargoIcons, rng).slice(0, 3);
-    // となり: Kaiser at one end, so exactly one car touches him. みぎ: one car on his right, two on his left.
-    const kaiser = from === 'right' ? 2 : rng() < 0.5 ? 0 : 3;
+    // 「となり」 keeps one possible neighbor. 「みぎどなり」 may be
+    // anywhere except the left edge. Join two recorded phrases so even a
+    // non-reader can tell that only the adjacent car on the right counts.
+    const kaiser = from === 'right' ? (legacy ? 2 : Math.floor(rng()*3)) : rng() < 0.5 ? 0 : 3;
     const items = [...cargo];
     items.splice(kaiser, 0, 'kaiser');
     const value = String(kaiser === 0 || from === 'right' ? kaiser + 1 : kaiser - 1);
     return { ...base, badge: badges[from], items, nth: 1, count: [kaiser, Number(value)], options: items.flatMap((item, i) => item === 'kaiser' ? [] : [String(i)]), value,
-      voice: from === 'right' ? brainLines.rightOf : brainLines.nextTo, hint: from === 'right' ? brainLines.redHand : brainLines.beside,
+      voice: from === 'right' ? (legacy ? brainLines.rightOf : `${brainLines.nextTo} ${brainLines.rightOf}`) : brainLines.nextTo, hint: from === 'right' ? brainLines.redHand : brainLines.beside,
       win: brainLines.scanWin };
   }
   const size = level === 1 ? 3 : 4;

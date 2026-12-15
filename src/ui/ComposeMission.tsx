@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
 import { composeCopy, isComposeAnswer, sameComposePair, type ComposePair, type ComposeQuestion } from '../learning/compose';
 import { HapticButton } from './HapticButton';
@@ -65,6 +66,7 @@ export function ComposeMission(props: Props) {
 
 function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, assisted, onFirstAssist }: Props) {
   const title = useId();
+  const gate = useAnswerScaffold();
   const [hinted, setHinted] = useState(false);
   const [incorrect, setIncorrect] = useState<readonly number[]>([]);
   const [selected, setSelected] = useState(-1);
@@ -95,6 +97,7 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
   }
   function showHint() {
     if (win.current) return;
+    gate.support();
     noteAssistance();
     setHinted(true);
     setFeedback(composeCopy.hint[q.level]);
@@ -108,9 +111,10 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
     latestOnSolve.current(win.current.first, win.current.charge);
   }
   function choose(i: number) {
-    if (win.current || attempted.current.has(i)) return;
+    if (win.current || !gate.canAnswer() || (!gate.active && attempted.current.has(i))) return;
     const choice = q.choices[i];
     if (!isComposeAnswer(q, choice)) {
+      gate.wrong();
       attempted.current.add(i);
       setIncorrect([...attempted.current]);
       noteAssistance();
@@ -123,7 +127,8 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
       return;
     }
     const first = !assisted && !assistanceRecorded.current;
-    win.current = { first, charge: first ? 2 : 1 };
+    gate.finish();
+    win.current = { first, charge: first && !gate.assisted ? 2 : 1 };
     setSelected(i);
     const preferStill = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (q.level === 3) {
@@ -158,7 +163,7 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
       {totalShown && <div className="compose-total">
         {original ? 'まえの わけかた' : 'コアは'} <b>{q.total}</b> {original ? 'こ' : 'こ あるよ'}
       </div>}
-      <div className="compose-scene-groups" data-compose-hint={hinted || undefined}>
+      <div className="compose-scene-groups" data-compose-hint={hinted || (!disclosed && gate.guide === 2) || undefined}>
         {([0, 1] as const).map(side => q.level === 3 && q.hidden === side
           ? <Garage key={side} side={side} count={q.parts[side]} open={disclosed}/>
           : <PipGroup key={side} side={side} count={q.parts[side]} train={train}
@@ -167,7 +172,7 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
       {q.level === 3 && disclosed
         ? <p className="compose-result" role="status">{q.parts[0]} + {q.parts[1]} = {q.total}</p>
         : q.level === 3 && hinted
-          ? <div className="compose-spaces" role="img" aria-label={'コアの あきは ' + q.parts[q.hidden] + ' こ'}>
+          ? <div className="compose-spaces" role="img" aria-label={'ぜんぶで ' + q.total + ' こ。あいている ところを かぞえよう'}>
             {Array.from({ length: q.total }, (_, i) =>
               <i key={i} data-space={i < q.parts[q.hidden === 0 ? 1 : 0] ? 'filled' : 'empty'}/>)}
           </div> : null}
@@ -180,14 +185,14 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
           }}>つぎへ <span aria-hidden="true">▶</span></HapticButton>
         </div>
         : <div className="compose-options" role="group" aria-label={original ? 'わけかたを えらぶ' : 'こたえを えらぶ'}>
-          {q.choices.map((choice, i) => {
+          {gate.order(q.choices.map((choice,i) => ({choice,i}))).map(({choice,i}) => {
             const numeric = typeof choice === 'number';
-            const label = numeric ? String(choice) : choice[0] + ' と ' + choice[1] + (hinted ? 'で ' + (choice[0] + choice[1]) : '');
+            const label = numeric ? String(choice) : choice[0] + ' と ' + choice[1] + (!gate.active && hinted ? 'で ' + (choice[0] + choice[1]) : '');
             return <div key={i} data-compose-option={i} data-compose-value={numeric ? choice : choice.join('+')}
-              data-compose-wrong={incorrect.includes(i) || undefined} data-compose-selected={selected === i || undefined}>
+              data-compose-wrong={!gate.active && incorrect.includes(i) || undefined} data-compose-selected={selected === i || undefined}>
               <HapticButton className="compose-option" label={label}
-                disabled={disclosed || incorrect.includes(i)} onClick={() => choose(i)}>
-                {numeric ? <b>{choice}</b> : <PairOption pair={choice} showTotal={hinted}/>}
+                disabled={gate.locked || disclosed || (!gate.active && incorrect.includes(i))} onClick={() => choose(i)}>
+                {numeric ? <b>{choice}</b> : <PairOption pair={choice} showTotal={!gate.active && hinted}/>}
               </HapticButton>
             </div>;
           })}

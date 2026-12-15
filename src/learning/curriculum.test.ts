@@ -173,9 +173,10 @@ describe('📡 なんばんめ', () => {
           expect(touching).toEqual([q.value]);
           expect(q.voice).toBe('カイザーの となりは どれ？');
         } else {
-          // Exactly one car on Kaiser's right (the red-hand side).
-          expect(q.options.filter(o => Number(o) > kaiser)).toEqual([q.value]);
-          expect(q.voice).toBe('カイザーの みぎに いるのは どれ？');
+          // One immediately adjacent car to the right, even with several farther away.
+          expect(touching.filter(o => Number(o) > kaiser)).toEqual([q.value]);
+          expect(q.badge.text).toBe('みぎどなり');
+          expect(q.voice).toBe('カイザーの となりは どれ？ カイザーの みぎに いるのは どれ？');
           expect(q.hint).toBe('おしい！ あかい てが ある ほうが みぎだよ！');
         }
       }

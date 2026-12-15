@@ -49,7 +49,7 @@ export async function prepare(page: Page, save: Save, cpu: boolean, riku?: Save)
       return name === 'webgl2' ? null : Reflect.apply(get, this, [name, ...rest]);
     } as typeof get;
   }, { ao: save, rk: riku, aoId: pilotSaveKey('ao'), rkId: pilotSaveKey('riku'), cpu });
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto(process.env.MK_URL || '/', { waitUntil: 'domcontentloaded' });
   await enter(page);
   return errors;
 }
@@ -179,13 +179,14 @@ async function solveBoard(field: Locator, browserName: string, solveLesson: Less
   const slot = currentBoardChallenge(prev.board)?.slotId;
   if (!slot) throw Error('Missing stable board slot');
   const idx = prev.board.solved;
+  if (prev.learningVersion) await expect(field.locator('[data-answer-scaffold]')).toHaveAttribute('data-phase', 'ready');
   const solved = async () => (await run(page)).board.solved === idx + 1;
   if (q.kind === 'share' || q.kind === 'gridMap' || q.kind === 'story' || q.kind === 'balance' || q.kind === 'fold') {
     await solveLesson(q);
   } else if (q.kind === 'turntable' || q.kind === 'cargo') {
     const mission = field.locator('.spatial-mission[data-spatial-kind="' + q.kind + '"]');
     await expect(field).toHaveAttribute('data-spatial-active', 'true');
-    await expect(mission.locator('[data-spatial-presentation]')).toHaveAttribute('data-spatial-renderer', 'fallback');
+    await expect(mission.locator('[data-spatial-presentation]')).toHaveAttribute('data-spatial-renderer', browserName === 'webkit' ? 'fallback' : '3d', {timeout:22000});
     await expect(mission).toHaveAttribute('data-spatial-level', '4');
     await mission.locator('[data-spatial-choice="' + q.answer + '"]').tap();
   } else if (q.kind === 'bridge') {
@@ -199,7 +200,8 @@ async function solveBoard(field: Locator, browserName: string, solveLesson: Less
       house = editBridge(q, house, next.cell, next.edit);
     }
     expect(house).toEqual(q.target);
-    await expect(mission).toHaveAttribute('data-matched', 'true');
+    await expect(mission).not.toHaveAttribute('data-matched', /.+/);
+    await expect(mission.locator('[data-bridge-tool=check]')).toBeEnabled();
     await mission.locator('[data-bridge-tool=check]').tap();
   } else if (q.kind === 'camera') {
     const mission = field.locator('.spatial-mission[data-spatial-kind=camera]');
@@ -293,10 +295,10 @@ export async function launchBoard(page: Page, stableDraw?: number) {
 /** Exercise an ordinary new patrol. Freeze only its initial draw and each die. */
 export async function allSix(page: Page, browserName: string, save: Save, stableDraw: number,
   lesson: Lesson['kind'], expectedSlot: BoardSlotId, solveLesson: LessonSolver) {
-  const errors = await prepare(page, save, true);
+  const errors = await prepare(page, save, browserName === 'webkit');
   const field = await launchBoard(page, stableDraw);
   const fresh = await run(page);
-  expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 6 });
+  expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 6, learningVersion: 1 });
   let pos = 0;
   const themes = new Map<string, BoardSlotId>();
   for (const [i, [slot, target]] of mandatory.entries()) {
