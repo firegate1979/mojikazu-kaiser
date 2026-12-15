@@ -11,12 +11,15 @@ import { parseCar, type PatternQuestion } from '../learning/patterns';
 import { HapticButton } from './HapticButton';
 import { MemoryMission } from './MemoryMission';
 import { MazeMission } from './MazeMission';
+import { DotsMission } from './DotsMission';
+import { TangramMission } from './TangramMission';
 import { QBadge } from './QBadge';
 import { ScanChoices, ScanStage } from './ScanViews';
 
 type Props = {
   question: BrainQuestion;
-  onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
+  /** `slips` (⭐ wrong dots, 🧩 💡 hints) feed the per-figure progress. */
+  onSolve: (first: boolean, energy: 1 | 2 | 4, slips?: number) => void;
   onMiss: () => void;
   reduced: boolean;
 };
@@ -123,11 +126,13 @@ export function BrainMission(props: Props) {
   const q = props.question;
   return q.kind === 'memory' ? <MemoryMission {...props} question={q}/>
     : q.kind === 'maze' ? <MazeMission {...props} question={q}/>
+    : q.kind === 'dots' ? <DotsMission {...props} question={q}/>
+    : q.kind === 'tangram' ? <TangramMission {...props} question={q}/>
     : <ChoiceMission {...props} question={q}/>;
 }
 
 const winSound = { shape: 'bigclank', pattern: 'connect', compare: 'flash', order: 'flash', odd: 'flash' } as const;
-type ChoiceQuestion = Exclude<BrainQuestion, { kind: 'memory' | 'maze' }>;
+type ChoiceQuestion = Exclude<BrainQuestion, { kind: 'memory' | 'maze' | 'dots' | 'tangram' }>;
 const taskOf = (q: ChoiceQuestion) =>
   q.kind === 'shape' ? q.task : q.kind === 'pattern' ? q.rule : q.kind === 'compare' ? q.axis : q.kind === 'order' ? q.from : q.task;
 

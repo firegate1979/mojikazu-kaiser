@@ -47,7 +47,8 @@ describe('もじカリキュラム', () => {
       expect(questions).toHaveLength(4);
       expect(questions.filter(q => ['count', 'pods', 'load'].includes(q.kind)).length).toBeGreaterThanOrEqual(1);
       expect(questions.filter(q => ['read', 'word', 'trace'].includes(q.kind)).length).toBeGreaterThanOrEqual(1);
-      expect(questions.filter(isBrain)).toHaveLength(1);
+      // One ひらめき in the last slot; the pen slot is now and then a ⭐ てんつなぎ (運筆, v6.8).
+      expect(questions.filter((q, i) => isBrain(q) && !(i === 2 && q.kind === 'dots'))).toHaveLength(1);
       expect(isBrain(questions[3])).toBe(true);
     }
   });

@@ -11,3 +11,16 @@ export type BadgeBar = 'long' | 'short' | 'tall' | 'big' | 'small' | 'heavy';
  * glance even when the voice was missed. Rendered as `icon text <strong>n</strong> tail`.
  */
 export type Badge = { icon: string; text: string; n?: number; tail?: string; bar?: BadgeBar };
+
+/** ⭐ てんつなぎ and 🧩 タングラム (v6.8–6.9) have a fourth level. */
+export type Lv4 = 1 | 2 | 3 | 4;
+/** What a ひらめき generator may read from the child's profile (known letters, per-figure progress). */
+export type BrainContext = {
+  known?: readonly string[];
+  dotsProgress?: Readonly<Record<string, DotsRecord>>;
+  tangramProgress?: Readonly<Record<string, TangramRecord>>;
+};
+/** ⭐ per figure: assist 0 (guide + arrow + pulse) → 1 (pulse only) → 2 (none, pulse after 3 s); rank 0..3. */
+export type DotsRecord = { assist: 0 | 1 | 2; rank: 0 | 1 | 2 | 3; plays: number };
+/** 🧩 per silhouette: stage 0 (new) → 1 (cleared with guide lines) → 2 (cleared as a black shadow) → 3 (and no 💡). */
+export type TangramRecord = { stage: 0 | 1 | 2 | 3; plays: number };

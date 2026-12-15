@@ -1,7 +1,7 @@
 import { strokes } from './strokes';
 import { lines, numberNames } from '../audio/lines';
-import type { Base, LevelMap } from './brainTypes';
-import { brainGames, brainKinds, brainLevel, isBrainKind, labMix, pickBrain, scanMix, type BrainKind, type BrainQuestion } from './brain';
+import type { Base, DotsRecord, LevelMap, Lv4, TangramRecord } from './brainTypes';
+import { brainGames, brainKinds, brainLevel, isBrainKind, labMix, patrolLevelCap, pickBrain, scanMix, type BrainKind, type BrainQuestion } from './brain';
 export { numberNames };
 export { brainKey, brainKinds, isBrain, type BrainKind, type BrainQuestion } from './brain';
 export type { LevelMap } from './brainTypes';
@@ -57,6 +57,9 @@ export type Profile = {
   numbers: LevelMap; read: LevelMap; trace: LevelMap;
   /** ひらめき mastery, `${kind}:${level}` → 0..2. Kept apart from numbers/read. */
   brain: LevelMap;
+  /** ⭐ per figure (assist and best rank) and 🧩 per silhouette (guide stage), v6.8–6.9. */
+  dotsProgress?: Record<string, DotsRecord>;
+  tangramProgress?: Record<string, TangramRecord>;
 };
 
 export const frame = (n: number): [number, number] => [Math.min(n, 5), Math.max(n - 5, 0)];
@@ -86,12 +89,14 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
   // ひらめき中心 adds a second game: [かず, もじ, ひらめき, ひらめき].
   const spark: BrainKind = mode === 'patrol' ? pickBrain(brain, plays, rng) : 'shape';
   const spark2: BrainKind = mode === 'patrol' && profile.focus === 'brain' ? pickBrain(brain, plays + 1, rng, [spark]) : 'pattern';
+  // 運筆: now and then the pen slot is a ⭐ てんつなぎ (straight strokes from dot to dot) instead of a letter.
+  const pen = (turn: boolean): Question['kind'] => mode === 'patrol' && turn && spark !== 'dots' ? 'dots' : 'trace';
   const plans: Record<Mode, Question['kind'][]> = {
     patrol: profile.focus === 'numbers' ? ['count','load','read',spark]
       : profile.focus === 'read' ? ['count','read','word',spark]
-      : profile.focus === 'trace' ? ['count','trace','trace',spark]
+      : profile.focus === 'trace' ? ['count','trace',pen(plays % 2 === 1),spark]
       : profile.focus === 'brain' ? ['count', plays % 2 ? 'trace' : 'read', spark, spark2]
-      : plays % 2 ? ['count', plays % 4 === 1 ? 'pods' : 'load', 'read', spark] : ['count', 'read', 'trace', spark],
+      : plays % 2 ? ['count', plays % 4 === 1 ? 'pods' : 'load', 'read', spark] : ['count', 'read', pen(plays % 4 === 2), spark],
     numbers: ['count','pods','load',plays % 2 ? 'pods' : 'count'],
     letters: ['read','word','trace',plays % 2 ? 'word' : 'read'],
     read: ['read','read','read','read'],
@@ -111,6 +116,9 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     kinds[1] = 'teens';
     if (mode === 'patrol' && profile.focus === 'patrol') kinds[2] = plays % 3 ? 'word' : 'read';
   }
+  // A patrol always keeps one letter question: the ⭐ pen slot gives way when a route took the other letter slot.
+  const penAt = kinds.findIndex((kind, i) => mode === 'patrol' && i < 3 && kind === 'dots');
+  if (penAt >= 0 && !kinds.some(kind => kind === 'read' || kind === 'word' || kind === 'trace')) kinds[penAt] = 'trace';
   const bossScan = boss && mode === 'patrol';
   if (boss) kinds.push(bossScan ? pickBrain(brain, plays + 1, rng, kinds.filter(isBrainKind)) : line === 2 ? 'word' : 'count');
   const used = new Set<string>();
@@ -125,10 +133,15 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     return value;
   };
   const brainUsed = new Set<string>();
+  const ctx = { known: profile.known, dotsProgress: profile.dotsProgress, tangramProgress: profile.tangramProgress };
   return kinds.map((kind, index): Question => {
     if (isBrainKind(kind)) {
       const game = brainGames[kind];
-      const question = game.create(brainLevel(kind, brain, line, rng), rng, brainUsed);
+      // ⭐ and 🧩 on their own menu climb Lv1 → Lv4 in one mission; a patrol keeps them at Lv1–2.
+      const ladder = mode === kind && game.levels === 4;
+      const level = ladder ? Math.min(4, index + 1) as Lv4
+        : Math.min(brainLevel(kind, brain, line, rng), (mode === 'patrol' && patrolLevelCap[kind]) || 4) as Lv4;
+      const question = game.create(level, rng, brainUsed, ctx);
       brainUsed.add(game.signature(question));
       // 🌀 めいろ: the tap rings get quieter once this level has been cleared without a dead end.
       if (question.kind === 'maze') question.rings = (brain[`maze:${question.level}`] ?? 0) >= 1 ? 'soft' : 'bright';

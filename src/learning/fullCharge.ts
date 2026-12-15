@@ -18,6 +18,12 @@ export function answerEnergy(question: Question, first: boolean, elapsedMs: numb
     case 'maze':
       // `rewrites` counts dead-end bumps and tap help: イッパツ・ルート! (traced, no bump) is a full charge.
       return rewrites === 0 ? 4 : 2;
+    case 'dots':
+      // `rewrites` counts wrong dots: ⚡ イッパツ・レーザー (no guide, no slip) is a full charge.
+      return rewrites === 0 && question.assist === 2 ? 4 : 2;
+    case 'tangram':
+      // `rewrites` counts 💡 hints: a clear without hints is a full charge.
+      return rewrites === 0 ? 4 : 2;
     default:
       return 4;
   }

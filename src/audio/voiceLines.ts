@@ -12,6 +12,8 @@ import { categoryNames } from '../ui/labels';
 import { specialName } from '../anim/moves';
 import { brainLabel, brainMenu, brainMenuIds } from '../learning/brain';
 import { carColors, colorIds, rhythmUnits, sizeNames } from '../learning/patterns';
+import { dotsVoices } from '../learning/dots';
+import { tangramVoices } from '../learning/tangram';
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 // Any hiragana a parent can type into the name field may appear in read questions and emblems.
@@ -76,6 +78,8 @@ export function spokenTexts(): string[] {
   for (const a of colorIds) for (const b of colorIds) if (a !== b) add(lines.heard(carColors[a].name, carColors[b].name));
   // 🌀 めいろ: ①②③ stops.
   for (const n of range(1, 3)) add(lines.mazeFirst(n), lines.mazeCleared(n));
+  // ⭐ てんつなぎ (1→20, あ→と, every figure) and 🧩 タングラム (every silhouette) — v6.8–6.9.
+  add(...dotsVoices(), ...tangramVoices());
   for (const unit of rhythmUnits()) add(lines.rhythm(unit));
   add(lines.rhythm(Object.values(sizeNames)));
   return out;

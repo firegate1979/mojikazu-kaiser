@@ -65,13 +65,15 @@ export async function verifyLayout(page: Page, name: string, allowScroll = false
   expect(defects, name).toEqual([]);
 }
 
-export const brainKinds = ['shape', 'pattern', 'compare', 'order', 'odd', 'memory', 'maze'];
+export const brainKinds = ['shape', 'pattern', 'compare', 'order', 'odd', 'memory', 'maze', 'dots', 'tangram'];
 export const isBrainKind = (kind: string | null) => !!kind && brainKinds.includes(kind);
 
 // Answers the ひらめき question in `mission` correctly: the marked choice, or for ⚡ メモリー
 // the lit panels in their flash order once the panels can be tapped.
 export async function solveBrain(mission: Locator) {
   if (await mission.getAttribute('data-screen') === 'maze') return solveMaze(mission);
+  if (await mission.getAttribute('data-screen') === 'dots') return solveDots(mission);
+  if (await mission.getAttribute('data-screen') === 'tangram') return solveTangram(mission);
   if (await mission.getAttribute('data-screen') === 'memory') {
     await expect(mission).toHaveAttribute('data-phase', 'input', { timeout: 15000 });
     const panels = mission.locator('.memory-panel:has([data-correct])');
@@ -143,4 +145,97 @@ export async function dragMaze(mission: Locator, cells: number[], steps = 6) {
     await page.mouse.move(p.x, p.y, { steps });
   }
   await page.mouse.up();
+}
+
+// ⭐ てんつなぎ: the screen points of the dots, from the board's data.
+export async function dotPoints(mission: Locator) {
+  return mission.locator('svg.dots-board').evaluate((svg: SVGSVGElement) =>
+    (JSON.parse(svg.dataset.pts!) as [number, number][]).map(([x, y]) => {
+      const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()!);
+      return { x: p.x, y: p.y };
+    }));
+}
+/** Connects the remaining dots: one finger stroke through them all (drag) or one tap per dot. */
+export async function solveDots(mission: Locator, how: 'drag' | 'tap' = 'tap') {
+  const page = mission.page();
+  const pts = await dotPoints(mission);
+  const from = Number(await mission.getAttribute('data-idx'));
+  if (how === 'tap') {
+    for (const p of pts.slice(from)) await page.mouse.click(p.x, p.y);
+    return;
+  }
+  const start = pts[Math.max(0, from - 1)];
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  for (const p of pts.slice(Math.max(1, from))) await page.mouse.move(p.x, p.y, { steps: 6 });
+  await page.mouse.up();
+}
+
+type TanSlot = { type: string; rot: number; x: number; y: number; sym: number };
+type TanPiece = { k: number; type: string; rot: number; x: number; y: number; placed: boolean };
+/** 🧩 タングラム: slots, pieces and how to turn board points into screen points. */
+export async function tangramState(mission: Locator) {
+  return mission.locator('svg.tangram-board').evaluate((svg: SVGSVGElement) => {
+    const slots = JSON.parse(svg.dataset.slots!) as TanSlot[];
+    const pieces = [...svg.querySelectorAll<SVGGElement>('[data-piece]')].map(g => ({
+      k: Number(g.dataset.piece), type: g.dataset.type!, rot: Number(g.dataset.rot), x: Number(g.dataset.x), y: Number(g.dataset.y), placed: g.hasAttribute('data-placed'),
+    }));
+    const m = svg.getScreenCTM()!;
+    const screen = (x: number, y: number) => { const p = new DOMPoint(x, y).matrixTransform(m); return { x: p.x, y: p.y }; };
+    return { slots, pieces, step: Number(svg.dataset.step), toScreen: [m.a, m.b, m.c, m.d, m.e, m.f], screen: slots.map(s => screen(s.x, s.y)) };
+  });
+}
+/** Reads the board once it has stopped moving (entrance animation, re-layout after a resize). */
+async function stableTangram(mission: Locator) {
+  let st = await tangramState(mission);
+  for (let i = 0; i < 20; i++) {
+    await mission.page().waitForTimeout(80);
+    const next = await tangramState(mission);
+    if (JSON.stringify(next) === JSON.stringify(st)) return next;
+    st = next;
+  }
+  return st;
+}
+const onScreen = (m: number[], x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
+const fits = (p: TanPiece, s: TanSlot, step: number) => !step || (((p.rot - s.rot) % 360) + 360) % 360 % s.sym === 0;
+/**
+ * Places one waiting piece: turns it with taps until it fits (Lv3–4), then drags it onto its slot
+ * ('drag') or taps the shadow ('tap'). Returns false when nothing is left.
+ */
+export async function placeTangramPiece(mission: Locator, how: 'drag' | 'tap' = 'drag') {
+  const page = mission.page();
+  let st = await stableTangram(mission);
+  const filled = (s: TanSlot) => st.pieces.some(p => p.placed && Math.hypot(p.x - s.x, p.y - s.y) < 0.05);
+  const slotIndex = st.slots.findIndex(s => !filled(s));
+  if (slotIndex < 0) return false;
+  const slot = st.slots[slotIndex];
+  const waiting = st.pieces.filter(p => !p.placed && p.type === slot.type);
+  let piece = waiting.find(p => fits(p, slot, st.step)) ?? waiting[0];
+  for (let turns = 0; !fits(piece, slot, st.step) && turns < 8; turns++) {
+    const at = onScreen(st.toScreen, piece.x, piece.y);
+    await page.mouse.click(at.x, at.y);
+    await expect(mission.locator(`[data-piece="${piece.k}"]`)).not.toHaveAttribute('data-rot', String(piece.rot));
+    st = await tangramState(mission);
+    piece = st.pieces.find(p => p.k === piece.k)!;
+  }
+  const at = onScreen(st.toScreen, piece.x, piece.y);
+  const target = st.screen[slotIndex];
+  const selected = Number(await mission.getAttribute('data-selected')) === piece.k;
+  // From Lv3 a tap on a piece also turns it, so an unselected piece that already fits is dragged.
+  if (how === 'tap' && (selected || !st.step)) {
+    if (!selected) await page.mouse.click(at.x, at.y);
+    await page.mouse.click(target.x, target.y);
+  } else {
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(target.x, target.y, { steps: 8 });
+    await page.mouse.up();
+  }
+  await expect(mission.locator(`[data-piece="${piece.k}"]`)).toHaveAttribute('data-placed', 'true');
+  return true;
+}
+export async function solveTangram(mission: Locator, how: 'drag' | 'tap' = 'drag') {
+  // Pin this question: once it is won the next one appears under the same locator.
+  const one = mission.page().locator(`.mission-tangram[data-puzzle="${await mission.getAttribute('data-puzzle')}"]`).last();
+  for (let i = 0; i < 8 && await one.getAttribute('data-won') === null; i++) if (!await placeTangramPiece(one, how)) break;
 }

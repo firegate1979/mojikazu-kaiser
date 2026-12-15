@@ -1123,7 +1123,7 @@ test('3D 全経路30周で描画資源を解放', async ({page}, info) => {
       for (let i = 0; i < 4; i++) {
         await wait('.battle-barriers[aria-label="バリア のこり ' + (4 - i) + 'まい"]');
         await wait('.battle-hud[data-phase="question"]');
-        await wait('.mission:not(.is-solved) .choice:enabled, .mission-memory:not(.is-solved)[data-phase="input"], .mission-maze:not(.is-solved) .maze-board');
+        await wait('.mission:not(.is-solved) .choice:enabled, .mission-memory:not(.is-solved)[data-phase="input"], .mission-maze:not(.is-solved) .maze-board, .mission-dots:not(.is-solved) .dots-board, .mission-tangram:not(.is-solved) .tangram-board');
         const q = document.querySelector<HTMLElement>('.mission:not(.is-solved)')!;
         const kind = q.dataset.screen!;
         if (kind === 'maze') {
@@ -1151,6 +1151,19 @@ test('3D 全経路30周で描画資源を解放', async ({page}, info) => {
               clientX: p.x, clientY: p.y, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0 }));
             await new Promise(requestAnimationFrame);
           }
+        } else if (kind === 'dots') {
+          // ⭐ Tap the dots in order.
+          const svg = q.querySelector<SVGSVGElement>('svg.dots-board')!;
+          const pts = JSON.parse(svg.dataset.pts!) as [number, number][];
+          for (const [x, y] of pts.slice(Number(q.dataset.idx))) {
+            const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()!);
+            for (const type of ['pointerdown', 'pointerup']) svg.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true,
+              clientX: p.x, clientY: p.y, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0 }));
+            await new Promise(requestAnimationFrame);
+          }
+        } else if (kind === 'tangram') {
+          // 🧩 The third 💡 places a piece together.
+          while (!q.dataset.won) { q.querySelector<HTMLElement>('.hint-button')!.click(); await new Promise(requestAnimationFrame); }
         } else if (kind === 'memory') {
           const lit = Array.from(q.querySelectorAll<HTMLElement>('[data-order]')).sort((a, b) => Number(a.dataset.order) - Number(b.dataset.order));
           for (const face of lit) face.closest<HTMLElement>('.memory-panel')!.click();
@@ -1375,7 +1388,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v6.7');
+    await expect(page.locator('.version')).toHaveText('3D v6.9');
     await check('home','.home-hero canvas');
     await tap(page,'しゅつどう');
     await check('battle','.battle-3d');

@@ -85,12 +85,12 @@ test('v6.5 ひらめき lab and 📡 スキャン: every くらべる, なんば
   const { errors, recorded, checkVoice, shot } = await boot(page, info);
   await press(page.locator('.brain-link'));
   await verifyLayout(page, 'brain');
-  await expect(screen(page, 'brain').locator('.tap')).toHaveText(['🎲 おまかせ', '🔷かたち', '🚄パターン', '📡スキャン', '⚡メモリー', '🌀めいろ']);
-  // v6.7: five games — 2 + 2 + one full-width row in portrait, 3 + 2 in landscape (room for ⭐ and 🧩 later).
+  await expect(screen(page, 'brain').locator('.tap')).toHaveText(['🎲 おまかせ', '🔷かたち', '🚄パターン', '📡スキャン', '⚡メモリー', '🌀めいろ', '⭐てんつなぎ', '🧩タングラム']);
+  // v6.9: seven games — 2 + 2 + 2 + one full-width row in portrait, 4 + 3 in landscape.
   const boxes = await screen(page, 'brain').locator('.brain-grid .tap').evaluateAll((taps) => taps.map((t) => t.getBoundingClientRect().toJSON() as DOMRect));
   const landscape = await page.evaluate(() => matchMedia('(orientation: landscape)').matches);
-  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(landscape ? 2 : 3);
-  expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(landscape ? 3 : 2);
+  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(landscape ? 2 : 4);
+  expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(landscape ? 4 : 2);
   await recorded(brainLines.menu);
   await shot('lab');
 
@@ -303,7 +303,7 @@ test('v6.5 parents: five-area pentagon radar, mastery and first-try bars, ひら
   expect(fit.inPanel).toBe(true);
   expect(fit.labels).toBe(0);
   const bars = panel.locator('.balance-bar');
-  await expect(bars).toHaveCount(12);
+  await expect(bars).toHaveCount(14);
   await expect(panel.locator('.balance-bar', { hasText: /^めいろ/ })).toContainText('0 / 0');
   await expect(bars.nth(2)).toContainText('かたち');
   await expect(panel.locator('.balance-bar', { hasText: 'くらべる' })).toContainText('100%');

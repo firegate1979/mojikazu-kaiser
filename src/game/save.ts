@@ -1,5 +1,8 @@
 import { dayKey, isStage, type StageId } from './stages';
 import { brainKinds, kana, starterKana, type BrainKind, type Profile } from '../learning/curriculum';
+import { dotFigures } from '../learning/dots';
+import { tangramPuzzles } from '../learning/tangram';
+import type { DotsRecord, TangramRecord } from '../learning/brainTypes';
 import { cards, type Station } from './routes';
 export { cards } from './routes';
 import { drawCapsule, type PartStars, type SetPity } from './gacha';
@@ -20,6 +23,8 @@ export type Save = Profile & {
   eyeBreak: boolean; featured?: Series['id']; stampDays: number; setPity: SetPity;
   energy: number; capsuleGauge: number; duplicateStreak: number;
   stars: Record<string, PartStars>; reducedFx: boolean; owned: string[]; robot: Robot; cardCount: number;
+  /** ⭐ てんつなぎ per figure and 🧩 タングラム per silhouette (v6.8–6.9; old saves load empty). */
+  dotsProgress: Record<string, DotsRecord>; tangramProgress: Record<string, TangramRecord>;
 };
 export type BrainStat = { seen: number; first: number };
 export const saveKey = 'mojikazu-kaiser:4';
@@ -40,7 +45,26 @@ export function newSave(): Save {
     name: '', known: [...starterKana], focus: 'patrol', numbers: {}, read: {}, trace: {}, brain: {},
     sound: true, voice: true, bgmOn: true, seOn: true, bgm: 0.6, se: 0.8, playSettingsVersion: 2, limit: 0, day: dayKey(), stamps: 0, todayRuns: 0,
     eyeBreak: true, stampDays: 0, setPity: {}, plays: 0, energy: 0, capsuleGauge: 0, duplicateStreak: 0, stars: {}, reducedFx: false, owned: [...initialOwned], robot: { ...initialRobot }, cardCount: 1,
+    dotsProgress: {}, tangramProgress: {},
   };
+}
+const clampInt = (n: unknown, max: number) => Math.min(max, nonnegativeInt(typeof n === 'number' ? n : undefined));
+/** Keeps only known figures with sane numbers (an edited or corrupted save never breaks the game). */
+export function cleanDots(value: unknown): Record<string, DotsRecord> {
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, Partial<DotsRecord>>;
+  return Object.fromEntries(dotFigures.flatMap(f => {
+    const r = raw[f.id];
+    if (!r || typeof r !== 'object') return [];
+    return [[f.id, { assist: clampInt(r.assist, 2) as DotsRecord['assist'], rank: clampInt(r.rank, 3) as DotsRecord['rank'], plays: nonnegativeInt(r.plays) }]];
+  }));
+}
+export function cleanTangram(value: unknown): Record<string, TangramRecord> {
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, Partial<TangramRecord>>;
+  return Object.fromEntries(tangramPuzzles.flatMap(p => {
+    const r = raw[p.id];
+    if (!r || typeof r !== 'object') return [];
+    return [[p.id, { stage: clampInt(r.stage, 3) as TangramRecord['stage'], plays: nonnegativeInt(r.plays) }]];
+  }));
 }
 export function sanitizeName(name: string) {
   return [...name.normalize('NFC')].filter(char => /^[ぁ-ゖ]$/.test(char)).slice(0, 12).join('');
@@ -96,6 +120,7 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save
       stars: Object.fromEntries(owned.map(key => [key, Math.max(1, Math.min(4, nonnegativeInt(value.stars?.[key]))) as PartStars])),
       known: Array.isArray(value.known) ? value.known.filter(char => kana.includes(char)) : defaults.known,
       numbers: value.numbers ?? {}, read: value.read ?? {}, trace: value.trace ?? {}, brain: value.brain ?? {},
+      dotsProgress: cleanDots(value.dotsProgress), tangramProgress: cleanTangram(value.tangramProgress),
     });
   } catch {
     return newSave();

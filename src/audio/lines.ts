@@ -45,6 +45,13 @@ export const lines = {
   // 🌀 めいろ (v6.7): numbered stops ①②③.
   mazeFirst: (n: number) => `さきに ${n} だよ！`,
   mazeCleared: (n: number) => `${n}、クリア！`,
+  // ⭐ てんつなぎ (v6.8): numbers 1–20 are plain, kana are quoted like the letter games.
+  dotStart: (label: string) => `${/^\d+$/.test(label) ? label : `「${label}」`}から じゅんばんに つなごう！`,
+  dotNext: (label: string) => /^\d+$/.test(label) ? `つぎは ${label} だよ！` : `つぎは「${label}」だよ！`,
+  dotWin: (name: string) => `${name} かんせい！ ピカーン！`,
+  // 🧩 タングラム (v6.9).
+  tangramLeft: (n: number) => `あと ${n}まい！`,
+  tangramWin: (name: string) => `ガシャーン！ ${name} かんせい！`,
 };
 
 // Fixed ひらめき sentences. Every value is recorded (see voiceLines.ts).
@@ -113,6 +120,22 @@ export const brainLines = {
   mazeAllStops: 'ぜんぶ とおった！ ゴールへ いこう！',
   mazeWin: 'ガッタイ・ゲート つうか！ しゅっぱつ しんこう！',
   mazePerfect: 'イッパツ・ルート！',
+  // ⭐ シンカ・メカ点つなぎ (v6.8).
+  dotsWhat: 'なにが できるかな？',
+  dotsPerfect: 'イッパツ・レーザー かんせい！',
+  dotsLess: 'つぎは ガイド すくなめで いってみよう！',
+  // 🧩 カイザー・メカ・タングラム (v6.9).
+  tangram: 'かげに ぴったり はめよう！',
+  tangramTap: 'ピースを タップすると クルッと まわるよ！',
+  tangramShadow: 'せんが きえた かげだよ！',
+  tangramSnap: 'カチャッ！ ピッタリ！',
+  tangramTurn: 'おしい！ クルッと まわしてみよう！',
+  tangramHint1: 'ひかった ところに はまる ピースを さがそう！',
+  tangramHint2: 'この むきで はまるよ！',
+  tangramHint3: 'いっしょに はめたよ！',
+  tangramPick: 'かげを タップすると とんでいくよ！',
+  tangramNoGuide: 'つぎは ガイドなしで ちょうせん！',
+  tangramPerfect: 'ノーヒント クリア！',
   // Reward battle (Pilot).
   ready: 'いまだ！ ビームで とどめだ！',
   last: 'ラストチャンス！',

@@ -7,6 +7,7 @@ import './simple.css';
 import './brain.css';
 import './scan.css';
 import './clarity.css';
+import './puzzle.css';
 
 createRoot(document.getElementById('root')!).render(<App/>);
 

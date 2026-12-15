@@ -273,36 +273,44 @@ describe('ひらめき in missions', () => {
   const scanKinds = brainMenu.scan.kinds as string[];
   it('mixes one ひらめき into every patrol and a boss scan as the fifth question', () => {
     const save = newSave();
+    let pens = 0;
     for (let plays = 0; plays < 18; plays++) for (let line = 0; line < 4; line++) {
       const rng = seeded(plays * 7 + line);
       const patrol = createMission('patrol', save, plays, rng, line);
-      expect(brainOf(patrol)).toHaveLength(1);
+      // The pen slot is sometimes a ⭐ てんつなぎ (運筆) — never when the ひらめき is ⭐ already.
+      const pen = patrol.findIndex((q, i) => i < 3 && q.kind === 'dots');
+      if (pen >= 0) { pens++; expect(plays % 4).toBe(2); expect(patrol[3].kind).not.toBe('dots'); }
+      expect(brainOf(patrol).filter(q => q !== patrol[pen])).toHaveLength(1);
+      for (const q of patrol) if (q.kind === 'dots' || q.kind === 'tangram') expect(q.level).toBeLessThanOrEqual(2);
       expect(patrol.filter(q => ['count', 'pods', 'load', 'complement', 'teens'].includes(q.kind)).length).toBeGreaterThanOrEqual(1);
       expect(patrol.filter(q => ['read', 'word', 'trace'].includes(q.kind)).length).toBeGreaterThanOrEqual(1);
       const boss = createMission('patrol', save, plays, rng, line, true);
       expect(boss).toHaveLength(5);
-      const [spark, scan] = brainOf(boss);
+      const [spark, scan] = brainOf(boss).filter((q, i) => !(q.kind === 'dots' && boss.indexOf(q) === 2) || i < 0);
       expect(scan).toBe(boss[4]);
       expect(scan.kind).not.toBe(spark.kind);
       expect(scan.voice).toMatch(/^ボス かいせき！ /);
       expect(voiceIds(scan.voice)).toBeTruthy();
     }
+    expect(pens).toBeGreaterThan(3);
   });
-  it('rotates all seven games through patrols, with the slow メモリー and めいろ at a moderate share', () => {
+  it('rotates all nine games through patrols, with the slow メモリー, めいろ, てんつなぎ and タングラム at a moderate share', () => {
     const save = newSave();
-    const kinds = Array.from({ length: patrolCycle.length }, (_, plays) => brainOf(createMission('patrol', save, plays, () => 0.9))[0].kind);
+    const kinds = Array.from({ length: patrolCycle.length }, (_, plays) => createMission('patrol', save, plays, () => 0.9)[3].kind);
     expect(kinds).toEqual(patrolCycle);
     expect(new Set(kinds)).toEqual(new Set(brainKinds));
-    const many = Array.from({ length: 180 }, (_, plays) => brainOf(createMission('patrol', save, plays, seeded(plays)))[0].kind);
+    const many = Array.from({ length: 240 }, (_, plays) => createMission('patrol', save, plays, seeded(plays))[3].kind);
     const share = (pick: (kind: string) => boolean) => many.filter(pick).length / many.length;
-    expect(share(kind => kind === 'memory')).toBeGreaterThan(0.12);
-    expect(share(kind => kind === 'memory')).toBeLessThan(0.3);
-    expect(share(kind => kind === 'maze')).toBeGreaterThan(0.04);
-    expect(share(kind => kind === 'maze')).toBeLessThan(0.15);
-    expect(share(kind => kind === 'memory' || kind === 'maze')).toBeLessThan(0.33);
+    expect(share(kind => kind === 'memory')).toBeGreaterThan(0.08);
+    expect(share(kind => kind === 'memory')).toBeLessThan(0.25);
+    for (const slow of ['maze', 'dots', 'tangram']) {
+      expect(share(kind => kind === slow), slow).toBeGreaterThan(0.03);
+      expect(share(kind => kind === slow), slow).toBeLessThan(0.15);
+    }
+    expect(share(kind => ['memory', 'maze', 'dots', 'tangram'].includes(kind))).toBeLessThan(0.42);
     expect(share(kind => scanKinds.includes(kind))).toBeGreaterThan(0.2);
-    expect(share(kind => kind === 'shape')).toBeGreaterThan(0.12);
-    expect(share(kind => kind === 'pattern')).toBeGreaterThan(0.12);
+    expect(share(kind => kind === 'shape')).toBeGreaterThan(0.09);
+    expect(share(kind => kind === 'pattern')).toBeGreaterThan(0.09);
   });
   it('ひらめき中心 patrols are かず, もじ and two different ひらめき games on every line', () => {
     const save = { ...newSave(), focus: 'brain' as const };

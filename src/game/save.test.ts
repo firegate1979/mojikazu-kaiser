@@ -108,3 +108,21 @@ it('特急便は1日1個で、休んだ日があっても7日目にレジェン�
     save = second.save;
   }
 });
+
+describe('v6.8–6.9 ⭐ てんつなぎ / 🧩 タングラム progress', () => {
+  it('loads old saves with empty progress and keeps only known figures with sane numbers', () => {
+    const { dotsProgress, tangramProgress, ...old } = newSave();
+    expect(dotsProgress).toEqual({});
+    expect(tangramProgress).toEqual({});
+    const loaded = readSave({ getItem: key => key === saveKey ? JSON.stringify(old) : null });
+    expect(loaded.dotsProgress).toEqual({});
+    expect(loaded.tangramProgress).toEqual({});
+    const kept = readSave({ getItem: key => key === saveKey ? JSON.stringify({ ...old,
+      dotsProgress: { sword: { assist: 2, rank: 3, plays: 4 }, star: { assist: 9, rank: -2, plays: 'x' }, bogus: { assist: 1, rank: 1, plays: 1 } },
+      tangramProgress: { emblem: { stage: 2, plays: 3 }, cat: { stage: 7, plays: 1.7 }, nope: { stage: 1, plays: 1 } } }) : null });
+    expect(kept.dotsProgress).toEqual({ sword: { assist: 2, rank: 3, plays: 4 }, star: { assist: 2, rank: 0, plays: 0 } });
+    expect(kept.tangramProgress).toEqual({ emblem: { stage: 2, plays: 3 }, cat: { stage: 3, plays: 1 } });
+    expect(readSave({ getItem: () => JSON.stringify({ ...old, dotsProgress: 'broken', tangramProgress: null }) }))
+      .toMatchObject({ dotsProgress: {}, tangramProgress: {} });
+  });
+});

@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { sound } from './audio/sound';
 import { brainKey, createMission, isBrain, numberFeedback, ranks, type Mode, type Question } from './learning/curriculum';
 import { brainLabel, brainMenu, brainMenuIds, brainVoices, isBrainKind, menuOf } from './learning/brain';
+import { recordDots } from './learning/dots';
+import { recordTangram } from './learning/tangram';
 import { awakenedBoss, rivalStage, rivalUnlocked, cards, isBoss, roster, station, type Station } from './game/routes';
 import { RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
@@ -186,7 +188,7 @@ export default function App() {
     sound.say(complete ? lines.awaken(awakenedName(complete)) : 'パーツを そうび したぞ！');
   }
 
-  function solve(first: boolean, charge: 1 | 2 | 4) {
+  function solve(first: boolean, charge: 1 | 2 | 4, slips = 0) {
     if (!mission) return;
     const question = mission.questions[index];
     energy.current += charge;
@@ -196,7 +198,10 @@ export default function App() {
       update(previous => {
         const brain = { ...previous.brain };
         brain[key] = Math.min(2, (brain[key] ?? 0) + (first || !brain[key] ? 1 : 0));
-        return recordBrain({ ...withToday(previous), brain }, question.kind, first);
+        // ⭐ / 🧩: the figure's assist and rank, the silhouette's guide stage (v6.8–6.9).
+        const progress = question.kind === 'dots' ? { dotsProgress: recordDots(previous.dotsProgress ?? {}, question.figure, question.assist, slips) }
+          : question.kind === 'tangram' ? { tangramProgress: recordTangram(previous.tangramProgress ?? {}, question.puzzle, question.guide, slips) } : {};
+        return recordBrain({ ...withToday(previous), brain, ...progress }, question.kind, first);
       });
       return;
     }
@@ -312,7 +317,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v6.7</small>
+        <small className="version">3D v6.9</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">

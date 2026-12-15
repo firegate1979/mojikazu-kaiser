@@ -1,19 +1,22 @@
 import { useState } from 'react';
 import { withToday, type Save, updateName } from '../game/save';
 import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
-import { brainKinds, type BrainKind } from '../learning/brain';
+import { brainKinds, brainLevels, type BrainKind } from '../learning/brain';
+import { dotFigures, dotsGold } from '../learning/dots';
+import { tangramPuzzles } from '../learning/tangram';
 
 const focusOptions: Record<Profile['focus'], string> = {
   patrol: 'ぜんぶおまかせパトロール', numbers: 'かず中心', read: 'もじ読み中心', trace: 'もじ書き中心', brain: 'ひらめき中心',
 };
 const kindNames: Record<BrainKind, string> = {
   shape: 'かたち', pattern: 'きそく（パターン）', compare: 'くらべる', order: 'なんばんめ', odd: 'なかまはずれ', memory: 'きおく（メモリー）', maze: 'めいろ',
+  dots: 'てんつなぎ', tangram: 'タングラム',
 };
 
 type Area = { label: string; mastery: number; first?: number; seen: number };
 const mean = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
 const levelsOf = (map: LevelMap, keys: string[]) => keys.map(key => Math.min(2, map[key] ?? 0) / 2);
-const brainKeys = (kinds: BrainKind[]) => kinds.flatMap(kind => [1, 2, 3].map(level => `${kind}:${level}`));
+const brainKeys = (kinds: BrainKind[]) => kinds.flatMap(kind => brainLevels(kind).map(level => `${kind}:${level}`));
 const numberKeys = Array.from({ length: 11 }, (_, i) => String(i));
 
 /** The five areas of the radar: mastery 0..1 (average of the 0..2 levels) and the first-try rate. */
@@ -27,11 +30,12 @@ export function balance(save: Save): Area[] {
   const quickSeen = quick.reduce((sum, q) => sum + q.seen, 0);
   const letterKeys = kana.filter(char => (save.read[char] ?? 0) > 0 || (save.trace[char] ?? 0) > 0 || save.known.includes(char));
   return [
-    { label: 'かず', mastery: mean(levelsOf(save.numbers, numberKeys)), seen: quickSeen,
+    // Number order: ⭐ てんつなぎ (1→20, あ→お) counts with the numbers.
+    { label: 'かず', mastery: mean([...levelsOf(save.numbers, numberKeys), ...levelsOf(save.brain, brainKeys(['dots']))]), seen: quickSeen,
       first: quickSeen ? quick.reduce((sum, q) => sum + q.fast, 0) / quickSeen : undefined },
     { label: 'もじ', mastery: mean([...levelsOf(save.read, kana), ...levelsOf(save.trace, letterKeys.length ? letterKeys : kana)]), seen: 0 },
-    // Space: shapes and the maze (planning a route) share one axis.
-    { label: 'かたち・めいろ', mastery: mean(levelsOf(save.brain, brainKeys(['shape', 'maze']))), ...stat(['shape', 'maze']) },
+    // Space: shapes, 🧩 タングラム and the maze (planning a route) share one axis.
+    { label: 'かたち・めいろ', mastery: mean(levelsOf(save.brain, brainKeys(['shape', 'tangram', 'maze']))), ...stat(['shape', 'tangram', 'maze']) },
     { label: 'きそく', mastery: mean(levelsOf(save.brain, brainKeys(['pattern']))), ...stat(['pattern']) },
     { label: 'スキャン・きおく', mastery: mean(levelsOf(save.brain, brainKeys(['compare', 'order', 'odd', 'memory']))),
       ...stat(['compare', 'order', 'odd', 'memory']) },
@@ -187,10 +191,15 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
       <Map label="もじ読み" items={[...kana, ...voiced]} levels={save.read}/>
       <Map label="もじ書き・数字書き" items={[...kana, ...digits]} levels={save.trace}/>
       <section className="brain-map">
-        <h3>ひらめき（Lv1〜3 ●解禁・定着）</h3>
-        <div>{brainKinds.map(kind => <span key={kind} aria-label={`${kindNames[kind]}、` + [1, 2, 3].map(l => `Lv${l} ${save.brain[`${kind}:${l}`] ?? 0} / 2`).join('、')}>
-          {kindNames[kind].replace(/（.*）/, '')}<small>{[1, 2, 3].map(l => ['○', '◐', '●'][save.brain[`${kind}:${l}`] ?? 0]).join('')}</small>
+        <h3>ひらめき（Lv1〜3、てんつなぎ・タングラムは Lv1〜4 ●解禁・定着）</h3>
+        <div>{brainKinds.map(kind => <span key={kind} aria-label={`${kindNames[kind]}、` + brainLevels(kind).map(l => `Lv${l} ${save.brain[`${kind}:${l}`] ?? 0} / 2`).join('、')}>
+          {kindNames[kind].replace(/（.*）/, '')}<small>{brainLevels(kind).map(l => ['○', '◐', '●'][save.brain[`${kind}:${l}`] ?? 0]).join('')}</small>
         </span>)}</div>
+        <p className="puzzle-progress" data-puzzle-progress>
+          ⭐ てんつなぎ 金バッジ（ガイドなし・ノーミス） {dotsGold(save.dotsProgress)} / {dotFigures.length} ・
+          🧩 タングラム ノーヒント達成 {tangramPuzzles.filter(p => save.tangramProgress?.[p.id]?.stage === 3).length} / {tangramPuzzles.length}
+          （ガイドなしの影でクリア {tangramPuzzles.filter(p => (save.tangramProgress?.[p.id]?.stage ?? 0) >= 2).length}）
+        </p>
       </section>
     </div>
   </section>;

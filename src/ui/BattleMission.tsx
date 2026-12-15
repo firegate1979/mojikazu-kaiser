@@ -20,7 +20,7 @@ type Props = {
   arena: Arena;
   awakenedBoss?: boolean; question: Question; index: number; variant: number;
   robot: Robot; stars: number; reduced: boolean; voiceAllowed: boolean;
-  onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
+  onSolve: (first: boolean, energy: 1 | 2 | 4, slips?: number) => void;
   next: (afterCharge: boolean) => void; finish: () => void;
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
@@ -97,10 +97,10 @@ export function BattleMission({ arena, awakenedBoss, question, index, variant, r
     sound.chargePower(powerRef.current);
   }
 
-  function attack(first: boolean, energy: 1 | 2 | 4) {
+  function attack(first: boolean, energy: 1 | 2 | 4, slips?: number) {
     if (phaseRef.current !== 'question') return;
     transition('attack');
-    onSolve(first, energy);
+    onSolve(first, energy, slips);
     const weapon = attackFor(robot.weapon, move);
     const funnels = robot.wing === 2;
     const critical = energy === 4;
