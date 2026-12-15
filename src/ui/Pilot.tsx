@@ -6,14 +6,16 @@ import { kaijuFor } from '../game/kaiju';
 import { awakenedBoss, cards, type Station } from '../game/routes';
 import { equippedStars, type Save } from '../game/save';
 import { battleStats } from '../game/progressionV91';
+import { actionFrame, weaponAction } from '../game/weaponActionV92';
 import type { Arena } from '../game/stages';
 import {
-  ARMORED_HP, FULL_CHARGE, WANTED_CARD, assist, durations, patrolEnemy, pilotTap, readWanted,
+  ARMORED_HP, FULL_CHARGE, assist, durations, patrolEnemy, pilotTap, wantedBoss, wantedTarget,
   starReady, startPatrol, stepPatrol, stopped, windowMs,
-  type Assist, type Patrol, type PilotAction, type PilotInput, type WantedProgress, type PatrolBoost,
+  type Assist, type BossId, type Patrol, type PilotAction, type PilotInput, type WantedProgress, type PatrolBoost,
 } from '../game/wanted';
 import type { PickTarget } from '../three/Pilot3D';
 import { View, Pilot3D } from '../three/View';
+import { Enemy } from './Enemy';
 import { HapticButton as Tap } from './HapticButton';
 import './wanted.css';
 
@@ -30,6 +32,7 @@ type Props = {
   reduced: boolean;
   patrolSeconds?: 30;
   forceWanted?: boolean;
+  wantedBossId?: BossId | 0;
   register: (id: number) => void;
   patrolBoost?: PatrolBoost;
   onWanted?: (progress: WantedProgress, nextBoost?: PatrolBoost) => void;
@@ -47,8 +50,8 @@ function caption(s: Patrol) {
   }
   if (s.action === 'beam' && s.bonusHit) return '⭐ ひらめき ＋1！';
   if (s.action === 'beam' && s.special) return '⚡ フルビーム！';
-  if (s.wanted && !s.armor && s.hit === 'beam' && s.hitAt === s.since && s.now - s.since < 1400) return 'よろいが はずれた！';
-  if (s.armor && s.hp <= ARMORED_HP) return 'よろいだ！ 🛡️ → ⭐';
+  if (s.breakBit && s.now - s.breakAt < 1400) return 'よろいが はずれた！';
+  if (s.armor && s.hp <= ARMORED_HP) return '🔒 わっかで 🛡️ → ⭐';
   if (s.action === 'attack') return s.combo + ' コンボ！';
   if (s.action === 'guard') return 'わっかを まってね！';
   if (s.action === 'ram') return 'トレイン！';
@@ -57,13 +60,21 @@ function caption(s: Patrol) {
   return 'タップで アタック！';
 }
 
-export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWanted, register, onWanted, patrolBoost, onBoostChange, exit }: Props) {
+function announceBoss(s:Patrol) {
+  const boss = wantedBoss(s.notes);
+  sound.say(boss.id === 1 ? 'こうてつアームだ！' : boss.id === 2 ? 'つばさガードだ！' : 'ほしぞらキングだ！');
+}
+
+export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWanted, wantedBossId, register, onWanted, patrolBoost, onBoostChange, exit }: Props) {
   const {robot} = save;
   const learningReward = !test && !forceWanted;
   const [stats] = useState(() => battleStats(save));
   const [s, render] = useState(() => {
-    const notes = readWanted(save.wanted);
-    return startPatrol(!!forceWanted || trip.boss || !!patrolSeconds, notes, stats, patrolSeconds, learningReward ? patrolBoost : undefined);
+    // A resumed board can only face the rival pinned at launch. A completed
+    // pin never advances the same reward into another wanted battle.
+    const wanted = wantedBossId !== 0 && (!!forceWanted || trip.boss || !!patrolSeconds);
+    return startPatrol(wanted, save.wanted, stats, patrolSeconds,
+      learningReward ? patrolBoost : undefined, wantedBossId || undefined);
   });
   // The ref, not an interval closure or an animation callback, is authoritative.
   // Profile updates immediately rerender App; never restart the fight on them.
@@ -73,6 +84,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
   const left = useRef(false);
   const clock = useRef({ last:0, paused:false, after:0 });
   const [after, setAfter] = useState(0);
+  const [weakAt, setWeakAt] = useState(-Infinity);
   const [paused, setPaused] = useState(false);
   const pick = useRef<PickTarget>(null);
   const tap = useRef({x:0, y:0, high:false});
@@ -98,6 +110,8 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
     if (prev.charge < FULL_CHARGE && next.charge === FULL_CHARGE && next.phase === 'approach') {
       sound.say('イッパツ・フルチャージ！');
     }
+    const broke = next.breakBit && next.breakAt !== prev.breakAt;
+    if (broke) sound.effect('crack');
     if (next.phase === prev.phase) return;
     switch (next.phase) {
       case 'warning':
@@ -113,17 +127,14 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
         sound.say('ほしを タッチ！');
         break;
       case 'approach':
-        if (prev.armor && !next.armor) {
-          sound.effect('crack');
-          sound.say('よろいが はずれた！');
-        }
+        if (broke) sound.say('よろいが はずれた！');
         break;
       case 'escaped':
         sound.say(next.wanted ? 'つぎは ここから！' : 'パトロール おつかれさま！');
         break;
       case 'won':
         if (learningReward) callbacks.current.register(trip.enemy);
-        sound.effect('roar', {skeleton:kaijuFor(next.wanted && !test ? WANTED_CARD : trip.enemy).rig});
+        sound.effect('roar', {skeleton:kaijuFor(next.wanted && !test ? wantedBoss(next.notes).card : trip.enemy).rig});
         sound.say('やったね！');
         break;
     }
@@ -158,7 +169,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
     const hide = () => { pageHidden = true; visibility(); };
     const show = () => { pageHidden = false; blurred = false; visibility(); };
     visibility();
-    if (current.current.wanted && !timer.paused) sound.say('こうてつアームだ！');
+    if (current.current.wanted && !test && !timer.paused) announceBoss(current.current);
     const id = window.setInterval(tick, 40);
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('blur', blur);
@@ -196,11 +207,15 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
     tick(); // late taps cannot land after timeout, even between two timer ticks
     const next = pilotTap(current.current, key);
     if (next === current.current) return;
+    if (key === 'weak') setWeakAt(next.now);
     commit(next);
     switch (next.action) {
       case 'guard': sound.effect('shield'); break;
       case 'attack': sound.effect(attackFor(robot.weapon, combos[(next.combo-1)%combos.length]).effect, { weapon:robot.weapon }); break;
-      case 'beam': sound.effect('beam'); break;
+      case 'beam':
+        if (key === 'weak') sound.effect('weapon', { weapon:robot.weapon });
+        else sound.effect('beam');
+        break;
       case 'ram': sound.effect('shinkansen'); break;
       case 'unfold': sound.effect('kiran'); break;
       case 'dash':
@@ -208,7 +223,20 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
     }
   }
 
-  const enemy = s.wanted && !test ? WANTED_CARD : trip.enemy;
+  const rival = s.wanted && !test ? wantedBoss(s.notes) : undefined;
+  const challenge = !s.wanted && !test && wantedBossId === undefined ? wantedTarget(s.notes) : null;
+  const enemy = rival?.card ?? trip.enemy;
+  const bits = rival ? s.notes.partBreakBits ?? 0 : 0;
+  const plates = [1,2,4];
+  const removed = plates.filter(bit => bits & bit).length;
+  const weapon = weaponAction(robot.weapon);
+  // Keep effects on the same pause-safe clock as the HP transaction. Neither
+  // a regular beam nor a remount replays the flash, even at zero HP.
+  const elapsed = s.now + after - weakAt;
+  const weakAge = elapsed < durations.beam && s.phase !== 'escaped' ? elapsed : undefined;
+  const fx = weakAge !== undefined && weakAge < weapon.duration
+    ? actionFrame(robot.weapon,weakAge,reduced) : null;
+  const breaking = rival && s.breakBit && s.now + after - s.breakAt < 1400 ? s.breakBit : 0;
   const foe = { ...patrolEnemy(s, enemy, after), awakened:awakenedBoss(trip) };
   const spec = kaijuFor(enemy);
   const cue = sceneCue(foe, reduced);
@@ -222,10 +250,12 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
   const guided = s.notes.mode === 'together';
   const remaining = Math.max(0, 1 - (s.now - s.since) / windowMs(s));
   const note = s.notes.breached ? '🛡️ → ⭐ できた！' : s.notes.reflected ? '🛡️ の あとに ⭐！' : 'わっかで 🛡️！';
-  const title = s.wanted ? 'こうてつアーム' : 'かいじゅう';
+  const title = rival?.name ?? 'かいじゅう';
 
   return (
     <section className="pilot pilot-v90" data-screen="pilot"
+      data-boss-id={rival?.id} data-part-break-bits={bits} data-break-bit={breaking}
+      data-weapon-class={weapon.kind} data-weak-action={fx?.kind} data-hit-stage={fx?.count}
       data-ap={s.power} data-weapon-level={stats.weaponLv} data-shield-ms={s.shieldMs}
       data-charge={s.charge} data-charge-step={s.chargeStep} data-special-ready={full}
       data-weak-bonus={s.boost.weakBonus} data-bonus-hit={s.bonusHit} data-special-hit={s.special}
@@ -270,16 +300,20 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
           }}>
           <span aria-hidden="true" />
         </Tap>
-        <View>
+        <View fallback={rival ? <Enemy variant={enemy} bossId={rival.id} partBreakBits={bits}/> : undefined}>
           <Pilot3D onImpact={onImpact} arena={arena} reduced={reduced} pick={pick}
             robot={robot} stars={equippedStars(save)} weaponLevel={stats.weaponLv} state={{
-              action, move, combo:s.combo, train:s.train, foe, power:ready || (action === 'beam' && (s.special || s.bonusHit || s.hitAt === s.since)) ? 5 : 1,
+              bossId:rival?.id, partBreakBits:bits, weaponClass:weapon.kind, weakAge,
+              action, move, combo:s.combo, train:s.train, foe, power:ready || (action === 'beam' && (s.special || weakAge !== undefined)) ? 5 : 1,
               shield:s.armor ? 3 : 0, epoch:clock.current.last - foe.now * 1000, duration:durations[action],
             }}/>
         </View>
         <div className="pilot-call">
           <div className="enemy-status">
-            <small>{s.wanted ? '⚙️' : cards[enemy][0]} {title}</small>
+            <small>{rival ? '⚙️' : cards[enemy][0]} {title}</small>
+            {rival && <span className="pilot-plates" role="img" aria-label={'よろい あと ' + (3 - removed) + 'まい'}>
+              {plates.map(bit=><i key={bit} data-plate={bit} data-open={!!(bits & bit)}>{bits & bit ? '◇' : '◆'}</i>)}
+            </span>}
             <div className="enemy-bars">
               <span><i>
                 <b style={{ width: (100 * s.hp / s.max) + '%' }} />
@@ -297,24 +331,30 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
             <b>{weak ? ready ? '⭐' : '✨' : warn ? '🛡️' : '！'}</b>
           </div>
         )}
-        {!done && !s.wanted && !s.notes.defeated && s.impact === 0 && s.cycle === 0 && (
+        {!done && challenge && s.impact === 0 && s.cycle === 0 && (
           <Tap className="wanted-choose" data-wanted-select="true" onClick={() => {
             tick();
             const prev = current.current;
             if (prev.impact || prev.cycle || stopped(prev) || prev.wanted || clock.current.paused) return;
             // Change the target before the first hit, never reset a running timer.
-            const boss = startPatrol(true, prev.notes, stats, patrolSeconds, prev.boost);
+            const boss = startPatrol(true, prev.notes, stats, patrolSeconds, prev.boost, challenge.id);
+            if (!boss.wanted) return;
             commit(stepPatrol(boss, prev.now));
-            sound.say('こうてつアームだ！');
-          }}>⚙️ こうてつアームに ちょうせん</Tap>
+            announceBoss(boss);
+          }}>⚙️ {challenge.name}に ちょうせん</Tap>
         )}
-        {s.wanted && !done && s.phase === 'approach' && s.notes.scans > 0 && (
+        {fx ? (
+          <div className="wanted-memo" data-weak-caption={fx.kind}>
+            ⭐ {fx.kind === 'cannon' && !fx.count ? 'ためて…' : fx.label + '！'}
+            {fx.kind === 'drill' && <span aria-hidden="true">{'◆'.repeat(fx.count)}{'◇'.repeat(fx.hits.length-fx.count)}</span>}
+          </div>
+        ) : s.wanted && !done && s.phase === 'approach' && s.notes.scans > 0 && (
           <div className="wanted-memo">🔎 {note}</div>
         )}
         {s.phase === 'escaped' && (
           <div className="pilot-departure" aria-hidden="true">
             <div><span>🤖</span><i/><b>{s.wanted ? '⚙️' : cards[enemy][0]} 💨</b></div>
-            <small>{s.wanted ? 'こうてつアームを おいかけた！' : 'ロボは げんき！'}</small>
+            <small>{rival ? title + 'を おいかけた！' : 'ロボは げんき！'}</small>
           </div>
         )}
         {cue === 'purify' && <div className="kaiju-card"><span>{cards[enemy][0]}</span>⭐</div>}
@@ -323,6 +363,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
         <div className="wanted-summary">
           <div role="status"><b>{s.phase === 'won' ? '🏆 やったね！' : s.wanted ? 'つぎは ここから！' : 'おつかれさま！'}</b>
             {s.wanted && <small>🔎 {note}</small>}
+            {rival && s.phase === 'escaped' && <small>❤️ {s.hp}　よろい あと {3-removed}まい</small>}
             {learningReward && <small>🎁 ごほうびが あるよ！</small>}
           </div>
           <Tap className="gold" data-v90-exit="true" onClick={leave}>{learningReward ? 'ごほうびへ' : 'もどる'}</Tap>

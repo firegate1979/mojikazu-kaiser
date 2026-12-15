@@ -3,6 +3,11 @@ import { buildStage } from './stages';
 import * as THREE from 'three';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Robot } from '../game/parts';
+import { Enemy as RivalPortrait } from '../ui/Enemy';
+import { weaponAction, type WeaponClass } from '../game/weaponActionV92';
+import { breakArmor } from './BreakArmorV92';
+import { weakAction3D } from './WeakAction3D';
+import './armorV92.css';
 import { Kaiju3D } from './Kaiju3D';
 import { KaijuFx } from './KaijuFx';
 import { ground, kaijuFor } from '../game/kaiju';
@@ -28,6 +33,10 @@ type Snapshot = {
   shield: number;
   power: number;
   duration: number;
+  bossId?: 1 | 2 | 3;
+  partBreakBits?: number;
+  weaponClass?: WeaponClass;
+  weakAge?: number;
 };
 type Props = { arena: Arena; onImpact: (word: string) => void; reduced: boolean; robot: Robot; stars: number; weaponLevel?: number; state: Snapshot; pick: RefObject<PickTarget> };
 const world = (o: THREE.Object3D) => o.getWorldPosition(V());
@@ -61,6 +70,9 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
           const ribbon = trail(scene, rig.loadout.awake ? light : robot.weapon === 0 ? '#ff6fcf' : light);
           const fireTrail = trail(scene, '#ff8b20');
           const beam = laserBeam(scene, light, reduced);
+          const weakEffect = weakAction3D(scene, robot.weapon, reduced);
+          const tool = weaponAction(robot.weapon);
+          screen.dataset.weaponClass = tool.kind;
           const barrier = mesh(new THREE.SphereGeometry(2.3, 48, 32), hexShader(light), scene);
           const home = V(0, 0, 4),
             goal = home.clone(),
@@ -70,10 +82,13 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
             effects = KaijuFx(scene, boss, fx, light, reduced, stage.floorY);
           const shell = mesh(new THREE.SphereGeometry(1, 32, 20), hexShader('#cc73ff'), scene);
           scene.add(boss.g);
+          let bossId = latest.current.bossId;
+          const suit = () => bossId ? breakArmor(scene,boss,latest.current.partBreakBits ?? 0,reduced,fx) : undefined;
+          let armor = suit();
           let track: ReturnType<typeof stage.rail> | undefined;
           let action: Action | undefined,
             combo = -1,
-            impact = 0,
+            impact = latest.current.foe.impact,
             started = 0,
             flash = 0;
           const bolts: { object: THREE.Group; start: THREE.Vector3; birth: number }[] = [];
@@ -95,6 +110,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
             return 'dash';
           };
           cleanup(() => {
+            armor?.dispose();
             pick.current = null;
           });
           rig.update(0, 1, P.idle);
@@ -103,13 +119,17 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
           let first = true;
           return (now, dt) => {
             const s = latest.current;
-            if (enemy !== s.foe.card) {
+            if (enemy !== s.foe.card || bossId !== s.bossId) {
+              armor?.dispose();
+              bossId = s.bossId;
+              impact = s.foe.impact;
               effects.dispose();
               boss.dispose();
               enemy = s.foe.card;
               boss = Kaiju3D(kaijuFor(enemy));
               effects = KaijuFx(scene, boss, fx, light, reduced, stage.floorY);
               scene.add(boss.g);
+              armor = suit();
             }
             // Interpolate visual time between AI ticks without advancing gameplay.
             const e = { ...s.foe, now: s.foe.now + clamp(now - s.epoch / 1000 - s.foe.now, 0, 0.04) };
@@ -119,6 +139,21 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
             const pushing = e.act === 'push';
             boss.g.position.set(1.6 * Math.sin(now * 0.55), stage.altitude(now + 1), -12 + Math.cos(now * 0.4));
             boss.update(now, dt, e, home, reduced, arena === 'sky');
+            if (armor) {
+              // The save and HUD update on acceptance. Only new animated
+              // parts wait until contact; a restored suit is already bare.
+              const windingUp = !reduced && s.weakAge !== undefined && s.weakAge < tool.hits[0];
+              armor.update(windingUp ? armor.bits : s.partBreakBits ?? 0, s.foe.now);
+              screen.dataset.bossId = String(bossId);
+              screen.dataset.armorBits = String(armor.bits);
+              screen.dataset.visibleArmor = String(armor.attached);
+              screen.dataset.armorFlight = String(armor.flying);
+            } else if (screen.dataset.bossId !== undefined) {
+              delete screen.dataset.bossId;
+              delete screen.dataset.armorBits;
+              delete screen.dataset.visibleArmor;
+              delete screen.dataset.armorFlight;
+            }
             const target = world(boss.J.chest);
             if (!boss.g.visible) target.copy(boss.g.position).add(V(0, 2, 0));
             const direction = target.clone().sub(home).setY(0).normalize();
@@ -196,6 +231,10 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
               thrust = 1;
             } else if (firing) {
               pose = rig.kind === 'cannon' ? P.aim : P.beam;
+              if (s.weakAge !== undefined) {
+                pose = s.weaponClass === 'sword' ? (s.weakAge < tool.hits[0] && !reduced ? P.saberUp : P.saberDown)
+                  : s.weaponClass === 'cannon' ? P.aim : P.thrust;
+              }
               thrust = 1.35;
             }
             if (guarding || pushing) {
@@ -285,17 +324,22 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
               }
             }
             if (s.foe.impact !== impact) {
-              flash = 1;
               impact = s.foe.impact;
-              const point = target.clone().addScaledVector(direction, -1.6);
-              fx.emit(point, reduced ? 8 : 48, ['#ffd34d', light, '#fff'], { speed: 9 });
-              if (!reduced) fx.ring(point, light, { rot: [0, 0, 0], r1: 2.4, dur: 0.35 });
+              // The local release sparkle replaces the old generic burst.
+              if (s.weakAge === undefined) {
+                flash = 1;
+                const point = target.clone().addScaledVector(direction, -1.6);
+                fx.emit(point, reduced ? 8 : 48, ['#ffd34d', light, '#fff'], { speed: 9 });
+                if (!reduced) fx.ring(point, light, { rot: [0, 0, 0], r1: 2.4, dur: 0.35 });
+              }
             }
             const core = world(rig.fx.core);
             if (action === 'charge') {
               fx.emit(core, 4, [light, '#fff'], { life: 0.3, speed: 3 });
             }
-            beam(rig.kind === 'cannon' ? tip : core, target, s.power, firing ? u : 0);
+            const active = weakEffect(s.weakAge, tip, target);
+            screen.dataset.weakAction = active ? screen.dataset.weaponClass : '';
+            beam(rig.kind === 'cannon' ? tip : core, target, s.power, firing && s.weakAge === undefined ? u : 0);
             flash = Math.max(0, flash - dt * 4);
             shell.visible = s.shield > 0 && e.hp > 0;
             shell.position.copy(target);
@@ -385,5 +429,10 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
       ),
     [id, stars, weaponLevel, pick, recovery, reduced, arena, onImpact],
   );
-  return <div ref={host} style={{ display: 'contents' }} />;
+  return <>
+    <div ref={host} style={{ display: 'contents' }} />
+    {state.bossId && <div className="armor-diagram" data-static={reduced || undefined}>
+      <RivalPortrait variant={state.foe.card} bossId={state.bossId} partBreakBits={state.partBreakBits}/>
+    </div>}
+  </>;
 }

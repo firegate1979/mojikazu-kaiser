@@ -96,7 +96,7 @@ async function base(page: Page,id: PilotId) {
   await screen(page,'title').locator('.launch').tap();
   await selected(page,'home',id);
   await scene(page,'home',id);
-  await expect(screen(page,'home').locator('.version')).toHaveText('3D v9.1');
+  await expect(screen(page,'home').locator('.version')).toHaveText('3D v9.2');
 }
 
 async function back(page:Page) {

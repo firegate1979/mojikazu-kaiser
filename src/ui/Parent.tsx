@@ -10,6 +10,7 @@ import { spatialStations } from '../learning/spatial';
 import { pilotInfo, type PilotId } from '../game/pilotProfiles';
 import type { Tier2Kind, Tier2Mode, Tier2Observations } from '../game/tier2Practice';
 import { PilotSwitch } from './PilotSwitch';
+import { ParentBattleV92 } from './ParentBattleV92';
 import { lines as routeLines, station } from '../game/routes';
 import { PROGRESS_THEMES, progressThemeChoice, routeLimit, setProgressPreset, setProgressRoute, setProgressTheme,
   type ProgressPreset, type ProgressTheme } from '../game/progressSettings';
@@ -641,6 +642,7 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
   return <section className="stack parent" data-screen="settings" data-parent-pilot={pilot?.active}>
     <h1>おうちのひと</h1>
     {pilot && <PilotSettings {...{pilot,save,update}}/>}
+    <ParentBattleV92 key={'notes:'+pilot?.active} save={save} pilot={pilot?.active} names={progressNames}/>
     <ProgressPanel key={pilot?.active ?? 'default'} {...{save,update}} alias={pilot && pilotInfo[pilot.active].alias}/>
     <section className="panel settings" data-parent-rewards="">
       <h2>すごろくのごほうび</h2>
@@ -656,23 +658,6 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
       <p>自力で解けた確認問題が4〜5枠ならコアと初期チャージを各1、6〜8枠なら各2追加。後者は最初の弱点攻撃にも1加算します。ヒントの後に別の問題を自力で解けた場合も含みます。</p>
       <p>ONのときは、2周のひらめきボーナスが合計3以上、または手配ボスに初勝利すると、発券を1周分だけ早めます。最短でも2周です。切り替えると、短縮用のボーナスだけをリセットします。完走分のスタンプや券、コア、チャージは減りません。</p>
     </section>
-    {save.learningEngineV1&&Object.keys(save.learningEngineV1.skills).length>0&&
-      <details className="panel settings" data-adaptive-observations="">
-        <summary>自分で解けたことと、ヒントの記録</summary>
-        <p>練習中の難しさを調整するための目安です。過去の到達・勲章は下がりません。</p>
-        {Object.entries(save.learningEngineV1.skills).map(([key,track])=>{
-          const names:Record<string,string>={count:'かぞえる',pods:'ポッド',load:'コアを つむ',complement:'10の くみあわせ',
-            teens:'10と いくつ',read:'よむ',word:'ことば',trace:'なぞる',compose:'かずの くみあわせ',mora:'しりとり',
-            share:'わけっこ',gridMap:'マップえき',story:'おはなし',balance:'シーソー',fold:'かさね・かがみ・おりがみ',
-            ...kindNames,...spatialStations};
-          return <p key={key} data-adaptive-skill={key}>{names[key]??'れんしゅう'}：
-            {track.recoveredTransfer>0? `別の問題で自力 ${track.recoveredTransfer}回 ／ ` : ''}
-            {track.independent>0? `自力 ${track.independent}回 ／ `:''}
-            {track.supported>0? `ヒントと一緒に ${track.supported}回` : track.practiceOnly>0?'練習の記録あり':'観察中'}
-            {track.guide>0||track.fixed&&track.fixed.guide>0?'（次は手掛かりつき）':''}
-          </p>;
-        })}
-      </details>}
     {save.distance < 40 && <button className="utility" aria-pressed={!!save.rival}
       onClick={() => update(prev => ({ ...prev, rival: !prev.rival }))}>
       ⚡ ダークカイザー決戦を解放　{save.rival ? 'ON' : 'OFF'}

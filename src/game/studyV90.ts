@@ -19,7 +19,7 @@ export function readBoardStudy(raw:unknown, ordinal:number):BoardStudy|undefined
   return {ordinal,revision:clampRevision(x.revision),level:x.level,initialLevel:x.initialLevel,guide:x.guide,fixed:x.fixed===true};
 }
 
-export function skillTheme(q:Question):ProgressTheme {
+export function skillTheme(q:Pick<Question,'kind'>):ProgressTheme {
   switch(q.kind) {
     case 'count':case 'pods':case 'load':case 'complement':case 'teens':return 'numbers';
     case 'read':case 'trace':case 'word':return 'letters';

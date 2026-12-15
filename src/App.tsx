@@ -3,7 +3,8 @@ import { adaptQuestionLevel, equivalentQuestion } from './learning/adaptiveQuest
 import { learningAttempt, learningFact } from './learning/learningEngine';
 import { commitStudy, practiceVariant, stateForStudy, questionLevel, studyOffer, studySeed, updateStudyAttempt, type StudyGateState } from './game/studyV90';
 import { prepareBoardStudy } from './game/save';
-import { readWanted, type PatrolBoost, type WantedProgress } from './game/wanted';
+import { wantedMedals, wantedTarget, type BossId, type PatrolBoost, type WantedProgress } from './game/wanted';
+import { WantedRosterV92 } from './ui/WantedRosterV92';
 import { battleStats, consumeBoost, progression, recordWantedVictory, redeemVoucher, voucherDrop, type VoucherChoice } from './game/progressionV91';
 import { patrolProof, type PatrolProof } from './game/patrolQualityV91';
 import { HangarProgressV91 } from './ui/HangarProgressV91';
@@ -154,6 +155,7 @@ export default function App() {
   const cognitiveBack = useRef<'numbers'|'letters'|'brain'>('brain');
   const serial = useRef(0);
   const completed = useRef(false);
+  const enteringWanted=useRef(false);
   const studySession=useRef('launch');
   const currentStudyOffer=useRef<{key:string;offer:ReturnType<typeof studyOffer>;lastRevision:number} | undefined>(undefined);
   const answeredStudy=useRef('');
@@ -284,6 +286,7 @@ export default function App() {
 
   function go(destination: Screen, announcement = '', boss = false, arena = mission?.arena) {
     if (!isCurrentPilot()) return;
+    if(destination!=='wanted')enteringWanted.current=false;
     if (destination !== 'capsule' && destination !== 'voucher-capsule') sound.stopVoice();
     sound.stopLaser();
     // Theater starts its one-shot on mount using the same clock as the 3D cues.
@@ -518,7 +521,8 @@ export default function App() {
       const amount=fresh?progression(previous).boost:0;
       const next=fresh?consumeBoost(previous):previous;
       return {...next,sugorokuReward:{...reward,phase,capsuleIndex:capsuleIndex??reward.capsuleIndex,
-        boost:fresh?{charge:amount,weakBonus:amount===2}:phase==='pilot'?reward.boost:undefined}};
+        boost:fresh?{charge:amount,weakBonus:amount===2}:phase==='pilot'?reward.boost:undefined,
+        wantedBossId:fresh?wantedTarget(previous.wanted)?.id??0:reward.wantedBossId}};
     });
   }
 
@@ -528,7 +532,7 @@ export default function App() {
     update(previous=>{
       let next=previous;
       const reward=previous.sugorokuReward;
-      const earned=!!wanted?.defeated&&!readWanted(previous.wanted).defeated;
+      const earned=!!wanted&&wantedMedals(wanted).defeat&&!wantedMedals(previous.wanted).defeat;
       if(wanted)next={...(earned?recordWantedVictory(previous):previous),wanted};
       const extraStamp=earned&&progression(next).vouchers>progression(previous).vouchers;
       if(reward?.qualityTier!==undefined&&reward.phase==='pilot'&&screen==='pilot'&&mission?.sugoroku&&(boost||extraStamp)){
@@ -957,7 +961,8 @@ export default function App() {
     return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
       <Pilot key={`${pilotEpoch}:${screen}:${mission?.id??0}`} arena={test||direct ? stageFor(save,here) : mission!.arena}
         save={save} reduced={reduced} test={test} trip={test||direct ? here : mission!.trip!}
-         forceWanted={direct} patrolSeconds={mission?.sugoroku && !test && !direct ? 30 : undefined}
+        forceWanted={direct} wantedBossId={!test&&!direct&&boardReward?boardReward.wantedBossId??1:undefined}
+        patrolSeconds={mission?.sugoroku && !test && !direct ? 30 : undefined}
         patrolBoost={boost}
         onWanted={(wanted,nextBoost)=>{if(!test)updatePatrolBattle(wanted,nextBoost);}}
         onBoostChange={nextBoost=>{if(!test&&!direct)updatePatrolBattle(undefined,nextBoost);}}
@@ -1027,7 +1032,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v9.1</small>
+        <small className="version">3D v9.2</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'numbers' && <section className="stack" data-screen="numbers">
@@ -1287,19 +1292,13 @@ export default function App() {
             <Hangar3D weaponLevel={battleStats(save).weaponLv} reduced={reduced} robot={save.robot} stars={equippedStars(save)} pose={pose} onPose={doPose}/>
           </View>
         </div>
-        <section className="panel wanted-notice" data-wanted-notice="">
-          <h2>🛡️ こうてつアーム</h2>
-          <p>{readWanted(save.wanted).defeated?'⭐ まもれたね！':
-            save.wanted?.hp!==undefined&&save.wanted.hp<74
-              ? `つぎは ここから！ あと ${save.wanted.hp}`
-              : 'わっかを みて まもろう'}</p>
-          {!readWanted(save.wanted).defeated&&<Tap className="blue" label="こうてつアームに いく" onClick={()=>{
-            if(dailyLimitReached(saveRef.current)){openDock();return;}
-            update(previous=>{const today=withToday(previous);return {...today,tests:today.tests+1,totalTests:today.totalTests+1};});
-            go('wanted','',true,stageFor(saveRef.current,station(saveRef.current.distance)));
-          }}>{save.wanted?.scans?'もういちど あう':'ボスに あいにいく'}</Tap>}
-        </section>
-
+        <WantedRosterV92 progress={save.wanted} onEnter={(id:BossId)=>{
+          if(!isCurrentPilot()||enteringWanted.current||wantedTarget(saveRef.current.wanted)?.id!==id)return;
+          if(dailyLimitReached(saveRef.current)){openDock();return;}
+          enteringWanted.current=true;
+          update(previous=>{const today=withToday(previous);return {...today,tests:today.tests+1,totalTests:today.totalTests+1};});
+          go('wanted','',true,stageFor(saveRef.current,station(saveRef.current.distance)));
+        }}/>
         <HangarProgressV91 save={save} update={update} onVoucher={()=>openVoucher('hangar')} onPose={()=>setPose(n=>n+1)}/>
         <div className="hangar-controls">
           <div className="category-grid">{Object.entries(categoryNames).map(([key, title]) =>

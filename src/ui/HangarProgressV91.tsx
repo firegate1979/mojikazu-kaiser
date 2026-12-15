@@ -6,6 +6,7 @@ import { battleStats, progression, tuneWeapon, tuningCost, XP_STEPS } from '../g
 import type { Save } from '../game/save';
 import { HapticButton as Tap } from './HapticButton';
 import { shortParts } from './labels';
+import { MedalsV92, TargetDummyV92 } from './TargetDummyV92';
 import './HangarProgressV91.css';
 
 type Stats = ReturnType<typeof battleStats>;
@@ -45,7 +46,7 @@ function Comparison({ before, after, compact=false }: { before:Stats; after:Stat
 
 // The selected weapon is local until the child chooses そうび. Previewing
 // another weapon must neither spend cores nor change which part earns them.
-function Workshop({save, update, onPose, close}:Omit<Props,'onVoucher'>&{close:()=>void}) {
+function Workshop({save, update, onPose, close, practice}:Omit<Props,'onVoucher'>&{close:()=>void;practice:()=>void}) {
   const ref=useRef<HTMLDialogElement>(null);
   const [index,choose]=useState(save.robot.weapon);
   const [applied,setApplied]=useState<Stats>();
@@ -124,6 +125,7 @@ function Workshop({save, update, onPose, close}:Omit<Props,'onVoucher'>&{close:(
           <span>🎫 ×{data.vouchers}</span>
           {data.foils>0&&<span data-foil="">✨ キラキラ バッジ ×{data.foils}</span>}
         </div>
+        {here&&<Tap className="purple" data-workshop-dummy="" onClick={practice}>🎯 ためしぎり</Tap>}
       </div>
       <div className="v91-action">
         <div className="v91-status" role="status">{applied
@@ -153,6 +155,11 @@ function Workshop({save, update, onPose, close}:Omit<Props,'onVoucher'>&{close:(
 
 export function HangarProgressV91({save,update,onVoucher,onPose}:Props) {
   const [open,setOpen]=useState(false);
+  const [testing,setTesting]=useState(false);
+  const practice=()=>{
+    setTesting(true);
+    sound.say('ためしぎり！');
+  };
   const data=progression(save), current=battleStats(save);
   // Persist the immediately previous loadout for comparison until the next
   // real equip. Changing tabs, posing and reopening a panel aren't equips.
@@ -166,10 +173,14 @@ export function HangarProgressV91({save,update,onVoucher,onPose}:Props) {
     <Tap className="blue" label="せいび" data-workshop-open="" onClick={()=>{
       setOpen(true);
       sound.say('ぶきを つよく しよう！');
-    }}>🔧 せいび<small>🤖 Lv{current.mechLv}</small></Tap>
+    }}><span><span className="v92-wrench">🔧 </span>せいび</span><small>🤖 Lv{current.mechLv}</small></Tap>
+    <Tap className="purple" label="ためしぎりと バッジ" data-dummy-open="" onClick={practice}>
+      <span>🎯 ためしぎり</span><MedalsV92 save={save} compact/>
+    </Tap>
     {(data.vouchers>0||save.voucherRevealV91)&&<Tap className="gold" label={save.voucherRevealV91?"カプセルを あける":"ガチャけん"} data-hangar-voucher="" onClick={onVoucher}>
       {save.voucherRevealV91 ? <>✨<small>あける</small></> : <>🎫 {data.vouchers>99?"99+":data.vouchers}<small>ガチャ</small></>}
     </Tap>}
-    {open&&<Workshop save={save} update={update} onPose={onPose} close={()=>setOpen(false)}/>}
+    {open&&<Workshop save={save} update={update} onPose={onPose} close={()=>setOpen(false)} practice={practice}/>}
+    {testing&&<TargetDummyV92 save={save} close={()=>setTesting(false)}/>}
   </section>;
 }

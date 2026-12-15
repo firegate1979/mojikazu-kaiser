@@ -64,7 +64,7 @@
   position:relative;
   background:#041021;
   border-radius:8px;
-  box-shadow:inset 0 0 0 1px #49607891;
+  box-shadow:inset 0 0 0 1px rgb(73 96 120 / 57%);
 }
 .v91-track i {display:block;height:100%;background:var(--glow);border-radius:inherit}
 .v91-track em {position:absolute;top:-1px;height:8px;width:2px;transform:translateX(-1px);background:white}
@@ -179,4 +179,28 @@ dialog.v91-workshop::backdrop {background:#020913cb}
   .v91-action {gap:8px;padding:8px}
   .v91-action .v91-meters strong {font-size:14px}
   .v91-picker strong {font-size:18px}
+}
+
+/* Compact medal rail doubles as the one-tap test entry. Keep the previous
+ * and current numbers legible even when a voucher is also available. */
+.hangar .v91-strip {container-type:inline-size}
+.hangar .v91-strip > [data-dummy-open] {font-size:13px;padding-inline:4px}
+@container (max-width: 368px) {
+  .hangar .v91-strip > .tap {padding-inline:3px;min-width:44px;font-size:12px}
+  .hangar .v91-strip > .tap small {font-size:11px}
+  .v91-strip > .v91-meters {gap:2px}
+  .v91-strip > .v91-meters strong {font-size:11px}
+  .v91-strip > .v91-meters strong span {padding-inline:0}
+}
+@container (max-width: 310px) {
+  .v91-strip:has([data-hangar-voucher]) .v92-wrench {display:none}
+  .v91-strip:has([data-hangar-voucher]) > .v91-meters {grid-template-columns:1.06fr 1.31fr .7fr}
+  .v91-strip:has([data-hangar-voucher]) > .v91-meters strong {font-size:10px}
+  .hangar .v91-strip > .tap {padding-inline:2px;font-size:11px}
+  .hangar .v91-strip > .tap small {font-size:10px}
+}
+@media(orientation:portrait) and (max-height:550px), (orientation:landscape) and (max-height:360px) {
+  .v91-tools,.v91-bench,.v91-action {gap:7px}
+  .v91-tools,.v91-action {padding:8px}
+  .v91-tools > header {padding-bottom:4px}
 }

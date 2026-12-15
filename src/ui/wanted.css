@@ -95,3 +95,17 @@
 .pilot-v90 .beam-cells i[data-lit=true] { border-color:#ffe997; background:#ffd44e; box-shadow:0 0 5px #ffa71399 }
 .pilot-v90[data-special-ready=true] .beam-cells i { border-color:#cdfffc; background:#6cffec; box-shadow:0 0 6px #59f7ffb8 }
 .app[data-reduced] .pilot-v90 .pilot-pad .charged { animation:none }
+
+/* Three persistent plates, separate from each sortie's shield timing lock. */
+.pilot-v90 .pilot-plates { display:flex; align-items:center; color:#9deaff; font-size:clamp(10px,2.8vmin,15px) }
+.pilot-v90 .pilot-plates i { font-style:normal; line-height:1 }
+.pilot-v90 .pilot-plates [data-open=true] { color:#ffde7b }
+.pilot-v90 .wanted-memo[data-weak-caption] { color:#ffe897; border-color:#ffe897 }
+.pilot-v90 [data-weak-caption] span { margin-left:6px; letter-spacing:1px }
+
+/* Pulse the light, not the touch target: fingers must find the same edges
+   before and during the ring, including an indefinite guided hold. */
+.pilot.pilot-v90 .pilot-pad[data-warn] .defend .tap { transform:none }
+.app:not([data-reduced]) .pilot-v90 .pilot-pad[data-warn] .defend .tap {
+  animation:signal .6s ease-in-out infinite alternate;
+}

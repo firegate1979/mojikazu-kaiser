@@ -17,10 +17,10 @@ class Boundary extends Component<{ retry: () => void; children: ReactNode }> {
 }
 
 // Only remount the renderer, never the movie clock, game state or controls.
-export function View({ children }: { children: ReactNode }) {
+export function View({ children, fallback }: { children: ReactNode; fallback?: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const recovery = useMemo(() => ({ attempt, retry: () => setAttempt(attempt + 1) }), [attempt]);
-  if (attempt > 2) return <button className="render-retry" onClick={() => setAttempt(0)}>🔄 もういちど</button>;
+  if (attempt > 2) return <>{fallback}<button className="render-retry" onClick={() => setAttempt(0)}>🔄 もういちど</button></>;
   return <Recovery.Provider key={attempt} value={recovery}>
     <Boundary retry={recovery.retry}>{children}</Boundary>
   </Recovery.Provider>;

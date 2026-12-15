@@ -517,6 +517,14 @@ Object.assign(exact, {
   'きょうは ここまで、また あそぼうね！': '今日はここまで、また遊ぼうね！',
 });
 
+// v9.2 wanted roster and non-reward target practice.
+Object.assign(exact, {
+  'つばさガードだ！': 'つばさガードだ！',
+  'ほしぞらキングだ！': '星空キングだ！',
+  'ためしぎり！': '試し斬り！',
+  'まとに あたったよ！': '的に当たったよ！',
+});
+
 export function reading(sentence) {
   if (exact[sentence] !== undefined)
     return { ...(heroLines.has(sentence) ? hero : navigator), text: exact[sentence] };

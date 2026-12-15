@@ -1,0 +1,27 @@
+.hangar > .v92-wanted {
+  grid-template-columns: minmax(0,1fr) auto;
+  grid-template-areas:"notice act" "roster roster";
+  row-gap:4px;
+}
+.v92-wanted-heading {grid-area:notice;min-width:0}
+.v92-wanted-heading h2,.v92-wanted-heading p {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hangar > .v92-wanted .tap {grid-area:act;white-space:nowrap;min-height:44px}
+.v92-wanted-roster {
+  grid-area:roster; display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;
+  margin:0;padding:0;list-style:none;
+}
+.v92-wanted-roster li {
+  background:#142c4c;border:1px solid #365b86;color:#d6ebff;border-radius:7px;
+  display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;
+  min-height:24px;padding:0 3px;font-weight:700;line-height:1;
+}
+.v92-wanted-roster li[data-boss-status=active] {border-color:#d6dc7b;background:#25394c;color:#fff0ae}
+.v92-wanted-roster li[data-boss-status=locked] {color:#b2c6e1}
+.v92-wanted-roster li[data-boss-status=cleared] {color:#a0f6d8}
+.v92-wanted-roster svg {width:25px;height:20px;flex:0 1 25px;fill:currentColor;}
+.v92-wanted-roster [data-boss-status=locked] svg {fill:#162033;stroke:#748dab;stroke-width:1.2px}
+.v92-wanted-roster small {font-size:10px;white-space:nowrap}
+@media (max-height:380px) and (orientation:landscape) {
+  .hangar > .v92-wanted {padding-top:3px;padding-bottom:3px;row-gap:2px}
+  .v92-wanted-roster li {min-height:22px;}
+}

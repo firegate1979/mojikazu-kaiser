@@ -6,31 +6,19 @@
 import { attackDuration, beamDuration, combos } from '../anim/moves';
 import { battleLength, exitTime, spawn, ORDINARY_HP, WANTED_HP, type Enemy, type Hit } from './enemyAI';
 
+import {
+  launchWanted, nextPlate, observe, readWanted, wantedBosses,
+  type Assist, type BossId, type WantedProgress,
+} from './wantedCampaignV92';
+export {
+  readWanted, wantedBoss, wantedBosses, wantedEntries, wantedMedals, wantedObservations, wantedTarget,
+  WANTED_CARD, type Assist, type BossId, type WantedProgress,
+} from './wantedCampaignV92';
+
 export const ARMORED_HP = 12;
 export { ORDINARY_HP, WANTED_HP };
-export const WANTED_CARD = 15; // metal, articulated arm rig; no change to the collection IDs
-export type Assist = 'normal' | 'slow' | 'together';
-export type WantedProgress = {
-  hp: number;
-  mode: Assist;
-  scans: number;
-  reflected: boolean;
-  breached: boolean;
-  defeated: boolean;
-};
-export function readWanted(input: unknown): WantedProgress {
-  const raw = input && typeof input === 'object' ? input as Partial<WantedProgress> : {};
-  const defeated = raw.defeated === true && raw.hp === 0;
-  const valid = (v:unknown, max:number):v is number =>
-    typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= max;
-  const breached = defeated || raw.breached === true;
-  return {
-    hp: defeated ? 0 : valid(raw.hp, WANTED_HP) && raw.hp > 0 ? raw.hp : WANTED_HP,
-    mode: raw.mode === 'slow' || raw.mode === 'together' ? raw.mode : 'normal',
-    scans: valid(raw.scans, 99) ? raw.scans : 0,
-    reflected: breached || raw.reflected === true, breached, defeated,
-  };
-}
+export const reflectDamage = (ap:number) => ap;
+export const weakDamage = (ap:number,bonus=false) => ap + 8 + Number(bonus);
 
 export type PilotInput = 'attack' | 'guard' | 'weak' | 'beam' | 'ram' | 'unfold' | 'dash' | 'jump';
 export const durations = {
@@ -47,6 +35,7 @@ export const FULL_CHARGE = 5;
 export type Patrol = {
   wanted: boolean;
   notes: WantedProgress;
+  observedMode: Assist; // strongest support used since this warning began
   now: number;      // milliseconds of *active* play, not a Date or wall-clock deadline
   limit: number;
   phase: Phase;
@@ -61,7 +50,9 @@ export type Patrol = {
   boost: PatrolBoost;
   special: boolean;
   bonusHit: boolean;
-  armor: boolean;
+  armor: boolean; // timing gate per sortie, independent of persistent plate visuals
+  breakBit: 0|1|2|4;
+  breakAt: number; // active ms, not persisted
   combo: number;
   reflections: number;
   action: PilotAction;
@@ -78,19 +69,21 @@ function bounded(n:number, min:number, max:number) {
 }
 
 export function startPatrol(wanted: boolean, progress: unknown, stats: BattleLoadout | number = 4,
-  seconds?: number, reward?: PatrolBoost): Patrol {
+  seconds?: number, reward?: PatrolBoost, requested?: BossId): Patrol {
   const gear = typeof stats === 'number' ? {ap:stats, shield:2400, charge:1} : stats;
   const boost:PatrolBoost = {
     charge: reward?.charge === 1 || reward?.charge === 2 ? reward.charge : 0,
     // The starting charge may already have been spent before a page reload.
     weakBonus: reward?.weakBonus === true,
   };
-  const notes = readWanted(progress);
-  wanted = wanted && !notes.defeated;
+  const saved = readWanted(progress);
+  const target = wanted ? launchWanted(saved,requested) : null;
+  const notes = target ?? saved;
+  wanted = !!target;
   return {
-    wanted, notes, now: 0, limit: (seconds ?? battleLength(wanted)) * 1000,
-    phase: 'approach', since: 0, cycle: 0, armor: wanted,
-    hp: wanted ? notes.hp : ORDINARY_HP, max: wanted ? WANTED_HP : ORDINARY_HP,
+    wanted, notes, observedMode:notes.mode, now: 0, limit: (seconds ?? battleLength(wanted)) * 1000,
+    phase: 'approach', since: 0, cycle: 0, armor: wanted, breakBit:0, breakAt:-10000,
+    hp: wanted ? notes.hp : ORDINARY_HP, max: wanted ? wantedBosses[(notes.bossId ?? 1)-1].hp : ORDINARY_HP,
     power: bounded(gear.ap,4,11), shieldMs: bounded(gear.shield,2400,3000),
     chargeStep: bounded(gear.charge,1,4), charge:boost.charge, boost, special:false, bonusHit:false,
     combo: 0, reflections: 0, action: 'idle', acted: -1000, nextHit: 0, train: false,
@@ -114,7 +107,9 @@ export function assist(s: Patrol, mode: Assist): Patrol {
   if (stopped(s) || mode === s.notes.mode) return s;
   // Grant the remaining fraction of the new window. Mode toggles cannot
   // repeatedly reset it, or reduce a valid window to zero.
-  const next = { ...s, notes: { ...s.notes, mode } };
+  const support = {normal:0, slow:1, together:2};
+  const observedMode = s.phase==='approach' || support[mode]>support[s.observedMode] ? mode : s.observedMode;
+  const next = { ...s, observedMode, notes: { ...s.notes, mode } };
   return { ...next, since: s.now - (s.now - s.since) * windowMs(next) / windowMs(s) };
 }
 
@@ -122,7 +117,8 @@ function enter(s: Patrol, phase: Phase): Patrol {
   const cycle = s.cycle + Number(phase === 'approach');
   const notes = phase === 'reflect' && s.wanted && s.notes.scans < 99
     ? { ...s.notes, scans: s.notes.scans + 1 } : s.notes;
-  return { ...s, phase, since: s.now, cycle, notes };
+  const observedMode = phase==='approach' || phase==='warning' ? notes.mode : s.observedMode;
+  return { ...s, phase, since: s.now, cycle, notes, observedMode };
 }
 function animate(s: Patrol, delta: number): Patrol {
   const now = s.now + delta;
@@ -176,22 +172,23 @@ export function pilotTap(s: Patrol, input: PilotInput): Patrol {
     // Never latch an early shield press across a warning. One reflection
     // consumes the current ring; only the separate star can pierce armor.
     if (s.phase !== 'reflect') return guarding;
-    const notes = s.wanted && !s.notes.reflected ? { ...s.notes, reflected:true } : s.notes;
+    const notes = observe(s.notes,s.wanted,s.observedMode,'reflect');
     return impact(enter({
       ...guarding, notes, reflections:s.reflections + 1, charge:Math.min(FULL_CHARGE,s.charge+s.chargeStep),
       special:false, bonusHit:false,
-    }, 'weak'), 'reflect', s.power);
+    }, 'weak'), 'reflect', reflectDamage(s.power));
   }
   if (input === 'weak') {
     if (!starReady(s)) return s;
-    const notes = s.wanted && !s.notes.breached ? { ...s.notes, breached:true } : s.notes;
+    const breakBit = s.wanted ? nextPlate(s.notes) : 0;
+    const notes = observe(s.notes,s.wanted,s.observedMode,'weak',breakBit);
     // The independent star tap is the only way to spend the extra point.
     // At AP7 a clean reflect + weak pair deals 7 + 15; the 4th pair closes HP74.
     const bonusHit = s.boost.weakBonus;
     return impact(enter({
-      ...s, notes, armor:false, action:'beam', acted:s.now, train:false, nextHit:s.now + beamDuration,
+      ...s, notes, breakBit, breakAt:breakBit ? s.now : s.breakAt, armor:false, action:'beam', acted:s.now, train:false, nextHit:s.now + beamDuration,
       boost:bonusHit ? { ...s.boost, weakBonus:false } : s.boost, bonusHit, special:false,
-    }, 'approach'), 'beam', s.power + 8 + Number(bonusHit));
+    }, 'approach'), 'beam', weakDamage(s.power,bonusHit));
   }
   // Guided pauses are not opportunities for unlimited attacks.
   if (s.phase === 'weak' || (s.notes.mode === 'together' && s.phase === 'reflect')) return s;

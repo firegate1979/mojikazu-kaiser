@@ -9,7 +9,8 @@ it('ignores invalid save fields and never converts malformed HP into a free win'
     expect(readWanted({hp,mode:'fast',scans:-1,reflected:1,breached:1})).toEqual(fresh);
   }
   expect(readWanted({hp:40,defeated:true}).defeated).toBe(false);
-  expect(startPatrol(true, {hp:0,defeated:true})).toMatchObject({wanted:false,armor:false,hp:36});
+  // A genuine v9.1 win now opens the second rival on the next launch.
+  expect(startPatrol(true, {hp:0,defeated:true})).toMatchObject({wanted:true,armor:true,hp:88});
 });
 
 it.each([true,false])('no input times out with full HP, no victory and no post-timeout damage (wanted=%s)', wanted => {

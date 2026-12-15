@@ -1,0 +1,13 @@
+.pilot-stage .armor-diagram {
+  display:none; position:absolute; pointer-events:none;
+  top:calc(var(--hud) + 6%); left:3%; width:clamp(64px,16vmin,104px);
+  background:#101f3bcc; border:1px solid #6996bb; border-radius:16px; padding:3px;
+}
+.pilot-stage:has(.pilot-3d[data-renderer=cpu]) .armor-diagram,
+.pilot-stage .armor-diagram[data-static=true] { display:block }
+.armor-diagram .enemy { display:block; width:100%; height:auto }
+.pilot-stage > .enemy[data-boss-id] {
+  pointer-events:none; position:absolute; top:calc(var(--hud) + 3%); left:50%;
+  transform:translateX(-50%); width:50%; height:calc(80% - var(--hud));
+}
+.pilot-stage > .enemy + .render-retry { position:absolute; bottom:3%; left:3% }

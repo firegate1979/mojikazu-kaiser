@@ -6,6 +6,7 @@ import type { CapsuleDrop, PartStars } from './gacha';
 import { categories, partCatalog, partKey, type Category, type Robot } from './parts';
 import type { Save } from './save';
 import { awakenedSet } from './sets';
+import { wantedMedals } from './wanted';
 
 export type QualityTier = 0 | 1 | 2;
 export type ProgressionV91 = {
@@ -57,7 +58,7 @@ export function progression(save: Save): ProgressionV91 {
   const backed = Math.floor((patrols - stamps) / 2);
   const redeemed = Math.min(backed, count(data?.redeemed));
   const bossDefeated = data?.bossDefeated === true ||
-    (save.wanted?.defeated === true && save.wanted.hp === 0);
+    wantedMedals(save.wanted).defeat;
   return {
     v: 1, xp: count(data?.xp), cores: data ? count(data.cores) : Number(count(save.capsuleGauge) > 0),
     weaponLevels, weaponCores, patrols, stamps,

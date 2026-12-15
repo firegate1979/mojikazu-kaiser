@@ -151,7 +151,7 @@ test('v9.1 通常は3巡、保留した初回券を格納庫から選んで3Dで
   const ao=atGoal(previousPatrol(previousPatrol(empty('ao'))));
   expect(progression(ao)).toMatchObject({patrols:2,stamps:2,vouchers:0});
   const errors=await prepare(page,ao,browserName==='webkit',empty('riku'));
-  await expect(home(page).locator('.version')).toHaveText('3D v9.1');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.2');
   const pilot=await finish(page);
   await expect(pilot).toHaveAttribute('data-charge','0');
   await endBattle(page,0);
@@ -264,6 +264,16 @@ test('v9.1 整備の3本の矢印、実コア消費と発光、AP7で74を倒し
   await expect(dialog.locator('[data-meter=ap]')).toHaveAttribute('data-after','7');
   await twice(dialog.locator('[data-tune]'));
   await expect(dialog.locator('[data-workshop-applied]')).toBeVisible();
+  const upgraded=await saved(page);
+  await dialog.locator('[data-workshop-dummy]').tap();
+  const target=page.locator('[data-screen=target-dummy]');
+  await expect(target).toHaveAttribute('data-ap','7');
+  await target.locator('[data-dummy-action=guard]').tap();
+  await expect(target).toHaveAttribute('data-charge',String(battleStats(upgraded).charge));
+  await target.locator('[data-dummy-action=weak]').tap();
+  await expect(target.getByRole('status')).toContainText('ダメージ 15');
+  await target.locator('[data-dummy-close]').tap();
+  expect(await saved(page)).toEqual(upgraded);
   await dialog.locator('[data-workshop-close]').tap();
   expect(await ledger(page)).toMatchObject({xp:8,cores:0,weaponLevels:{'weapon:0':2}});
   const after=battleStats(await saved(page));

@@ -41,7 +41,7 @@ import {cleanTier2Input,isTier2,tier2AttemptId,tier2AutoLevel,tier2QuestionFor,t
   readTier2Observations,recordTier2Observation,type Tier2Exercise,type Tier2Input,type Tier2Kind,type Tier2Observations} from './tier2Practice';
 
 import { grantPatrol, progression, type ProgressionV91 } from './progressionV91';
-import type { PatrolBoost } from './wanted';
+import type { BossId, PatrolBoost } from './wanted';
 import { patrolQualityTier, newPatrolQuality, readPatrolQuality, pendingPatrolProof, commitPatrolQuality, type PatrolProof, type PatrolQuality } from './patrolQualityV91';
 
 export type Save = Profile & {
@@ -124,7 +124,7 @@ type BoardRewardResult = { fullMovie: boolean; drops: CapsuleDrop[]; ownedBefore
 export type SugorokuReward = BoardRewardResult & {
   v: 1; theme: number; atDistance: number; tripDistance: number;
   phase: 'theater' | 'pilot' | 'capsule' | 'patrol-rewards'; capsuleIndex: number;
-  qualityTier?: 0|1|2; stampBonus?:boolean; boost?:PatrolBoost;
+  qualityTier?: 0|1|2; stampBonus?:boolean; boost?:PatrolBoost; wantedBossId?:BossId|0;
 };
 export const saveKey = 'mojikazu-kaiser:4';
 const focuses: Profile['focus'][] = ['patrol', 'numbers', 'read', 'trace', 'brain'];
@@ -758,7 +758,8 @@ function readSugorokuReward(value: unknown): SugorokuReward | undefined {
     phase:r.phase, capsuleIndex:modern?0:Math.min(drops.length-1,nonnegativeInt(r.capsuleIndex)), fullMovie:r.fullMovie === true, drops,
     ownedBefore:Array.isArray(r.ownedBefore) ? r.ownedBefore.filter(key => validParts.has(key)) : [],
     card:typeof r.card === 'string' && cards.some(c => c[1] === r.card) ? r.card : null,
-    ...(modern?{qualityTier:r.qualityTier,...(r.stampBonus===true?{stampBonus:true}:{}),...(boost?{boost}:{})}:{}) };
+    ...(modern?{qualityTier:r.qualityTier,...(r.stampBonus===true?{stampBonus:true}:{}),...(boost?{boost}:{}),
+      ...(r.wantedBossId===0||r.wantedBossId===1||r.wantedBossId===2||r.wantedBossId===3?{wantedBossId:r.wantedBossId}:{})}:{}) };
 }
 export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=save.sound&&save.voice, version:2|3=3,spatialEnabled:boolean|BoardSpatialVersion=6): SugorokuRun {
   const level=(kind:CognitiveKind):1|2 => progressFor(save.cognitiveProgress,kind).level===1 ? 1 : 2;
