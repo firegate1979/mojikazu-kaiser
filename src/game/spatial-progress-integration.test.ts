@@ -70,7 +70,7 @@ it('keeps individual preset/route and practice state across swaps without overwr
 
 it('uses manual levels directly in new v3 slots but only after the active question completes',()=>{
   let save={...newSave(),progressSettings:setProgressTheme(undefined,'bridge',2)};
-  let s:Save={...save,sugoroku:makeSugorokuRun(save,()=>.112)};
+  let s:Save={...save,sugoroku:makeSugorokuRun(save,()=>.112,undefined,3,1)};
   s=reach(s,'middle-link');
   const active=currentSugorokuQuestion(s.sugoroku!);
   expect(active).toMatchObject({kind:'bridge',level:2});
@@ -136,7 +136,7 @@ it('manual variants and spatial questions use recorded prompts, hints and succes
     const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/0x100000000);
     const all=[...kinds.flatMap(kind=>createMission(kind,save,n,random,n%4)),...questionsForSugoroku(makeSugorokuRun(save,random))];
     for(const q of all) {
-      const lines=isSpatial(q)?[q.voice,q.hint,q.win]:isBrain(q)?brainVoices(q):[q.voice];
+      const lines=isSpatial(q)||q.kind==='share'?[q.voice,q.hint,q.win]:isBrain(q)?brainVoices(q):[q.voice];
       for(const voice of lines) expect(voiceIds(voice),q.kind+': '+voice).toBeDefined();
     }
   }

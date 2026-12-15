@@ -147,7 +147,7 @@ async function solveQuestion(field:Locator,browserName:string,index:number,keyMa
   const run=await getRun(page);
   const q=currentSugorokuQuestion(run);
   if(!q) throw Error('missing question '+index);
-  if(q.kind==='turntable'||q.kind==='cargo') throw Error('A saved v7.8/v7.9 deck silently opted into v8.0');
+  if(q.kind==='turntable'||q.kind==='cargo'||q.kind==='share') throw Error('A saved v7.8/v7.9 deck silently opted into later topics');
   if(!allowSpatial&&(q.kind==='bridge'||q.kind==='camera')) throw Error('Existing v7.8 flight was silently changed to a v7.9 spatial question');
   const turntable=currentBoardChallenge(run.board)?.slotId==='final-scan'&&q.kind==='shape';
   const panel=field.locator(turntable?'[data-turntable]':q.kind==='compose'?'[data-compose]':q.kind==='mora'?'[data-screen=mora]':q.kind==='bridge'||q.kind==='camera'?'[data-spatial-kind="'+q.kind+'"]':'.mission-'+q.kind);

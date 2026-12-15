@@ -28,7 +28,7 @@ it('cleans unsafe values and ignores unknown themes and forged stations',()=>{
 
 it('resolves both new spatial themes under presets, all explicit levels and genuine automatic mode',()=>{
   const themes=['turntable','cargo'] as const;
-  expect(PROGRESS_THEMES).toHaveLength(15);
+  expect(PROGRESS_THEMES).toHaveLength(16);
   for(const theme of themes) {
     for(const [preset,expected] of [['first',1],['challenge',2],['auto','auto']] as const) {
       const initial=setProgressRoute(setProgressPreset(undefined,preset),27);
@@ -48,6 +48,27 @@ it('resolves both new spatial themes under presets, all explicit levels and genu
     }
   }
   expect(readProgressSettings({preset:'auto',perTheme:{turntable:3,cargo:'4'}})?.perTheme).toEqual({turntable:3});
+});
+
+it('treats the new sharing theme as an ordinary independent preset override',()=>{
+  for(const [preset,defaultLevel] of [['first',1],['challenge',2],['auto','auto']] as const) {
+    const settings=setProgressRoute(setProgressTheme(setProgressPreset(undefined,preset),'compose',3),21);
+    expect(progressThemeChoice(settings,'share')).toBe(defaultLevel);
+    for(const level of [1,2,3,4] as const) {
+      const chosen=setProgressTheme(settings,'share',level);
+      expect(progressLevel(chosen,'share')).toBe(level);
+      expect(progressLevel(chosen,'compose')).toBe(3);
+      expect(routeLimit(9,chosen)).toBe(21);
+      expect(questionSettings(chosen)?.perTheme?.share).toBe(level);
+      expect(readProgressSettings(JSON.parse(JSON.stringify(chosen)))).toEqual(chosen);
+    }
+    const automatic=setProgressTheme(settings,'share');
+    expect(progressLevel(automatic,'share')).toBeUndefined();
+    expect(questionSettings(automatic)?.perTheme?.share).toBe('auto');
+    expect(setProgressPreset(automatic,preset)).toEqual({preset,perTheme:{},route:21});
+  }
+  expect(readProgressSettings({preset:'challenge',route:40,perTheme:{share:4.5,compose:3}}))
+    .toEqual({preset:'challenge',perTheme:{compose:3}});
 });
 
 it('round-trips old and new settings through the selected pilot without duplicating or migrating history',()=>{
@@ -73,10 +94,11 @@ it('round-trips old and new settings through the selected pilot without duplicat
   expect(routeAllows(39,fromOld.distance,fromOld.progressSettings)).toBe(true);
   expect(routeAllows(40,fromOld.distance,fromOld.progressSettings)).toBe(false);
 
-  const settings=setProgressTheme(setProgressTheme(fromOld.progressSettings,'cargo',4),'turntable');
+  expect(fromOld.progressSettings?.perTheme?.share).toBeUndefined();
+  const settings=setProgressTheme(setProgressTheme(setProgressTheme(fromOld.progressSettings,'cargo',4),'turntable'),'share',3);
   expect(persistPilotSave('ao',{...fromOld,progressSettings:settings},storage)).toBe(true);
   const after=readPilotSave('ao',storage);
-  expect(after.progressSettings).toEqual({...ao.progressSettings,perTheme:{...ao.progressSettings.perTheme,cargo:4,turntable:'auto'}});
+  expect(after.progressSettings).toEqual({...ao.progressSettings,perTheme:{...ao.progressSettings.perTheme,cargo:4,turntable:'auto',share:3}});
   expect(after.distance).toBe(ao.distance);
   expect(after.numbers).toEqual(ao.numbers);
   expect(after.spatialScores).toEqual(ao.spatialScores);

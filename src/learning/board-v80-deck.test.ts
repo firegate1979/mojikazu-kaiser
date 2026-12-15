@@ -121,7 +121,7 @@ describe('v8.0の盤面分岐と旧版互換',()=>{
   it('全5景で同じ進行中の空間問題と保留解答を正確に復元し、旧盤は新問題を混ぜない',()=>{
     const save={...newSave(),progressSettings:{preset:'auto' as const, perTheme:{bridge:3 as const,
       camera:2 as const, turntable:4 as const,cargo:3 as const}}};
-    const fresh=makeSugorokuRun(save,()=>.215,false);
+    const fresh=makeSugorokuRun(save,()=>.215,false,3,2);
     expect(fresh.spatialVersion).toBe(2);
     const freshDeck=questionsForSugoroku(fresh);
     for(const kind of ['turntable','cargo'] as const) {

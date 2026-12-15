@@ -71,7 +71,7 @@ describe('3D v8.0 saved learning integration',()=>{
   it('freezes the current turn/cargo while switching future levels, preserving either old policy',()=>{
     let s=newSave();
     s.progressSettings=setProgressTheme(setProgressTheme(undefined,'turntable',2),'cargo',2);
-    s.sugoroku=makeSugorokuRun(s,()=>.475);
+    s.sugoroku=makeSugorokuRun(s,()=>.475,undefined,3,2);
     let sawOne=false,sawBoth=false;
     for(let i=0;i<125 && !sawBoth;i++){
       const run=s.sugoroku!, q=currentSugorokuQuestion(run);

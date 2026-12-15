@@ -7,6 +7,7 @@ import type { Base, DotsRecord, LevelMap, Lv4, TangramRecord } from './brainType
 import { brainGames, brainKinds, brainLevel, brainProgressTheme, createForcedBrain, isBrainKind, labMix, patrolLevelCap, pickBrain, slowKinds, scanMix, type BrainKind, type BrainQuestion } from './brain';
 import { cognitiveGames, type CognitiveDeck, type CognitiveQuestion } from './cognitive';
 import { createBridgeQuestion, createCameraQuestion, createCargoQuestion, createTurntableQuestion, type SpatialQuestion } from './spatial';
+import { createShareQuestion, type ShareQuestion } from './share';
 export { numberNames };
 export { brainKey, brainKinds, isBrain, type BrainKind, type BrainQuestion } from './brain';
 export type { LevelMap } from './brainTypes';
@@ -56,7 +57,7 @@ type TraditionalQuestion =
   | (Base & { kind: 'read'; value: string; options: string[]; support: boolean })
   | (Base & { kind: 'word'; value: string; icon: string; options: string[] })
   | (Base & { kind: 'trace'; value: string });
-export type Question = TraditionalQuestion | CognitiveQuestion | SpatialQuestion;
+export type Question = TraditionalQuestion | CognitiveQuestion | SpatialQuestion | ShareQuestion;
 
 export type Profile = {
   name: string; known: string[]; focus: 'patrol' | 'numbers' | 'read' | 'trace' | 'brain';
@@ -289,8 +290,8 @@ export function boardV3SilentSwitch(profile:Profile,plays:number,rng:()=>number,
 }
 
 type BoardSpatialKind = 'bridge'|'camera'|'turntable'|'cargo';
-export type BoardSpatialLevels = Readonly<Partial<Record<BoardSpatialKind,Lv4>>>;
-export type BoardSpatialVersion = 1|2;
+export type BoardSpatialLevels = Readonly<Partial<Record<BoardSpatialKind|'share',Lv4>>>;
+export type BoardSpatialVersion = 1|2|3;
 type FlexibleStation = 'power'|'rescue'|'outfit';
 const expandedPairs = [
   ['power','rescue'], ['power','rescue'], ['power','outfit'], ['rescue','outfit'],
@@ -300,7 +301,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
   spatialVersion:BoardSpatialVersion|boolean=false,spatialAuto?:BoardSpatialLevels):BoardV3Deck {
   // `true` is the old in-process API for the v7.9 policy (marker 1).
   // Keep both old policies' private streams and draws verbatim.
-  const spatialEnabled=spatialVersion===true || spatialVersion===1 || spatialVersion===2;
+  const spatialEnabled=spatialVersion===true || spatialVersion===1 || spatialVersion===2 || spatialVersion===3;
   const random = Object.fromEntries(BOARD_SLOT_IDS.map(id=>[id,boardRng(rng)])) as Record<BoardSlotId,()=>number>;
   // This independent stream can change the modern flexible stations without
   // shifting questions, alternatives or rewards in any other slot.
@@ -321,17 +322,25 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
   };
   const composeLevel=progressLevel(profile.progressSettings,'compose');
   const moraLevel=progressLevel(profile.progressSettings,'mora');
-  const spatialLevel=(kind:BoardSpatialKind)=>progressLevel(profile.progressSettings,kind) ?? spatialAuto?.[kind] ?? 1;
+  const stationLevel=(kind:BoardSpatialKind|'share')=>progressLevel(profile.progressSettings,kind) ?? spatialAuto?.[kind] ?? 1;
   const expansion:Partial<Record<FlexibleStation,Question>>={};
-  if(spatialVersion===2 && flexible) {
+  if((spatialVersion===2 || spatialVersion===3) && flexible) {
     // Two required, non-boss gates always cover the new themes, even when
     // a run skips all detours. The frequent early/later pair gives room
     // between modalities; occasionally leave a different legacy task intact.
     const [a,b]=expandedPairs[Math.floor(flexible()*expandedPairs.length)];
     const [turntable,cargo]=flexible()<.5 ? [a,b] : [b,a];
     const seed=(slot:FlexibleStation)=>Math.floor(random[slot]()*0x100000000)>>>0;
-    expansion[turntable]=createTurntableQuestion(spatialLevel('turntable'),seed(turntable));
-    expansion[cargo]=createCargoQuestion(spatialLevel('cargo'),seed(cargo));
+    expansion[turntable]=createTurntableQuestion(stationLevel('turntable'),seed(turntable));
+    expansion[cargo]=createCargoQuestion(stationLevel('cargo'),seed(cargo));
+    if(spatialVersion===3) {
+      // Share is playable on an existing required gate without requiring a
+      // lucky detour. Keep rescue after hands-on bridge work short whenever
+      // it is still free, and leave some runs' tracing/dots intact.
+      const spare=(['power','outfit'] as const).find(slot=>!expansion[slot]);
+      if(spare && flexible()<2/3)
+        expansion[spare]=createShareQuestion(stationLevel('share'),random[spare]);
+    }
   }
   const pickPower=()=>{
     // Keep bridge assembly away from tangram assembly even without detours.
@@ -351,7 +360,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
   if(maze.kind==='maze') maze.rings??=(brain[`maze:${maze.level}`] ?? 0)>=1 ? 'soft' : 'bright';
   function finalScan():Question {
     const finalRng=random['final-scan'];
-    if (spatialEnabled) return createCameraQuestion(spatialLevel('camera'),finalRng);
+    if (spatialEnabled) return createCameraQuestion(stationLevel('camera'),finalRng);
     // Preserve the original gate and its seeded rotation, not a mirror.
     let rotation=createShape(3,finalRng);
     for(let i=0;i<8 && rotation.task!=='rotate';i++) rotation=createShape(3,finalRng);
@@ -367,7 +376,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
     maze,
     // A required gate must remain playable if sound is turned off mid-run.
     'middle-scan':useBrain('memory','middle-scan',2,new Set(['heard'])),
-    'middle-link':spatialEnabled ? createBridgeQuestion(spatialLevel('bridge'),random['middle-link']) : useBrain('tangram','middle-link',2),
+    'middle-link':spatialEnabled ? createBridgeQuestion(stationLevel('bridge'),random['middle-link']) : useBrain('tangram','middle-link',2),
     rescue:expansion.rescue ?? pickRescue(),
     outfit:expansion.outfit ?? useBrain('dots','outfit',2),
     'final-scan':finalScan(),

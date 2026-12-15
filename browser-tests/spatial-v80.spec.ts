@@ -347,7 +347,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
 test('v8.0 ひらめき：縦横の最短画面で4つの立体入口を同時に押せる', async ({ page }, info) => {
   test.skip(!projectPair.test(info.project.name), '最短画面の実タッチ領域を検証');
   const errors = await prepare(page, empty('ao'), true);
-  await expect(home(page).locator('.version')).toHaveText('3D v8.0');
+  await expect(home(page).locator('.version')).toHaveText('3D v8.1');
   await home(page).locator('.brain-link').tap();
   const menu = screen(page, 'brain');
   const actions = menu.locator('[data-spatial-launch]');
@@ -464,6 +464,7 @@ async function solveBoard(field: Locator, browserName: string, cpu: boolean) {
   const page = field.page(), prev = await run(page);
   const q = currentSugorokuQuestion(prev);
   if (!q || prev.board.v !== 3) throw Error('Expected a legal v3 question');
+  if (q.kind === 'share') throw Error('A saved v8.0 deck silently opted into v8.1');
   const slot = currentBoardChallenge(prev.board)?.slotId;
   if (!slot) throw Error('Missing stable board slot');
   const idx = prev.board.solved;
@@ -565,6 +566,8 @@ test('v8.0 新規盤 全6：必須めいろ・新2テーマ・固定10問・報�
   test.setTimeout(440000);
   const save = empty('ao');
   save.progressSettings = { preset: 'auto', perTheme: { turntable: 4, cargo: 4, bridge: 3, camera: 4 } };
+  // An existing v8.0 departure retains all four spatial topics without Share.
+  save.sugoroku = makeSugorokuRun(save, () => .583, false, 3, 2);
   const errors = await prepare(page, save, true);
   const field = await launchBoard(page);
   expect((await run(page)).spatialVersion).toBe(2);

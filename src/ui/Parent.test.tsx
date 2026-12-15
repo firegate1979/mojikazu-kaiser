@@ -308,17 +308,17 @@ describe('保護者パイロット管理',()=>{
     return earned;
   };
 
-  it('ゲート内の3つの全体プリセットと15テーマ。個別の自動はプリセットを上書き',()=>{
+  it('ゲート内の3つの全体プリセットと16テーマ。個別の自動はプリセットを上書き',()=>{
     act(()=>root.render(<Setup/>));
     expect(select('[data-parent-progress]')).toBeNull();
     gate();
     expect(host.querySelectorAll('[data-progress-preset]')).toHaveLength(3);
     expect(select('[data-progress-preset=auto]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(host.querySelectorAll('[data-progress-theme]')).toHaveLength(15);
+    expect(host.querySelectorAll('[data-progress-theme]')).toHaveLength(16);
     expect([...theme('bridge').options].map(o=>o.value)).toEqual(['auto','1','2','3','4']);
     expect(theme('bridge').closest('label')?.textContent).toContain('はしを なおそう');
     expect(theme('camera').closest('label')?.textContent).toContain('えきの カメラ');
-    for(const [key,label] of [['turntable','3D くるりん てんしゃだい！'],['cargo','3D かくれた にもつ ぶろっく！']]) {
+    for(const [key,label] of [['turntable','3D くるりん てんしゃだい！'],['cargo','3D かくれた にもつ ぶろっく！'],['share','わけっこ しゃこ']]) {
       expect(theme(key).closest('label')?.textContent).toContain(label);
       expect([...theme(key).options].map(o=>o.value)).toEqual(['auto','1','2','3','4']);
     }
@@ -334,6 +334,7 @@ describe('保護者パイロット管理',()=>{
     expect(theme('camera').value).toBe('1');
     expect(theme('turntable').value).toBe('1');
     expect(theme('cargo').value).toBe('1');
+    expect(theme('share').value).toBe('1');
     setTheme('turntable','4');
     setTheme('cargo','auto');
     expect(theme('turntable').value).toBe('4');
@@ -346,6 +347,7 @@ describe('保護者パイロット管理',()=>{
     expect(theme('maze').value).toBe('2');
     expect(theme('turntable').value).toBe('2');
     expect(theme('cargo').value).toBe('2');
+    expect(theme('share').value).toBe('2');
     click('[data-progress-preset=auto]');
     expect(theme('numbers').value).toBe('auto');
     expect(theme('maze').value).toBe('auto');
@@ -385,6 +387,81 @@ describe('保護者パイロット管理',()=>{
     switchTo('ao');
     expect(theme('turntable').value).toBe('4');
     expect(stats('cargo')).toBeNull();
+  });
+
+  const observation=()=>select('[data-share-observations]');
+  const observationStatuses=()=>Array.from(observation().querySelectorAll<HTMLElement>('[data-share-observation-level]'),
+    node=>[node.dataset.shareObservationLevel,node.dataset.shareObservationStatus,node.querySelector('.proficiency-status')?.textContent]);
+  const tip=()=>select('[data-share-home-tip]');
+  const shareRecord=(independent:number,supported:number,recent:boolean[])=>({independent,supported,completed:independent+supported,recent});
+
+  it('旧保存から観察を推定せず、段階別の未観察と家庭の一言をゲートの先で表示する',()=>{
+    state.ao={...state.ao,numbers:{'1':2,'2':2,'3':2},distance:35};
+    const before=state.ao;
+    act(()=>root.render(<Setup/>));
+    expect(observation()).toBeNull();
+    gate();
+    expect(observation()?.textContent).toContain('学びの観察カード');
+    expect(observationStatuses()).toEqual(['1','2','3','4'].map(l=>[l,'unobserved','未観察']));
+    expect(observation()?.textContent).not.toMatch(/0点|ランキング|順位/);
+    for(const label of ['対応','過不足','保存','等分']) expect(observation()?.textContent).toContain(label);
+    expect(tip().dataset.shareHomeTip).toBe('1');
+    expect(tip().textContent).toContain('1本ずつ');
+    expect(observation().querySelectorAll('[data-share-home-tip]')).toHaveLength(1);
+    expect(state.ao).toBe(before);
+  });
+
+  it('実際の完了だけを選択したパイロットに表示し、出題設定・途中保存・兄弟の記録を混ぜない',()=>{
+    state.ao={...state.ao,distance:4,progressSettings:{preset:'first',route:33,perTheme:{bridge:3}},shareProgress:{
+      1:shareRecord(1,1,[false,true]),
+      2:shareRecord(0,2,[false,false]),
+      3:shareRecord(0,0,[]),
+    }};
+    state.riku={...state.riku,shareProgress:{
+      3:shareRecord(1,0,[true]),
+      4:shareRecord(0,1,[false]),
+    }};
+    const a=state.ao,b=state.riku;
+    act(()=>root.render(<Setup/>));
+    gate();
+    expect(observationStatuses()).toEqual([
+      ['1','independent','ひとりでできた'],['2','supported','手がかりでできた'],
+      ['3','unobserved','未観察'],['4','unobserved','未観察'],
+    ]);
+    expect(tip().dataset.shareHomeTip).toBe('2');
+    expect(tip().textContent).toContain('あと何本いる？');
+    expect(observation()?.textContent).not.toMatch(/あおいろ|そらいろ|ラベル[AB]|ランキング|順位|平均/);
+    expect(theme('share').value).toBe('1');
+    setTheme('share','4');
+    expect(theme('share').value).toBe('4');
+    expect(state.ao.progressSettings).toEqual({...a.progressSettings,perTheme:{bridge:3,share:4}});
+    expect(state.ao.shareProgress).toBe(a.shareProgress);
+    expect(state.ao.distance).toBe(a.distance);
+    expect(tip().dataset.shareHomeTip).toBe('2');
+    setTheme('share','auto');
+    expect(theme('share').value).toBe('auto');
+    expect(state.ao.progressSettings?.perTheme?.share).toBe('auto');
+    expect(state.riku).toBe(b);
+
+    switchTo('riku');
+    expect(observationStatuses()).toEqual([
+      ['1','unobserved','未観察'],['2','unobserved','未観察'],
+      ['3','independent','ひとりでできた'],['4','supported','手がかりでできた'],
+    ]);
+    expect(tip().dataset.shareHomeTip).toBe('4');
+    expect(tip().textContent).toContain('同じ数ずつ');
+    expect(state.riku).toBe(b);
+  });
+
+  it('全段階に自力の記録がある場合も点数を付けず、別の場面で試す一言だけを表示する',()=>{
+    const record=shareRecord(1,0,[true]);
+    state.ao={...state.ao,shareProgress:{1:record,2:record,3:record,4:record}};
+    act(()=>root.render(<Setup/>));
+    gate();
+    expect(observationStatuses()).toEqual(['1','2','3','4'].map(l=>[l,'independent','ひとりでできた']));
+    expect(observation()?.textContent).not.toMatch(/100%|満点|達人|ランキング/);
+    expect(tip().dataset.shareHomeTip).toBe('review');
+    expect(observation().querySelectorAll('[data-share-home-tip]')).toHaveLength(1);
   });
 
   it('4路線×10駅。閲覧中の路線だけ変えても保存せず、次に遊べる位置だけ前後できる',()=>{

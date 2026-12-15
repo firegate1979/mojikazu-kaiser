@@ -267,6 +267,7 @@ const presetCopy: Record<ProgressPreset, {title:string; detail:string}> = {
 const progressNames: Record<ProgressTheme, {label:string; icon:string}> = {
   numbers:{label:'かず（かぞえる・くらべる）',icon:'🔢'},
   compose:{label:'かずの くみあわせ',icon:'🚃'},
+  share:{label:'わけっこ しゃこ',icon:'🚃'},
   letters:{label:'もじ（よむ・なぞる）',icon:'✏️'},
   mora:{label:'えきめい・しりとり',icon:'🔊'},
   maze:{label:'めいろ',icon:'🌀'},
@@ -311,6 +312,49 @@ function SpatialScoreCards({scores}:{scores:Save['spatialScores']}) {
 
 type ProgressChange = (settings:Save['progressSettings']) => Save['progressSettings'];
 const progressLevels = [1,2,3,4] as const;
+
+const shareTopics = {
+  1:{ label:'対応', describe:'ひとつずつ配る', tip:'お皿を3枚並べ、スプーンを1本ずつ置いてもらいます。置き忘れがないか一緒に見てみましょう。' },
+  2:{ label:'過不足', describe:'足りるか、あまるか', tip:'お皿3枚とスプーン2本を並べ、1本ずつ置いたあと「あと何本いる？」と聞いてみましょう。' },
+  3:{ label:'保存', describe:'並べ方と数', tip:'同じ本数のスプーンを2列に並べ、片方だけ間を広げます。「数は変わったかな？」と聞いてみましょう。' },
+  4:{ label:'等分', describe:'同じ数ずつ分ける', tip:'スプーン6本を2枚のお皿に同じ数ずつ分け、「同じ数になった」とどう確かめるか見せてもらいましょう。' },
+} as const;
+const shareObservationText = {
+  unobserved:'未観察', supported:'手がかりでできた', independent:'ひとりでできた',
+} as const;
+
+/** This reports observed play, not a grade or a measure of the child's ability. */
+function ShareObservations({progress}:{progress:Save['shareProgress']}) {
+  const id=useId();
+  const observations=progressLevels.map(level=>{
+    const record=progress?.[level];
+    const status:keyof typeof shareObservationText=record && record.completed>0 && record.independent>0 ? 'independent'
+      : record && record.completed>0 && record.supported>0 ? 'supported' : 'unobserved';
+    return {level,status,...shareTopics[level]};
+  });
+  const next=observations.find(o=>o.status==='supported') ?? observations.find(o=>o.status==='unobserved');
+  return <section className="panel parent-proficiency" data-share-observations="" aria-labelledby={id}>
+    <h2 id={id}>学びの観察カード</h2>
+    <p>「わけっこ しゃこ」で、最後まで遊んだときの記録です。途中の問題や家庭での遊びはここに入りません。</p>
+    <div className="proficiency-grid">
+      {observations.map(({level,status,label,describe})=>{
+        const topicId=id+'-'+level;
+        return <article key={level} className="proficiency-card" aria-labelledby={topicId}
+          data-share-observation-level={level} data-share-observation-status={status}>
+          <div className="proficiency-tag"><span>わけっこ</span><b>Lv{level}</b></div>
+          <h3 id={topicId}>{label}：{describe}</h3>
+          <p className="proficiency-status">{shareObservationText[status]}</p>
+        </article>;
+      })}
+    </div>
+    <p className="proficiency-note">一度でも自分でできた記録があれば「ひとりでできた」と表示します。「未観察」は、まだ完了の記録がないという意味です。</p>
+    <div data-share-home-tip={next?.level ?? 'review'}>
+      <h3>おうちでの一言</h3>
+      <p>{next?.tip ?? 'お皿を3枚にして、スプーン6本を同じ数ずつ。分け方を見せてもらいましょう。'}</p>
+    </div>
+  </section>;
+}
+
 const presetKeys = ['first','auto','challenge'] as const;
 const routeLabel = (distance:number) => {
   const {line,stop,name}=station(distance);
@@ -480,6 +524,7 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
     </div>
     <ProficiencyCards progress={save.cognitiveProgress}/>
     <SpatialScoreCards scores={save.spatialScores}/>
+    <ShareObservations progress={save.shareProgress}/>
     <div className="panel settings">
       <h2>おなまえヒーロー</h2>
       <IdentityInput key={(pilot?.active ?? 'default')+':'+save.name} kind="kana" value={save.name}

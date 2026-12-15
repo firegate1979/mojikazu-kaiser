@@ -42,8 +42,8 @@ function atSlot(s:Save,target:BoardSlotId) {
 test('v3の6連発＋寄り道復元は双子で独立。迷路・10問・報酬を一度だけ保存',()=>{
   const {map,storage}=harness();
   let ao=newPilotSave('ao'), riku=newPilotSave('riku');
-  ao={...ao,sugoroku:makeSugorokuRun(ao,()=>.25)};
-  riku={...riku,sugoroku:makeSugorokuRun(riku,()=>.25,false)};
+  ao={...ao,sugoroku:makeSugorokuRun(ao,()=>.25,undefined,3,2)};
+  riku={...riku,sugoroku:makeSugorokuRun(riku,()=>.25,false,3,2)};
   ao=atSlot(ao,'maze');
   const q=currentSugorokuQuestion(ao.sugoroku!);
   if(q?.kind!=='maze') throw new Error('maze architecture');

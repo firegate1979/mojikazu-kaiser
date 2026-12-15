@@ -405,12 +405,12 @@ test('v7.9 親の個別指定：あお・りくの練習／盤・次の出発駅
   await ready(page).tap();
   await expect(rail(page).locator('.battle-mission')).toHaveAttribute('data-question-slot','departure');
   const riku=await read(page,'riku');
-  expect(riku?.sugoroku).toMatchObject({atDistance:1,spatialVersion:2});
+  expect(riku?.sugoroku).toMatchObject({atDistance:1,spatialVersion:3});
   await goHome(page);
   await pilot(page,'ao');
   await ready(page).tap();
   await expect(rail(page).locator('.battle-mission')).toHaveAttribute('data-question-slot','departure');
-  expect((await read(page))?.sugoroku).toMatchObject({atDistance:15,spatialVersion:2});
+  expect((await read(page))?.sugoroku).toMatchObject({atDistance:15,spatialVersion:3});
   expect((await read(page))?.distance).toBe(4);
 
   const field=await resumeFixture(page,'middle-link');

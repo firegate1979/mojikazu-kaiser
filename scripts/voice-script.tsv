@@ -343,6 +343,7 @@ b1920627ff46	ja-JP-NanamiNeural	あと 6まい！	あと、ろくまい！
 971dbbb26751	ja-JP-NanamiNeural	あと 8こ！	あと、はっこ！
 26fd666bd5ab	ja-JP-NanamiNeural	あと 9こ！	あと、きゅうこ！
 f5e51a4116fe	ja-JP-NanamiNeural	あと いくつで 10？	あと、いくつで、じゅう？
+be958aaec355	ja-JP-NanamiNeural	あまった にもつは しゃこに いれよう！	余った荷物は、車庫に入れよう！
 e170da4e0b19	ja-JP-NanamiNeural	ありの「あ」は どれかな？	アリの「ア」は、どれかな？
 0d36289f6184	ja-JP-NanamiNeural	ぃ、そうび！	小さい「イ」、装備！
 ad04d6d3f92a	ja-JP-NanamiNeural	ぃの「ぃ」は どれかな？	小さい「イ」は、どれかな？
@@ -421,9 +422,12 @@ ff6b37f492c6	ja-JP-NanamiNeural	ぉ、そうび！	小さい「オ」、装備�
 f473d7f58c83	ja-JP-KeitaNeural	おおがた ロケット かんせい！	大型ロケット、完成！
 d22e5f454454	ja-JP-NanamiNeural	おおきな くもで こどもを のせて はしるよ。	大きな雲に、子どもを乗せて走るよ。
 0148480bd105	ja-JP-KeitaNeural	おおきな さんかく かんせい！	大きな三角、完成！
+a565c5b34a39	ja-JP-NanamiNeural	おきゃくさんと ざせきを ひとつずつ つなごう！	お客さんと座席を、一つずつつなごう！
 5326165aca11	ja-JP-NanamiNeural	おしい！	おしい！
 b2d347f72d46	ja-JP-NanamiNeural	おっと いきどまり！	おっと、行き止まり！
 26b4dd1d57af	ja-JP-NanamiNeural	おと オン！	音、オン！
+bd78fa187a73	ja-JP-NanamiNeural	おなじ かずかな？	同じ数かな？
+28c4223a6447	ja-JP-NanamiNeural	おなじ かずずつ、くばれるだけ のせよう！	同じ数ずつ、配れるだけ乗せよう！
 d6bc9c95cdcd	ja-JP-NanamiNeural	おなじ かずを、べつの わけかたに しよう！	同じ数を、別の分け方にしよう！
 9dd779b6b3f3	ja-JP-NanamiNeural	おなじ しゃしんを みつけたね！	同じ写真を見つけたね！
 c95e391808d5	ja-JP-NanamiNeural	おなじ なかまが ジャンプするよ！	同じ仲間が、ジャンプするよ！
@@ -545,6 +549,7 @@ e18ec3e64ca2	ja-JP-NanamiNeural	さきに コアを とってこよう！	先に
 a1472f308423	ja-JP-NanamiNeural	さんこ！	さんこ！
 a290d674f149	ja-JP-NanamiNeural	さん！	さん！
 9d336811b208	ja-JP-NanamiNeural	ざ、そうび！	「ザ」、装備！
+058fa885b868	ja-JP-NanamiNeural	ざせきは たりるかな？	座席は足りるかな？
 03bd32f63da2	ja-JP-NanamiNeural	ざの「ざ」は どれかな？	「ザ」は、どれかな？
 87f81127f85c	ja-JP-NanamiNeural	し、そうび！	「シ」、装備！
 abfbe3b8a180	ja-JP-NanamiNeural	しか。	しか。
@@ -700,6 +705,7 @@ f2503f75ed60	ja-JP-NanamiNeural	で、そうび！	「デ」、装備！
 ae15c2faceb2	ja-JP-NanamiNeural	とくべつないろも ゲット！	特別な色も、ゲット！
 d92e060a9ab8	ja-JP-NanamiNeural	とりの「と」は どれかな？	鳥の「ト」は、どれかな？
 fec5c81942ae	ja-JP-NanamiNeural	ど、そうび！	「ド」、装備！
+80e7dbce1ea9	ja-JP-NanamiNeural	どっちが おおいかな？	どっちが多いかな？
 adc252801b3d	ja-JP-NanamiNeural	どっちの せんろへ いく？	どっちの線路へ行く？
 aedfbac6833a	ja-JP-NanamiNeural	どれに なる？	どれになる？
 4568d87db7c4	ja-JP-NanamiNeural	どーなつの「ど」は どれかな？	ドーナツの「ド」は、どれかな？
@@ -724,6 +730,7 @@ e095ae479c5a	ja-JP-NanamiNeural	ぬいぐるみの「ぬ」は どれかな？	�
 d008c79cdb1c	ja-JP-NanamiNeural	ねこ。	ねこ。
 532a18a77c39	ja-JP-NanamiNeural	ねこの「ね」は どれかな？	猫の「ネ」は、どれかな？
 d796349949ef	ja-JP-NanamiNeural	の、そうび！	「ノ」、装備！
+5b1cd8d714ff	ja-JP-NanamiNeural	のこった ざせきや おきゃくさんを みてね！	残った座席やお客さんを見てね！
 70e3e5cc4ce4	ja-JP-NanamiNeural	のこりの はんぶんは どれ？	残りの半分は、どれ？
 1b442bc6046f	ja-JP-NanamiNeural	のーとの「の」は どれかな？	ノートの「ノ」は、どれかな？
 8f558a876cb6	ja-JP-NanamiNeural	は、そうび！	「ハ」、装備！
@@ -759,7 +766,9 @@ f7cc6901bd91	ja-JP-NanamiNeural	ひっさつ、ウルトラきょだいか こ�
 d2c4325910a0	ja-JP-NanamiNeural	ひっさつ、シンカ超特急ぎり！	必殺、シンカ超特急斬り！
 02d156cb4c21	ja-JP-NanamiNeural	ひっさつ、ゼニス・バスターレイ！	必殺、ゼニス・バスターレイ！
 cdb6fe42c562	ja-JP-NanamiNeural	ひっさつ、ライジング・カイザーキック！	必殺、ライジング・カイザーキック！
+cda7eb4a84a0	ja-JP-NanamiNeural	ひとつずつ じゅんばんに わけてみよう！	一つずつ順番に分けてみよう！
 cf805e230b6f	ja-JP-NanamiNeural	ひとつだけ ちがうのは どれ？	ひとつだけ違うのは、どれ？
+0c6509d69f39	ja-JP-NanamiNeural	ひとりに ひとつ ざせきを みつけよう！	一人に一つ、座席を見つけよう！
 b611079d0e7d	ja-JP-NanamiNeural	ひみつだよ！	ひみつだよ！
 a0c25d49a7db	ja-JP-NanamiNeural	ひよこの「ひ」は どれかな？	ひよこの「ヒ」は、どれかな？
 f96b79791c0d	ja-JP-NanamiNeural	ひらめきラボ！	ひらめきラボ！
@@ -809,6 +818,7 @@ c07d284b3bb7	ja-JP-NanamiNeural	まえから かぞえよう！	前から、数�
 3c97c34e7e82	ja-JP-NanamiNeural	まえの カメラには どう うつる？	前のカメラにはどう映る？
 7a7dbb865b02	ja-JP-NanamiNeural	まず いち ます すすむよ！	まず、1マス進むよ！
 64229f8c6be5	ja-JP-NanamiNeural	まず に ます すすむよ！	まず、2マス進むよ！
+a9efb9ee7d8d	ja-JP-NanamiNeural	まだ つないでいない ところを みてね！	まだつないでいないところを見てね！
 5ea03364986f	ja-JP-NanamiNeural	まち！	街！
 58c1ec4acff5	ja-JP-NanamiNeural	まどの そとの とおくを みて、5 かぞえよう！	窓の外の、遠くを見て、いつつ数えよう！
 e60c6b356e13	ja-JP-NanamiNeural	まどの「ま」は どれかな？	窓の「マ」は、どれかな？
@@ -818,6 +828,7 @@ a8641ba27e67	ja-JP-NanamiNeural	み、そうび！	「ミ」、装備！
 38e7032d9728	ja-JP-NanamiNeural	みぎの カメラには どう うつる？	右のカメラにはどう映る？
 62ec2dd4bffc	ja-JP-NanamiNeural	みずの「み」は どれかな？	水の「ミ」は、どれかな？
 dc815790fb65	ja-JP-NanamiNeural	みほんと おなじ はしを つくろう！	見本と同じ橋をつくろう！
+6e731f82aa78	ja-JP-NanamiNeural	みんなで しゅっぱつ！	みんなで出発！
 ad29914b8934	ja-JP-NanamiNeural	む、そうび！	「ム」、装備！
 6d621b89a9dd	ja-JP-NanamiNeural	むしの「む」は どれかな？	虫の「ム」は、どれかな？
 59c67171e72a	ja-JP-NanamiNeural	むね	胸
