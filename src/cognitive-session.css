@@ -13,10 +13,18 @@
 .cog-result > * { margin:0; }
 .cog-result-actions { display:grid; grid-template-columns: 1fr 1fr; gap:.55rem; width: 100%; }
 .cog-result-actions button { min-width:0; overflow-wrap:anywhere; }
-@media (max-height:600px) and (orientation:portrait) {
-  .content-brain [data-screen=brain].stack { gap:10px; }
+/* Seven rows including the two pairs of practice links. */
+@media (orientation:portrait) {
+  .content-brain [data-screen=brain].stack,
+  .content-brain [data-screen=brain] .brain-grid,
+  .content-brain [data-screen=brain] .cog-menu-links { gap:clamp(5px,1.3dvh,12px); }
+  .content-brain [data-screen=brain] .cog-menu-links { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .content-brain [data-screen=brain] .tap,
+  .content-brain [data-screen=brain] .brain-grid[data-count] .tap {
+    min-height:clamp(48px,10.6dvh,108px); padding-block:4px;
+  }
   .content-brain [data-screen=brain] .cog-menu-links .tap {
-    min-height:68px; font-size:16px; text-wrap:balance;
+    font-size:clamp(16px,4.4vw,23px); text-wrap:balance; padding-inline:5px;
   }
 }
 @media (max-height:450px) and (orientation:landscape) {

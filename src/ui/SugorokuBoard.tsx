@@ -15,6 +15,7 @@ import { DiceSlots, SugorokuDice, type DiceRead } from './SugorokuDice';
 import '../sugoroku.css';
 
 type Props = {
+  spatialActive?:boolean;
   state: BoardState;
   theme: number;
   opponent?: number;
@@ -79,7 +80,7 @@ const call = {
   question: '', complete: 'だいせいこう！',
 };
 
-export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save, reduced, children, onFinish }: Props) {
+export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save, reduced, children, onFinish, spatialActive=false }: Props) {
   const { phase, pos, solved, energy, shards, roll, remaining } = state;
   const [prelude, setPrelude] = useState<RollShow | null>(null);
   const modern = state.v!==1;
@@ -96,7 +97,12 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
   const line = themes[theme] ? theme : 0;
   const spec = railScenes[line];
   const [renderer, setRenderer] = useState<{line:number;mode:RailStageMode} | undefined>(undefined);
-  const railMode = renderer?.line===line ? renderer.mode : 'loading';
+  const railMode = spatialActive ? 'fallback' : renderer?.line===line ? renderer.mode : 'loading';
+  // The spatial puzzle temporarily owns the shared WebGL surface. Its rail
+  // background is the same logical board in SVG until the puzzle is closed.
+  useLayoutEffect(()=>{
+    if(spatialActive) setRenderer(undefined);
+  },[spatialActive]);
   const paintMode = useRef(railMode);
   useLayoutEffect(() => { paintMode.current = railMode; }, [railMode]);
   const [railOrder, setRailOrder] = useState<Branch>('thrill');
@@ -286,7 +292,7 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
     : modern && moving ? `あと ${remaining} ます`
     : phase === 'express' ? `きゅうこう！ ＋${energy}` : call[phase];
   return <section className="sg-board" data-screen="sugoroku" data-theme={line}
-    data-version={state.v} data-dice-limit={limit} data-question-kind={kind}
+    data-version={state.v} data-spatial-active={spatialActive||undefined} data-dice-limit={limit} data-question-kind={kind}
     data-question-index={kind && batch.index} data-question-length={kind && batch.length}
     data-challenge-slot={challenge?.slotId} data-challenge-kind={challenge?.kind} data-challenge-gate={challenge?.gate} data-challenge-pos={gate?.pos}
     data-phase={phase} data-pos={pos} data-reduced={reduced || undefined}
@@ -300,7 +306,7 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
     </nav>}
     {!railQuestion && meter}
     <div className="sg-map" ref={map}>
-      {railMode!=='fallback' && <RailStage3D key={line} spec={spec} state={state} robot={save.robot} stars={equippedStars(save)}
+      {!spatialActive && railMode!=='fallback' && <RailStage3D key={line} spec={spec} state={state} robot={save.robot} stars={equippedStars(save)}
         duration={duration} reduced={reduced} paused={!!prelude} landed={landed} marks={visibleMarks}
         battle={railBattle} onMode={mode=>setRenderer({line,mode})} onOrder={setRailOrder} rollDisplay={showDie ? prelude ? 'prelude' : modern ? null : 'moving' : null}/>}
       {railMode!=='3d' && <div className="sg-diorama-fallback" data-rail-stage={railMode}>

@@ -216,7 +216,7 @@ describe('保護者パイロット管理',()=>{
     expect(select('[data-screen=gate]')).toBeNull();
     expect(settings().dataset.parentPilot).toBe('riku');
     expect(settings().textContent).toContain('累計 15回');
-    expect(select<HTMLSelectElement>('select').value).toBe(state.riku.focus);
+    expect(select<HTMLSelectElement>('[data-parent-focus]').value).toBe(state.riku.focus);
     expect([...host.querySelectorAll<HTMLInputElement>('.toggle-row input')][2].checked).toBe(false);
     expect([learnName().value,localLabel().value]).toEqual(['そらいろ','ラベルB']);
 
@@ -290,6 +290,136 @@ describe('保護者パイロット管理',()=>{
     expect(review().querySelector('[role=alert]')?.textContent).toContain('初期化できませんでした');
     expect(settings().querySelector('[role=status]')).toBeNull();
     expect([state.ao.plays,state.riku.plays]).toEqual([9,15]);
+  });
+
+  function change(selector:string,value:string) {
+    const node=select<HTMLSelectElement>(selector);
+    act(()=>{
+      node.value=value;
+      node.dispatchEvent(new Event('change',{bubbles:true}));
+    });
+  }
+  const theme=(key:string)=>select<HTMLSelectElement>(`[data-progress-theme="${key}"]`);
+  const setTheme=(key:string,value:string)=>change(`[data-progress-theme="${key}"]`,value);
+  const route=(key:'line'|'stop')=>select<HTMLSelectElement>(`[data-progress-route-${key}]`);
+  const routeAction=(key:string)=>click(`[data-progress-route-action="${key}"]`);
+  const withoutSettings=(save:Save)=>{
+    const {progressSettings,...earned}=save;
+    return earned;
+  };
+
+  it('ゲート内の3つの全体プリセットと13テーマ。個別の自動はプリセットを上書き',()=>{
+    act(()=>root.render(<Setup/>));
+    expect(select('[data-parent-progress]')).toBeNull();
+    gate();
+    expect(host.querySelectorAll('[data-progress-preset]')).toHaveLength(3);
+    expect(select('[data-progress-preset=auto]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelectorAll('[data-progress-theme]')).toHaveLength(13);
+    expect([...theme('bridge').options].map(o=>o.value)).toEqual(['auto','1','2','3','4']);
+    expect(theme('bridge').closest('label')?.textContent).toContain('はしを なおそう');
+    expect(theme('camera').closest('label')?.textContent).toContain('えきの カメラ');
+
+    click('[data-progress-preset=first]');
+    expect(theme('numbers').value).toBe('1');
+    expect(theme('dots').value).toBe('1');
+    setTheme('maze','4');
+    setTheme('mora','auto');
+    expect(state.ao.progressSettings).toMatchObject({preset:'first',perTheme:{maze:4,mora:'auto'}});
+    expect(theme('maze').value).toBe('4');
+    expect(theme('mora').value).toBe('auto');
+    expect(theme('camera').value).toBe('1');
+    expect(state.riku.progressSettings).toBeUndefined();
+
+    click('[data-progress-preset=challenge]');
+    expect(state.ao.progressSettings).toMatchObject({preset:'challenge',perTheme:{}});
+    expect(theme('numbers').value).toBe('3');
+    expect(theme('maze').value).toBe('2');
+    click('[data-progress-preset=auto]');
+    expect(theme('numbers').value).toBe('auto');
+    expect(theme('maze').value).toBe('auto');
+  });
+
+  it('4路線×10駅。閲覧中の路線だけ変えても保存せず、次に遊べる位置だけ前後できる',()=>{
+    state.ao={...state.ao,distance:13,stamps:3,brain:{'maze:1':2},stars:{'head:0':1}};
+    const before=state.ao, sibling=state.riku;
+    act(()=>root.render(<Setup/>));
+    gate();
+    expect(route('line').value).toBe('1');
+    expect(select('[data-progress-earned]').getAttribute('data-progress-earned')).toBe('13');
+    expect(select('[data-progress-route]').getAttribute('data-progress-route')).toBe('auto');
+    expect(select('[data-progress-earned]').textContent).toContain('なごや');
+
+    for(let i=0;i<4;i++){
+      change('[data-progress-route-line]',String(i));
+      expect([...route('stop').options].filter(o=>!o.disabled).map(o=>Number(o.value)))
+        .toEqual(Array.from({length:10},(_,j)=>i*10+j));
+      expect(state.ao).toBe(before);
+    }
+    change('[data-progress-route-stop]','36');
+    expect(state.ao.progressSettings?.route).toBe(36);
+    expect(select('[data-progress-route]').textContent).toContain('すばる');
+    expect(withoutSettings(state.ao)).toEqual(withoutSettings(before));
+    routeAction('prev');
+    expect(state.ao.progressSettings?.route).toBe(35);
+    routeAction('next');
+    expect(state.ao.progressSettings?.route).toBe(36);
+    routeAction('first');
+    expect(state.ao.progressSettings?.route).toBe(0);
+    expect(route('line').value).toBe('0');
+    expect(select<HTMLButtonElement>('[data-progress-route-action=prev]').disabled).toBe(true);
+    routeAction('last');
+    expect(state.ao.progressSettings?.route).toBe(39);
+    expect(route('line').value).toBe('3');
+    expect(select<HTMLButtonElement>('[data-progress-route-action=next]').disabled).toBe(true);
+
+    click('[data-progress-preset=first]');
+    expect(state.ao.progressSettings).toMatchObject({preset:'first',route:39});
+    routeAction('auto');
+    expect(state.ao.progressSettings?.route).toBeUndefined();
+    expect(route('line').value).toBe('1');
+    expect(select('[data-progress-route]').textContent).toContain('なごや');
+    expect(withoutSettings(state.ao)).toEqual(withoutSettings(before));
+    expect(state.riku).toBe(sibling);
+  });
+
+  it('2周目以降の自動表示は実績の路線と一致し、駅指定だけを1周分に戻せる',()=>{
+    state.ao={...state.ao,distance:67};
+    act(()=>root.render(<Setup/>));
+    gate();
+    expect(route('line').value).toBe('2');
+    expect(select('[data-progress-earned]').textContent).toContain('2周目');
+    routeAction('next');
+    expect(state.ao.progressSettings?.route).toBe(28);
+    expect(state.ao.distance).toBe(67);
+    routeAction('auto');
+    expect(state.ao.progressSettings?.route).toBeUndefined();
+    expect(route('line').value).toBe('2');
+  });
+
+  it('閲覧対象を変えても他枠へ設定を書かず、初期化だけが選んだ枠の設定を消す',()=>{
+    act(()=>root.render(<Setup/>));
+    gate();
+    click('[data-progress-preset=challenge]');
+    setTheme('bridge','4');
+    routeAction('last');
+    const ao=state.ao;
+    switchTo('riku');
+    expect(theme('bridge').value).toBe('auto');
+    expect(select('[data-progress-route]').getAttribute('data-progress-route')).toBe('auto');
+    setTheme('camera','2');
+    routeAction('next');
+    expect(state.riku.progressSettings).toMatchObject({preset:'auto',route:1,perTheme:{camera:2}});
+    expect(state.ao).toBe(ao);
+    click('[data-parent-reset-open]');
+    click('[data-parent-reset-for] input[type=checkbox]');
+    click('[data-parent-reset-confirm]');
+    expect(resets).toHaveBeenCalledExactlyOnceWith('riku');
+    expect(theme('camera').value).toBe('auto');
+    expect(select('[data-progress-route]').getAttribute('data-progress-route')).toBe('auto');
+    expect(state.ao).toBe(ao);
+    switchTo('ao');
+    expect(theme('bridge').value).toBe('4');
+    expect(route('stop').value).toBe('39');
   });
 
   it('パイロット連携のない従来呼び出しでも既存ゲート・設定・レーダーを維持',()=>{

@@ -4,6 +4,7 @@ import { activePilotKey, newPilotSave, pilotSaveKey, type PilotId } from '../src
 import { boardReducer, currentBoardChallenge, type BoardAction, type BoardSlotId } from '../src/game/sugoroku';
 import { isBrain } from '../src/learning/curriculum';
 import { isComposeAnswer } from '../src/learning/compose';
+import { bridgeHint, bridgeMatches, editBridge } from '../src/learning/spatial';
 import { strokes } from '../src/learning/strokes';
 import { dotPoints, mazePoint, mazeRoute, solveBrain } from './layout';
 import { tracePaths } from './trace';
@@ -26,7 +27,7 @@ const gates=[
 
 function fixture(target: BoardSlotId): Save {
   const save={...newPilotSave('ao'),sound:false,voice:false,bgmOn:false,seOn:false,reducedFx:true};
-  const run=makeSugorokuRun(save,()=>.583);
+  const run=makeSugorokuRun(save,()=>.583,undefined,3,false);
   let state=run.board;
   for(let i=0;i<100;i++){
     if(state.v!==3) throw Error('expected v3 board');
@@ -46,6 +47,10 @@ function fixture(target: BoardSlotId): Save {
 }
 
 async function open(page:Page, save?:Save, cpu = false) {
+  // The v7.8 flight suite remains a migration test: an already-started V3
+  // must finish the old tangram/turntable route, not silently opt into v7.9.
+  const empty={...newPilotSave('ao'),sound:false,bgmOn:false,seOn:false,reducedFx:true};
+  const original=save??{...empty,sugoroku:makeSugorokuRun(empty,()=>.583,undefined,3,false)};
   const errors:string[]=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.on('console',msg=>{if(msg.type()==='error') errors.push(msg.text());});
@@ -58,7 +63,7 @@ async function open(page:Page, save?:Save, cpu = false) {
     HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,kind:string,...options:unknown[]){
       return kind==='webgl2' ? null : Reflect.apply(original,this,[kind,...options]);
     } as typeof original;
-  },{key:pilotSaveKey('ao'),save:save??{...newPilotSave('ao'),sound:false,bgmOn:false,seOn:false,reducedFx:true},cpu});
+  },{key:pilotSaveKey('ao'),save:original,cpu});
   await page.goto('/');
   await enter(page);
   return errors;
@@ -137,13 +142,14 @@ async function touchDots(panel:Locator) {
   }
 }
 
-async function solveQuestion(field:Locator,browserName:string,index:number,keyMaze=false) {
+async function solveQuestion(field:Locator,browserName:string,index:number,keyMaze=false,allowSpatial=false) {
   const page=field.page();
   const run=await getRun(page);
   const q=currentSugorokuQuestion(run);
   if(!q) throw Error('missing question '+index);
-  const turntable=currentBoardChallenge(run.board)?.slotId==='final-scan';
-  const panel=field.locator(turntable?'[data-turntable]':q.kind==='compose'?'[data-compose]':q.kind==='mora'?'[data-screen=mora]':'.mission-'+q.kind);
+  if(!allowSpatial&&(q.kind==='bridge'||q.kind==='camera')) throw Error('Existing v7.8 flight was silently changed to a v7.9 spatial question');
+  const turntable=currentBoardChallenge(run.board)?.slotId==='final-scan'&&q.kind==='shape';
+  const panel=field.locator(turntable?'[data-turntable]':q.kind==='compose'?'[data-compose]':q.kind==='mora'?'[data-screen=mora]':q.kind==='bridge'||q.kind==='camera'?'[data-spatial-kind="'+q.kind+'"]':'.mission-'+q.kind);
   await expect(panel).toBeVisible();
   let expectedMazeFirst:boolean|undefined;
   if(turntable){
@@ -161,6 +167,21 @@ async function solveQuestion(field:Locator,browserName:string,index:number,keyMa
     }
     expect(angle).toBe(desired);
     await fit.tap();
+  } else if(q.kind==='bridge'){
+    let house=q.initial;
+    for(let moves=0;moves<18&&!bridgeMatches(q,house);moves++){
+      const next=bridgeHint(q,house);
+      if(!next) throw Error('bridge completion requires a legal move');
+      await panel.locator(next.edit.type==='place'?'[data-block-color="'+next.edit.color+'"]':'[data-bridge-tool=remove]').tap();
+      await panel.locator('[data-spatial-cell="'+next.cell+'"]').tap();
+      house=editBridge(q,house,next.cell,next.edit);
+    }
+    expect(house).toEqual(q.target);
+    await expect(panel).toHaveAttribute('data-matched','true');
+    await panel.locator('[data-bridge-tool=check]').tap();
+  } else if(q.kind==='camera'){
+    await expect(panel.locator('[data-spatial-presentation]')).toHaveAttribute('data-spatial-view','iso');
+    await panel.locator('[data-spatial-choice="'+q.answer+'"]').tap();
   } else if(q.kind==='compose'){
     const value=q.choices.find(x=>isComposeAnswer(q,x));
     expect(value).toBeDefined();
@@ -249,7 +270,8 @@ async function rollSix(field:Locator,position:number){
 test('v7.8 全6：途中で止まらず10固定スロット・合法迷路・報酬まで',async ({page,browserName},info)=>{
   test.skip(!/^(chromium-390x844|webkit-844x320)$/.test(info.project.name),'全行程は代表縦横各1回');
   test.setTimeout(465000);
-  const errors=await open(page,{...newPilotSave('ao'),sound:true,voice:true,bgmOn:false,seOn:false,reducedFx:true});
+  const legacy={...newPilotSave('ao'),sound:true,voice:true,bgmOn:false,seOn:false,reducedFx:true};
+  const errors=await open(page,{...legacy,sugoroku:makeSugorokuRun(legacy,()=>.583,true,3,false)});
   await home(page).locator('.patrol').tap();
   const field=board(page);
   let at=0;
@@ -434,5 +456,43 @@ test('v7.8 てんしゃだい：ためした向きと得点区分が再開して
   await expectGate(field,'final-charge',42,9);
   expect((await read(page))?.brainStats.shape).toEqual({seen:1,first:0});
   expect((await getRun(page)).turntableAngle).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('v7.9 新規全6：立体のはし／カメラを含む固定10問と一度だけ報酬',async({page,browserName},info)=>{
+  test.skip(info.project.name!=='chromium-390x844','新規全行程の縦型代表');
+  test.setTimeout(390000);
+  const save:Save={...newPilotSave('ao'),sound:false,voice:false,bgmOn:false,seOn:false,reducedFx:true,
+    progressSettings:{preset:'auto',perTheme:{bridge:3,camera:4}}};
+  const errors=await open(page,save,true);
+  await home(page).locator('.patrol').tap();
+  const field=board(page);
+  expect((await getRun(page)).spatialVersion).toBe(1);
+  let at=0;
+  for(const [index,[id,pos]] of gates.entries()){
+    if(at!==pos){
+      await rollSix(field,pos);
+      at=pos;
+    }
+    if(id==='switch') await field.getByLabel('ごほうびせん').tap();
+    await expectGate(field,id,pos,index);
+    if(id==='middle-link'||id==='final-scan'){
+      const kind=id==='middle-link'?'bridge':'camera';
+      const actual=field.locator('.spatial-mission[data-spatial-kind="'+kind+'"]');
+      await expect(actual).toHaveAttribute('data-spatial-level',kind==='bridge'?'3':'4');
+      await expect(actual.locator('[data-spatial-presentation]')).toHaveAttribute('data-spatial-renderer','fallback');
+      await expect(field).toHaveAttribute('data-spatial-active','true');
+      await page.screenshot({path:info.outputPath('v79-v3-'+kind+'.png'),scale:'css'});
+    }
+    await solveQuestion(field,browserName,index,false,true);
+  }
+  await expect(field).toHaveAttribute('data-phase','complete');
+  expect((await getRun(page)).board).toMatchObject({v:3,solved:10,rolls:[6,6,6,6,6,6,6],completedSlots:gates.map(([id])=>id)});
+  await field.locator('.sg-goal').tap();
+  await expect(screen(page,'theater')).toBeVisible();
+  const after=await read(page);
+  expect(after).toMatchObject({plays:1,distance:1,stamps:1,spatialScores:{bridge:{seen:1,first:1},camera:{seen:1,first:1}},
+    sugorokuReward:{phase:'theater',capsuleIndex:0}});
+  expect(after?.sugoroku).toBeUndefined();
   expect(errors).toEqual([]);
 });

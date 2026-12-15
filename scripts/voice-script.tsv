@@ -381,6 +381,7 @@ f13eddd272ed	ja-JP-NanamiNeural	いまだ！	今だ！
 596c24b119c7	ja-JP-NanamiNeural	いれかえただけだね。	いれかえただけだね。
 29fa7913ed92	ja-JP-NanamiNeural	いろ	色
 e821863a2e2c	ja-JP-NanamiNeural	いろごとに かぞえよう！	いろごとに かぞえよう！
+3454a97e74be	ja-JP-NanamiNeural	いろと たかさを くらべてみよう！	色と高さを比べてみよう！
 c3ea5d23a31e	ja-JP-NanamiNeural	いわだ！	岩だ！
 2946b27c4302	ja-JP-NanamiNeural	いわの ドラムで ぽこぽこ えんそう！	岩のドラムで、ぽこぽこ演奏！
 670b63608343	ja-JP-NanamiNeural	いわを かたづけたよ！	岩を片付けたよ！
@@ -392,6 +393,7 @@ cf644235f7e9	ja-JP-NanamiNeural	うえから 1ばんめは どれ？	上から�
 74f194ec83b7	ja-JP-NanamiNeural	うえから 3ばんめは どれ？	上から、さんばんめは、どれ？
 c9ed80d618fd	ja-JP-NanamiNeural	うえから 4ばんめは どれ？	上から、よんばんめは、どれ？
 a3409fbb4a40	ja-JP-NanamiNeural	うえから かぞえよう！	上から、数えよう！
+648729a0ee71	ja-JP-NanamiNeural	うえの カメラには どう うつる？	上のカメラにはどう映る？
 83c8872bdf4e	ja-JP-NanamiNeural	うえは 5こ、したは 1こ だよ！	上は、ごこ。下は、いっこだよ！
 3229d67b2dea	ja-JP-NanamiNeural	うえは 5こ、したは 2こ だよ！	上は、ごこ。下は、にこだよ！
 f77b53546422	ja-JP-NanamiNeural	うえは 5こ、したは 3こ だよ！	上は、ごこ。下は、さんこだよ！
@@ -421,6 +423,7 @@ d22e5f454454	ja-JP-NanamiNeural	おおきな くもで こどもを のせて �
 b2d347f72d46	ja-JP-NanamiNeural	おっと いきどまり！	おっと、行き止まり！
 26b4dd1d57af	ja-JP-NanamiNeural	おと オン！	音、オン！
 d6bc9c95cdcd	ja-JP-NanamiNeural	おなじ かずを、べつの わけかたに しよう！	同じ数を、別の分け方にしよう！
+9dd779b6b3f3	ja-JP-NanamiNeural	おなじ しゃしんを みつけたね！	同じ写真を見つけたね！
 c95e391808d5	ja-JP-NanamiNeural	おなじ なかまが ジャンプするよ！	同じ仲間が、ジャンプするよ！
 a2f7c4164d73	ja-JP-NanamiNeural	おなじ むきに まわして、わくに はめよう！	同じ向きに回して、枠にはめよう！
 6a55c3d5aa4b	ja-JP-NanamiNeural	おにの「お」は どれかな？	鬼の「オ」は、どれかな？
@@ -717,6 +720,7 @@ d796349949ef	ja-JP-NanamiNeural	の、そうび！	「ノ」、装備！
 70e3e5cc4ce4	ja-JP-NanamiNeural	のこりの はんぶんは どれ？	残りの半分は、どれ？
 1b442bc6046f	ja-JP-NanamiNeural	のーとの「の」は どれかな？	ノートの「ノ」は、どれかな？
 8f558a876cb6	ja-JP-NanamiNeural	は、そうび！	「ハ」、装備！
+a987bebe7e5b	ja-JP-NanamiNeural	はしが なおったよ！	橋が直ったよ！
 95f12a7557b4	ja-JP-NanamiNeural	はしを そろえて くらべよう！	端をそろえて、比べよう！
 e4ffb377fee8	ja-JP-NanamiNeural	はじめの ひかりを おいかけて はしるよ。	始まりの光を、追いかけて走るよ。
 9cb3d282c8cd	ja-JP-NanamiNeural	はち！	はち！
@@ -793,6 +797,7 @@ cb2f8bbb7eb7	ja-JP-NanamiNeural	まえから 1ばんめは どれ？	前から�
 78eeb444399b	ja-JP-NanamiNeural	まえから 3ばんめは どれ？	前から、さんばんめは、どれ？
 0c4cff7f6d9e	ja-JP-NanamiNeural	まえから 4ばんめは どれ？	前から、よんばんめは、どれ？
 c07d284b3bb7	ja-JP-NanamiNeural	まえから かぞえよう！	前から、数えよう！
+3c97c34e7e82	ja-JP-NanamiNeural	まえの カメラには どう うつる？	前のカメラにはどう映る？
 7a7dbb865b02	ja-JP-NanamiNeural	まず いち ます すすむよ！	まず、1マス進むよ！
 64229f8c6be5	ja-JP-NanamiNeural	まず に ます すすむよ！	まず、2マス進むよ！
 5ea03364986f	ja-JP-NanamiNeural	まち！	街！
@@ -800,7 +805,9 @@ c07d284b3bb7	ja-JP-NanamiNeural	まえから かぞえよう！	前から、数�
 e60c6b356e13	ja-JP-NanamiNeural	まどの「ま」は どれかな？	窓の「マ」は、どれかな？
 6fd11bba2918	ja-JP-NanamiNeural	まる はんぶん ふたつで どれに なる？	半分の丸ふたつで、どれになる？
 a8641ba27e67	ja-JP-NanamiNeural	み、そうび！	「ミ」、装備！
+38e7032d9728	ja-JP-NanamiNeural	みぎの カメラには どう うつる？	右のカメラにはどう映る？
 62ec2dd4bffc	ja-JP-NanamiNeural	みずの「み」は どれかな？	水の「ミ」は、どれかな？
+dc815790fb65	ja-JP-NanamiNeural	みほんと おなじ はしを つくろう！	見本と同じ橋をつくろう！
 ad29914b8934	ja-JP-NanamiNeural	む、そうび！	「ム」、装備！
 6d621b89a9dd	ja-JP-NanamiNeural	むしの「む」は どれかな？	虫の「ム」は、どれかな？
 59c67171e72a	ja-JP-NanamiNeural	むね	胸
@@ -945,6 +952,7 @@ adc51edbe92c	ja-JP-KeitaNeural	カイザーヘリ かんせい！	カイザー�
 d29e3c781d09	ja-JP-KeitaNeural	カイザー・クロスこうせん！	カイザー・クロス光線！
 8371fd7fdba4	ja-JP-KeitaNeural	カイザー・フルバースト！	カイザー・フルバースト！
 8db978c68dbe	ja-JP-KeitaNeural	カチャッ！	カチャッ！
+8f793df82292	ja-JP-NanamiNeural	カメラの むきと いろを みてみよう！	カメラの向きと色を見てみよう！
 d935a611de7c	ja-JP-NanamiNeural	カラータイマー翼、そうび！	カラータイマーつばさ、装備！
 8314e7ef7a0d	ja-JP-NanamiNeural	カラータイマー翼！	カラータイマーつばさ！
 e58e2b502990	ja-JP-KeitaNeural	ガシャン！	ガシャン！

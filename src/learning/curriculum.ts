@@ -2,9 +2,11 @@ import { strokes } from './strokes';
 import { createShape } from './shapes';
 import { BOARD_SLOT_IDS, type BoardSlotId } from '../game/sugoroku';
 import { lines, numberNames, sugorokuLines } from '../audio/lines';
+import { progressLevel, type ProgressSettings } from '../game/progressSettings';
 import type { Base, DotsRecord, LevelMap, Lv4, TangramRecord } from './brainTypes';
-import { brainGames, brainKinds, brainLevel, isBrainKind, labMix, patrolLevelCap, pickBrain, slowKinds, scanMix, type BrainKind, type BrainQuestion } from './brain';
+import { brainGames, brainKinds, brainLevel, brainProgressTheme, createForcedBrain, isBrainKind, labMix, patrolLevelCap, pickBrain, slowKinds, scanMix, type BrainKind, type BrainQuestion } from './brain';
 import { cognitiveGames, type CognitiveDeck, type CognitiveQuestion } from './cognitive';
+import { createBridgeQuestion, createCameraQuestion, type SpatialQuestion } from './spatial';
 export { numberNames };
 export { brainKey, brainKinds, isBrain, type BrainKind, type BrainQuestion } from './brain';
 export type { LevelMap } from './brainTypes';
@@ -54,7 +56,7 @@ type TraditionalQuestion =
   | (Base & { kind: 'read'; value: string; options: string[]; support: boolean })
   | (Base & { kind: 'word'; value: string; icon: string; options: string[] })
   | (Base & { kind: 'trace'; value: string });
-export type Question = TraditionalQuestion | CognitiveQuestion;
+export type Question = TraditionalQuestion | CognitiveQuestion | SpatialQuestion;
 
 export type Profile = {
   name: string; known: string[]; focus: 'patrol' | 'numbers' | 'read' | 'trace' | 'brain';
@@ -64,6 +66,8 @@ export type Profile = {
   /** ⭐ per figure (assist and best rank) and 🧩 per silhouette (guide stage), v6.8–6.9. */
   dotsProgress?: Record<string, DotsRecord>;
   tangramProgress?: Record<string, TangramRecord>;
+  /** Parent selection; distinct from everything the child has earned. */
+  progressSettings?: ProgressSettings;
 };
 
 export const frame = (n: number): [number, number] => [Math.min(n, 5), Math.max(n - 5, 0)];
@@ -87,8 +91,24 @@ export function availableRank(trace: LevelMap) {
   return rank;
 }
 
+const range = (start:number,end:number) => Array.from({length:end-start+1},(_,i)=>i+start);
+const numericKind = (kind:TraditionalQuestion['kind']) =>
+  kind==='count' || kind==='pods' || kind==='load' || kind==='teens' || kind==='complement';
+const numberPools:Record<Lv4,readonly number[]> = {
+  1:[1,2,3,4], 2:[1,2,3,4,5,6], 3:[0,5,6,7,8,9,10], 4:[7,8,9,10],
+};
+const complementPools:Record<Lv4,readonly number[]> = {
+  1:[1,2,3,4], 2:range(1,6), 3:range(2,8), 4:range(3,7),
+};
+const teensPools:Record<Lv4,readonly number[]> = {
+  1:[11,12,13,14], 2:range(11,16), 3:range(13,19), 4:range(15,20),
+};
+const closeKana:Readonly<Record<string,string>> = {が:'か',ば:'は',だ:'た',び:'ひ',ず:'す',ぱ:'は',ご:'こ',ど:'と'};
+
 export function createMission(mode: Mode, profile: Profile, plays: number, rng = Math.random, line = 0, boss = false, requested?: readonly TraditionalQuestion['kind'][]): TraditionalQuestion[] {
   const brain = profile.brain ?? {};
+  const numberLevel=progressLevel(profile.progressSettings,'numbers');
+  const letterLevel=progressLevel(profile.progressSettings,'letters');
   // Every patrol carries one ひらめき question in the last slot (and the boss scan as the fifth).
   // ひらめき中心 adds a second game: [かず, もじ, ひらめき, ひらめき].
   const spark: BrainKind = mode === 'patrol' ? pickBrain(brain, plays, rng) : 'shape';
@@ -114,8 +134,13 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
   if (!requested && line === 2 && mode === 'patrol' && profile.focus === 'patrol') {
     kinds[1] = plays % 3 === 2 ? 'load' : 'word';
   }
-  if (!requested && line === 3 && mode === 'patrol' && profile.focus === 'brain') kinds[0] = plays % 2 ? 'teens' : 'complement';
-  else if (!requested && line === 3 && (mode === 'patrol' || mode === 'numbers')) {
+  if(!requested && numberLevel===4) {
+    const indices=kinds.flatMap((kind,i)=>numericKind(kind) ? [i] : []);
+    if(indices.length) kinds[indices[0]]=indices.length===1 && plays%2===1 ? 'teens' : 'complement';
+    if(indices.length>1) kinds[indices[1]]='teens';
+  }
+  if (!requested && numberLevel===undefined && line === 3 && mode === 'patrol' && profile.focus === 'brain') kinds[0] = plays % 2 ? 'teens' : 'complement';
+  else if (!requested && numberLevel===undefined && line === 3 && (mode === 'patrol' || mode === 'numbers')) {
     kinds[0] = 'complement';
     kinds[1] = 'teens';
     if (mode === 'patrol' && profile.focus === 'patrol') kinds[2] = plays % 3 ? 'word' : 'read';
@@ -142,18 +167,20 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     if (isBrainKind(kind)) {
       const game = brainGames[kind];
       // ⭐ and 🧩 on their own menu climb Lv1 → Lv4 in one mission; a patrol keeps them at Lv1–2.
+      const forced = progressLevel(profile.progressSettings,brainProgressTheme(kind));
       const ladder = mode === kind && game.levels === 4;
-      const level = ladder ? Math.min(4, index + 1) as Lv4
-        : Math.min(brainLevel(kind, brain, line, rng), (mode === 'patrol' && patrolLevelCap[kind]) || 4) as Lv4;
-      const question = game.create(level, rng, brainUsed, ctx);
+      const level = forced ?? (ladder ? Math.min(4, index + 1) as Lv4
+        : Math.min(brainLevel(kind, brain, line, rng), (mode === 'patrol' && patrolLevelCap[kind]) || 4) as Lv4);
+      const question = forced===undefined ? game.create(level,rng,brainUsed,ctx) : createForcedBrain(kind,forced,rng,brainUsed,ctx);
       brainUsed.add(game.signature(question));
       // 🌀 めいろ: the tap rings get quieter once this level has been cleared without a dead end.
-      if (question.kind === 'maze') question.rings = (brain[`maze:${question.level}`] ?? 0) >= 1 ? 'soft' : 'bright';
+      if (question.kind === 'maze') question.rings ??= (brain[`maze:${question.level}`] ?? 0) >= 1 ? 'soft' : 'bright';
       return bossScan && index === 4 ? { ...question, voice: lines.bossScan(question.voice) } : question;
     }
     if (kind === 'complement' || kind === 'teens') {
       const ten = kind === 'complement';
-      const pool = Array.from({ length: ten ? 9 : 10 }, (_, i) => i + (ten ? 1 : 11));
+      const pool = numberLevel===undefined ? Array.from({ length: ten ? 9 : 10 }, (_, i) => i + (ten ? 1 : 11))
+        : (ten ? complementPools : teensPools)[numberLevel];
       const value = pick(pool, n => 2 - (profile.numbers[ten ? 'to10-' + n : n] ?? 0));
       const options = shuffle([value, ...shuffle(pool.filter(n => n !== value), rng).slice(0, 2)], rng);
       const prompt = ten ? lines.complement(10 - value) : '10 と バラで いくつ？';
@@ -162,39 +189,48 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     if (kind === 'count' || kind === 'pods' || kind === 'load') {
       const basics = [1,2,3,4,5];
       const advanced = [6,7,8,9,10];
-      const review = index > 0 && basics.some(n => (profile.numbers[n] ?? 0) < 2) && rng() < .35;
-      const pool = line === 0 ? (!plays && !index ? basics.slice(0,4) : basics)
+      const review = numberLevel===undefined && index > 0 && basics.some(n => (profile.numbers[n] ?? 0) < 2) && rng() < .35;
+      const pool = numberLevel!==undefined ? numberPools[numberLevel].filter(n=>kind!=='load' || n>0)
+        : line === 0 ? (!plays && !index ? basics.slice(0,4) : basics)
         : line === 1 ? (review ? basics : advanced) : [0, ...basics, ...advanced];
-      const value = pick(pool, n => 2 - (profile.numbers[n] ?? 0) + Number(line === 2 && n === 0 && !profile.numbers[0]));
+      const value = pick(pool, n => 2 - (profile.numbers[n] ?? 0) + Number(numberLevel===undefined && line === 2 && n === 0 && !profile.numbers[0]));
       const options = shuffle([value, ...shuffle(pool.filter(n => n !== value), rng).slice(0, 2)], rng);
       const prompt = kind === 'count' ? 'ひかる コアは いくつ？'
         : kind === 'pods' ? lines.pods(value) : lines.load(value);
-      return { kind, value, options, prompt, constellation: line === 2 && kind === 'count', skin: (['belt','bit','train'] as const)[plays % 3],
+      return { kind, value, options, prompt, constellation: (numberLevel===undefined ? line===2 : numberLevel>=3) && kind === 'count', skin: (['belt','bit','train'] as const)[plays % 3],
         voice: kind === 'count' ? prompt : lines.counted(value, prompt) };
     }
     if (kind === 'read') {
       const preferred = line === 0 ? [...known] : line === 1 ? kana.filter(ch => !known.has(ch)) : voiced;
-      const review = line > 0 && rng() < .25;
-      const pool = [...new Set([...(review || !preferred.length ? kana : preferred), ...nameKana])];
+      const review = letterLevel===undefined && line > 0 && rng() < .25;
+      const pool = letterLevel===undefined ? [...new Set([...(review || !preferred.length ? kana : preferred), ...nameKana])]
+        : letterLevel===1 ? starterKana : letterLevel===2 ? kana : letterLevel===3 ? [...kana.slice(starterKana.length),...voiced] : voiced;
       const value = pick(pool, char => (nameKana.includes(char) && (line === 0 || review) && (plays === 0 || (profile.read[char] ?? 0) < 2) ? 6 : 0) + 3 -
         (profile.read[char] ?? (known.has(char) ? 1 : 0)) * 2);
-      const support = (profile.read[value] ?? (known.has(value) ? 1 : 0)) < 2;
-      const options = shuffle([value, ...shuffle([...new Set([...pool, ...kana])].filter(ch => ch !== value), rng).slice(0, support ? 2 : 3)], rng);
+      const support = letterLevel!==undefined ? letterLevel<=2 : (profile.read[value] ?? (known.has(value) ? 1 : 0)) < 2;
+      const near = letterLevel===4 && closeKana[value] ? [closeKana[value]] : [];
+      const alternatives=letterLevel===undefined ? [...new Set([...pool,...kana])] : pool;
+      const options = shuffle([value,...near,...shuffle(alternatives.filter(ch=>ch!==value && !near.includes(ch)),rng)
+        .slice(0,(support && letterLevel!==2 ? 2 : 3)-near.length)],rng);
       const [, clue] = picture(value);
       return { kind, value, options, support, prompt: support ? `「${value}」を つかまえよう！` : 'きこえた もじを つかまえよう！',
         voice: lines.read(value, clue) };
     }
     if (kind === 'word') {
-      const words = vocabulary.map(([word]) => word).filter(word => word.length === (line >= 2 ? line + 1 : 2));
+      const length=letterLevel===undefined ? (line>=2 ? line+1 : 2) : Math.max(2,letterLevel);
+      const words = vocabulary.map(([word]) => word).filter(word => word.length === length);
       const value = pick(words, word =>
         [...word].filter(char => known.has(char) || profile.read[char] > 0).length / word.length
         - (plays < 3 && word.length > 3 ? 2 : 0));
       const icon = vocabulary.find(([word]) => word === value)![1];
-      const options = shuffle([...new Set([...value, ...shuffle(kana.filter(ch => !value.includes(ch)), rng).slice(0, 1)])], rng);
+      const extra=letterLevel===1 ? 0 : letterLevel===4 ? Math.min(2,5-new Set(value).size) : 1;
+      const options = shuffle([...new Set([...value, ...shuffle(kana.filter(ch => !value.includes(ch)), rng).slice(0, extra)])], rng);
       return { kind, value, icon, options, prompt: `「${value}」を れんけつ！`, voice: lines.word(value) };
     }
-    const rank = line;
-    const pool = [...new Set([...(rank > 0 && rng() < .25 ? ranks.slice(0, rank).flat() : ranks[rank]), ...(line === 3 ? digits : []), ...nameKana.filter(char => strokes[char])])];
+    const rank = letterLevel===undefined ? line : letterLevel-1;
+    const pool = letterLevel===undefined
+      ? [...new Set([...(rank > 0 && rng() < .25 ? ranks.slice(0, rank).flat() : ranks[rank]), ...(line === 3 ? digits : []), ...nameKana.filter(char => strokes[char])])]
+      : ranks[rank].filter(char=>kana.includes(char));
     const value = pick(pool, char => (line === 0 && nameKana.includes(char) && (profile.trace[char] ?? 0) < 2 ? 8 : 0) + (known.has(char) ? 1 : 0)
       + (rank === 3 ? 0 : ranks.findIndex(group => group.includes(char))) - 2 * (profile.trace[char] ?? 0));
     const prompt = lines.trace(value);
@@ -218,7 +254,8 @@ export function createSugorokuDeck(profile: Profile, plays: number, rng: () => n
   const slots:TraditionalQuestion['kind'][] = version===1
     ? ['count', 'read', picks[0], 'pods', 'word', picks[1], 'load', picks[2], 'read', picks[3]]
     : ['count', 'read', picks[0], 'load', picks[1], 'pods', 'read', picks[2], 'word', picks[3], 'count'];
-  const legacy=createMission('patrol', profile, plays, rng, line, false, slots);
+  const fixedProfile=profile.progressSettings ? {...profile,progressSettings:undefined} : profile;
+  const legacy=createMission('patrol', fixedProfile, plays, rng, line, false, slots);
   // Snapshot the exact old RNG sequence first. An in-progress pre-v7.6
   // session has no marker and always gets its original questions verbatim.
   if(version!==2 || cognitive?.v!==1) return legacy;
@@ -251,38 +288,68 @@ export function boardV3SilentSwitch(profile:Profile,plays:number,rng:()=>number,
   return read.kind==='read' ? {...read,support:true,prompt:`「${read.value}」を つかまえよう！`} : read;
 }
 
-export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,line:number,cognitive?:CognitiveDeck):BoardV3Deck {
+export type BoardSpatialLevels = Readonly<Partial<Record<'bridge'|'camera',Lv4>>>;
+export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,line:number,cognitive?:CognitiveDeck,
+  spatialEnabled=false,spatialAuto?:BoardSpatialLevels):BoardV3Deck {
   const random = Object.fromEntries(BOARD_SLOT_IDS.map(id=>[id,boardRng(rng)])) as Record<BoardSlotId,()=>number>;
+  // This independent stream can change the modern flexible stations without
+  // shifting questions, alternatives or rewards in any other slot.
+  const flexible=spatialEnabled ? boardRng(rng) : undefined;
+  const powerRoll=flexible?.() ?? 1, rescueRoll=flexible?.() ?? 0, scanRoll=flexible?.() ?? 0;
+  const explicitly=(kind:'tangram'|'letters'|'shape'|'scan')=>
+    typeof profile.progressSettings?.perTheme?.[kind]==='number';
   const theme=Math.max(0,Math.min(3,Math.trunc(line)||0));
   const solo=(slot:BoardSlotId,kind:TraditionalQuestion['kind'])=>
     createMission('patrol',profile,plays,random[slot],theme,false,[kind])[0];
   const brain=profile.brain ?? {};
-  const level=(kind:BrainKind,slot:BoardSlotId,cap:Lv4):Lv4=>
-    Math.min(cap,brainLevel(kind,brain,theme,random[slot])) as Lv4;
   const ctx={known:profile.known,dotsProgress:profile.dotsProgress,tangramProgress:profile.tangramProgress};
-  const useBrain=(kind:BrainKind,slot:BoardSlotId,cap:Lv4,avoid?:ReadonlySet<string>)=>
-    brainGames[kind].create(level(kind,slot,cap),random[slot],avoid ?? new Set(),ctx);
+  const useBrain=(kind:BrainKind,slot:BoardSlotId,cap:Lv4,avoid:ReadonlySet<string>=new Set())=>{
+    const forced=progressLevel(profile.progressSettings,brainProgressTheme(kind));
+    return forced===undefined
+      ? brainGames[kind].create(Math.min(cap,brainLevel(kind,brain,theme,random[slot])) as Lv4,random[slot],avoid,ctx)
+      : createForcedBrain(kind,forced,random[slot],avoid,ctx);
+  };
+  const composeLevel=progressLevel(profile.progressSettings,'compose');
+  const moraLevel=progressLevel(profile.progressSettings,'mora');
+  const spatialLevel=(kind:'bridge'|'camera')=>progressLevel(profile.progressSettings,kind) ?? spatialAuto?.[kind] ?? 1;
+  const pickPower=()=>{
+    // Keep bridge assembly away from tangram assembly even without detours.
+    const useTangram=spatialEnabled && (explicitly('tangram') || (!explicitly('letters') && powerRoll<.24));
+    return useTangram ? useBrain('tangram','power',1) : solo('power','trace');
+  };
+  const pickRescue=()=>{
+    // A short choice here separates bridge building from drawing/sequence.
+    const requested=(['shape','scan'] as const).filter(explicitly);
+    const choices=requested.length ? requested : ['compose','shape','scan'] as const;
+    const family=spatialEnabled ? choices[Math.floor(rescueRoll*choices.length)] : 'compose';
+    if(family==='shape') return useBrain('shape','rescue',2);
+    if(family==='scan') return useBrain((['compare','order','odd'] as const)[Math.floor(scanRoll*3)],'rescue',2);
+    return cognitiveGames.compose.create(composeLevel ?? 3,random.rescue);
+  };
   const maze=useBrain('maze','maze',(brain['maze:1'] ?? 0)>=2 ? 2 : 1);
-  if(maze.kind==='maze') maze.rings=(brain[`maze:${maze.level}`] ?? 0)>=1 ? 'soft' : 'bright';
-  const finalRng=random['final-scan'];
-  // In the normal Lv3 shape menu either rotate or mirror is possible. This
-  // story gate is about rotation, deliberately not a coin flip into a mirror.
-  let rotation=createShape(3,finalRng);
-  for(let i=0;i<8 && rotation.task!=='rotate';i++) rotation=createShape(3,finalRng);
-  if(rotation.task!=='rotate') rotation=createShape(3,()=>.42);
+  if(maze.kind==='maze') maze.rings??=(brain[`maze:${maze.level}`] ?? 0)>=1 ? 'soft' : 'bright';
+  function finalScan():Question {
+    const finalRng=random['final-scan'];
+    if (spatialEnabled) return createCameraQuestion(spatialLevel('camera'),finalRng);
+    // Preserve the original gate and its seeded rotation, not a mirror.
+    let rotation=createShape(3,finalRng);
+    for(let i=0;i<8 && rotation.task!=='rotate';i++) rotation=createShape(3,finalRng);
+    if(rotation.task!=='rotate') rotation=createShape(3,()=>.42);
+    return {...rotation,voice:sugorokuLines.turntable};
+  }
   return {
-    departure:cognitiveGames.compose.create(cognitive?.compose ?? 1,random.departure),
-    power:solo('power','trace'),
+    departure:cognitiveGames.compose.create(composeLevel ?? cognitive?.compose ?? 1,random.departure),
+    power:pickPower(),
     switch:cognitive?.voice
-      ? cognitiveGames.mora.create(cognitive.mora,random.switch)
+      ? cognitiveGames.mora.create(moraLevel ?? cognitive.mora,random.switch)
       : boardV3SilentSwitch(profile,plays,random.switch,theme),
     maze,
     // A required gate must remain playable if sound is turned off mid-run.
     'middle-scan':useBrain('memory','middle-scan',2,new Set(['heard'])),
-    'middle-link':useBrain('tangram','middle-link',2),
-    rescue:cognitiveGames.compose.create(3,random.rescue),
+    'middle-link':spatialEnabled ? createBridgeQuestion(spatialLevel('bridge'),random['middle-link']) : useBrain('tangram','middle-link',2),
+    rescue:pickRescue(),
     outfit:useBrain('dots','outfit',2),
-    'final-scan':{...rotation,voice:sugorokuLines.turntable},
+    'final-scan':finalScan(),
     'final-charge':solo('final-charge','complement'),
     // Separate the single-choice stations with a sequence or a hands-on task.
     // Use a positive load so even the shortest task needs a core and a launch.

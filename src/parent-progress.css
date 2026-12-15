@@ -1,0 +1,55 @@
+.parent .parent-progress {
+  min-width:0; gap:clamp(9px,2.4vmin,15px);
+  border-color:#517b9d; background:linear-gradient(148deg,#182f4c,#121e38 67%);
+}
+.parent-progress-heading { display:flex; flex-wrap:wrap; align-items:center; gap:5px 10px; }
+.parent .parent-progress-heading h2 { margin:0; line-height:1.25; }
+.parent-progress-owner { border:1px solid #5b86aa; border-radius:999px; padding:3px 9px; font-size:13px; font-weight:850; color:#c5f0ff; }
+.parent-progress-fieldset {
+  min-inline-size:0; margin:0; display:grid; gap:8px; padding:9px;
+  border:1px solid #4e6788; border-radius:11px; background:#0e1e38aa;
+}
+.parent-progress-fieldset legend { padding-inline:5px; color:#ebf8ff; font-weight:850; line-height:1.3; }
+.parent-progress-fieldset p,.parent-progress-themes p { margin:0; line-height:1.52; overflow-wrap:anywhere; }
+.parent-progress-presets,.parent-progress-route-actions,.parent-progress-route-selects,.parent-progress-theme-grid {
+  display:grid; min-width:0; gap:7px;
+}
+.parent-progress-presets { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.parent-progress-route-selects { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.parent-progress-route-actions { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.parent .parent-progress label { min-width:0; align-content:start; gap:4px; font-size:13px; line-height:1.35; }
+.parent .parent-progress select { min-width:0; min-height:48px; max-width:100%; }
+.parent .parent-progress .tap { min-height:48px; gap:4px; padding:5px 4px; }
+.parent .parent-progress .parent-progress-choice {
+  flex-direction:column; align-items:center; justify-content:center; min-height:57px; padding-block:5px;
+  text-align:center; line-height:1.25;
+}
+.parent-progress-choice b { font-size:clamp(13px,3.55vmin,16px); }
+.parent-progress-choice span { color:#d4e9ff; font-size:clamp(10px,2.8vmin,13px); overflow-wrap:anywhere; }
+.parent .parent-progress .parent-progress-choice[aria-pressed="true"] {
+  color:#fff4bd; background:linear-gradient(155deg,#39504e,#192d3f);
+  border-color:#a7e8c8;
+}
+.parent-progress-status { margin:0; display:grid; gap:7px; align-items:start; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.parent-progress-status div { background:#182e4a; border-radius:8px; padding:6px 8px; min-width:0; }
+.parent-progress-status dt { color:#acd2ee; font-size:12px; font-weight:800; margin-block-end:3px; }
+.parent-progress-status dd { margin:0; color:#f1f7ff; overflow-wrap:anywhere; font-weight:800; font-size:13px; line-height:1.45; }
+.parent-progress-status dd small { display:block; color:#ffebb3; font-weight:750; font-size:11px; }
+.parent-progress-return { justify-self:start; padding-inline:10px; }
+.parent-progress-themes { padding:0 8px; border:1px solid #4e6788; border-radius:11px; background:#10203e; }
+.parent-progress-themes summary {
+  min-height:48px; align-content:center; line-height:1.35;
+  padding:7px 4px; cursor:pointer; color:#f1f7ff; font-weight:850;
+}
+.parent-progress-themes summary:focus-visible { outline:2px solid #fff4bf; outline-offset:2px; border-radius:5px; }
+.parent-progress-themes[open] { padding-bottom:8px; }
+.parent-progress-theme-grid { margin-top:7px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.parent .parent-progress-theme-grid label {
+  grid-template-columns:minmax(0,1fr) minmax(80px,.62fr); align-items:center;
+  padding:5px; border:1px solid #45617e; border-radius:8px; background:#172b45; overflow-wrap:anywhere;
+}
+@media (max-width:510px) {
+  .parent-progress-theme-grid { grid-template-columns:1fr; }
+  .parent-progress-route-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .parent-progress-route-selects { grid-template-columns:1fr; }
+}

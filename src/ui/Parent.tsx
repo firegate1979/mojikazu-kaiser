@@ -7,8 +7,12 @@ import { tangramPuzzles } from '../learning/tangram';
 import { cognitiveKinds, progressFor } from '../learning/cognitive';
 import { pilotInfo, type PilotId } from '../game/pilotProfiles';
 import { PilotSwitch } from './PilotSwitch';
+import { lines as routeLines, station } from '../game/routes';
+import { PROGRESS_THEMES, progressThemeChoice, routeLimit, setProgressPreset, setProgressRoute, setProgressTheme,
+  type ProgressPreset, type ProgressTheme } from '../game/progressSettings';
 import '../parent-proficiency.css';
 import '../parent-pilots.css';
+import '../parent-progress.css';
 
 const focusOptions: Record<Profile['focus'], string> = {
   patrol: 'ぜんぶおまかせパトロール', numbers: 'かず中心', read: 'もじ読み中心', trace: 'もじ書き中心', brain: 'ひらめき中心',
@@ -253,6 +257,140 @@ function PilotSettings({pilot,save,update}:{pilot:ParentPilotControls;save:Save;
   </section>;
 }
 
+const presetCopy: Record<ProgressPreset, {title:string; detail:string}> = {
+  first:{title:'🌱 はじめて',detail:'やさしい問題から'},
+  auto:{title:'🚃 じどう',detail:'できた記録に合わせる'},
+  challenge:{title:'🔥 チャレンジ',detail:'むずかしめの問題へ'},
+};
+
+const progressNames: Record<ProgressTheme, {label:string; icon:string}> = {
+  numbers:{label:'かず（かぞえる・くらべる）',icon:'🔢'},
+  compose:{label:'かずの くみあわせ',icon:'🚃'},
+  letters:{label:'もじ（よむ・なぞる）',icon:'✏️'},
+  mora:{label:'えきめい・しりとり',icon:'🔊'},
+  maze:{label:'めいろ',icon:'🌀'},
+  dots:{label:'てんつなぎ',icon:'⭐'},
+  tangram:{label:'タングラム',icon:'🧩'},
+  bridge:{label:'はしを なおそう',icon:'🌉'},
+  camera:{label:'えきの カメラ',icon:'📸'},
+  shape:{label:'かたち',icon:'🔷'},
+  pattern:{label:'パターン',icon:'🔁'},
+  scan:{label:'スキャン（くらべる・なかま）',icon:'📡'},
+  memory:{label:'メモリー（きおく）',icon:'💡'},
+};
+
+type ProgressChange = (settings:Save['progressSettings']) => Save['progressSettings'];
+const progressLevels = [1,2,3,4] as const;
+const presetKeys = ['first','auto','challenge'] as const;
+const routeLabel = (distance:number) => {
+  const {line,stop,name}=station(distance);
+  return `${routeLines[line].name} ${stop}駅目「${name}」`;
+};
+
+/** All writes pass through the current viewed-pilot updater. Browse state is
+ * local to this keyed view; only choosing an actual stop changes the save. */
+function ProgressPanel({save,update,alias}:{save:Save;update:SaveUpdate;alias?:string}) {
+  const id=useId();
+  const settings=save.progressSettings;
+  const preset=settings?.preset ?? 'auto';
+  const earned=Number.isSafeInteger(save.distance) && save.distance>=0 ? save.distance : 0;
+  const route=routeLimit(earned,settings);
+  // The parent chooses one of the forty station positions, even when the
+  // earned (automatic) journey is already on a later lap.
+  const index=route%40;
+  const [browsed,setBrowsed]=useState<{from:number;line:number}>();
+  const line=browsed?.from===route ? browsed.line : Math.floor(index/10);
+  const offset=line*10;
+  const selected=settings?.route;
+  const edit=(change:ProgressChange)=>update(previous=>({
+    ...previous,progressSettings:change(previous.progressSettings),
+  }));
+  const chooseRoute=(distance:number|undefined)=>{
+    setBrowsed(undefined);
+    edit(value=>setProgressRoute(value,distance));
+  };
+
+  return <section className="panel settings parent-progress" data-parent-progress="" aria-labelledby={id+'-title'}>
+    <div className="parent-progress-heading">
+      <h2 id={id+'-title'}>練習のレベルと出発駅</h2>
+      {alias && <span className="parent-progress-owner">対象：{alias}</span>}
+    </div>
+    <fieldset className="parent-progress-fieldset" aria-describedby={id+'-preset-note'}>
+      <legend>全体のプリセット</legend>
+      <p id={id+'-preset-note'}>選び直すとテーマ別の指定が解除されます。学習の記録や出発駅は変わりません。</p>
+      <div className="parent-progress-presets">
+        {presetKeys.map(key=>
+          <button type="button" key={key} className="tap parent-progress-choice" data-progress-preset={key}
+            aria-pressed={preset===key} onClick={()=>edit(value=>setProgressPreset(value,key))}>
+            <b>{presetCopy[key].title}</b><span>{presetCopy[key].detail}</span>
+          </button>)}
+      </div>
+    </fieldset>
+    <fieldset className="parent-progress-fieldset" aria-describedby={id+'-route-note'}>
+      <legend>出発駅・遊べる範囲</legend>
+      <p id={id+'-route-note'}>指定した駅が次の出発駅になり、そこまでの駅で遊べます。手前に戻しても、クリア済みの記録やごほうびは消えません。</p>
+      <dl className="parent-progress-status">
+        <div><dt>プレイの実績</dt><dd data-progress-earned={earned}>{routeLabel(earned)}{earned>=40 ? `（${station(earned).lap}周目）` : ''}</dd></div>
+        <div aria-live="polite"><dt>次の出発駅</dt><dd data-progress-route={selected ?? 'auto'}>
+          {routeLabel(route)}<small>{selected===undefined ? '実績に合わせる' : '保護者の指定'}</small></dd></div>
+      </dl>
+      <div className="parent-progress-route-selects">
+        <label>路線
+          <select value={line} data-progress-route-line=""
+            onChange={event=>setBrowsed({from:route,line:Number(event.currentTarget.value)})}>
+            {routeLines.map((item,i)=><option key={item.name} value={i}>{item.icon} {item.name}</option>)}
+          </select>
+        </label>
+        <label>出発駅（路線内の1〜10駅）
+          <select value={selected!==undefined && Math.floor(selected/10)===line ? selected : ''} data-progress-route-stop=""
+            onChange={event=>{
+              const value=event.currentTarget.value;
+              if(value!=='') chooseRoute(Number(value));
+            }}>
+            <option value="" disabled>駅を選ぶ</option>
+            {Array.from({length:10},(_,i)=>{
+              const distance=offset+i, stop=station(distance);
+              return <option key={distance} value={distance}>{stop.stop} {stop.name}{stop.boss ? '（ボス）' : ''}</option>;
+            })}
+          </select>
+        </label>
+      </div>
+      <div className="parent-progress-route-actions">
+        <button type="button" className="tap" data-progress-route-action="first" disabled={index===0}
+          onClick={()=>chooseRoute(0)}>最初の駅</button>
+        <button type="button" className="tap" data-progress-route-action="prev" disabled={index===0}
+          onClick={()=>chooseRoute(index-1)}>前の駅</button>
+        <button type="button" className="tap" data-progress-route-action="next" disabled={index===39}
+          onClick={()=>chooseRoute(index+1)}>次の駅</button>
+        <button type="button" className="tap" data-progress-route-action="last" disabled={index===39}
+          onClick={()=>chooseRoute(39)}>最後の駅</button>
+      </div>
+      <button type="button" className="tap parent-progress-return" data-progress-route-action="auto" disabled={selected===undefined}
+        onClick={()=>chooseRoute(undefined)}>実績に合わせる</button>
+    </fieldset>
+    <details className="parent-progress-themes" data-progress-themes="">
+      <summary>テーマ別のレベル（{PROGRESS_THEMES.length}種類）</summary>
+      <p id={id+'-theme-note'}>テーマの「じどう」は、全体のプリセットにかかわらず、できた記録に合わせます。</p>
+      <div className="parent-progress-theme-grid" role="group" aria-label="テーマ別のレベル" aria-describedby={id+'-theme-note'}>
+        {PROGRESS_THEMES.map(theme=>{
+          const {label,icon}=progressNames[theme];
+          return <label key={theme}><span><span aria-hidden="true">{icon} </span>{label}</span>
+            <select value={progressThemeChoice(settings,theme)} data-progress-theme={theme}
+              onChange={event=>{
+                const choice=event.currentTarget.value;
+                const value=progressLevels.find(level=>String(level)===choice);
+                edit(previous=>setProgressTheme(previous,theme,value));
+              }}>
+              <option value="auto">じどう</option>
+              {progressLevels.map(level=><option key={level} value={level}>Lv{level}</option>)}
+            </select>
+          </label>;
+        })}
+      </div>
+    </details>
+  </section>;
+}
+
 export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate; pilot?: ParentPilotControls }) {
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState('');
@@ -276,6 +414,7 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
   return <section className="stack parent" data-screen="settings" data-parent-pilot={pilot?.active}>
     <h1>おうちのひと</h1>
     {pilot && <PilotSettings {...{pilot,save,update}}/>}
+    <ProgressPanel key={pilot?.active ?? 'default'} {...{save,update}} alias={pilot && pilotInfo[pilot.active].alias}/>
     {save.distance < 40 && <button className="utility" aria-pressed={!!save.rival}
       onClick={() => update(prev => ({ ...prev, rival: !prev.rival }))}>
       ⚡ ダークカイザー決戦を解放　{save.rival ? 'ON' : 'OFF'}
@@ -320,7 +459,7 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
           return name;
         }}/>
       <label>伸ばしたいモード
-        <select value={save.focus} onChange={event => update(previous => ({ ...previous, focus: event.target.value as Profile['focus'] }))}>
+        <select data-parent-focus="" value={save.focus} onChange={event => update(previous => ({ ...previous, focus: event.target.value as Profile['focus'] }))}>
           {Object.entries(focusOptions).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
         </select>
       </label>

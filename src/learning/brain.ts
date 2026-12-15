@@ -3,16 +3,17 @@
 // in lines.ts; patrol mixing, mastery keys (`${kind}:${level}`), the home sub-menu,
 // the parent radar and the voice pack follow from it.
 import type { BrainContext, LevelMap, Lv, Lv4 } from './brainTypes';
-import { createShape, type ShapeQuestion } from './shapes';
-import { createPattern, type PatternQuestion } from './patterns';
-import { createCompare, createOdd, createOrder, familyOf, type ScanQuestion } from './scan';
+import { createShape, parsePart, type ShapeQuestion } from './shapes';
+import { createPattern, patternBadge, type PatternQuestion } from './patterns';
+import { cargoIcons, createCompare, createOdd, createOrder, familyOf, type ScanQuestion } from './scan';
 import { createMemory, type MemoryQuestion } from './memory';
 import { createMaze, mazeVoices, type MazeQuestion } from './maze';
 import { createDots, dotsVoices, type DotsQuestion } from './dots';
 import { createTangram, tangramVoices, type TangramQuestion } from './tangram';
 import { brainLines } from '../audio/lines';
 
-export type BrainQuestion = ShapeQuestion | PatternQuestion | ScanQuestion | MemoryQuestion | MazeQuestion | DotsQuestion | TangramQuestion;
+export type BrainQuestion = (ShapeQuestion | PatternQuestion | ScanQuestion | MemoryQuestion | MazeQuestion | DotsQuestion | TangramQuestion)
+  & { requestedLevel?:4 };
 export type BrainKind = BrainQuestion['kind'];
 
 type Game = {
@@ -36,6 +37,94 @@ export const brainGames: Record<BrainKind, Game> = {
   dots: { create: createDots, signature: q => q.kind === 'dots' ? `dots:${q.figure}` : '', levels: 4 },
   tangram: { create: createTangram, signature: q => q.kind === 'tangram' ? `tangram:${q.puzzle}` : '', levels: 4 },
 };
+/** Scan's three games share one difficulty setting. */
+export const brainProgressTheme = (kind:BrainKind) =>
+  kind==='compare' || kind==='order' || kind==='odd' ? 'scan' : kind;
+
+/**
+ * Manual difficulty does not consult unlocked levels or consume the automatic
+ * review roll. Keep the original three-level mastery keys for legacy games:
+ * the manual fourth variants deepen the same skills instead of adding a radar
+ * row or inventing an unlock. The harder fourth variants have real play
+ * differences without changing the stable legacy question/save schema.
+ */
+export function createForcedBrain(kind:BrainKind,level:Lv4,rng:()=>number,avoid:ReadonlySet<string>,ctx:BrainContext):BrainQuestion {
+  if(level!==4) return brainGames[kind].create(level,rng,avoid,ctx);
+  const grade={requestedLevel:4} as const;
+  if(kind==='maze') {
+    // Even seeds are order mazes. Keep normal Lv3 graph/restore semantics
+    // while forcing both side trips and the three numerals, with quieter rings.
+    const start=Math.floor(rng()*50000)%50000;
+    let seed=(start+1)*2;
+    for(let tried=0;tried<20 && avoid.has(`maze:3:${seed}`);tried++) {
+      seed=((seed/2)%50000+1)*2;
+    }
+    return {...createMaze(3,()=> (seed-.5)/100000),...grade,rings:'soft'};
+  }
+  if (kind==='shape') {
+    let first=true;
+    const skip=avoid.has('L') && avoid.has('flag') ? new Set(['zig']) : new Set([...avoid,'zig']);
+    const q=createShape(3,()=>{
+      if(first) {first=false; return 0;} // rotate, not mirror
+      return rng();
+    },skip);
+    const {shape}=parsePart(q.target);
+    // An additional turn of a chiral part, still with one matching rotation.
+    return {...q,...grade,target:`${shape}@270`};
+  }
+  if(kind==='order') {
+    // Five cars from the nose in either direction. Ask a pre-recorded ordinal
+    // (2–4) rather than introducing an untested voice or an extra tall stack.
+    const opening=[.9,0]; // "front" in the existing Lv3 generator
+    const q=createOrder(3,()=>opening.shift() ?? rng(),new Set());
+    const extra=cargoIcons.filter(icon=>!q.items.includes(icon));
+    const items=[...q.items];
+    items.splice(Math.floor(rng()*5),0,extra[Math.floor(rng()*extra.length)%extra.length]);
+    const options=items.map((_,i)=>String(i));
+    const count=items.map((_,i)=>q.facing==='right' ? items.length-1-i : i);
+    return {...q,...grade,items,options,count,value:String(count[q.nth-1])};
+  }
+  const q=brainGames[kind].create(level,rng,avoid,ctx);
+  if(q.kind==='compare') {
+    // Four offset trains, not just three. A shorter train can stop at the
+    // very same endpoint as the longest; a longer one can stop first.
+    const sizes=[2,3,4,5];
+    for(let i=sizes.length-1;i>0;i--) {
+      const j=Math.floor(rng()*(i+1));
+      [sizes[i],sizes[j]]=[sizes[j],sizes[i]];
+    }
+    const far=rng()<.5 ? 5 : 6;
+    const long=q.axis==='long';
+    const offsets=sizes.map(size=>long && size>=4 ? far-size
+      : !long && size===2 ? 2 : !long && size===3 ? 0 : Math.floor(rng()*3));
+    return {...q,...grade,sizes,offsets,options:sizes.map((_,i)=>String(i)),value:String(sizes.indexOf(long?5:2))};
+  }
+  if(q.kind==='odd') {
+    // A quarter turn is closer than the half-turn normally offered.
+    const chosen=Number(q.value);
+    const normal=Number(q.items[chosen===0?1:0].slice(6));
+    const odd=(normal+(rng()<.5?90:270))%360;
+    return {...q,...grade,items:q.items.map((item,i)=>i===chosen ? `arrow:${odd}` : item)};
+  }
+  if(q.kind==='memory' && q.task==='order') {
+    const unused=Array.from({length:q.grid},(_,i)=>i).filter(i=>!q.lit.includes(i));
+    const lit=[...q.lit,unused[Math.floor(rng()*unused.length) % unused.length]];
+    return {...q,...grade,lit,value:lit.join(),badge:{...q.badge,text:'じゅんばん 1→2→3→4'}};
+  }
+  if(q.kind==='pattern') {
+    // The rule is still visible once in full but now a later interior car
+    // must be repaired, rather than simply continuing the train at the end.
+    const unit=q.sequence.slice(0,q.unit) as string[];
+    const slot=q.unit;
+    const value=unit[slot % q.unit];
+    const sequence=q.sequence.map((_,i)=>i===slot ? null : unit[i % q.unit]);
+    const options=q.options.includes(value) ? q.options : [...q.options.slice(0,-1),value];
+    const shift=Math.floor(rng()*options.length)%options.length;
+    return {...q,...grade,value,sequence,options:[...options.slice(shift),...options.slice(0,shift)],badge:patternBadge.hole,voice:brainLines.hole};
+  }
+  return {...q,...grade};
+}
+
 export const brainKinds = Object.keys(brainGames) as BrainKind[];
 export const brainLabel = 'ひらめき';
 

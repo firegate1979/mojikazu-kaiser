@@ -382,12 +382,12 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v7.8');
+    expect(container.textContent).toContain('3D v7.9');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
     expect([...container.querySelectorAll('[data-screen="brain"] button')].map(b => b.textContent))
-      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー','🌀めいろ','⭐てんつなぎ','🧩タングラム','🚃 れんけつ・しゃこ','🔤 えきめい・しりとり']);
+      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー','🌀めいろ','⭐てんつなぎ','🧩タングラム','🚃 れんけつ・しゃこ','🔤 えきめい・しりとり','🌉 3D はしを なおそう！','📷 3D えきの カメラ！']);
     click('かたち');
     for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
     const save = readSave();
@@ -461,7 +461,9 @@ describe('🔷 ひらめき', () => {
     expect(bars).toContain('かたち75%3 / 4');
     expect(bars).toContain('きおく（メモリー）50%1 / 2');
     expect(bars).toContain('なかまはずれ—0 / 0');
-    expect(container.querySelector<HTMLSelectElement>('select')!.value).toBe('brain');
+    const focusPicker=[...container.querySelectorAll('select')]
+      .find(control=>[...control.options].some(option=>option.value==='brain'));
+    expect(focusPicker?.value).toBe('brain');
     expect([...container.querySelectorAll('option')].map(o => o.textContent)).toContain('ひらめき中心');
     expect(container.querySelector('.brain-map')!.textContent).toContain('かたち●○○');
   });

@@ -1,7 +1,7 @@
 import { StagePicker } from './ui/StagePicker';
 import { stageFor, stageForSugoroku, places, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { sound } from './audio/sound';
 import { brainKey, createMission, isBrain, numberFeedback, ranks, type Mode, type Question } from './learning/curriculum';
 import { brainLabel, brainMenu, brainMenuIds, brainVoices, isBrainKind, menuOf } from './learning/brain';
@@ -11,7 +11,7 @@ import { awakenedBoss, bossCard, rivalStage, rivalUnlocked, cards, isBoss, roste
 import { RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
 import { Pilot } from './ui/Pilot';
-import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, recordBrain, tomorrowKey, withToday, type Category, type Save, type SugorokuReward, type BoardAngle, isBoardAngle, makeSugorokuRun, questionsForSugoroku, currentSugorokuQuestion, storeSugorokuMaze, markMoraAttempt, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
+import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, recordBrain, tomorrowKey, withToday, type Category, type Save, type SugorokuReward, type BoardAngle, isBoardAngle, makeSugorokuRun, questionsForSugoroku, currentSugorokuQuestion, storeSugorokuMaze, markMoraAttempt, startSpatialPractice, advanceSpatialPractice, saveSpatialPracticeInput, latchSpatialPractice, finishSpatialPractice, storeSugorokuSpatial, syncSugorokuProgress, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { PilotSwitch } from './ui/PilotSwitch';
 import { persistPilotSave, readActivePilot, readPilotSave, resetPilotSave, selectPilot, type PilotId } from './game/pilotProfiles';
@@ -35,8 +35,12 @@ import { SugorokuBoard } from './ui/SugorokuBoard';
 import { boardReducer, currentBoardChallenge, diceOrigin, isGoal, questionBatch, questionKind, type BoardAction, type BoardSlotId } from './game/sugoroku';
 
 import type { MazeProgress } from './learning/maze';
+import { isSpatial, spatialStations, type SpatialKind } from './learning/spatial';
+import { spatialAttemptId, spatialQuestionFor, type SpatialInput } from './game/spatialPractice';
+import { routeAllows, routeLimit } from './game/progressSettings';
+import { SpatialMission } from './ui/SpatialMission';
 
-type Screen = 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'>;
 const sameBoard = (a:BoardRunKey,b:BoardRunKey) => a.v===b.v && a.seed===b.seed && a.atPlay===b.atPlay && a.atDistance===b.atDistance;
@@ -81,6 +85,7 @@ export default function App() {
     setParentView(view);
   }
   const [screen, setScreen] = useState<Screen>('title');
+  const [spatialKind,setSpatialKind]=useState<SpatialKind>('bridge');
   const content = useRef<HTMLElement>(null);
   const [card, setCard] = useState<number>();
   // Refresh the window and the picker together at midnight.
@@ -178,11 +183,11 @@ export default function App() {
     if (!isCurrentPilot() || screen!=='parent' || parentView.version!==view.version || parentView.id!==view.id)
       return view.save;
     if (view.id===activePilot) {
-      const next=update(change);
+      const next=update(s=>syncSugorokuProgress(change(s)));
       refreshParent(view.id,next,false);
       return next;
     }
-    const changed=change(view.save);
+    const changed=syncSugorokuProgress(change(view.save));
     if (changed===view.save) return changed;
     const next=changed.robot===view.save.robot ? changed : collect(changed);
     if (persistPilotSave(view.id,next)) delete temporary.current[view.id];
@@ -270,13 +275,15 @@ export default function App() {
       return;
     }
     if (distance === rivalStage.distance && !rivalUnlocked(current)) return;
+    if(mode==='patrol' && distance!==undefined && distance!==rivalStage.distance &&
+      !routeAllows(distance,current.distance,current.progressSettings)) return;
     const trip = mode !== 'patrol' ? undefined
-      : distance === rivalStage.distance ? rivalStage : station(distance ?? current.distance);
+      : distance === rivalStage.distance ? rivalStage : station(distance ?? routeLimit(current.distance,current.progressSettings));
     const line = trip?.line ?? station(current.distance).line;
     const questions = createMission(mode, current, current.plays, Math.random, line, trip?.boss);
     if (glyph) {
       const prompt = lines.trace(glyph);
-      const existing = questions.findIndex(question => !isCognitive(question) && question.value === glyph);
+      const existing = questions.findIndex(question => !isCognitive(question) && !isSpatial(question) && question.value === glyph);
       if (existing >= 0) [questions[0], questions[existing]] = [questions[existing], questions[0]];
       else questions[0] = { kind: 'trace', value: glyph, prompt, voice: prompt };
     }
@@ -312,13 +319,13 @@ export default function App() {
     if (current.sugorokuReward) { showSugorokuReward(current.sugorokuReward); return; }
     if (dailyLimitReached(current)) { openDock(current); return; }
     const resumed = update(previous => previous.sugoroku
-      ? commitSugorokuAnswer(previous)
+      ? commitSugorokuAnswer(syncSugorokuProgress(previous))
       : { ...previous, sugoroku:makeSugorokuRun(previous) });
     const run = resumed.sugoroku!;
     const deck = questionsForSugoroku(run);
     sound.prefetch([...Object.values(sugorokuLines), ...diceTexts, ...deck.map(q => q.voice),
       ...deck.flatMap(q => isCognitive(q) ? cognitiveVoices[q.kind]()
-        : isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
+        : isSpatial(q) ? [q.hint,q.win] : isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
     go('sugoroku', pilotLines.launch(activePilot) + ' ' + sugorokuLines.launch, false, stageForSugoroku(run.theme,run.atDistance));
   }
 
@@ -344,7 +351,7 @@ export default function App() {
   function advanceSugorokuAnswer(expected: BoardRunKey, index: number, slotId:BoardSlotId|undefined) {
     update(previous => previous.sugoroku?.pending?.index === index &&
       previous.sugoroku.pending.slotId===slotId && sameBoard(previous.sugoroku,expected)
-      ? commitSugorokuAnswer(previous) : previous);
+      ? commitSugorokuAnswer(syncSugorokuProgress(previous)) : previous);
   }
 
   function updateBoardMaze(expected:BoardRunKey, index:number, progress:MazeProgress) {
@@ -353,6 +360,15 @@ export default function App() {
       if(!run || !sameBoard(run,expected) || run.board.solved!==index) return previous;
       const next=storeSugorokuMaze(run,progress);
       return next===run ? previous : {...previous,sugoroku:next};
+    });
+  }
+
+  function updateBoardSpatial(expected:BoardRunKey,index:number,progress:SpatialInput) {
+    update(previous=>{
+      const run=previous.sugoroku;
+      if(!run || !sameBoard(run,expected) || run.board.solved!==index) return previous;
+      const next=storeSugorokuSpatial(run,progress);
+      return next===run?previous:{...previous,sugoroku:next};
     });
   }
 
@@ -384,6 +400,28 @@ export default function App() {
   function openNumbers() {
     if (dailyLimitReached(saveRef.current)) openDock();
     else go('numbers');
+  }
+
+  function openSpatial(kind:SpatialKind) {
+    if(dailyLimitReached(saveRef.current)) {openDock(); return;}
+    const next=update(s=>startSpatialPractice(s,kind));
+    if(dailyLimitReached(next)) {openDock(next);return;}
+    const trial=next.spatialExercises?.[kind];
+    if(!trial) return;
+    const q=spatialQuestionFor(kind,trial);
+    sound.prefetch([q.voice,q.hint,q.win]);
+    setSpatialKind(kind);
+    go('spatial-practice',trial.answered?'':q.voice);
+  }
+  function nextSpatial(kind:SpatialKind,id:string) {
+    if(dailyLimitReached(saveRef.current)){openDock();return;}
+    const prev=saveRef.current.spatialExercises?.[kind];
+    const trial=update(s=>advanceSpatialPractice(s,kind,id)).spatialExercises?.[kind];
+    if(trial && trial!==prev){
+      const q=spatialQuestionFor(kind,trial);
+      sound.prefetch([q.voice,q.hint,q.win]);
+      speak(q.voice);
+    }
   }
 
   function openCognitive(kind: CognitiveKind, back: 'numbers'|'letters'|'brain') {
@@ -450,7 +488,7 @@ export default function App() {
       });
       return;
     }
-    if (question.kind === 'word' || isCognitive(question)) return;
+    if (question.kind === 'word' || isCognitive(question) || isSpatial(question)) return;
     const domain = question.kind === 'trace' ? 'trace' : typeof question.value === 'number' ? 'numbers' : 'read';
     const key = question.kind === 'complement' ? 'to10-' + question.value : String(question.value);
     update(previous => {
@@ -501,6 +539,10 @@ export default function App() {
       sound.say(guide || 'おと オン！');
     }
   }
+  const spatialTrial=save.spatialExercises?.[spatialKind];
+  const spatialQuestion=useMemo(()=>screen==='spatial-practice'&&spatialTrial ? spatialQuestionFor(spatialKind,spatialTrial) : undefined,
+    // Placement, rotation, and feedback do not replace the puzzle or its scene.
+    [screen,spatialKind,spatialTrial?.seed,spatialTrial?.level,spatialTrial?.avoid]);
   const cognitiveRun = save.cognitiveRun;
   const cognitiveQuestion = screen === 'cognitive' ? questionForCognitive(cognitiveRun) : undefined;
   const boardRun = save.sugoroku;
@@ -580,7 +622,7 @@ export default function App() {
     {screen !== 'title' && screen !== 'finish' && <header className="topbar">
       <div className="top-left">
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
-          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : screen === 'cognitive' ? 'あそびを えらぶ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : 'home')}>{screen === 'practice' ? '↩️' : '🏠'}</button>}
+          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : screen === 'cognitive' || screen === 'spatial-practice' ? 'あそびを えらぶ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : screen==='spatial-practice' ? 'brain' : 'home')}>{screen === 'practice' ? '↩️' : '🏠'}</button>}
       </div>
       {screen === 'home' && <strong>⭐ ×{todayRuns}</strong>}
       {screen === 'hangar' && <Tap className="theater-trigger" onClick={() => openTheater(true)}>🎬 ガッタイ</Tap>}
@@ -611,7 +653,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v7.8</small>
+        <small className="version">3D v7.9</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'numbers' && <section className="stack" data-screen="numbers">
@@ -639,7 +681,25 @@ export default function App() {
         <div className="cog-menu-links">
           <Tap className="blue" onClick={() => openCognitive('compose','brain')}>🚃 {cognitiveLabels.compose}</Tap>
           <Tap className="purple" onClick={() => openCognitive('mora','brain')}>🔤 {cognitiveLabels.mora}</Tap>
+          <Tap className="teal" data-spatial-launch="bridge" label={spatialStations.bridge}
+            onClick={() => openSpatial('bridge')}>🌉 {spatialStations.bridge}</Tap>
+          <Tap className="blue" data-spatial-launch="camera" label={spatialStations.camera}
+            onClick={() => openSpatial('camera')}>📷 {spatialStations.camera}</Tap>
         </div>
+      </section>}
+      {screen === 'spatial-practice' && spatialTrial && spatialQuestion && <section className="stack cog-session spatial-practice"
+        data-screen="spatial-practice" data-spatial-kind={spatialKind} data-level={spatialTrial.level}
+        data-spatial-mode={spatialTrial.answered?'answered':'practice'}>
+        <header><h1>{spatialStations[spatialKind]}</h1><span className="cog-level">レベル {spatialTrial.level}</span></header>
+        {spatialTrial.answered ? <section className="panel cog-result"><h2>⭐ できた！</h2><div className="cog-result-actions">
+          <Tap className="gold" onClick={() => nextSpatial(spatialKind,spatialAttemptId(spatialKind,spatialTrial))}>つぎの もんだい</Tap>
+        </div></section> :
+          <SpatialMission key={spatialAttemptId(spatialKind,spatialTrial)} question={spatialQuestion}
+            robot={save.robot} stars={equippedStars(save)} voiceAllowed={save.sound&&save.voice} reduced={reduced}
+            progress={spatialTrial.progress}
+            onProgress={value=>update(s=>saveSpatialPracticeInput(s,spatialKind,spatialAttemptId(spatialKind,spatialTrial),value))}
+            onCommit={first=>update(s=>latchSpatialPractice(s,spatialKind,spatialAttemptId(spatialKind,spatialTrial),first))}
+            onSolve={() => update(s=>finishSpatialPractice(s,spatialKind,spatialAttemptId(spatialKind,spatialTrial)))}/>}
       </section>}
       {screen === 'cognitive' && cognitiveRun && cognitiveQuestion && <section className="stack cog-session" data-screen="cognitive"
         data-theme={cognitiveRun.kind} data-level={cognitiveRun.level} data-mode={cognitiveRun.mode}>
@@ -673,7 +733,7 @@ export default function App() {
         </div>)}
       </section>}
       {screen === 'sugoroku' && boardRun && board &&
-        <SugorokuBoard state={board} theme={boardRun.theme} save={save} reduced={reduced} opponent={boardOpponent}
+        <SugorokuBoard spatialActive={isSpatial(boardQuestion)} state={board} theme={boardRun.theme} save={save} reduced={reduced} opponent={boardOpponent}
           dispatch={action => dispatchSugoroku(boardRun,action)} onTheme={(theme: number) => update(previous => {
             const run=previous.sugoroku;
             return run && sameBoard(run,boardRun) && !run.pending && Number.isInteger(theme) && theme>=0 && theme<=4 &&
@@ -681,7 +741,8 @@ export default function App() {
               ? {...previous,sugoroku:{...run,theme}} : previous;
           })} onFinish={() => finishSugorokuBoard(boardRun)}>
           {boardQuestion && boardLength && <BattleMission arena={boardArena} key={board.v !== 1 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
-            slotId={boardSlot} ordinal={board.solved} mazeProgress={boardRun.mazeProgress}
+            slotId={boardSlot} ordinal={board.solved} spatialInput={boardRun.spatialInput}
+            onSpatialProgress={input=>updateBoardSpatial(boardRun,board.solved,input)} mazeProgress={boardRun.mazeProgress}
             onMazeProgress={boardSlot==='maze' ? p => updateBoardMaze(boardRun,board.solved,p) : undefined}
             turntableAngle={boardRun.turntableAngle} onTurntableAngle={a=>turnBoard(boardRun,board.solved,a)}
             index={boardIndex} segmentLength={boardLength} variant={boardOpponent}

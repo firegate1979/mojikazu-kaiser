@@ -183,6 +183,7 @@ async function answer(board: Locator, kind: QuestionKind, solved: number, index 
   const run = (await read(board.page())).sugoroku!;
   expect(run.board.solved).toBe(solved);
   const q = questionsForSugoroku(run)[solved];
+  if(q.kind==='bridge'||q.kind==='camera') throw Error('Legacy v2 flight includes a new spatial question');
   const task = board.locator(q.kind==='compose'?'[data-compose]':'.mission-'+q.kind);
   await expect(task).toBeVisible();
   if (isBrain(q)) await solveBrain(task);

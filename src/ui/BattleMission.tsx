@@ -12,6 +12,9 @@ import { FxCanvas, type Effect } from '../fx/FxCanvas';
 import type { Robot } from '../game/parts';
 import { isBrain, type Question } from '../learning/curriculum';
 import { isCognitive } from '../learning/cognitive';
+import { isSpatial } from '../learning/spatial';
+import type { SpatialInput } from '../game/spatialPractice';
+import { SpatialMission } from './SpatialMission';
 import { CognitivePuzzle } from './CognitivePuzzle';
 import { BrainMission } from './BrainMission';
 import { cardName } from './labels';
@@ -26,6 +29,7 @@ import { BoardTurntable } from './BoardTurntable';
 
 type Props = {
   arena: Arena;
+  spatialInput?:SpatialInput; onSpatialProgress?:(p:SpatialInput)=>void;
   slotId?:BoardSlotId; ordinal?:number; mazeProgress?:MazeProgress; onMazeProgress?:(p:MazeProgress)=>void;
   turntableAngle?:BoardAngle; onTurntableAngle?:(v:BoardAngle)=>void;
   segmentLength?: 1 | 2; awakenedBoss?: boolean; question: Question; index: number; variant: number;
@@ -37,7 +41,7 @@ type Props = {
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
-export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice, onCognitiveMiss, slotId, ordinal, mazeProgress, onMazeProgress, turntableAngle, onTurntableAngle }: Props) {
+export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice, onCognitiveMiss, slotId, ordinal, mazeProgress, onMazeProgress, turntableAngle, onTurntableAngle, spatialInput, onSpatialProgress }: Props) {
   const move = missionMoves[index];
   const awakened = awakenedSet(robot);
   const total = segmentLength ?? (isBoss(variant) ? 5 : 4);
@@ -155,7 +159,8 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
   }
 
   const special = phase === 'ready' || phase === 'charge' || phase === 'beam';
-  return <div className="battle-mission" data-question-slot={slotId} data-question-ordinal={ordinal}>
+  return <div className="battle-mission" data-question-slot={slotId} data-question-ordinal={ordinal}
+    data-requested-level={isBrain(question)?question.requestedLevel:undefined}>
     <div className="battle-hud" data-boss={total === 5 || undefined} data-phase={phase} data-weapon={robot.weapon}>
       {!rail && <div className="battle-robot" data-move={move}>
         <View>
@@ -185,7 +190,11 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
       <Tap className="gold full beam-trigger" disabled={phase === 'beam'} onClick={charge}>
         {phase === 'beam' ? '🌈 ビーム！' : '👆 れんだ！！'}
       </Tap>
-    </section> : slotId==='final-scan' && question.kind==='shape' && question.task==='rotate'
+    </section> : isSpatial(question)
+      ? <SpatialMission key={question.id} question={question} robot={robot} stars={stars} reduced={reduced}
+          voiceAllowed={voiceAllowed} progress={spatialInput} onProgress={onSpatialProgress}
+          onCommit={onSolve} onSolve={attack}/>
+      : slotId==='final-scan' && question.kind==='shape' && question.task==='rotate'
       ? <BoardTurntable key={slotId} question={question} onSolve={attack}
           onMiss={() => {onCognitiveMiss?.(); guard();}} assisted={cognitiveAssisted} reduced={reduced}
           angle={turntableAngle} onAngle={onTurntableAngle} voiceAllowed={voiceAllowed}/>

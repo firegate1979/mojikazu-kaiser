@@ -3,9 +3,10 @@
 // the かず / もじ questions get theirs here.
 import type { Badge } from './brainTypes';
 import { isBrain, type Question } from './curriculum';
+import { isSpatial } from './spatial';
 
 export function badgeOf(q: Question): Badge {
-  if (isBrain(q)) return q.badge;
+  if (isBrain(q) || isSpatial(q)) return q.badge;
   switch (q.kind) {
     case 'compose': return { icon: '🚃', text: q.prompt };
     case 'mora': return { icon: '🔤', text: q.prompt };

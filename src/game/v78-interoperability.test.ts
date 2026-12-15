@@ -125,7 +125,7 @@ test('旧しりとりの回答画面は新しい問題をクリア済みとし�
 
 test('回転台の角度は同じ終点課題だけ反映し、回答すると次の課題へ持ち越さない',()=>{
   const base=newSave();
-  const start={...base,sugoroku:makeSugorokuRun(base,()=>.46)};
+  const start={...base,sugoroku:makeSugorokuRun(base,()=>.46,undefined,3,false)};
   const final=atSlot(start,'final-scan');
   const armed={...final,sugoroku:{...final.sugoroku!,turntableAngle:90 as const}};
   const saved=reload(armed);
