@@ -653,7 +653,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v7.9</small>
+        <small className="version">3D v8.0</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'numbers' && <section className="stack" data-screen="numbers">
@@ -682,9 +682,13 @@ export default function App() {
           <Tap className="blue" onClick={() => openCognitive('compose','brain')}>🚃 {cognitiveLabels.compose}</Tap>
           <Tap className="purple" onClick={() => openCognitive('mora','brain')}>🔤 {cognitiveLabels.mora}</Tap>
           <Tap className="teal" data-spatial-launch="bridge" label={spatialStations.bridge}
-            onClick={() => openSpatial('bridge')}>🌉 {spatialStations.bridge}</Tap>
+            onClick={() => openSpatial('bridge')}><span><i aria-hidden="true">🌉</i> {spatialStations.bridge}</span></Tap>
           <Tap className="blue" data-spatial-launch="camera" label={spatialStations.camera}
-            onClick={() => openSpatial('camera')}>📷 {spatialStations.camera}</Tap>
+            onClick={() => openSpatial('camera')}><span><i aria-hidden="true">📷</i> {spatialStations.camera}</span></Tap>
+          <Tap className="purple" data-spatial-launch="turntable" label={spatialStations.turntable}
+            onClick={() => openSpatial('turntable')}><span><i aria-hidden="true">🔄</i> {spatialStations.turntable}</span></Tap>
+          <Tap className="gold" data-spatial-launch="cargo" label={spatialStations.cargo}
+            onClick={() => openSpatial('cargo')}><span><i aria-hidden="true">🧱</i> {spatialStations.cargo}</span></Tap>
         </div>
       </section>}
       {screen === 'spatial-practice' && spatialTrial && spatialQuestion && <section className="stack cog-session spatial-practice"

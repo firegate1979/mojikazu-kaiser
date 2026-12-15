@@ -36,7 +36,11 @@
   text-align:left;
   overflow-wrap:anywhere;
 }
-.spatial-heading h1 i { font-style:normal }
+.spatial-heading h1 i { font-style:normal; font-size:1.24em; line-height:1 }
+.spatial-mission:is([data-spatial-kind=turntable],[data-spatial-kind=cargo]) .spatial-heading h1 {
+  word-break:keep-all;
+  text-wrap:balance;
+}
 .spatial-help { display:flex; gap:4px }
 .spatial-mission :is(button) {
   min-height:48px;
@@ -298,4 +302,37 @@
   .sg-board[data-spatial-active] .spatial-visuals {
     height:clamp(109px,20dvh,145px);
   }
+}
+
+/* v8.0: new choices are SVG illustrations, never additional GL contexts. */
+.spatial-mission :is(.spatial-turn-legend,.spatial-cargo-options) b {
+  font-variant-numeric:tabular-nums;
+}
+.spatial-turn-legend {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:.45em;
+}
+.spatial-turn-legend i {font-size:1.42em;line-height:1}
+.spatial-turn-legend b {color:#ffdf81}
+.spatial-turn-options .spatial-option {height:clamp(76px,19dvh,132px)}
+.spatial-turn-options .spatial-option svg {pointer-events:none}
+.spatial-cargo-clues {
+  display:grid;
+  grid-auto-flow:column;
+  grid-auto-columns:minmax(0,1fr);
+  gap:5px;
+}
+.spatial-cargo-clues figure {
+  min-width:0; margin:0; display:grid; place-items:center; gap:1px;
+  border:1px solid #557da8; border-radius:9px; background:#132644;
+}
+.spatial-cargo-clues figcaption {font-size:clamp(11px,3.4vmin,15px);color:#d5f4ff;font-weight:800}
+.spatial-cargo-clues svg {width:min(95%,92px);height:clamp(43px,11dvh,76px);display:block}
+.spatial-cargo-options button b {font-size:clamp(22px,7vmin,36px);color:#ffdd90}
+.spatial-cargo-options button span {font-size:14px}
+@media (orientation:landscape) and (max-height:390px) {
+  .spatial-turn-options .spatial-option {height:clamp(56px,23dvh,84px)}
+  .spatial-cargo-clues svg {height:43px}
 }

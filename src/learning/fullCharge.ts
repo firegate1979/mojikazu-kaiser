@@ -10,6 +10,8 @@ export function answerEnergy(question: Question, first: boolean, elapsedMs: numb
     case 'mora':
     case 'bridge':
     case 'camera':
+    case 'turntable':
+    case 'cargo':
     case 'teens':
     case 'complement': return 2;
     case 'read':

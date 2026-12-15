@@ -1,10 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Vector3 } from 'three';
+import { Box3, Ray, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createCameraQuestion, projectHouse, spatialPlanes, type BlockHouse } from '../learning/spatial';
+import { makeCargoQuestion } from '../learning/spatialCargo';
+import { makeTurntableQuestion, mirrorTurntable, rotateTurntable } from '../learning/spatialTurntable';
 import {
   bridgeEdge, spatialAim, spatialBoxes, spatialCell, spatialColors, spatialExtent, spatialFaceFactors,
-  spatialMarkShape, spatialPose, spatialTint, spatialTrain, spatialTrainX,
+  cargoLayerGap, spatialCargoVisible, spatialMarkShape, spatialPose, spatialTint, spatialTrain, spatialTrainX,
+  spatialTurntableYaw, spatialViewFor,
 } from './SpatialScene';
 import { SpatialSvg, spatialPolygons } from './SpatialStage3D';
 
@@ -88,5 +91,110 @@ describe('spatial presentation contract',()=>{
     const [w,h]=spatialExtent(house,'bridge',pose);
     expect(w).toBeGreaterThan(5);
     expect(h).toBeGreaterThan(3);
+  });
+});
+
+describe('v8.0 turntable and cargo spatial presentation',()=>{
+  it('physically rotates trained cubes and color witnesses into the exact authored clockwise answer',()=>{
+    const model=makeTurntableQuestion(4,8);
+    const start=spatialBoxes(model.house,'turntable','iso',false);
+    const pose=spatialPose('iso',undefined,'turntable');
+    const geometry=(boxes:ReturnType<typeof spatialBoxes>,yaw:number)=>{
+      const polys=spatialPolygons(boxes,pose,'turntable',{yaw});
+      return polys.filter(p=>p.part==='block'||p.part==='mark').map(p=>
+        p.part+':'+p.fill+':'+p.points.split(' ').sort().join(' ')).sort();
+    };
+    for(const quarter of [1,2,3] as const) {
+      const rotated=rotateTurntable(model.house,quarter);
+      expect(geometry(start,spatialTurntableYaw(quarter))).toEqual(
+        geometry(spatialBoxes(rotated,'turntable','iso',false),0));
+    }
+    const actual=geometry(start,spatialTurntableYaw(model.quarters));
+    const reflected=rotateTurntable(mirrorTurntable(model.house),model.quarters);
+    expect(actual).not.toEqual(geometry(spatialBoxes(reflected,'turntable','iso',false),0));
+    expect(start.find(b=>b.part==='front')?.rotor).toBeUndefined();
+    const fixed=(yaw:number)=>spatialPolygons(start,pose,'turntable',{yaw}).filter(p=>p.part==='front');
+    expect(fixed(0)).toEqual(fixed(spatialTurntableYaw(3,.48)));
+    expect(spatialTurntableYaw(1)).toBe(-Math.PI/2);
+  });
+
+  it('keeps exact orthographic cargo evidence and never includes an occluded cube before solve',()=>{
+    for(const level of [1,2,3,4] as const) for(let seed=0;seed<24;seed++) {
+      const q=makeCargoQuestion(level,seed);
+      const key=({cell,layer}:{cell:number;layer:number})=>cell+':'+layer;
+      expect(spatialCargoVisible(q.house).map(key).sort()).toEqual(q.visible.map(key).sort());
+      const front=spatialBoxes(q.house,'cargo','front',false,undefined,q.visible);
+      const released=spatialBoxes(q.house,'cargo','iso',true,undefined,q.visible);
+      expect(front.filter(b=>b.part==='block')).toHaveLength(q.visible.length);
+      expect(released.filter(b=>b.part==='block')).toHaveLength(q.choices[q.answer]);
+      expect(spatialViewFor('cargo','iso',false)).toBe('front');
+      expect(spatialViewFor('cargo','front',true)).toBe('iso');
+    }
+  });
+
+  it('exposes every cube top in the final authored cargo layouts instead of hiding them behind another layer',()=>{
+    const layouts=new Map<string,ReturnType<typeof makeCargoQuestion>>();
+    for(const level of [1,2,3,4] as const) for(let seed=0;seed<75;seed++) {
+      const q=makeCargoQuestion(level,seed);
+      layouts.set(q.house.cols+':'+q.house.stacks.map(s=>s.length).join(''),q);
+    }
+    const toCamera=new Vector3(0,0,1).applyQuaternion(spatialPose('iso',undefined,'cargo'));
+    const ray=new Ray(new Vector3(),toCamera), hit=new Vector3();
+    for(const q of layouts.values()) {
+      const shapes=spatialBoxes(q.house,'cargo','iso',true).filter(b=>b.part==='block').map(b=>{
+        const [x,y,z]=b.at, centerY=y+(b.cargoLayer??0)*cargoLayerGap;
+        return new Box3(
+          new Vector3(x-b.size[0]/2,centerY-b.size[1]/2,z-b.size[2]/2),
+          new Vector3(x+b.size[0]/2,centerY+b.size[1]/2,z+b.size[2]/2),
+        );
+      });
+      for(const [i,cube] of shapes.entries()) {
+        const center=cube.getCenter(new Vector3());
+        for(const x of [-.42,-.21,0,.21,.42]) for(const z of [-.42,-.21,0,.21,.42]) {
+          ray.origin.set(center.x+x,cube.max.y+.0001,center.z+z);
+          expect(shapes.every((other,j)=>i===j || ray.intersectBox(other,hit)===null),q.id).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('draws real rotating round discs and recognizable wagon wheels below the proof cubes',()=>{
+    const turn=makeTurntableQuestion(2,6);
+    const rig=spatialBoxes(turn.house,'turntable','iso',false);
+    expect(rig.some(b=>b.profile==='roundY' && b.rotor && b.size[0]>turn.house.cols*Math.SQRT2)).toBe(true);
+    expect(rig.some(b=>b.part==='train' && b.rotor)).toBe(true);
+    const cargo=makeCargoQuestion(4,3);
+    const wagon=spatialBoxes(cargo.house,'cargo','front',false,undefined,cargo.visible).filter(b=>b.part==='wagon'||b.part==='wheel');
+    expect(wagon.some(b=>b.profile==='wheelZ')).toBe(true);
+    expect(wagon.every(b=>b.at[1]+b.size[1]/2<0)).toBe(true);
+    expect(renderToStaticMarkup(<SpatialSvg kind="cargo" house={cargo.house}/>)).toContain('data-spatial-part="wheel"');
+  });
+
+  it('separates whole cargo layers without altering the floor arrangement and sends stable reduced-motion markers',()=>{
+    const q=makeCargoQuestion(4,3);
+    const boxes=spatialBoxes(q.house,'cargo','iso',true);
+    const fromTop=spatialPose('top');
+    const flat=(cargoProgress:number)=>spatialPolygons(boxes,fromTop,'cargo',{house:q.house,cargoProgress})
+      .filter(p=>p.part==='block');
+    const start=flat(0), end=flat(1);
+    expect(end.map(({id,points})=>({id,points})).sort((a,b)=>a.id.localeCompare(b.id))).toEqual(
+      start.map(({id,points})=>({id,points})).sort((a,b)=>a.id.localeCompare(b.id)));
+    for(const final of end) {
+      const before=start.find(p=>p.id===final.id)!;
+      expect(final.depth-before.depth).toBeCloseTo((final.layer??0)*cargoLayerGap - (spatialAim('cargo',q.house,1).y-spatialAim('cargo',q.house,0).y));
+    }
+    const unsolved=renderToStaticMarkup(<SpatialSvg kind="cargo" house={q.house} cargoVisible={q.visible} reduced/>);
+    expect(unsolved).toContain('data-spatial-camera="front"');
+    expect(unsolved).toContain(`data-spatial-cubes="${q.visible.length}"`);
+    expect(unsolved).toContain('data-spatial-cargo="waiting"');
+    const solved=renderToStaticMarkup(<SpatialSvg kind="cargo" house={q.house} cargoVisible={q.visible} reduced solved/>);
+    expect(solved).toContain('data-spatial-camera="iso"');
+    expect(solved).toContain('data-spatial-cargo="separated"');
+    expect(solved).toContain(`data-spatial-cubes="${q.choices[q.answer]}"`);
+    const turn=makeTurntableQuestion(4,13);
+    const svg=renderToStaticMarkup(<SpatialSvg kind="turntable" house={turn.house} quarters={3} solved reduced/>);
+    expect(svg).toContain('data-spatial-turntable="settled"');
+    expect(svg).toContain('data-spatial-turntable-angle="270"');
+    expect(svg).toContain('data-spatial-part="front"');
   });
 });

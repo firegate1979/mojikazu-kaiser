@@ -1,6 +1,8 @@
 import {expect,it} from 'vitest';
-import {PROGRESS_THEMES, progressLevel, readProgressSettings, routeAllows, routeLimit,
+import {PROGRESS_THEMES, progressLevel, progressThemeChoice, questionSettings, readProgressSettings, routeAllows, routeLimit,
   setProgressPreset,setProgressTheme,setProgressRoute} from './progressSettings';
+import {newPilotSave, persistPilotSave, pilotSaveKey, readPilotSave} from './pilotProfiles';
+import {saveKey} from './save';
 
 it('applies the preset and a genuinely automatic theme without crossing into another slot',()=>{
   const a=setProgressPreset(undefined,'first');
@@ -22,4 +24,64 @@ it('cleans unsafe values and ignores unknown themes and forged stations',()=>{
   expect(readProgressSettings(raw)).toEqual({preset:'auto',perTheme:{bridge:4,letters:'auto'}});
   expect(readProgressSettings({preset:'wrong',route:11})).toBeUndefined();
   expect(routeAllows(-1,15)).toBe(false);
+});
+
+it('resolves both new spatial themes under presets, all explicit levels and genuine automatic mode',()=>{
+  const themes=['turntable','cargo'] as const;
+  expect(PROGRESS_THEMES).toHaveLength(15);
+  for(const theme of themes) {
+    for(const [preset,expected] of [['first',1],['challenge',2],['auto','auto']] as const) {
+      const initial=setProgressRoute(setProgressPreset(undefined,preset),27);
+      expect(progressThemeChoice(initial,theme)).toBe(expected);
+      const sibling=themes.find(k=>k!==theme)!;
+      for(const level of [1,2,3,4] as const) {
+        const override=setProgressTheme(initial,theme,level);
+        expect(progressThemeChoice(override,theme)).toBe(level);
+        expect(progressThemeChoice(override,sibling)).toBe(expected);
+        expect(routeLimit(3,override)).toBe(27);
+        expect(questionSettings(override)).toEqual({preset,perTheme:{[theme]:level}});
+      }
+      const automatic=setProgressTheme(initial,theme);
+      expect(progressLevel(automatic,theme)).toBeUndefined();
+      expect(readProgressSettings(automatic)?.perTheme?.[theme]).toBe('auto');
+      expect(setProgressPreset(automatic,preset)).toEqual(initial);
+    }
+  }
+  expect(readProgressSettings({preset:'auto',perTheme:{turntable:3,cargo:'4'}})?.perTheme).toEqual({turntable:3});
+});
+
+it('round-trips old and new settings through the selected pilot without duplicating or migrating history',()=>{
+  const slots=new Map<string,string>();
+  const storage={getItem:(k:string)=>slots.get(k)??null, setItem:(k:string,v:string)=>{slots.set(k,v);}};
+  const legacySource=JSON.stringify({...newPilotSave('ao'),distance:19,progressSettings:{preset:'first',route:18}});
+  storage.setItem(saveKey,legacySource);
+  const ao={...newPilotSave('ao'),distance:14,numbers:{'3':2},progressSettings:{
+    preset:'challenge' as const,route:39,perTheme:{bridge:3 as const,letters:'auto' as const}
+  },spatialScores:{bridge:{level:1 as const,seen:4,first:3,recent:[true,true,false,true]}}};
+  const riku={...newPilotSave('riku'),distance:10,progressSettings:{preset:'first' as const,route:6}};
+  expect(persistPilotSave('ao',ao,storage)).toBe(true);
+  expect(persistPilotSave('riku',riku,storage)).toBe(true);
+  const beforeAo=storage.getItem(pilotSaveKey('ao'));
+  const beforeRiku=storage.getItem(pilotSaveKey('riku'));
+
+  const fromOld=readPilotSave('ao',storage);
+  expect(fromOld.progressSettings).toEqual(ao.progressSettings);
+  expect(fromOld.spatialScores).toEqual(ao.spatialScores);
+  expect(storage.getItem(pilotSaveKey('ao'))).toBe(beforeAo);
+  expect(progressLevel(fromOld.progressSettings,'turntable')).toBe(2);
+  expect(progressLevel(fromOld.progressSettings,'cargo')).toBe(2);
+  expect(routeAllows(39,fromOld.distance,fromOld.progressSettings)).toBe(true);
+  expect(routeAllows(40,fromOld.distance,fromOld.progressSettings)).toBe(false);
+
+  const settings=setProgressTheme(setProgressTheme(fromOld.progressSettings,'cargo',4),'turntable');
+  expect(persistPilotSave('ao',{...fromOld,progressSettings:settings},storage)).toBe(true);
+  const after=readPilotSave('ao',storage);
+  expect(after.progressSettings).toEqual({...ao.progressSettings,perTheme:{...ao.progressSettings.perTheme,cargo:4,turntable:'auto'}});
+  expect(after.distance).toBe(ao.distance);
+  expect(after.numbers).toEqual(ao.numbers);
+  expect(after.spatialScores).toEqual(ao.spatialScores);
+  expect(routeLimit(after.distance,after.progressSettings)).toBe(39);
+  expect(storage.getItem(pilotSaveKey('riku'))).toBe(beforeRiku);
+  expect(readPilotSave('riku',storage).progressSettings).toEqual({...riku.progressSettings,perTheme:{}});
+  expect(storage.getItem(saveKey)).toBe(legacySource);
 });

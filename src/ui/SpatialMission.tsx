@@ -5,9 +5,10 @@ import { sound } from '../audio/sound';
 import type { Robot } from '../game/parts';
 import {
   bridgeHint, bridgeMatches, cameraMatches, editBridge, readBridgeProgress,
-  type BlockColor, type BlockHouse, type BridgeEdit, type Projection,
+  type CargoSpatialQuestion, type BlockColor, type BlockHouse, type BridgeEdit, type Projection,
   type SpatialPlane, type SpatialQuestion,
 } from '../learning/spatial';
+import { turntableCorrect } from '../learning/spatialTurntable';
 import { SpatialPresentation, SpatialSvg } from '../three/SpatialStage3D';
 import '../spatial.css';
 
@@ -44,6 +45,17 @@ const labels = {
   blue:   { name:'あお',  symbol:'◆', tint:'#65c7ff', edge:'#295c92' },
   yellow: { name:'きいろ', symbol:'▲', tint:'#ffdc6f', edge:'#946224' },
   green:  { name:'みどり', symbol:'■', tint:'#78edb2', edge:'#318060' },
+} as const;
+const themes = {
+  bridge:{icon:'🔧',figure:'つくる ところ',scene:'はしの つみき'},
+  camera:{icon:'📷',figure:'えきの たてもの',scene:'えきの たてもの'},
+  turntable:{icon:'🔄',figure:'てんしゃだい',scene:'てんしゃだい'},
+  cargo:{icon:'🧱',figure:'まえから みた はこ',scene:'かしゃの はこ'},
+} as const;
+const turns = {
+  1:{degrees:90, name:'よんぶんの いち'},
+  2:{degrees:180, name:'はんぶん'},
+  3:{degrees:270, name:'よんぶんの さん'},
 } as const;
 const directions = {
   front: { name:'まえ', icon:'↑' },
@@ -83,6 +95,39 @@ function Photo({ picture }: { picture: Projection }) {
   </svg>;
 }
 
+/** Draw exactly the clues used by the uniqueness proof. The footprint
+ * marks occupied cargo slots, not layer counts. The optional side shot gives
+ * only the tallest silhouette per row, never the solved stack heights. */
+function CargoClues({question:q}:{question:CargoSpatialQuestion}) {
+  const {cols,rows,occupied}=q.footprint;
+  const cell=18;
+  const occupiedText=occupied.map((has,index)=>has?index+1:0).filter(Boolean).join('、');
+  return <div className="spatial-cargo-clues" aria-label="はこの てがかり" role="group">
+    <figure data-cargo-footprint="">
+      <figcaption>うえから</figcaption>
+      <svg viewBox={`0 0 ${cell*cols+4} ${cell*rows+8}`} role="img"
+        aria-label={`てまえから じゅんに、はこの ある ばしょは ${occupiedText} ばん`}>
+        {occupied.map((filled,i)=><rect key={i} rx="3" x={(i%cols)*cell+3}
+          y={(rows-1-Math.floor(i/cols))*cell+2} width={cell-3} height={cell-3}
+          fill={filled?'#8ae3db':'#173453'} stroke={filled?'#d5fff8':'#6284a1'}
+          strokeDasharray={filled?undefined:'2 2'}/>)}
+        <path d={`M3 ${cell*rows+3}h${cell*cols-3}`} stroke="#ffc369" strokeWidth="2"/>
+      </svg>
+    </figure>
+    {q.sideHeights && <figure data-cargo-side="">
+      <figcaption>よこから</figcaption>
+      <svg viewBox={`0 0 ${cell*q.sideHeights.length+4} ${cell*3+7}`} role="img"
+        aria-label={`てまえから おくへ、よこから みえる たかさは ${q.sideHeights.map(h=>h+' だん').join('、')}`}>
+        {q.sideHeights.flatMap((height,i)=>Array.from({length:height},(_,h)=>
+          <rect key={i+':'+h} rx="3" x={cell*i+3} y={cell*(2-h)+3} width={cell-3}
+            height={cell-3} fill="#ffd27b" stroke="#fff0b3"/>))}
+        <path d={`M3 ${cell*3+3}h${cell*q.sideHeights.length-3}`} stroke="#739ebd" strokeWidth="2"/>
+        <path d={`M3 ${cell*3+3}h${cell-3}`} stroke="#ffc369" strokeWidth="3"/>
+      </svg>
+    </figure>}
+  </div>;
+}
+
 function restored(q: SpatialQuestion, progress?: SpatialMissionProgress): SpatialMissionProgress {
   const prior = progress?.id === q.id ? progress : undefined;
   const assisted = prior?.assisted === true;
@@ -91,7 +136,9 @@ function restored(q: SpatialQuestion, progress?: SpatialMissionProgress): Spatia
   };
   const wrong = prior?.wrong;
   return {
-    id:q.id, plane:prior?.plane && q.planes.includes(prior.plane) ? prior.plane : q.plane, assisted,
+    id:q.id,
+    ...(q.kind==='camera'?{plane:prior?.plane && q.planes.includes(prior.plane) ? prior.plane : q.plane}:{}),
+    assisted,
     wrong:typeof wrong === 'number' && Number.isFinite(wrong) ? Math.min(2, Math.max(0, Math.floor(wrong))) : 0,
   };
 }
@@ -144,8 +191,8 @@ function SpatialRound({
     clearTimeout(timer.current);
     // The active renderer has presented the destination picture/bridge.
     // Keep that state visible before replacing the whole exercise.
-    timer.current = setTimeout(finishReveal, resolvedHold);
-  }, [finishReveal]);
+    timer.current = setTimeout(finishReveal, q.kind==='cargo' || q.kind==='turntable' ? 680 : resolvedHold);
+  }, [finishReveal,q.kind]);
   const rescueReveal = useCallback(() => {
     if (!mounted.current || !outcome.current || settled.current || handedOff.current) return;
     settled.current = true;
@@ -155,15 +202,20 @@ function SpatialRound({
     if (!staticReveal) return;
     // The static solved SVG has been mounted. This is still a reveal, not
     // a second outcome, and does not depend on a lost shared GL surface.
-    timer.current = setTimeout(finishReveal, rescueHold);
+    timer.current = setTimeout(finishReveal, q.kind==='cargo' || q.kind==='turntable' ? 750 : rescueHold);
     return () => clearTimeout(timer.current);
-  }, [finishReveal, staticReveal]);
+  }, [finishReveal, staticReveal,q.kind]);
 
   const house = q.kind === 'bridge' ? current.house ?? q.initial : q.house;
   const matched = q.kind === 'bridge' && bridgeMatches(q, house);
   const look = q.kind === 'camera' ? current.plane ?? q.plane : undefined;
-  const sceneView = q.kind === 'camera' && solved ? q.plane : 'iso';
-  const sceneLabel = (q.kind === 'bridge' ? 'はしの つみき。' : 'えきの たてもの。') + houseDescription(house);
+  const sceneView = q.kind==='cargo' && !solved ? 'front' : q.kind==='camera' && solved ? q.plane : 'iso';
+  // Before solving cargo, the accessible description is the very same
+  // visible grid as the fixed front view. It never enumerates hidden boxes.
+  const sceneLabel = themes[q.kind].scene+'。'+(q.kind==='cargo' && !solved
+    ? 'まえから みえる たかさ。'+q.frontHeights.map(h=>h+' だん').join('、')
+    : houseDescription(house));
+  const part2 = q.kind==='turntable' ? {quarters:q.quarters} : q.kind==='cargo' ? {cargoVisible:q.visible} : {};
 
   function editProgress(next: SpatialMissionProgress) {
     latest.current = next;
@@ -216,7 +268,7 @@ function SpatialRound({
       const advice = bridgeHint(q, latest.current.house ?? q.initial);
       setHintedCell(advice?.cell);
       if (advice) setTool(advice.edit);
-    } else if (latest.current.plane !== q.plane) {
+    } else if (q.kind === 'camera' && latest.current.plane !== q.plane) {
       editProgress({ ...latest.current, plane:q.plane });
     }
     setFeedback(q.hint);
@@ -226,15 +278,16 @@ function SpatialRound({
   function complete() {
     if (accepted.current) return;
     accepted.current = true;
-    const slips = q.kind === 'camera' ? latest.current.wrong ?? 0 : 0;
+    const slips = q.kind !== 'bridge' ? latest.current.wrong ?? 0 : 0;
     const first = !latest.current.assisted && slips === 0;
     const energy = first ? 4 : latest.current.assisted ? 1 : 2;
     outcome.current = {first, energy, slips};
     setSolved(true);
-    setFeedback(q.win);
+    setFeedback(q.kind==='cargo' ? q.choices[q.answer]+' こ！ '+q.win : q.win);
     // Set the latch before calling out: touch double taps cannot score twice.
     onCommit?.(first, energy, slips);
     sound.effect(q.kind === 'bridge' ? 'rail' : 'connect');
+    if(voiceAllowed && (q.kind==='turntable'||q.kind==='cargo')) sound.say(q.win);
     // A lost context/suspended page must not strand its saved answer.
     // Reduced motion also waits for its actual settled still frame.
     if (!settled.current) timer.current = setTimeout(rescueReveal, revealWatchdog);
@@ -243,10 +296,10 @@ function SpatialRound({
     if (q.kind === 'bridge' && bridgeMatches(q, latest.current.house ?? q.initial)) complete();
   }
   function pick(index: number) {
-    if (accepted.current || q.kind !== 'camera' || attemptedChoice.current === index) return;
+    if (accepted.current || q.kind === 'bridge' || attemptedChoice.current === index) return;
     if (index < 0 || index >= q.choices.length) return;
     setLastChoice(index);
-    if (cameraMatches(q, index)) {
+    if (q.kind==='camera' ? cameraMatches(q,index) : q.kind==='turntable' ? turntableCorrect(q,index) : q.answer===index) {
       complete();
       return;
     }
@@ -303,7 +356,7 @@ function SpatialRound({
           data-bridge-tool="check" disabled={solved || !matched} onClick={check}>✓ できた！</button>
       </div>
     </>;
-  } else {
+  } else if (q.kind==='camera') {
     controls = <>
       {q.planes.length > 1 && <div className="spatial-plane-tools" role="group" aria-label="みる ほう">
         {q.planes.map(plane => <button key={plane} type="button" className="spatial-tool" aria-label={directions[plane].name}
@@ -324,31 +377,65 @@ function SpatialRound({
         </button>)}
       </div>
     </>;
+  } else if(q.kind==='turntable') {
+    const turn=turns[q.quarters];
+    controls=<>
+      <div className="spatial-camera-question spatial-turn-legend" data-turn-degrees={turn.degrees}
+        aria-label={`みぎまわりに ${turn.name}。 ${turn.degrees} ど`}>
+        <svg viewBox="0 0 40 40" width="31" height="31" aria-hidden="true" focusable="false">
+          <circle cx="20" cy="20" r="13" fill="none" stroke="#608aa8" strokeDasharray="2 3"/>
+          <path d={q.quarters===1?'M20 7 A13 13 0 0 1 33 20':q.quarters===2?'M20 7 A13 13 0 0 1 20 33':'M20 7 A13 13 0 1 1 7 20'}
+            fill="none" stroke="#ffde81" strokeWidth="3" strokeLinecap="round"/>
+          <circle cx="20" cy="7" r="2.6" fill="#fff"/>
+          <path d={q.quarters===1?'M29 18 L33 24 L37 18':q.quarters===2?'M22 29 L16 33 L22 37':'M3 22 L7 16 L11 22'}
+            fill="#ffde81"/>
+        </svg>
+        <b>{turn.degrees}°</b><span>みぎまわり</span>
+      </div>
+      <div className="spatial-photos spatial-turn-options" role="group" aria-label="まわした あとの かたち">
+        {q.choices.map((candidate,i)=><button type="button" key={i} className="spatial-option" data-spatial-choice={i}
+          aria-label={`${i+1} ばん、${houseDescription(candidate)}`}
+          data-choice-state={lastChoice===i?solved?'correct':'retry':undefined}
+          disabled={solved} onClick={()=>pick(i)}>
+          <SpatialSvg kind="turntable" house={candidate} reduced={true}/>
+          <small aria-hidden="true">{i+1}</small>
+        </button>)}
+      </div>
+    </>;
+  } else {
+    controls=<>
+      <CargoClues question={q}/>
+      <div className="spatial-photos spatial-cargo-options" role="group" aria-label="はこの かず">
+        {q.choices.map((count,i)=><button type="button" key={i} data-spatial-choice={i} data-cargo-count={count}
+          aria-label={count+' こ'} data-choice-state={lastChoice===i?solved?'correct':'retry':undefined}
+          disabled={solved} onClick={()=>pick(i)}><b>{count}</b><span>こ</span></button>)}
+      </div>
+    </>;
   }
 
   return <section className="spatial-mission" data-screen={q.kind} data-spatial-kind={q.kind} data-spatial-level={q.level}
     data-spatial-phase={solved ? 'reveal' : 'play'} data-matched={matched || undefined} aria-labelledby={title}>
     <div className="spatial-workbench">
       <div className="spatial-heading">
-        <h1 id={title}><i aria-hidden="true">{q.kind === 'bridge' ? '🔧' : '📷'}</i> {q.prompt}</h1>
+        <h1 id={title}><i aria-hidden="true">{themes[q.kind].icon}</i> {q.prompt}</h1>
         <div className="spatial-help">
           <button type="button" className="spatial-icon" aria-label="きく" data-spatial-listen=""
             disabled={!voiceAllowed || solved} onClick={() => sound.say(q.voice)}>🔊</button>
-          <button type="button" className="spatial-icon" aria-label="ヒント" data-spatial-hint=""
+          <button type="button" className="spatial-icon" aria-label={q.kind==='cargo'||q.kind==='turntable'?'ひんと':'ヒント'} data-spatial-hint=""
             disabled={solved} onClick={hint}>💡</button>
         </div>
       </div>
       <div className="spatial-visuals">
         <figure className="spatial-working">
-          <figcaption>{q.kind === 'bridge' ? 'つくる ところ' : solved ? 'しゃしん' : 'えきの たてもの'}</figcaption>
+          <figcaption>{q.kind==='camera' && solved?'しゃしん':q.kind==='cargo' && solved?'だん ごとに みよう！':themes[q.kind].figure}</figcaption>
           {staticReveal
             ? <div className="spatial-presentation" role="img" aria-label={sceneLabel} data-spatial-presentation=""
                 data-spatial-renderer="fallback" data-spatial-view={sceneView} data-spatial-watchdog="">
               <SpatialSvg kind={q.kind} house={house} reduced={true} solved={true}
-                view={sceneView} className="spatial-presentation-fallback"/>
+                view={sceneView} {...part2} className="spatial-presentation-fallback"/>
             </div>
             : <SpatialPresentation kind={q.kind} house={house} robot={robot} stars={stars} reduced={reduced} solved={solved}
-                focusCell={solved ? undefined : hintedCell ?? activeCell} inspectPlane={look} view={sceneView}
+                focusCell={solved ? undefined : hintedCell ?? activeCell} inspectPlane={look} view={sceneView} {...part2}
                 onRevealComplete={revealComplete} label={sceneLabel}/>}
         </figure>
         {q.kind === 'bridge' && <figure className="spatial-reference" data-bridge-reference="">

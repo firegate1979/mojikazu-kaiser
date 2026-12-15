@@ -393,6 +393,7 @@ cf644235f7e9	ja-JP-NanamiNeural	うえから 1ばんめは どれ？	上から�
 74f194ec83b7	ja-JP-NanamiNeural	うえから 3ばんめは どれ？	上から、さんばんめは、どれ？
 c9ed80d618fd	ja-JP-NanamiNeural	うえから 4ばんめは どれ？	上から、よんばんめは、どれ？
 a3409fbb4a40	ja-JP-NanamiNeural	うえから かぞえよう！	上から、数えよう！
+3db5271c5852	ja-JP-NanamiNeural	うえの はこの したにも、はこが あるよ！	上の箱の下にも、箱があるよ！
 648729a0ee71	ja-JP-NanamiNeural	うえの カメラには どう うつる？	上のカメラにはどう映る？
 83c8872bdf4e	ja-JP-NanamiNeural	うえは 5こ、したは 1こ だよ！	上は、ごこ。下は、いっこだよ！
 3229d67b2dea	ja-JP-NanamiNeural	うえは 5こ、したは 2こ だよ！	上は、ごこ。下は、にこだよ！
@@ -405,6 +406,7 @@ ef8a86e2abaa	ja-JP-NanamiNeural	うさぎ。	うさぎ。
 1e9fb47d41a5	ja-JP-NanamiNeural	うちゅう！	宇宙！
 b8683f753317	ja-JP-NanamiNeural	うみの「う」は どれかな？	海の「ウ」は、どれかな？
 a738998a7eea	ja-JP-NanamiNeural	うみ！	海！
+bec98af0e87e	ja-JP-NanamiNeural	うらがえさないよ！	裏返さないよ！
 d03bb21830e7	ja-JP-NanamiNeural	ぇ、そうび！	小さい「エ」、装備！
 20c3059fb772	ja-JP-NanamiNeural	ぇの「ぇ」は どれかな？	小さい「エ」は、どれかな？
 ee87b5b0b5a7	ja-JP-NanamiNeural	え、そうび！	「エ」、装備！
@@ -434,6 +436,8 @@ e9bb85a97025	ja-JP-KeitaNeural	かいじゅう かんせい！	怪獣、完成�
 c6a58311581b	ja-JP-KeitaNeural	かいじゅうだ！	怪獣だ！
 da3fe9a75ce5	ja-JP-NanamiNeural	かいじゅうと こうじちゅうを よけて ゴールへ！	怪獣と、工事中をよけて、ゴールへ！
 4604a77c669f	ja-JP-KeitaNeural	かきくけこ ヨット かんせい！	かきくけこ、ヨット、完成！
+50f0dc948a96	ja-JP-NanamiNeural	かくれた はこが みえたね！	隠れた箱が見えたね！
+8812f14ff7a6	ja-JP-NanamiNeural	かくれた はこも あわせて、ぜんぶで いくつ？	隠れた箱も合わせて、全部でいくつ？
 52f49bd861cb	ja-JP-NanamiNeural	かげと いっしょに おどるのが とくい！	影と一緒に踊るのが、得意！
 9d73166558b1	ja-JP-NanamiNeural	かげに ぴったり はめよう！	影に、ぴったりはめよう！
 e683c725ed03	ja-JP-NanamiNeural	かげを タップすると とんでいくよ！	影をタップすると、飛んでいくよ！
@@ -488,6 +492,7 @@ ec849d03eecd	ja-JP-NanamiNeural	く、そうび！	「ク」、装備！
 3de7aaf9a8f4	ja-JP-NanamiNeural	くらい トンネルでも おとで みちが わかるよ。	暗いトンネルでも、音で道がわかるよ。
 1b08c58dc17f	ja-JP-NanamiNeural	くるくる まわって いるよ！	くるくる回っているよ！
 cce32ab02b13	ja-JP-NanamiNeural	くるっと まわして みるよ！	くるっと回して、みるよ！
+d2d3c3863ea4	ja-JP-NanamiNeural	くるっと まわすと どれ？	くるっと回すと、どれ？
 4728fb7c79da	ja-JP-NanamiNeural	くるっと まわすと ぴったり はまるのは どれ？	くるっと回すと、ぴったりはまるのは、どれ？
 93fc77a991e4	ja-JP-NanamiNeural	くろい つばさと むらさきの ひかり。	黒い翼と、紫の光。
 37a5bdc98817	ja-JP-NanamiNeural	ぐ、そうび！	「グ」、装備！
@@ -527,6 +532,7 @@ e79e61336971	ja-JP-NanamiNeural	さ、そうび！	「サ」、装備！
 74284d839938	ja-JP-NanamiNeural	さいしょの おとが おなじ えを えらぼう！	最初の音が同じ絵を選ぼう！
 dd7e0b9a3823	ja-JP-NanamiNeural	さかな。	さかな。
 7b4ba3a3560c	ja-JP-NanamiNeural	さかなの「さ」は どれかな？	魚の「サ」は、どれかな？
+5bf36e785234	ja-JP-NanamiNeural	さきっぽを おってみよう。	先っぽを追ってみよう。
 b3a6d6b93f8e	ja-JP-NanamiNeural	さきに 1 だよ！	先に、いちだよ！
 d1ff7f438711	ja-JP-NanamiNeural	さきに 2 だよ！	先に、にだよ！
 62130c797833	ja-JP-NanamiNeural	さきに 3 だよ！	先に、さんだよ！
@@ -573,6 +579,7 @@ bfced79bb6f3	ja-JP-NanamiNeural	ずかんの「ず」は どれかな？	図鑑�
 d196d3b70685	ja-JP-NanamiNeural	ぜの「ぜ」は どれかな？	「ゼ」は、どれかな？
 49d8002cc696	ja-JP-NanamiNeural	ぜろこ！	ゼロこ！
 78cc26a121d5	ja-JP-NanamiNeural	ぜろ！	ゼロ！
+e09abaf52851	ja-JP-NanamiNeural	ぜんぶ かぞえられたね！	全部数えられたね！
 851dd690544e	ja-JP-NanamiNeural	ぜんぶ とおった！	全部、通った！
 d1d9a78770a6	ja-JP-NanamiNeural	ぜんぶの かずは おなじ。	ぜんぶの かずは おなじ。
 5917d74154de	ja-JP-NanamiNeural	そ、そうび！	「ソ」、装備！
@@ -720,6 +727,8 @@ d796349949ef	ja-JP-NanamiNeural	の、そうび！	「ノ」、装備！
 70e3e5cc4ce4	ja-JP-NanamiNeural	のこりの はんぶんは どれ？	残りの半分は、どれ？
 1b442bc6046f	ja-JP-NanamiNeural	のーとの「の」は どれかな？	ノートの「ノ」は、どれかな？
 8f558a876cb6	ja-JP-NanamiNeural	は、そうび！	「ハ」、装備！
+81f9c1389aa1	ja-JP-NanamiNeural	はこは ぜんぶで いくつ？	箱は全部でいくつ？
+def94d98449f	ja-JP-NanamiNeural	はこを ひとつずつ かぞえよう！	箱をひとつずつ数えよう！
 a987bebe7e5b	ja-JP-NanamiNeural	はしが なおったよ！	橋が直ったよ！
 95f12a7557b4	ja-JP-NanamiNeural	はしを そろえて くらべよう！	端をそろえて、比べよう！
 e4ffb377fee8	ja-JP-NanamiNeural	はじめの ひかりを おいかけて はしるよ。	始まりの光を、追いかけて走るよ。
@@ -804,6 +813,7 @@ c07d284b3bb7	ja-JP-NanamiNeural	まえから かぞえよう！	前から、数�
 58c1ec4acff5	ja-JP-NanamiNeural	まどの そとの とおくを みて、5 かぞえよう！	窓の外の、遠くを見て、いつつ数えよう！
 e60c6b356e13	ja-JP-NanamiNeural	まどの「ま」は どれかな？	窓の「マ」は、どれかな？
 6fd11bba2918	ja-JP-NanamiNeural	まる はんぶん ふたつで どれに なる？	半分の丸ふたつで、どれになる？
+c36430ad5c51	ja-JP-NanamiNeural	まわしたら ぴったり！	回したら、ぴったり！
 a8641ba27e67	ja-JP-NanamiNeural	み、そうび！	「ミ」、装備！
 38e7032d9728	ja-JP-NanamiNeural	みぎの カメラには どう うつる？	右のカメラにはどう映る？
 62ec2dd4bffc	ja-JP-NanamiNeural	みずの「み」は どれかな？	水の「ミ」は、どれかな？
@@ -847,6 +857,7 @@ f374e97fbd26	ja-JP-NanamiNeural	もどってみよう！	戻ってみよう！
 27ecad541ab8	ja-JP-NanamiNeural	ゃ、そうび！	小さい「ヤ」、装備！
 e6eb30133aa7	ja-JP-NanamiNeural	ゃの「ゃ」は どれかな？	小さい「ヤ」は、どれかな？
 d363e54baa57	ja-JP-NanamiNeural	や、そうび！	「ヤ」、装備！
+a3b3cf93264a	ja-JP-NanamiNeural	やじるしの ほうへ まわすと、どれに なるかな？	矢印の方へ回すと、どれになるかな？
 7924751a2c6e	ja-JP-NanamiNeural	やま。	やま。
 5ba904754080	ja-JP-NanamiNeural	やまの「や」は どれかな？	山の「ヤ」は、どれかな？
 0ef7a38514ec	ja-JP-NanamiNeural	やみ！	闇！

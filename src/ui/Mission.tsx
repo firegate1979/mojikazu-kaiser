@@ -3,6 +3,8 @@ import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { lines } from '../audio/lines';
 import { connectCar, frame, numberFeedback, picture, type Question } from '../learning/curriculum';
+import type { CognitiveQuestion } from '../learning/cognitive';
+import type { SpatialQuestion } from '../learning/spatial';
 import { badgeOf } from '../learning/badges';
 import { HapticButton } from './HapticButton';
 import { QBadge } from './QBadge';
@@ -27,7 +29,7 @@ function Stars({ value }: { value: number }) {
 }
 
 type Props = {
-  question: Exclude<Question,{kind:'compose'|'mora'|'bridge'|'camera'}>;
+  question: Exclude<Question,CognitiveQuestion|SpatialQuestion>;
   onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
   onMiss: () => void;
   onLoadMiss?: () => void;

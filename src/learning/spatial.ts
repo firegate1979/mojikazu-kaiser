@@ -1,11 +1,16 @@
 import type { Badge, Base, Lv4 } from './brainTypes';
+import {makeTurntableQuestion, type TurntableQuestion} from './spatialTurntable';
+import {makeCargoQuestion, type CargoQuestion} from './spatialCargo';
 
 export type SpatialLevel = Lv4;
-export type SpatialKind = 'bridge' | 'camera';
-export const spatialStations = {bridge:'3D はしを なおそう！', camera:'3D えきの カメラ！'} as const;
+export type SpatialKind = 'bridge' | 'camera' | 'turntable' | 'cargo';
+export const spatialStations = {bridge:'3D はしを なおそう！', camera:'3D えきの カメラ！',
+  turntable:'3D くるりん てんしゃだい！', cargo:'3D かくれた にもつ ぶろっく！'} as const;
 export const spatialLevels = {
   bridge:{1:'まっすぐの はし',2:'まえと おく',3:'たかい はし',4:'ふたつの たかさ'},
   camera:{1:'うえから',2:'まえから',3:'みぎから',4:'カメラ きりかえ'},
+  turntable:{1:'いろと むき',2:'はんぶん まわす',3:'まわすと うらがえす',4:'たかさも みよう'},
+  cargo:{1:'みえる はこ',2:'かくれた した',3:'ふたつの だん',4:'おくの かど'},
 } as const;
 export const spatialColors = ['red','blue','yellow','green'] as const;
 export type BlockColor = typeof spatialColors[number];
@@ -26,6 +31,10 @@ export type Projection = {
 type Cube = {cell:number; layer:number};
 type Lens = {width:number; height:number; cubes:(Cube|null)[]};
 
+const newSpatialCopy = {
+  turntable:{prompt:'くるっと まわすと どれ？', voice:'やじるしの ほうへ まわすと、どれに なるかな？',hint:'さきっぽを おってみよう。うらがえさないよ！',win:'まわしたら ぴったり！'},
+  cargo:{prompt:'はこは ぜんぶで いくつ？',voice:'かくれた はこも あわせて、ぜんぶで いくつ？',hint:'うえの はこの したにも、はこが あるよ！',win:'かくれた はこが みえたね！'},
+} as const;
 const spatialCopy = {
   bridge:{prompt:'みほんと おなじ はしを つくろう！', hint:'いろと たかさを くらべてみよう！', win:'はしが なおったよ！'},
   camera:{
@@ -34,7 +43,8 @@ const spatialCopy = {
     win:'おなじ しゃしんを みつけたね！',
   },
 };
-export const spatialVoices=()=>[...Object.values(spatialCopy.bridge),...Object.values(spatialCopy.camera)];
+const cargoIntro={hint:'はこを ひとつずつ かぞえよう！',win:'ぜんぶ かぞえられたね！'} as const;
+export const spatialVoices=()=>[...Object.values(spatialCopy.bridge),...Object.values(spatialCopy.camera),...Object.values(newSpatialCopy.turntable),...Object.values(newSpatialCopy.cargo),...Object.values(cargoIntro)];
 type SpatialBase = Base & {level:SpatialLevel; id:string; hint:string; win:string; badge:Badge};
 export type BridgeQuestion = SpatialBase & {
   kind:'bridge'; initial:BlockHouse; target:BlockHouse; maxHeight:1|2; palette:readonly BlockColor[];
@@ -43,8 +53,17 @@ export type CameraQuestion = SpatialBase & {
   kind:'camera'; house:BlockHouse; planes:readonly SpatialPlane[]; plane:SpatialPlane;
   choices:readonly Projection[]; answer:number;
 };
-export type SpatialQuestion = BridgeQuestion | CameraQuestion;
-export const isSpatialKind=(kind:unknown):kind is SpatialKind => kind==='bridge' || kind==='camera';
+export type TurntableSpatialQuestion = SpatialBase & TurntableQuestion;
+export type CargoSpatialQuestion = SpatialBase & CargoQuestion;
+export type SpatialQuestion = BridgeQuestion | CameraQuestion | TurntableSpatialQuestion | CargoSpatialQuestion;
+export const createTurntableQuestion=(level:SpatialLevel,seed:number):TurntableSpatialQuestion=>({
+  ...makeTurntableQuestion(level,seed),...newSpatialCopy.turntable,badge:{icon:'🔄',text:'てんしゃだい'},
+});
+export const createCargoQuestion=(level:SpatialLevel,seed:number):CargoSpatialQuestion=>({
+  ...makeCargoQuestion(level,seed),...newSpatialCopy.cargo,
+  ...(level===1?{...cargoIntro,voice:newSpatialCopy.cargo.prompt}:{}),badge:{icon:'🧱',text:'かくれた はこ'},
+});
+export const isSpatialKind=(kind:unknown):kind is SpatialKind => kind==='bridge' || kind==='camera' || kind==='turntable' || kind==='cargo';
 export const isSpatial=(q:{kind:string}|null|undefined):q is SpatialQuestion => isSpatialKind(q?.kind);
 export const isSpatialPlane=(value:unknown):value is SpatialPlane =>
   value==='top' || value==='front' || value==='right';

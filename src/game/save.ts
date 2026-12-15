@@ -20,7 +20,7 @@ import { readMazeProgress, type MazeProgress } from '../learning/maze';
 import { isSpatial, type SpatialKind } from '../learning/spatial';
 import {PROGRESS_THEMES, progressLevel, questionSettings, readProgressSettings, routeLimit, type ProgressSettings} from './progressSettings';
 import {cleanSpatialInput, newSpatialExercise, readSpatialExercises, readSpatialScores, recordSpatial,
-  spatialAttemptId, spatialAutoLevel, spatialQuestionFor, type SpatialExercises, type SpatialInput, type SpatialScores} from './spatialPractice';
+  spatialAttemptId, spatialAutoLevel, spatialKinds, spatialQuestionFor, type SpatialExercises, type SpatialInput, type SpatialScores} from './spatialPractice';
 
 
 export type Save = Profile & {
@@ -69,7 +69,7 @@ export type SugorokuRun = {
   cognitiveUnassessed?: boolean;
   moraVersion?: 2;
   mazeProgress?: MazeProgress;
-  spatialVersion?:1;
+  spatialVersion?:1|2;
   spatialAuto?:Partial<Record<SpatialKind,Lv4>>;
   spatialInput?:SpatialInput;
   /** Null removes a previous override after the active question is committed. */
@@ -471,9 +471,10 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
     } : undefined;
   const cognitiveDeck=board.v!==1 ? readCognitiveDeck(s.cognitiveDeck) : undefined;
   if(board.v===3 && !cognitiveDeck) return;
-  const modernSpatial=board.v===3&&s.spatialVersion===1;
+  const spatialVersion=board.v===3&&(s.spatialVersion===1||s.spatialVersion===2)?s.spatialVersion:undefined;
+  const modernSpatial=spatialVersion!==undefined;
   const origin = diceOrigin(s.diceOrigin, board);
-  const spatialAuto=Object.fromEntries((['bridge','camera'] as const).flatMap(k=>{
+  const spatialAuto=Object.fromEntries(spatialKinds.slice(0,spatialVersion===2?4:2).flatMap(k=>{
     const l=s.spatialAuto?.[k];
     return l===1||l===2||l===3||l===4?[[k,l]]:[];
   }));
@@ -481,7 +482,7 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
   const run:SugorokuRun={v:s.v, theme:boardTheme(s.theme), seed:s.seed, atDistance:nonnegativeInt(s.atDistance),
     atPlay:nonnegativeInt(s.atPlay), profile:boardProfile(s.profile,modernSpatial?questionSettings(readProgressSettings(s.profile?.progressSettings)):undefined), board, earned:Math.min(board.v===1?40:4*board.solved, nonnegativeInt(s.earned)), pending,
     ...(cognitiveDeck ? {cognitiveDeck} : {}),
-    ...(modernSpatial ? {spatialVersion:1,spatialAuto,...(deferred!==undefined?{nextProgressSettings:deferred}:{})}:{}),
+    ...(modernSpatial ? {spatialVersion,spatialAuto,...(deferred!==undefined?{nextProgressSettings:deferred}:{})}:{}),
     ...(board.v===3 || s.moraVersion===2 ? {moraVersion:2} : {}),
     ...(cognitiveDeck && board.phase==='question' && s.cognitiveAssisted===true ? {cognitiveAssisted:true} : {}),
     ...(cognitiveDeck && board.phase==='question' && s.cognitiveUnassessed===true ? {cognitiveUnassessed:true} : {}),
@@ -523,25 +524,26 @@ function readSugorokuReward(value: unknown): SugorokuReward | undefined {
     ownedBefore:Array.isArray(r.ownedBefore) ? r.ownedBefore.filter(key => validParts.has(key)) : [],
     card:typeof r.card === 'string' && cards.some(c => c[1] === r.card) ? r.card : null };
 }
-export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=save.sound&&save.voice, version:2|3=3,spatialEnabled=true): SugorokuRun {
+export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=save.sound&&save.voice, version:2|3=3,spatialEnabled:boolean|1|2=2): SugorokuRun {
   const level=(kind:CognitiveKind):1|2 => progressFor(save.cognitiveProgress,kind).level===1 ? 1 : 2;
   return { v:version===3?2:1, theme:1, seed:drawSeed(random),
     atPlay:save.plays, atDistance:version===3&&spatialEnabled?routeLimit(save.distance,save.progressSettings):save.distance,
     profile:boardProfile(save,version===3&&spatialEnabled?questionSettings(save.progressSettings):undefined),
     board:newBoard(version), earned:0, moraVersion:2,
-    ...(version===3&&spatialEnabled?{spatialVersion:1,spatialAuto:{
-      bridge:spatialAutoLevel(save.spatialScores,'bridge'),camera:spatialAutoLevel(save.spatialScores,'camera'),
-    }}:{}),
+    ...(version===3&&spatialEnabled?{spatialVersion:spatialEnabled===1||spatialEnabled===true?1:2,
+      spatialAuto:Object.fromEntries(spatialKinds.slice(0,spatialEnabled===1||spatialEnabled===true?2:4)
+        .map(kind=>[kind,spatialAutoLevel(save.spatialScores,kind)])),
+    }:{}),
     cognitiveDeck:{v:1,compose:level('compose'),mora:level('mora'),voice:voiceEligible===true} };
 }
 type GeneratedDeck = ReturnType<typeof createBoardV3Deck>;
 const boardDeckCache = new WeakMap<DeckProfile,{key:string;deck:GeneratedDeck}>();
 function modernDeck(run:SugorokuRun):GeneratedDeck {
   const d=run.cognitiveDeck, line=station(run.atDistance).line;
-  const key=[run.seed,run.atPlay,line,d?.compose,d?.mora,d?.voice,run.spatialVersion,run.spatialAuto?.bridge,run.spatialAuto?.camera].join(':');
+  const key=[run.seed,run.atPlay,line,d?.compose,d?.mora,d?.voice,run.spatialVersion,run.spatialAuto?.bridge,run.spatialAuto?.camera,run.spatialAuto?.turntable,run.spatialAuto?.cargo].join(':');
   const prior=boardDeckCache.get(run.profile);
   if(prior?.key===key) return prior.deck;
-  const deck=createBoardV3Deck({ ...run.profile, name:'', focus:'patrol' },run.atPlay,seededRng(run.seed),line,d,run.spatialVersion===1,run.spatialAuto);
+  const deck=createBoardV3Deck({ ...run.profile, name:'', focus:'patrol' },run.atPlay,seededRng(run.seed),line,d,run.spatialVersion,run.spatialAuto);
   boardDeckCache.set(run.profile,{key,deck});
   return deck;
 }
@@ -576,15 +578,15 @@ function useBoardDifficulty(run:SugorokuRun,value:ProgressSettings|undefined):Su
 }
 export function syncSugorokuProgress(save:Save):Save {
   const r=save.sugoroku;
-  if(r?.spatialVersion!==1||r.board.phase==='complete') return save;
+  if(!r?.spatialVersion||r.board.phase==='complete') return save;
   const next=questionSettings(save.progressSettings);
-  const same=PROGRESS_THEMES.every(k=>progressLevel(r.profile.progressSettings,k)===progressLevel(next,k));
+  const same=PROGRESS_THEMES.filter(k=>r.spatialVersion===2||k!=='turntable'&&k!=='cargo').every(k=>progressLevel(r.profile.progressSettings,k)===progressLevel(next,k));
   if(same) return r.nextProgressSettings===undefined ? save : {...save,sugoroku:{...r,nextProgressSettings:undefined}};
   const preserving=r.board.phase==='question';
   return {...save,sugoroku:preserving ? {...r,nextProgressSettings:next??null} : useBoardDifficulty(r,next)};
 }
 export function storeSugorokuSpatial(run:SugorokuRun,progress:SpatialInput):SugorokuRun {
-  if(run.spatialVersion!==1||run.pending) return run;
+  if(!run.spatialVersion||run.pending) return run;
   const q=currentSugorokuQuestion(run);
   if(!isSpatial(q)) return run;
   const valid=cleanSpatialInput(q,progress);

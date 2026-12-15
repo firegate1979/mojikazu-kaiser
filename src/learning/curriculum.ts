@@ -6,7 +6,7 @@ import { progressLevel, type ProgressSettings } from '../game/progressSettings';
 import type { Base, DotsRecord, LevelMap, Lv4, TangramRecord } from './brainTypes';
 import { brainGames, brainKinds, brainLevel, brainProgressTheme, createForcedBrain, isBrainKind, labMix, patrolLevelCap, pickBrain, slowKinds, scanMix, type BrainKind, type BrainQuestion } from './brain';
 import { cognitiveGames, type CognitiveDeck, type CognitiveQuestion } from './cognitive';
-import { createBridgeQuestion, createCameraQuestion, type SpatialQuestion } from './spatial';
+import { createBridgeQuestion, createCameraQuestion, createCargoQuestion, createTurntableQuestion, type SpatialQuestion } from './spatial';
 export { numberNames };
 export { brainKey, brainKinds, isBrain, type BrainKind, type BrainQuestion } from './brain';
 export type { LevelMap } from './brainTypes';
@@ -288,9 +288,19 @@ export function boardV3SilentSwitch(profile:Profile,plays:number,rng:()=>number,
   return read.kind==='read' ? {...read,support:true,prompt:`「${read.value}」を つかまえよう！`} : read;
 }
 
-export type BoardSpatialLevels = Readonly<Partial<Record<'bridge'|'camera',Lv4>>>;
+type BoardSpatialKind = 'bridge'|'camera'|'turntable'|'cargo';
+export type BoardSpatialLevels = Readonly<Partial<Record<BoardSpatialKind,Lv4>>>;
+export type BoardSpatialVersion = 1|2;
+type FlexibleStation = 'power'|'rescue'|'outfit';
+const expandedPairs = [
+  ['power','rescue'], ['power','rescue'], ['power','outfit'], ['rescue','outfit'],
+] as const satisfies readonly (readonly [FlexibleStation,FlexibleStation])[];
+
 export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,line:number,cognitive?:CognitiveDeck,
-  spatialEnabled=false,spatialAuto?:BoardSpatialLevels):BoardV3Deck {
+  spatialVersion:BoardSpatialVersion|boolean=false,spatialAuto?:BoardSpatialLevels):BoardV3Deck {
+  // `true` is the old in-process API for the v7.9 policy (marker 1).
+  // Keep both old policies' private streams and draws verbatim.
+  const spatialEnabled=spatialVersion===true || spatialVersion===1 || spatialVersion===2;
   const random = Object.fromEntries(BOARD_SLOT_IDS.map(id=>[id,boardRng(rng)])) as Record<BoardSlotId,()=>number>;
   // This independent stream can change the modern flexible stations without
   // shifting questions, alternatives or rewards in any other slot.
@@ -311,7 +321,18 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
   };
   const composeLevel=progressLevel(profile.progressSettings,'compose');
   const moraLevel=progressLevel(profile.progressSettings,'mora');
-  const spatialLevel=(kind:'bridge'|'camera')=>progressLevel(profile.progressSettings,kind) ?? spatialAuto?.[kind] ?? 1;
+  const spatialLevel=(kind:BoardSpatialKind)=>progressLevel(profile.progressSettings,kind) ?? spatialAuto?.[kind] ?? 1;
+  const expansion:Partial<Record<FlexibleStation,Question>>={};
+  if(spatialVersion===2 && flexible) {
+    // Two required, non-boss gates always cover the new themes, even when
+    // a run skips all detours. The frequent early/later pair gives room
+    // between modalities; occasionally leave a different legacy task intact.
+    const [a,b]=expandedPairs[Math.floor(flexible()*expandedPairs.length)];
+    const [turntable,cargo]=flexible()<.5 ? [a,b] : [b,a];
+    const seed=(slot:FlexibleStation)=>Math.floor(random[slot]()*0x100000000)>>>0;
+    expansion[turntable]=createTurntableQuestion(spatialLevel('turntable'),seed(turntable));
+    expansion[cargo]=createCargoQuestion(spatialLevel('cargo'),seed(cargo));
+  }
   const pickPower=()=>{
     // Keep bridge assembly away from tangram assembly even without detours.
     const useTangram=spatialEnabled && (explicitly('tangram') || (!explicitly('letters') && powerRoll<.24));
@@ -339,7 +360,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
   }
   return {
     departure:cognitiveGames.compose.create(composeLevel ?? cognitive?.compose ?? 1,random.departure),
-    power:pickPower(),
+    power:expansion.power ?? pickPower(),
     switch:cognitive?.voice
       ? cognitiveGames.mora.create(moraLevel ?? cognitive.mora,random.switch)
       : boardV3SilentSwitch(profile,plays,random.switch,theme),
@@ -347,8 +368,8 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
     // A required gate must remain playable if sound is turned off mid-run.
     'middle-scan':useBrain('memory','middle-scan',2,new Set(['heard'])),
     'middle-link':spatialEnabled ? createBridgeQuestion(spatialLevel('bridge'),random['middle-link']) : useBrain('tangram','middle-link',2),
-    rescue:pickRescue(),
-    outfit:useBrain('dots','outfit',2),
+    rescue:expansion.rescue ?? pickRescue(),
+    outfit:expansion.outfit ?? useBrain('dots','outfit',2),
     'final-scan':finalScan(),
     'final-charge':solo('final-charge','complement'),
     // Separate the single-choice stations with a sequence or a hands-on task.

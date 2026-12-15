@@ -308,16 +308,20 @@ describe('保護者パイロット管理',()=>{
     return earned;
   };
 
-  it('ゲート内の3つの全体プリセットと13テーマ。個別の自動はプリセットを上書き',()=>{
+  it('ゲート内の3つの全体プリセットと15テーマ。個別の自動はプリセットを上書き',()=>{
     act(()=>root.render(<Setup/>));
     expect(select('[data-parent-progress]')).toBeNull();
     gate();
     expect(host.querySelectorAll('[data-progress-preset]')).toHaveLength(3);
     expect(select('[data-progress-preset=auto]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(host.querySelectorAll('[data-progress-theme]')).toHaveLength(13);
+    expect(host.querySelectorAll('[data-progress-theme]')).toHaveLength(15);
     expect([...theme('bridge').options].map(o=>o.value)).toEqual(['auto','1','2','3','4']);
     expect(theme('bridge').closest('label')?.textContent).toContain('はしを なおそう');
     expect(theme('camera').closest('label')?.textContent).toContain('えきの カメラ');
+    for(const [key,label] of [['turntable','3D くるりん てんしゃだい！'],['cargo','3D かくれた にもつ ぶろっく！']]) {
+      expect(theme(key).closest('label')?.textContent).toContain(label);
+      expect([...theme(key).options].map(o=>o.value)).toEqual(['auto','1','2','3','4']);
+    }
 
     click('[data-progress-preset=first]');
     expect(theme('numbers').value).toBe('1');
@@ -328,15 +332,59 @@ describe('保護者パイロット管理',()=>{
     expect(theme('maze').value).toBe('4');
     expect(theme('mora').value).toBe('auto');
     expect(theme('camera').value).toBe('1');
+    expect(theme('turntable').value).toBe('1');
+    expect(theme('cargo').value).toBe('1');
+    setTheme('turntable','4');
+    setTheme('cargo','auto');
+    expect(theme('turntable').value).toBe('4');
+    expect(theme('cargo').value).toBe('auto');
     expect(state.riku.progressSettings).toBeUndefined();
 
     click('[data-progress-preset=challenge]');
     expect(state.ao.progressSettings).toMatchObject({preset:'challenge',perTheme:{}});
     expect(theme('numbers').value).toBe('3');
     expect(theme('maze').value).toBe('2');
+    expect(theme('turntable').value).toBe('2');
+    expect(theme('cargo').value).toBe('2');
     click('[data-progress-preset=auto]');
     expect(theme('numbers').value).toBe('auto');
     expect(theme('maze').value).toBe('auto');
+  });
+
+  it('新しい2テーマの確定記録だけを閲覧中のパイロットごとに表示。出題指定で実績を変更しない',()=>{
+    state.ao={...state.ao,spatialScores:{
+      turntable:{level:2,seen:7,first:5,recent:[false,true]},
+      cargo:{level:1,seen:0,first:0,recent:[]},
+    }};
+    state.riku={...state.riku,spatialScores:{
+      cargo:{level:1,seen:2,first:0,recent:[false,false]},
+    },spatialExercises:{
+      turntable:{level:4,seed:42,serial:1,avoid:[],pending:{first:true}},
+    }};
+    const before=state.ao, sibling=state.riku;
+    const stats=(key:string)=>select(`[data-spatial-score="${key}"]`);
+    act(()=>root.render(<Setup/>));
+    expect(select('[data-spatial-scores]')).toBeNull();
+    gate();
+    expect(stats('turntable').textContent).toContain('自動 Lv2');
+    expect([...stats('turntable').querySelectorAll('dd')].map(e=>e.textContent)).toEqual(['7問','5 / 7問']);
+    expect(stats('cargo')).toBeNull();
+    setTheme('turntable','4');
+    expect(theme('turntable').value).toBe('4');
+    expect(stats('turntable').textContent).toContain('自動 Lv2');
+    expect(state.ao.spatialScores).toBe(before.spatialScores);
+    expect(state.riku).toBe(sibling);
+
+    switchTo('riku');
+    expect(stats('turntable')).toBeNull();
+    expect([...stats('cargo').querySelectorAll('dd')].map(e=>e.textContent)).toEqual(['2問','0 / 2問']);
+    expect(theme('turntable').value).toBe('auto');
+    setTheme('cargo','3');
+    expect(state.riku.spatialScores).toBe(sibling.spatialScores);
+    expect(state.riku.spatialExercises).toBe(sibling.spatialExercises);
+    switchTo('ao');
+    expect(theme('turntable').value).toBe('4');
+    expect(stats('cargo')).toBeNull();
   });
 
   it('4路線×10駅。閲覧中の路線だけ変えても保存せず、次に遊べる位置だけ前後できる',()=>{

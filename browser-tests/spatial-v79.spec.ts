@@ -405,12 +405,12 @@ test('v7.9 親の個別指定：あお・りくの練習／盤・次の出発駅
   await ready(page).tap();
   await expect(rail(page).locator('.battle-mission')).toHaveAttribute('data-question-slot','departure');
   const riku=await read(page,'riku');
-  expect(riku?.sugoroku).toMatchObject({atDistance:1,spatialVersion:1});
+  expect(riku?.sugoroku).toMatchObject({atDistance:1,spatialVersion:2});
   await goHome(page);
   await pilot(page,'ao');
   await ready(page).tap();
   await expect(rail(page).locator('.battle-mission')).toHaveAttribute('data-question-slot','departure');
-  expect((await read(page))?.sugoroku).toMatchObject({atDistance:15,spatialVersion:1});
+  expect((await read(page))?.sugoroku).toMatchObject({atDistance:15,spatialVersion:2});
   expect((await read(page))?.distance).toBe(4);
 
   const field=await resumeFixture(page,'middle-link');
@@ -479,7 +479,7 @@ test('v7.9 盤の立体は共有3D一枚、解いたら実レールへ戻る',as
   test.setTimeout(115000);
   const save=clean('ao');
   save.progressSettings={preset:'auto',perTheme:{bridge:4}};
-  save.sugoroku=seek(makeSugorokuRun(save,()=>.583),'middle-link');
+  save.sugoroku=seek(makeSugorokuRun(save,()=>.583,undefined,3,1),'middle-link');
   const q=currentSugorokuQuestion(save.sugoroku);
   if(q?.kind!=='bridge')throw Error('expected new-board bridge');
   const errors=await setup(page,save,false);

@@ -2,12 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import * as T from 'three';
 import type { Robot } from '../game/parts';
 import type { BlockColor, BlockHouse, SpatialPlane } from '../learning/spatial';
+import type { TurntableQuarter } from '../learning/spatialTurntable';
 import { mount, useSurface } from './Stage3D';
 import { View } from './View';
 import {
-  spatialAim, spatialBoxes, spatialExtent, spatialFaceFactors, spatialMarkFaces, spatialMarkInk, spatialMarkShape,
-  spatialPose, spatialTint, spatialTrain, spatialTrainX,
-  type SpatialBox, type SpatialKind, type SpatialView, type Vec,
+  cargoLayerGap, spatialAim, spatialBoxes, spatialExtent, spatialFaceFactors, spatialMarkFaces, spatialMarkInk, spatialMarkShape,
+  spatialPose, spatialRotorFaceFactors, spatialRotorMarkFaces, spatialTint, spatialTrain, spatialTrainX,
+  spatialRadialSegments, spatialTubeFaceFactors, spatialTurntableYaw, spatialViewFor,
+  type CargoVisibleCube, type SpatialBox, type SpatialKind, type SpatialView, type Vec,
 } from './SpatialScene';
 import '../spatial-stage.css';
 
@@ -20,6 +22,8 @@ export type SpatialArtProps = {
   solved?: boolean;
   reduced?: boolean;
   focusCell?: number;
+  quarters?: TurntableQuarter;
+  cargoVisible?: readonly CargoVisibleCube[];
   label?: string;
   className?: string;
 };
@@ -32,15 +36,39 @@ type Mode = 'loading' | '3d' | 'fallback';
 type ArtFrame = Required<Pick<SpatialArtProps, 'kind'|'view'|'solved'|'reduced'>> & SpatialArtProps;
 type TimedFrame = ArtFrame & { solvedAt:number | null };
 
-const cameraFlight=440, trainCrossing=1150;
+const cameraFlight=440, trainCrossing=1150, cargoExplosion=840;
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 const ease=(x:number)=>{const y=clamp(x); return y*y*(3-2*y);};
 const square=(x:number)=>Math.round(x*10000)/10000;
-function trainProgress(frame:TimedFrame, now:number) {
-  return frame.solved ? frame.reduced ? 1 : ease((now-(frame.solvedAt ?? now))/trainCrossing) : 0;
+function artProgress(frame:TimedFrame, now:number) {
+  const duration=frame.kind==='cargo' ? cargoExplosion :
+    frame.kind==='turntable' ? 590+(frame.quarters??1)*165 : trainCrossing;
+  return frame.solved ? frame.reduced ? 1 : ease((now-(frame.solvedAt ?? now))/duration) : 0;
 }
 function artDefaults(props:SpatialArtProps):ArtFrame {
-  return {...props,kind:props.kind??'camera',view:props.view??'iso',solved:!!props.solved,reduced:!!props.reduced};
+  const kind=props.kind??'camera', solved=!!props.solved;
+  return {...props,kind,view:spatialViewFor(kind,props.view??'iso',solved),solved,reduced:!!props.reduced};
+}
+function cargoFigures(boxes:readonly SpatialBox[]) {
+  const layers=new Set<number>();
+  let cubes=0;
+  for(const item of boxes) if(item.cargoLayer!==undefined) {
+    layers.add(item.cargoLayer);
+    cubes++;
+  }
+  return {layers:layers.size,cubes};
+}
+function revealReady(frame:TimedFrame,progress:number,actualView:SpatialView|'moving') {
+  if(!frame.solved) return false;
+  if(frame.kind==='camera') return frame.view!=='iso' && actualView===frame.view;
+  if(frame.kind==='cargo') return progress>=1 && actualView==='iso';
+  return progress>=1;
+}
+function turntableState(solved:boolean,progress:number) {
+  return !solved?'waiting':progress>=1?'settled':'turning';
+}
+function cargoState(solved:boolean,ready:boolean) {
+  return !solved?'waiting':ready?'separated':'separating';
 }
 function useMotionPreference(reduced:boolean) {
   const [system,setSystem]=useState(() => typeof window!=='undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -88,7 +116,7 @@ export function SpatialPresentation(props:SpatialPresentationProps) {
   const gpuReady=useCallback(()=>reveal('3d'),[reveal]);
   return <div className={['spatial-presentation',props.className].filter(Boolean).join(' ')} role="img"
     aria-label={props.label??'つみきの こうさくじょう'} data-spatial-presentation="" data-spatial-renderer={mode}
-    data-spatial-view={frame.view} data-spatial-inspect={frame.inspectPlane} data-spatial-solved={frame.solved||undefined}>
+    data-spatial-view={frame.view} data-spatial-art-kind={frame.kind} data-spatial-inspect={frame.inspectPlane} data-spatial-solved={frame.solved||undefined}>
     {mode!=='3d' && <SpatialSvgFrame frame={frame} className="spatial-presentation-fallback"
       onSettled={mode==='fallback' ? svgReady : undefined}/>}
     {mode!=='fallback' && <View><SpatialWebGL frame={frame} robot={props.robot} stars={props.stars}
@@ -113,25 +141,45 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
     const surface=canvas.current!;
     const shot=new T.OrthographicCamera(-3,3,2,-2,.01,70);
     surface.dataset.spatialScene='';
-    let pose=spatialPose(live.current.frame.view,live.current.frame.inspectPlane);
+    let pose=spatialPose(live.current.frame.view,live.current.frame.inspectPlane,live.current.frame.kind);
     const begin=pose.clone(), goal=pose.clone(), pointing=new T.Vector3(0,0,1);
     let movedAt=0, viewStamp='', sizeStamp='', modelStamp='', trainHouse='';
     let revealFrame:number|undefined, notified=false;
     live.current.onMode('loading');
     return mount(surface,recovery,({scene,cleanup})=>{
       const root=new T.Group();
-      const terrain=new T.Group(), train=new T.Group();
-      root.add(terrain,train);
+      const terrain=new T.Group(), train=new T.Group(), rotor=new T.Group();
+      const cargoLayers:T.Group[]=[];
+      root.add(terrain,train,rotor);
+      const rotorTops:T.Mesh[]=[];
+      const up=new T.Vector3(0,1,0), invYaw=new T.Quaternion();
+      const topFace=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2);
+      function owner(item:SpatialBox,base:T.Group) {
+        if(item.rotor) return rotor;
+        if(item.cargoLayer!==undefined) {
+          const layer=item.cargoLayer;
+          const current=cargoLayers[layer];
+          if(current) return current;
+          const group=new T.Group();
+          root.add(group);
+          return cargoLayers[layer]=group;
+        }
+        return base;
+      }
       scene.add(root);
       const unit=new T.BoxGeometry(1,1,1);
+      const disc=new T.CylinderGeometry(.5,.5,1,spatialRadialSegments);
+      const wheel=disc.clone().rotateX(Math.PI/2);
       const materials=new Map<string,T.MeshBasicMaterial[]>();
-      function palette(color:string) {
-        const existing=materials.get(color);
+      function palette(item:SpatialBox) {
+        const id=item.color+(item.profile?':cylinder':item.rotor?':rotor':'');
+        const existing=materials.get(id);
         if(existing) return existing;
-        const batch=spatialFaceFactors.map(gain=>new T.MeshBasicMaterial({
-          color:spatialTint(color,gain),toneMapped:false,
+        const factors=item.profile ? spatialTubeFaceFactors : item.rotor ? spatialRotorFaceFactors : spatialFaceFactors;
+        const batch=factors.map(gain=>new T.MeshBasicMaterial({
+          color:spatialTint(item.color,gain),toneMapped:false,
         }));
-        materials.set(color,batch);
+        materials.set(id,batch);
         return batch;
       }
       const decals=new T.Group();
@@ -141,6 +189,7 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
       const decalPool:T.Mesh[]=[];
       function synchronizeDecals(boxes:readonly SpatialBox[]) {
         let i=0;
+        rotorTops.length=0;
         for(const item of boxes) {
           if(!item.mark) continue;
           let shape=decalGeometry.get(item.mark);
@@ -149,18 +198,20 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
             shape=new T.ShapeGeometry(new T.Shape(points));
             decalGeometry.set(item.mark,shape);
           }
-          for(const face of spatialMarkFaces) {
+          for(const face of item.rotor?spatialRotorMarkFaces:spatialMarkFaces) {
             let mesh=decalPool[i];
             if(!mesh) {
               mesh=new T.Mesh(shape,decalInk);
               decalPool.push(mesh);
-              decals.add(mesh);
             }
+            const group=owner(item,decals);
+            if(mesh.parent!==group) group.add(mesh);
             mesh.visible=true;
             mesh.geometry=shape;
             mesh.rotation.set(face.angle[0],face.angle[1],face.angle[2]);
             mesh.position.set(...item.at);
-            mesh.position.setComponent(face.axis,item.at[face.axis]+item.size[face.axis]/2+.0019);
+            mesh.position.setComponent(face.axis,item.at[face.axis]+face.sign*(item.size[face.axis]/2+.0019));
+            if(item.rotor && face.axis===1) rotorTops.push(mesh);
             i++;
           }
         }
@@ -172,14 +223,16 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
         boxes.forEach((item,i)=>{
           let mesh=pool[i];
           if(!mesh) {
-            mesh=new T.Mesh(unit,palette(item.color));
+            mesh=new T.Mesh(unit,palette(item));
             pool.push(mesh);
-            group.add(mesh);
           }
+          const container=owner(item,group);
+          if(mesh.parent!==container) container.add(mesh);
           mesh.visible=true;
+          mesh.geometry=item.profile==='roundY'?disc:item.profile==='wheelZ'?wheel:unit;
           mesh.position.set(...item.at);
           mesh.scale.set(...item.size);
-          mesh.material=palette(item.color);
+          mesh.material=palette(item);
         });
         for(let i=boxes.length;i<pool.length;i++) pool[i].visible=false;
       }
@@ -189,6 +242,8 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
         if(revealFrame!==undefined) cancelAnimationFrame(revealFrame);
         root.removeFromParent();
         unit.dispose();
+        disc.dispose();
+        wheel.dispose();
         for(const batch of materials.values()) for(const material of batch) material.dispose();
         decalInk.dispose();
         for(const shape of decalGeometry.values()) shape.dispose();
@@ -196,14 +251,26 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
       return time=>{
         const f=live.current.frame;
         const now=time*1000, sizeKey=f.kind+':'+f.house.rows+':'+f.house.cols;
-        const viewKey=f.view+':'+(f.inspectPlane??'');
+        const viewKey=f.kind+':'+f.view+':'+(f.inspectPlane??'');
         const revealed=f.view!=='iso';
-        const key=sizeKey+':'+revealed+':'+f.solved+':'+f.focusCell+':'+f.house.stacks.map(s=>s.join(',')).join('/');
+        const progress=artProgress(f,now), cargoProgress=f.kind==='cargo'?progress:0;
+        const cargoMask=f.kind==='cargo' && f.cargoVisible && !f.solved
+          ? f.cargoVisible.map(c=>c.cell+'-'+c.layer).join(',') : '';
+        const heights=f.house.stacks.map(s=>s.length).join(',');
+        const key=sizeKey+':'+revealed+':'+f.solved+':'+f.focusCell+':'+cargoMask+':'+f.house.stacks.map(s=>s.join(',')).join('/');
         if(modelStamp!==key) {
           modelStamp=key;
-          const boxes=spatialBoxes(f.house,f.kind,f.view,f.solved,f.focusCell);
+          const boxes=spatialBoxes(f.house,f.kind,f.view,f.solved,f.focusCell,f.cargoVisible);
           synchronize(terrain,terrainPool,boxes);
           synchronizeDecals(boxes);
+          if(f.kind==='cargo') {
+            const figures=cargoFigures(boxes);
+            surface.dataset.spatialLayers=String(figures.layers);
+            surface.dataset.spatialCubes=String(figures.cubes);
+          } else {
+            delete surface.dataset.spatialLayers;
+            delete surface.dataset.spatialCubes;
+          }
         }
         if(trainHouse!==sizeKey) {
           trainHouse=sizeKey;
@@ -211,20 +278,21 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
         }
         if(viewKey!==viewStamp) {
           begin.copy(pose);
-          goal.copy(spatialPose(f.view,f.inspectPlane));
+          goal.copy(spatialPose(f.view,f.inspectPlane,f.kind));
           movedAt=now;
           viewStamp=viewKey;
         }
         const travel=f.reduced ? 1 : ease((now-movedAt)/cameraFlight);
         const aspect=surface.clientWidth/Math.max(1,surface.clientHeight);
-        const shotSize=sizeKey+':'+viewKey+':'+aspect;
+        const shotSize=sizeKey+':'+viewKey+':'+aspect+':'+
+          (f.kind==='cargo'?heights+':'+cargoProgress:f.kind==='turntable'?heights:'');
         if(travel<1 || sizeStamp!==shotSize || !pose.equals(goal)) {
           sizeStamp=shotSize;
           pose.slerpQuaternions(begin,goal,travel);
           if(travel===1) pose.copy(goal);
-          shot.position.copy(pointing.set(0,0,12).applyQuaternion(pose)).add(spatialAim(f.kind));
+          shot.position.copy(pointing.set(0,0,12).applyQuaternion(pose)).add(spatialAim(f.kind,f.house,cargoProgress));
           shot.quaternion.copy(pose);
-          const [w,h]=spatialExtent(f.house,f.kind,pose);
+          const [w,h]=spatialExtent(f.house,f.kind,pose,cargoProgress);
           const fitH=Math.max(h,w/Math.max(.1,aspect));
           shot.right=fitH*aspect/2;
           shot.left=-shot.right;
@@ -232,27 +300,46 @@ function SpatialWebGL({frame,robot,stars,onMode,onSettled}:{
           shot.bottom=-shot.top;
           shot.updateProjectionMatrix();
         }
-        const progress=trainProgress(f,now);
+        const yaw=f.kind==='turntable' ? spatialTurntableYaw(f.quarters??1,progress) : 0;
+        if(rotor.rotation.y!==yaw) {
+          rotor.rotation.y=yaw;
+          // Top witnesses are UI color badges, not an extra rotation clue:
+          // counter-rotate the badge itself so the canonical comparison
+          // sketch and the live result carry an identical witness.
+          invYaw.setFromAxisAngle(up,-yaw);
+          for(const top of rotorTops) top.quaternion.multiplyQuaternions(invYaw,topFace);
+        }
+        if(f.kind==='cargo') for(const [index,layer] of cargoLayers.entries()) {
+          if(layer) layer.position.y=index*cargoLayerGap*cargoProgress;
+        }
         train.position.x=spatialTrainX(f.house,progress);
         const cameraState=travel<1 && !begin.equals(goal) ? 'moving' : f.view;
-        if(surface.dataset.spatialCamera!==cameraState) surface.dataset.spatialCamera=cameraState;
-        if(f.kind==='bridge') {
-          const trainState=progress>=1?'arrived':f.solved?'crossing':'waiting';
-          if(surface.dataset.spatialTrain!==trainState) surface.dataset.spatialTrain=trainState;
-        } else if(surface.dataset.spatialTrain) delete surface.dataset.spatialTrain;
+        const ready=revealReady(f,progress,cameraState);
+        function mark(name:string,value:string|undefined) {
+          if(surface.dataset[name]===value) return;
+          if(value===undefined) delete surface.dataset[name];
+          else surface.dataset[name]=value;
+        }
+        mark('spatialCamera',cameraState);
+        mark('spatialTrain',f.kind==='bridge' ? progress>=1?'arrived':f.solved?'crossing':'waiting' : undefined);
+        mark('spatialTurntable',f.kind==='turntable'?turntableState(f.solved,progress):undefined);
+        mark('spatialTurntableAngle',f.kind==='turntable'&&ready ? String((f.quarters??1)*90):undefined);
+        mark('spatialCargo',f.kind==='cargo'?cargoState(f.solved,ready):undefined);
         if(!f.solved) {
           notified=false;
           if(revealFrame!==undefined) cancelAnimationFrame(revealFrame);
           revealFrame=undefined;
-        } else if(!notified && revealFrame===undefined && (f.kind==='bridge' ? progress>=1 : f.view!=='iso' && cameraState===f.view)) {
-          // Stage3D renders this draw after our callback returns. Wait for
-          // the next frame so both the DOM marker and painted pose exist.
+        } else if(ready && !notified && revealFrame===undefined) {
+          // Stage3D paints after draw returns; confirm the actual settled
+          // marker on the following frame before giving up the surface.
           revealFrame=requestAnimationFrame(()=>{
             revealFrame=undefined;
-            const state=live.current.frame;
-            if(!state.solved || (state.kind==='bridge'
-              ? surface.dataset.spatialTrain!=='arrived'
-              : state.view==='iso' || surface.dataset.spatialCamera!==state.view)) return;
+            const state=live.current.frame, d=surface.dataset;
+            if(!state.solved ||
+              (state.kind==='bridge' ? d.spatialTrain!=='arrived'
+                : state.kind==='cargo' ? d.spatialCargo!=='separated'
+                : state.kind==='turntable' ? d.spatialTurntable!=='settled' || d.spatialTurntableAngle!==String((state.quarters??1)*90)
+                : state.view==='iso' || d.spatialCamera!==state.view)) return;
             notified=true;
             live.current.onSettled();
           });
@@ -276,30 +363,80 @@ const corners:readonly Vec[]=[
   [-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5],
 ];
 
-type SpatialPolygon = {id:string;part:SpatialBox['part']|'mark';points:string;depth:number;fill:string};
-export function spatialPolygons(boxes:readonly SpatialBox[],pose:T.Quaternion,kind:SpatialKind):SpatialPolygon[] {
+type SpatialPolygon = {id:string;part:SpatialBox['part']|'mark';points:string;depth:number;fill:string;layer?:number};
+export function spatialPolygons(boxes:readonly SpatialBox[],pose:T.Quaternion,kind:SpatialKind,
+  motion:{yaw?:number; cargoProgress?:number; house?:BlockHouse}={}):SpatialPolygon[] {
   const cameraForward=new T.Vector3(0,0,1).applyQuaternion(pose), cameraInverse=pose.clone().invert();
-  const origin=spatialAim(kind);
-  const visible=faces.map(([,normal])=>cameraForward.dot(new T.Vector3(...normal))>1e-5);
+  const origin=spatialAim(kind,motion.house,motion.cargoProgress);
+  const axis=new T.Vector3(0,1,0);
+  const yaw=new T.Quaternion().setFromAxisAngle(axis,motion.yaw??0);
+  const facing=(turn?:T.Quaternion)=>faces.map(([,normal])=>{
+    const normalWorld=new T.Vector3(...normal);
+    if(turn) normalWorld.applyQuaternion(turn);
+    return cameraForward.dot(normalWorld)>1e-5;
+  });
+  const stillFaces=facing(), rotorFaces=facing(yaw);
   return boxes.flatMap((item,i)=>{
-    const projected=corners.map(([x,y,z])=>new T.Vector3(
+    const visible=item.rotor?rotorFaces:stillFaces;
+    const offset=(item.cargoLayer??0)*cargoLayerGap*(motion.cargoProgress??0);
+    const originPoint=([x,y,z]:Vec)=>new T.Vector3(x,y+offset,z);
+    const world=(p:T.Vector3)=>item.rotor ? p.applyQuaternion(yaw) : p;
+    const project=(p:T.Vector3)=>p.sub(origin).applyQuaternion(cameraInverse);
+    if(item.profile) {
+      const upright=item.profile==='roundY';
+      const segment=2*Math.PI/spatialRadialSegments;
+      const cap=(t:number,top:number)=>{
+        const dx=Math.sin(t)*item.size[0]/2, outside=Math.cos(t)*item.size[upright?2:1]/2;
+        return project(world(originPoint(upright
+          ? [item.at[0]+dx,item.at[1]+top*item.size[1]/2,item.at[2]+outside]
+          : [item.at[0]+dx,item.at[1]-outside,item.at[2]+top*item.size[2]/2])));
+      };
+      const facing=(normal:T.Vector3)=>cameraForward.dot(world(normal))>1e-5;
+      const polygon=(pts:T.Vector3[],suffix:string,factor:number):SpatialPolygon=>({
+        id:i+':tube:'+suffix,part:item.part,
+        points:pts.map(p=>square(p.x)+','+square(-p.y)).join(' '),
+        depth:pts.reduce((sum,p)=>sum+p.z,0)/pts.length,fill:spatialTint(item.color,spatialTubeFaceFactors[factor]),
+      });
+      const tube:SpatialPolygon[]=[];
+      const circle=Array.from({length:spatialRadialSegments},(_,n)=>n*segment);
+      for(const top of [-1,1]) {
+        if(facing(upright?new T.Vector3(0,top,0):new T.Vector3(0,0,top))) {
+          tube.push(polygon(circle.map(t=>cap(t,top)),'cap'+top,top===1?1:2));
+        }
+      }
+      for(const [n,t] of circle.entries()) {
+        const a=t+segment/2;
+        if(facing(upright?new T.Vector3(Math.sin(a),0,Math.cos(a)):new T.Vector3(Math.sin(a),-Math.cos(a),0))) {
+          tube.push(polygon([cap(t,-1),cap(t+segment,-1),cap(t+segment,1),cap(t,1)],String(n),0));
+        }
+      }
+      return tube;
+    }
+    const projected=corners.map(([x,y,z])=>project(world(originPoint([
       item.at[0]+x*item.size[0],item.at[1]+y*item.size[1],item.at[2]+z*item.size[2],
-    ).sub(origin).applyQuaternion(cameraInverse));
+    ]))));
     const polys:SpatialPolygon[]=faces.flatMap(([indices],face)=>{
       if(!visible[face]) return [];
       const points=indices.map(idx=>projected[idx]);
-      return [{id:i+':'+face,part:item.part,points:points.map(p=>square(p.x)+','+square(-p.y)).join(' '),
-        depth:points.reduce((sum,p)=>sum+p.z,0)/points.length, fill:spatialTint(item.color,spatialFaceFactors[face])}];
+      return [{id:i+':'+face,part:item.part,layer:item.cargoLayer,
+        points:points.map(p=>square(p.x)+','+square(-p.y)).join(' '),
+        depth:points.reduce((sum,p)=>sum+p.z,0)/points.length,
+        fill:spatialTint(item.color,(item.rotor?spatialRotorFaceFactors:spatialFaceFactors)[face])}];
     });
-    if(item.mark) for(const m of spatialMarkFaces) {
-      if(!visible[m.axis*2]) continue;
-      const face=polys.find(p=>p.id===i+':'+m.axis*2);
+    if(item.mark) for(const m of item.rotor?spatialRotorMarkFaces:spatialMarkFaces) {
+      const index=m.axis*2+Number(m.sign<0);
+      if(!visible[index]) continue;
+      const face=polys.find(p=>p.id===i+':'+index);
       if(!face) continue;
-      const center=new T.Vector3(...item.at).setComponent(m.axis,item.at[m.axis]+item.size[m.axis]/2+.0019);
+      const center=originPoint(item.at);
+      center.setComponent(m.axis,center.getComponent(m.axis)+m.sign*(item.size[m.axis]/2+.0019));
+      world(center);
       const right=new T.Vector3(...m.right),up=new T.Vector3(...m.up);
+      if(item.rotor && m.axis!==1) {right.applyQuaternion(yaw);up.applyQuaternion(yaw);}
       const points=spatialMarkShape[item.mark].map(([x,y])=>
-        center.clone().addScaledVector(right,x).addScaledVector(up,y).sub(origin).applyQuaternion(cameraInverse));
-      polys.push({id:i+':mark:'+m.axis,part:'mark',points:points.map(p=>square(p.x)+','+square(-p.y)).join(' '),
+        project(center.clone().addScaledVector(right,x).addScaledVector(up,y)));
+      polys.push({id:i+':mark:'+index,part:'mark',layer:item.cargoLayer,
+        points:points.map(p=>square(p.x)+','+square(-p.y)).join(' '),
         depth:face.depth+.0019,fill:spatialMarkInk});
     }
     return polys;
@@ -309,10 +446,10 @@ export function spatialPolygons(boxes:readonly SpatialBox[],pose:T.Quaternion,ki
 function SpatialSvgFrame({frame,className,label,onSettled}:{
   frame:TimedFrame; className?:string; label?:string; onSettled?:()=>void;
 }) {
-  const {kind,view,inspectPlane,reduced,house,focusCell,solved,solvedAt}=frame;
-  const poseGoal=useMemo(()=>spatialPose(view,inspectPlane),[view,inspectPlane]);
+  const {kind,view,inspectPlane,reduced,house,focusCell,solved,solvedAt,quarters,cargoVisible}=frame;
+  const poseGoal=useMemo(()=>spatialPose(view,inspectPlane,kind),[view,inspectPlane,kind]);
   const [pose,setPose]=useState(poseGoal);
-  const [progress,setProgress]=useState(()=>trainProgress(frame,performance.now()));
+  const [progress,setProgress]=useState(()=>artProgress(frame,performance.now()));
   const current=useRef(poseGoal);
 
   useLayoutEffect(()=>{
@@ -338,28 +475,33 @@ function SpatialSvgFrame({frame,className,label,onSettled}:{
   },[poseGoal,reduced]);
 
   useLayoutEffect(()=>{
-    if(kind!=='bridge') return;
-    setProgress(trainProgress(frame,performance.now()));
+    if(kind==='camera') return;
+    setProgress(artProgress(frame,performance.now()));
     if(!solved || reduced || solvedAt===null) return;
     let raf:number, stamp=0;
     const paint=(time:number)=>{
-      const p=trainProgress(frame,time);
+      const p=artProgress(frame,time);
       if(time-stamp>=30 || p===1) { setProgress(p); stamp=time; }
       if(p<1) raf=requestAnimationFrame(paint);
     };
     raf=requestAnimationFrame(paint);
     return ()=>cancelAnimationFrame(raf);
-  },[kind,solved,reduced,solvedAt]);
+  },[kind,solved,reduced,solvedAt,quarters]);
 
-  const terrain=useMemo(()=>spatialBoxes(house,kind,view,solved,focusCell),[house,kind,view,solved,focusCell]);
+  const terrain=useMemo(()=>spatialBoxes(house,kind,view,solved,focusCell,cargoVisible),[house,kind,view,solved,focusCell,cargoVisible]);
+  const cargoProgress=kind==='cargo'?progress:0;
   const polygons=useMemo(()=>{
-    if(kind!=='bridge') return spatialPolygons(terrain,pose,kind);
+    if(kind!=='bridge') return spatialPolygons(terrain,pose,kind,{
+      house,cargoProgress,yaw:kind==='turntable'?spatialTurntableYaw(quarters??1,progress):0,
+    });
     const x=spatialTrainX(house,progress);
     const train=spatialTrain(house).map(({at,...item})=>({...item,at:[at[0]+x,at[1],at[2]] as Vec}));
     return spatialPolygons([...terrain,...train],pose,kind);
-  },[terrain,house,pose,kind,progress]);
-  const [w,h]=spatialExtent(house,kind,pose);
-  const complete=solved && (kind==='bridge' ? progress>=1 : view!=='iso' && pose.equals(poseGoal));
+  },[terrain,house,pose,kind,progress,cargoProgress,quarters]);
+  const [w,h]=spatialExtent(house,kind,pose,cargoProgress);
+  const actualView=pose.equals(poseGoal)?view:'moving';
+  const complete=revealReady(frame,progress,actualView);
+  const figures=kind==='cargo'?cargoFigures(terrain):undefined;
   useEffect(()=>{
     if(!complete || !onSettled) return;
     // This effect runs after React stored the precise pose/arrival marker.
@@ -367,9 +509,14 @@ function SpatialSvgFrame({frame,className,label,onSettled}:{
     return ()=>cancelAnimationFrame(raf);
   },[complete,onSettled]);
   return <svg className={['spatial-stage-svg',className].filter(Boolean).join(' ')} data-spatial-svg=""
-    data-spatial-svg-view={view} data-spatial-camera={pose.equals(poseGoal)?view:'moving'} data-spatial-train={kind==='bridge' ? progress>=1 ? 'arrived' : progress>0?'crossing':'waiting' : undefined}
+    data-spatial-svg-view={view} data-spatial-camera={actualView}
+    data-spatial-train={kind==='bridge' ? progress>=1 ? 'arrived' : progress>0?'crossing':'waiting' : undefined}
+    data-spatial-turntable={kind==='turntable'?turntableState(solved,progress):undefined}
+    data-spatial-turntable-angle={kind==='turntable'&&complete?(quarters??1)*90:undefined}
+    data-spatial-cargo={kind==='cargo'?cargoState(solved,complete):undefined}
+    data-spatial-cubes={figures?.cubes} data-spatial-layers={figures?.layers}
     role={label?'img':undefined} aria-label={label} aria-hidden={label?undefined:true}
     viewBox={`${-w/2} ${-h/2} ${w} ${h}`} preserveAspectRatio="xMidYMid meet">
-    {polygons.map(p=><polygon key={p.id} data-spatial-part={p.part} points={p.points} fill={p.fill} stroke={p.fill} strokeWidth=".007"/>)}
+    {polygons.map(p=><polygon key={p.id} data-spatial-part={p.part} data-spatial-layer={p.layer} points={p.points} fill={p.fill} stroke={p.fill} strokeWidth=".007"/>)}
   </svg>;
 }

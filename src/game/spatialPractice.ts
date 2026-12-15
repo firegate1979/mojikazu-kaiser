@@ -1,7 +1,7 @@
-import {createBridgeQuestion,createCameraQuestion,readBridgeProgress,isSpatialKind,type SpatialKind,type BlockHouse,type SpatialPlane,type SpatialQuestion} from '../learning/spatial';
+import {createBridgeQuestion,createCameraQuestion,createTurntableQuestion,createCargoQuestion,readBridgeProgress,isSpatialKind,type SpatialKind,type BlockHouse,type SpatialPlane,type SpatialQuestion} from '../learning/spatial';
 import type {ProgressLevel} from './progressSettings';
 
-export const spatialKinds=['bridge','camera'] as const;
+export const spatialKinds=['bridge','camera','turntable','cargo'] as const;
 export type {SpatialKind};
 export type SpatialInput={id:string;house?:BlockHouse;plane?:SpatialPlane;assisted?:boolean;wrong?:number};
 type Result={first:boolean};
@@ -17,16 +17,27 @@ const plus=(n:number)=>Math.min(Number.MAX_SAFE_INTEGER,n+1);
 export {isSpatialKind};
 export const spatialAttemptId=(kind:SpatialKind,exercise:SpatialExercise)=>kind+':'+exercise.serial;
 export const spatialAutoLevel=(scores:SpatialScores|undefined,kind:SpatialKind)=>scores?.[kind]?.level??1;
+const layoutId=(q:SpatialQuestion)=>q.kind==='turntable'||q.kind==='cargo' ? q.id.split(':').slice(0,3).join(':') : q.id;
 
 export function spatialQuestionFor(kind:SpatialKind,trial:SpatialExercise):SpatialQuestion {
   let s=trial.seed>>>0;
   const rng=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/0x100000000;};
   const avoid=new Set(trial.avoid);
-  return kind==='bridge'?createBridgeQuestion(trial.level,rng,avoid):createCameraQuestion(trial.level,rng,avoid);
+  if(kind==='bridge') return createBridgeQuestion(trial.level,rng,avoid);
+  if(kind==='camera') return createCameraQuestion(trial.level,rng,avoid);
+  const create=kind==='turntable'?createTurntableQuestion:createCargoQuestion;
+  let chosen=create(trial.level,s);
+  // The history protects repeated layouts; deterministic bounded retries
+  // preserve the question ID across reloads, including forced difficulty.
+  for(let i=0; i<48 && (avoid.has(chosen.id)||avoid.has(layoutId(chosen))); i++) {
+    rng();
+    chosen=create(trial.level,s);
+  }
+  return chosen;
 }
 export function newSpatialExercise(kind:SpatialKind,previous:SpatialExercise|undefined,level:ProgressLevel,
   forced:ProgressLevel|undefined,random:()=>number):SpatialExercise {
-  const avoid=previous?[...previous.avoid,spatialQuestionFor(kind,previous).id].slice(-4):[];
+  const avoid=previous?[...previous.avoid,layoutId(spatialQuestionFor(kind,previous))].slice(-4):[];
   return {seed:Math.floor(random()*0x100000000)>>>0,serial:plus(previous?.serial??0),level,forced,avoid};
 }
 
@@ -37,8 +48,9 @@ export function cleanSpatialInput(q:SpatialQuestion,value:unknown):SpatialInput|
   if(q.kind==='camera') {
     const plane=value.plane;
     if((plane==='top'||plane==='front'||plane==='right')&&q.planes.includes(plane)) written.plane=plane;
-    if(count(value.wrong)>0) written.wrong=Math.min(32,count(value.wrong));
-  } else if(value.house) {
+  }
+  if(q.kind!=='bridge' && count(value.wrong)>0) written.wrong=Math.min(q.kind==='camera'?32:2,count(value.wrong));
+  if(q.kind==='bridge' && value.house) {
     const house=readBridgeProgress(q,value.house);
     if(house) written.house=house;
   }

@@ -13,18 +13,30 @@
 .cog-result > * { margin:0; }
 .cog-result-actions { display:grid; grid-template-columns: 1fr 1fr; gap:.55rem; width: 100%; }
 .cog-result-actions button { min-width:0; overflow-wrap:anywhere; }
-/* Seven rows including the two pairs of practice links. */
+.cog-menu-links [data-spatial-launch] span {
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+  text-wrap:balance;
+  line-height:1.12;
+}
+.cog-menu-links [data-spatial-launch] i {
+  font-style:normal;
+  font-size:clamp(20px, min(7vw, 3.7dvh), 34px);
+  line-height:1;
+  vertical-align:middle;
+}
+/* Eight portrait rows including three pairs of practice links. */
 @media (orientation:portrait) {
   .content-brain [data-screen=brain].stack,
   .content-brain [data-screen=brain] .brain-grid,
-  .content-brain [data-screen=brain] .cog-menu-links { gap:clamp(5px,1.3dvh,12px); }
+  .content-brain [data-screen=brain] .cog-menu-links { gap:clamp(4px,.99dvh,10px); }
   .content-brain [data-screen=brain] .cog-menu-links { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .content-brain [data-screen=brain] .tap,
   .content-brain [data-screen=brain] .brain-grid[data-count] .tap {
-    min-height:clamp(48px,10.6dvh,108px); padding-block:4px;
+    min-height:clamp(48px,9.3dvh,100px); padding-block:4px;
   }
   .content-brain [data-screen=brain] .cog-menu-links .tap {
-    font-size:clamp(16px,4.4vw,23px); text-wrap:balance; padding-inline:5px;
+    font-size:clamp(14px,4.1vw,22px); text-wrap:balance; padding-inline:5px;
   }
 }
 @media (max-height:450px) and (orientation:landscape) {
@@ -39,4 +51,12 @@
   .content-brain [data-screen=brain] .brain-grid .tap span { font-size:22px; }
   .cog-guide { font-size:.75rem; }
   .cog-result { padding:.35rem; }
+}
+/* Keep all five rows fully visible above the bottom inset. */
+@media (orientation:landscape) and (max-height:350px) {
+  .content.content-brain { padding-block:3px; }
+  .content-brain [data-screen=brain].stack,
+  .content-brain [data-screen=brain] .brain-grid,
+  .content-brain [data-screen=brain] .cog-menu-links { row-gap:4px; }
+  .content-brain [data-screen=brain] .cog-menu-links .tap { padding:2px 5px; }
 }

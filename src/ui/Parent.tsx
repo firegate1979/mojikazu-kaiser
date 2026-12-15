@@ -5,6 +5,7 @@ import { brainKinds, brainLevels, type BrainKind } from '../learning/brain';
 import { dotFigures, dotsGold } from '../learning/dots';
 import { tangramPuzzles } from '../learning/tangram';
 import { cognitiveKinds, progressFor } from '../learning/cognitive';
+import { spatialStations } from '../learning/spatial';
 import { pilotInfo, type PilotId } from '../game/pilotProfiles';
 import { PilotSwitch } from './PilotSwitch';
 import { lines as routeLines, station } from '../game/routes';
@@ -273,11 +274,40 @@ const progressNames: Record<ProgressTheme, {label:string; icon:string}> = {
   tangram:{label:'タングラム',icon:'🧩'},
   bridge:{label:'はしを なおそう',icon:'🌉'},
   camera:{label:'えきの カメラ',icon:'📸'},
+  turntable:{label:spatialStations.turntable,icon:'🔄'},
+  cargo:{label:spatialStations.cargo,icon:'🧱'},
   shape:{label:'かたち',icon:'🔷'},
   pattern:{label:'パターン',icon:'🔁'},
   scan:{label:'スキャン（くらべる・なかま）',icon:'📡'},
   memory:{label:'メモリー（きおく）',icon:'💡'},
 };
+
+/** Show actual completed work, never an assigned difficulty or unfinished puzzle. */
+function SpatialScoreCards({scores}:{scores:Save['spatialScores']}) {
+  const id=useId();
+  const cards=(['turntable','cargo'] as const).flatMap(kind=>{
+    const score=scores?.[kind];
+    return score && score.seen>0 ? [{kind,score}] : [];
+  });
+  if(!cards.length) return null;
+  return <section className="panel parent-proficiency" data-spatial-scores="" aria-labelledby={id}>
+    <h2 id={id}>転車台と荷物ブロックの記録</h2>
+    <div className="proficiency-grid">
+      {cards.map(({kind,score})=>{
+        const {label,icon}=progressNames[kind], titleId=id+'-'+kind;
+        return <article className="proficiency-card" data-spatial-score={kind} aria-labelledby={titleId} key={kind}>
+          <div className="proficiency-tag"><span>空間の練習</span><b>自動 Lv{score.level}</b></div>
+          <h3 id={titleId}><span aria-hidden="true">{icon} </span>{label}</h3>
+          <dl className="proficiency-metrics">
+            <div><dt>完了した問題</dt><dd>{score.seen}問</dd></div>
+            <div><dt>初回正解（累計）</dt><dd>{score.first} / {score.seen}問</dd></div>
+          </dl>
+        </article>;
+      })}
+    </div>
+    <p className="proficiency-note">「自動」のレベルは実際の解答から決まり、保護者が指定する出題レベルとは別です。途中の問題は計上しません。</p>
+  </section>;
+}
 
 type ProgressChange = (settings:Save['progressSettings']) => Save['progressSettings'];
 const progressLevels = [1,2,3,4] as const;
@@ -449,6 +479,7 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
       </div>
     </div>
     <ProficiencyCards progress={save.cognitiveProgress}/>
+    <SpatialScoreCards scores={save.spatialScores}/>
     <div className="panel settings">
       <h2>おなまえヒーロー</h2>
       <IdentityInput key={(pilot?.active ?? 'default')+':'+save.name} kind="kana" value={save.name}

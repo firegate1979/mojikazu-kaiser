@@ -147,6 +147,7 @@ async function solveQuestion(field:Locator,browserName:string,index:number,keyMa
   const run=await getRun(page);
   const q=currentSugorokuQuestion(run);
   if(!q) throw Error('missing question '+index);
+  if(q.kind==='turntable'||q.kind==='cargo') throw Error('A saved v7.8/v7.9 deck silently opted into v8.0');
   if(!allowSpatial&&(q.kind==='bridge'||q.kind==='camera')) throw Error('Existing v7.8 flight was silently changed to a v7.9 spatial question');
   const turntable=currentBoardChallenge(run.board)?.slotId==='final-scan'&&q.kind==='shape';
   const panel=field.locator(turntable?'[data-turntable]':q.kind==='compose'?'[data-compose]':q.kind==='mora'?'[data-screen=mora]':q.kind==='bridge'||q.kind==='camera'?'[data-spatial-kind="'+q.kind+'"]':'.mission-'+q.kind);
@@ -464,7 +465,8 @@ test('v7.9 新規全6：立体のはし／カメラを含む固定10問と一度
   test.setTimeout(390000);
   const save:Save={...newPilotSave('ao'),sound:false,voice:false,bgmOn:false,seOn:false,reducedFx:true,
     progressSettings:{preset:'auto',perTheme:{bridge:3,camera:4}}};
-  const errors=await open(page,save,true);
+  // A saved v7.9 departure must preserve its authored deck under v8.0.
+  const errors=await open(page,{...save,sugoroku:makeSugorokuRun(save,()=>.583,undefined,3,1)},true);
   await home(page).locator('.patrol').tap();
   const field=board(page);
   expect((await getRun(page)).spatialVersion).toBe(1);
