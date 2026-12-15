@@ -270,7 +270,7 @@ function readSugorokuReward(value: unknown): SugorokuReward | undefined {
     card:typeof r.card === 'string' && cards.some(c => c[1] === r.card) ? r.card : null };
 }
 export function makeSugorokuRun(save: Save, random = Math.random): SugorokuRun {
-  return { v:1, theme:save.distance % 5, seed:Math.floor(random()*0x100000000) >>> 0,
+  return { v:1, theme:1, seed:Math.floor(random()*0x100000000) >>> 0,
     atPlay:save.plays, atDistance:save.distance, profile:boardProfile(save), board:newBoard(), earned:0 };
 }
 export function questionsForSugoroku(run: SugorokuRun) {

@@ -31,6 +31,7 @@ export function useSurface(className: string, robot: Robot, stars: number) {
     const element = surface ??= document.createElement('canvas');
     for (const name of Object.keys(element.dataset)) delete element.dataset[name];
     element.className = className;
+    element.dataset.sharedWebgl = '';
     element.setAttribute('role', 'img');
     element.setAttribute('aria-label', 'カスタムしたカイザーロボ');
     host.current!.appendChild(element);
@@ -58,7 +59,10 @@ export type Stage = {
   pink: THREE.PointLight;
   cleanup: (fn: () => void) => void;
 };
-export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typeof Recovery>, setup: (stage: Stage) => Frame, mode: 'stage' | 'movie' | 'home' = 'stage', reduced = false, arena?: Arena) {
+type RailSurface = { camera: THREE.OrthographicCamera; onReady: () => void; onFallback: () => void };
+
+export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typeof Recovery>, setup: (stage: Stage) => Frame,
+  mode: 'stage' | 'movie' | 'home' | 'rail' = 'stage', reduced = false, arena?: Arena, rail?: RailSurface) {
   active?.();
   active = dispose;
   dirty.add(canvas);
@@ -95,7 +99,8 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       surface = undefined;
       try { previous?.dispose(); } catch { /* lost GPU */ }
     }
-    recovery.retry();
+    if (rail) rail.onFallback();
+    else recovery.retry();
   }
   function lost(event: Event) {
     event.preventDefault();
@@ -119,6 +124,11 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       return dispose;
     }
     const renderer = context ? rendererCache ??= new THREE.WebGLRenderer({ canvas, context, alpha: true }) : null;
+    if (!renderer && rail) {
+      dispose();
+      rail.onFallback();
+      return dispose;
+    }
     const output = renderer ? null : canvas.getContext('2d');
     const software = output && software3D(output);
     if (!renderer && !software) {
@@ -139,7 +149,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
         renderer.setSize(1, 1, false);
         canvas.dataset.released = Object.values(renderer.info.memory).join(',');
       });
-      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, reduced || attempt ? 1 : light ? 1.5 : mode === 'movie' ? 1.25 : 2));
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, reduced || attempt ? 1 : light || rail ? 1.5 : mode === 'movie' ? 1.25 : 2));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 0.95;
       renderer.info.autoReset = false;
@@ -149,6 +159,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
     const scene = new THREE.Scene();
     cleanup(() => disposeTree(scene));
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, theme ? 2400 : 600);
+    const renderCamera = rail?.camera ?? camera;
     camera.position.set(2, 4, 12);
     const ambient = new THREE.HemisphereLight('#9fc6ff', '#2a1440', 2.2);
     scene.add(ambient);
@@ -168,6 +179,18 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
     key.position.set(5, 9, -5);
     pink.position.set(-6, 4, 4);
     function lighting(bloom: boolean) {
+      if (rail) {
+        ambient.color.set('#d9f2ff');
+        ambient.groundColor.set('#9e8d72');
+        ambient.intensity = 2.1;
+        key.color.set('#fff1d3');
+        key.intensity = 2.5;
+        key.position.set(-11, 24, 12);
+        rim.color.set('#a1cffe');
+        rim.intensity = .68;
+        pink.intensity = 0;
+        return;
+      }
       if (!theme) {
         ambient.intensity = bloom ? .55 : 2.2;
         scene.fog = bloom ? new THREE.FogExp2('#0a1233',.011) : null;
@@ -199,7 +222,8 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       frames = 0,
       slow = 0;
     let composer: EffectComposer | undefined;
-    let effects = !!renderer && !attempt && !light && !reduced;
+    let effects = !!renderer && !rail && !attempt && !light && !reduced;
+    let ready = false;
     let sized = false, checkGL = true;
     const optional: (() => void)[] = [];
     function releaseEffects() {
@@ -245,7 +269,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
         chain.passes.forEach(p => p.dispose());
         chain.dispose();
       });
-      chain.addPass(new RenderPass(scene, camera));
+      chain.addPass(new RenderPass(scene, renderCamera));
       const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.28, 1.85);
       if (theme) [bloom.strength,bloom.radius,bloom.threshold] = theme.bloom;
       optional.push(() => bloom.materialHighPassFilter.dispose());
@@ -302,7 +326,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
         if (stopped) return;
       }
       if (!sized || (!dirty.has(canvas) && (document.hidden || !visible ||
-          now - prev < (software ? 65 : light ? 1000 / 30 - .5 : 0)))) {
+          now - prev < (software ? 65 : light || (rail && (quality < 3 || reduced)) ? 1000 / 30 - .5 : 0)))) {
         frame = requestAnimationFrame(tick);
         return;
       }
@@ -314,6 +338,11 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
         if (renderer) {
           if (context?.isContextLost()) return retry();
           renderer.info.reset();
+          // The same context just rendered another screen. Clear stale errors
+          // before the rail's initial/resize draw, but still catch new ones.
+          if (rail && checkGL && context) {
+            for (let i=0; i<8 && context.getError()!==context.NO_ERROR; i++) { /* drain */ }
+          }
           if (composer) {
             try {
               composer.render();
@@ -323,10 +352,15 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
             } catch (error) {
               shaderError = false;
               standard(error);
-              renderer.render(scene, camera);
+              renderer.render(scene, renderCamera);
             }
-          } else renderer.render(scene, camera);
-          if (shaderError) throw Error('3D shader compilation failed');
+          } else renderer.render(scene, renderCamera);
+          const railError = rail && checkGL ? context?.getError() ?? 0 : 0;
+          if (shaderError || railError) throw Error('3D render failed' + (railError ? ': GL ' + railError : ''));
+          if (rail) {
+            checkGL = false;
+            if (!ready) { ready = true; rail.onReady(); }
+          }
         } else software!.render(scene, camera);
         const path = software ? 'cpu' : composer ? 'bloom' : 'webgl';
         if (canvas.dataset.renderer !== path) canvas.dataset.renderer = path;
@@ -338,9 +372,13 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
         frames++;
         if (renderer && !light && now - sample > 1000) {
           const fps = (frames * 1000) / (now - sample);
+          if (rail) {
+            canvas.dataset.railFps = String(Math.round(fps));
+            canvas.dataset.railCalls = String(renderer.info.render.calls);
+          }
           sample = now;
           frames = 0;
-          slow = fps < 42 ? slow + 1 : 0;
+          slow = fps < (rail && (quality < 3 || reduced) ? 27 : 42) ? slow + 1 : 0;
           if (slow >= 2 && quality) {
             slow = 0;
             quality--;

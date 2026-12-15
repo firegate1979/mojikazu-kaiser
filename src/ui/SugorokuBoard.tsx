@@ -2,8 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { sound } from '../audio/sound';
 import { equippedStars, type Save } from '../game/save';
 import type { Arena } from '../game/stages';
-import { boardReducer, diceLeg, inDiceMist, isDiceFace, rollDie, type BoardAction, type BoardState, type DiceFace } from '../game/sugoroku';
+import { boardReducer, diceLeg, inDiceMist, isDiceFace, rollDie, type BoardAction, type BoardState, type Branch, type DiceFace } from '../game/sugoroku';
 import { HomeRobo3D, View } from '../three/View';
+import { RailBattle, RailStage3D, railFlags, type RailStageMode } from '../three/RailStage3D';
+import type { Battle } from '../three/Encounter';
 import { HapticButton as Tap } from './HapticButton';
 import { RailDiorama } from './RailDiorama';
 import { SugorokuDice } from './SugorokuDice';
@@ -24,6 +26,32 @@ type Props = {
 const themes = [['🏙️','まち'],['🌊','うみ'],['🌋','かざん'],['❄️','ゆきやま'],['🪐','うちゅう']];
 type RollShow = { face:DiceFace; steps:number; mist:boolean; willResume:boolean };
 
+// Wait for a real presentation opportunity, not just for React to have
+// inserted a projected ring. The watchdog keeps a suspended tab resumable.
+function afterRailPaint(work: () => void) {
+  if (document.hidden || typeof requestAnimationFrame !== 'function') {
+    work();
+    return () => {};
+  }
+  let fired = false, frameA = 0, frameB = 0;
+  const finish = () => {
+    if (fired) return;
+    fired = true;
+    window.clearTimeout(watchdog);
+    cancelAnimationFrame(frameA);
+    cancelAnimationFrame(frameB);
+    work();
+  };
+  const watchdog = window.setTimeout(finish, 2200);
+  frameA = requestAnimationFrame(() => { frameB = requestAnimationFrame(finish); });
+  return () => {
+    fired = true;
+    window.clearTimeout(watchdog);
+    cancelAnimationFrame(frameA);
+    cancelAnimationFrame(frameB);
+  };
+}
+
 const call = {
   idle: 'さいころを ふろう！', moving: 'しゅっぱつ！', branch: 'どっちに いく？',
   rock: 'いわだ！ もどろう', repair: 'なおったよ！', mist: 'もやもや そろり',
@@ -36,6 +64,28 @@ export function SugorokuBoard({ state, theme, onTheme, dispatch, arena, save, re
   const [prelude, setPrelude] = useState<RollShow | null>(null);
   const [pips, setPips] = useState(0);
   const [landedKey, setLandedKey] = useState('');
+  const [oceanMode, setOceanMode] = useState<RailStageMode>('loading');
+  const paintMode = useRef(oceanMode);
+  useLayoutEffect(() => { paintMode.current = oceanMode; }, [oceanMode]);
+  const [railOrder, setRailOrder] = useState<Branch>('thrill');
+  const [wide, setWide] = useState(() => window.matchMedia?.('(orientation: landscape)').matches ?? false);
+  const railBattle = useRef<Battle | undefined>(undefined);
+  const line = themes[theme] ? theme : 0;
+  const ocean = line === 1;
+  const oceanQuestion = ocean && phase === 'question';
+  useLayoutEffect(() => { if (!ocean) { setOceanMode('loading'); setRailOrder('thrill'); } }, [ocean]);
+  useLayoutEffect(() => {
+    const orientation = window.matchMedia?.('(orientation: landscape)');
+    if (!orientation) return;
+    const sync = () => setWide(orientation.matches);
+    if (orientation.addEventListener) {
+      orientation.addEventListener('change', sync);
+      return () => orientation.removeEventListener('change', sync);
+    }
+    orientation.addListener(sync);
+    return () => orientation.removeListener(sync);
+  }, []);
+
   const rollLock = useRef(false);
   const origin = save.sugoroku?.diceOrigin;
   const hasDice = origin !== undefined && isDiceFace(roll);
@@ -110,16 +160,22 @@ export function SugorokuBoard({ state, theme, onTheme, dispatch, arena, save, re
       return () => window.clearTimeout(id);
     }
     if (landed) {
-      const id = window.setTimeout(() => send.current({type:'step'}), hasDice ? reduced ? 185 : 340 : 0);
-      return () => window.clearTimeout(id);
+      let id = 0;
+      const advance = () => {
+        if (cueCount) sound.diceCount(cueCount);
+        else if (hasDice) sound.effect('railTick');
+        id = window.setTimeout(() => send.current({type:'step'}), hasDice ? reduced ? 185 : 340 : 0);
+      };
+      // Only the ocean WebGL path needs a presentation handshake. The SVG
+      // and all previous themes retain their immediate landing cue.
+      const stop = ocean && paintMode.current==='3d' && hasDice ? afterRailPaint(advance) : advance();
+      return () => { stop?.(); window.clearTimeout(id); };
     }
-    const id = window.setTimeout(() => {
-      setLandedKey(stepKey);
-      if (cueCount) sound.diceCount(cueCount);
-      else if (hasDice) sound.effect('railTick');
-    }, duration);
+    const id = window.setTimeout(() => setLandedKey(stepKey), duration);
     return () => window.clearTimeout(id);
-  }, [moving, scene, prelude, landed, stepKey, duration, reduced, cueCount, hasDice]);
+  // Renderer negotiation is read via paintMode; it must not restart a move
+  // or replay its sound if the context is lost during the landing hold.
+  }, [moving, scene, prelude, landed, stepKey, duration, reduced, cueCount, hasDice, ocean]);
   const meter = <div className="sg-meter">
       <span>🚉 {pos} / 18</span>
       <div className="sg-lamps" role="meter" aria-label="できた もんだい" aria-valuemin={0} aria-valuemax={10} aria-valuenow={solved}>
@@ -129,12 +185,14 @@ export function SugorokuBoard({ state, theme, onTheme, dispatch, arena, save, re
     </div>;
 
   // Stage3D owns one canvas: unmount the event View before mounting BattleMission.
-  if (phase === 'question') return <section className="sg-question" data-screen="sugoroku" data-phase={phase} data-pos={pos}>
+  if (!ocean && phase === 'question') return <section className="sg-question" data-screen="sugoroku" data-phase={phase} data-pos={pos}>
     {meter}
     {children}
   </section>;
 
-  const line = themes[theme] ? theme : 0;
+  const firstChoice = ocean && oceanMode==='3d' ? railOrder : 'thrill';
+  const choiceOrder: Branch[] = [firstChoice,firstChoice==='reward' ? 'thrill' : 'reward'];
+  const showDie = !!prelude || (moving && hasDice && arriving?.kind !== 'bonus');
   const captionText = prelude ? stage === 'rolling' ? 'ころころ…'
     : prelude.willResume ? `まず ${prelude.steps} ます！`
     : prelude.steps !== prelude.face ? `ここは ${prelude.steps} ます！` : `${prelude.face} ます！`
@@ -145,32 +203,48 @@ export function SugorokuBoard({ state, theme, onTheme, dispatch, arena, save, re
     : phase === 'express' ? `きゅうこう！ ＋${energy}` : call[phase];
   return <section className="sg-board" data-screen="sugoroku" data-theme={line}
     data-phase={phase} data-pos={pos} data-reduced={reduced || undefined}
+    data-ocean-question={oceanQuestion || undefined} data-rail-wide={wide || undefined}
     data-dice-landed={landed || undefined} data-dice-dock={pos >= 12 ? 'lower' : 'upper'}>
-    <nav className="sg-tabs" aria-label="けしき">
+    {!oceanQuestion && <nav className="sg-tabs" aria-label="けしき">
       {themes.map(([icon, name], i) => <Tap key={name} selected={i === line} label={name}
         disabled={phase !== 'idle' || !!prelude} onClick={() => { sound.effect('small'); onTheme(i); }}>
         <span aria-hidden="true">{icon}</span>{name}
       </Tap>)}
-    </nav>
-    {meter}
+    </nav>}
+    {!oceanQuestion && meter}
     <div className="sg-map">
-      <RailDiorama state={state} theme={line} color={save.robot.color} duration={duration} reduced={reduced}
-        pauseTrain={!!prelude} landed={landed} diceMarks={visibleMarks}/>
-      {(prelude || (moving && hasDice && arriving?.kind !== 'bonus')) &&
+      {ocean && oceanMode!=='fallback' && <RailStage3D state={state} robot={save.robot} stars={equippedStars(save)}
+        duration={duration} reduced={reduced} paused={!!prelude} landed={landed} marks={visibleMarks}
+        battle={railBattle} onMode={setOceanMode} onOrder={setRailOrder} rollDisplay={showDie ? prelude ? 'prelude' : 'moving' : null}/>}
+      {(!ocean || oceanMode!=='3d') && <div className="sg-diorama-fallback" data-rail-stage={ocean ? oceanMode : undefined}>
+        <RailDiorama state={state} theme={line} color={save.robot.color} duration={duration} reduced={reduced}
+          pauseTrain={!!prelude} landed={landed} diceMarks={visibleMarks} forkAxis={wide ? 'y' : 'x'}/>
+      </div>}
+      {ocean && oceanMode==='3d' && phase==='idle' && pos===0 && <div className="sg-ocean-plate">
+        <span>うみべと おおはし</span><small>みなとえき → とうだいきちえき</small>
+      </div>}
+      {showDie &&
         <SugorokuDice face={prelude?.face ?? roll as DiceFace} phase={stage}
           steps={prelude?.steps ?? legSteps}
           counted={diceDone} revealed={pips} mist={prelude?.mist ?? mist}
           reduced={reduced} willResume={prelude?.willResume ?? legSteps < total}/>}
-      {(scene || phase === 'complete') && <div className="sg-hero">
+      {!ocean && (scene || phase === 'complete') && <div className="sg-hero">
         <View><HomeRobo3D arena={arena} robot={save.robot} stars={equippedStars(save)}
           pose={reduced ? 0 : pos + 1} reduced={reduced}/></View>
       </div>}
     </div>
-    <div className="sg-controls">
+    {oceanQuestion ? <section className="sg-question sg-rail-question">
+      {meter}
+      <RailBattle.Provider value={railBattle}>{children}</RailBattle.Provider>
+    </section> : <div className="sg-controls">
       <strong role="status">{captionText}</strong>
       {phase === 'branch' ? <div className="sg-choice">
-        <Tap className="gold" label="ごほうびせん" onClick={() => { sound.effect('connect'); dispatch({type:'choose',branch:'reward'}); }}>⭐ ごほうび</Tap>
-        <Tap className="purple" label="どきどきせん" onClick={() => { sound.effect('connect'); dispatch({type:'choose',branch:'thrill'}); }}>👾 どきどき</Tap>
+        {choiceOrder.map(b => <div key={b} data-route-choice={b}>
+          <Tap className={b==='reward' ? 'gold' : 'purple'} label={b==='reward' ? 'ごほうびせん' : 'どきどきせん'}
+            onClick={() => { sound.effect('connect'); dispatch({type:'choose',branch:b}); }}>
+            <span className="sg-lane-flag" aria-hidden="true">{railFlags[b].text}</span>{railFlags[b].caption}
+          </Tap>
+        </div>)}
       </div> : phase === 'complete' ?
         <Tap className="gold sg-goal" label="ごほうびを もらう" onClick={onFinish}>🌟 ごほうび！</Tap>
         : <Tap className="gold sg-die" label="さいころを ふる" disabled={phase !== 'idle' || !!prelude}
@@ -178,6 +252,6 @@ export function SugorokuBoard({ state, theme, onTheme, dispatch, arena, save, re
           {phase === 'idle' ? <><span aria-hidden="true">🎲</span>ふる！</> :
             <>{prelude ? 'ころころ…' : <>あと {remaining} ます</>}</>}
         </Tap>}
-    </div>
+    </div>}
   </section>;
 }

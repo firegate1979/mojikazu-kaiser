@@ -1,0 +1,355 @@
+import { createContext, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
+import * as THREE from 'three';
+import { kaijuFor } from '../game/kaiju';
+import { spawn } from '../game/enemyAI';
+import type { Robot } from '../game/parts';
+import { questionCount, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
+import { combat } from './Combat';
+import type { Battle } from './Encounter';
+import { Kaiju3D } from './Kaiju3D';
+import { P, Robot3D, buildTrain, morph, animateFlames } from './Robot3D';
+import { disposeTree } from './geometry';
+import { mount, useSurface } from './Stage3D';
+import { buildRailOceanScenery } from './RailOceanScenery';
+import { buildRailOceanTrack, railPoint, railPose, railTangent } from './RailOceanTrack';
+import { oceanCamera, fitBadge, type MarkerBox, type ScreenPoint } from './RailOceanCamera';
+
+export const RailBattle = createContext<MutableRefObject<Battle | undefined> | null>(null);
+export const railFlags = {
+  reward: { text:'★', caption:'ごほうび', color:'#ffe291', dark:'#52391f' },
+  thrill: { text:'◆', caption:'どきどき', color:'#e0b0ff', dark:'#39265e' },
+} as const;
+export type RailStageMode = 'loading' | '3d' | 'fallback';
+
+type Props = {
+  state: BoardState; robot: Robot; stars: number; reduced: boolean;
+  duration: number; paused: boolean; landed: boolean; marks: readonly DiceMark[];
+  battle: MutableRefObject<Battle | undefined>; rollDisplay: 'prelude'|'moving'|null;
+  onMode: (mode: RailStageMode) => void; onOrder: (first: Branch) => void;
+};
+
+const sizeOf = (type: string, compact: boolean) => type === 'flag' ? 15 : type === 'ring' ? 13 : compact ? 9 : 12;
+const limit = (t: number) => THREE.MathUtils.clamp(t, 0, 1);
+const smooth = (t: number) => limit(t)**2 * (3 - 2*limit(t));
+const opposite = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+const stationNames: Record<number,string> = {
+  0:'🚉', 3:'⚡', 4:'🌉', 5:'⑂', 8:'👾', 9:'☁', 10:'🚉', 11:'⚡', 12:'🔒', 13:'🎁', 15:'⤒', 18:'🏁',
+};
+const notes: Record<number,string> = {
+  0:'みなとえき', 4:'しろい おおはし', 5:'ふたつの せんろ', 8:'みさきえき',
+  10:'みちの うえ', 15:'みさきの トンネル', 18:'とうだいきちえき',
+};
+
+function Badge({ n, mark, branch, current, text }: {
+  n:number; branch?:Branch; mark?:DiceMark; current?:boolean; text:string;
+}) {
+  const type = branch ? 'flag' : mark ? 'ring' : 'station';
+  const f = branch && railFlags[branch];
+  const ink = f ? f.color : mark?.reached ? '#b8ffdd' : mark?.kind === 'bonus' ? '#bceeff' : mark ? '#fff0a7' : current ? '#a6f7ff' : '#e9f6f4';
+  return <g visibility="hidden" data-rail-glyph={type} data-rail-at={n}
+    data-rail-mark={type==='station' ? n : undefined} data-rail-ring={mark ? '' : undefined}
+    data-rail-flag={branch} data-current={current || undefined}
+    data-step={mark?.count} data-step-pos={mark?.pos} data-step-kind={mark?.kind}
+    data-step-reached={mark?.reached || undefined} className={mark ? 'sg-step' : undefined}>
+    <title>{branch ? railFlags[branch].caption : notes[n] ?? `${n} ますめ`}</title>
+    <circle data-origin="" r={mark ? 7 : 3.2} fill={mark ? 'none' : ink} stroke={ink} strokeWidth={mark ? 2.4 : 1} />
+    <line data-leader="" stroke={ink} strokeWidth="1.6" strokeLinecap="round"/>
+    <g data-marker-body="">
+      {mark && <circle className="sg-step-halo" r="16" fill={ink} opacity=".30"/>}
+      <circle data-badge-dot="" r={sizeOf(type,false)} fill={f ? f.dark : mark?.reached ? '#075442' : mark ? '#142845' : '#152b44'}
+        stroke={ink} strokeWidth={current ? 2.8 : 1.7}/>
+      <text dominantBaseline="central" textAnchor="middle" y=".4" fill={mark || f ? ink : '#fff'}>{text}</text>
+    </g>
+  </g>;
+}
+
+export function RailStage3D({ robot, stars, reduced, ...props }: Props) {
+  const { host, canvas, id, recovery } = useSurface('sg-rail-canvas', robot, stars);
+  const hud = useRef<SVGSVGElement>(null);
+  const live = useRef(props);
+  const syncHud = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    live.current = props;
+    // Paint newly revealed dice pips immediately against the last presented
+    // camera. Even a slow GPU must not drop a DOM number between two RAFs.
+    syncHud.current?.();
+  });
+  const [mode, setMode] = useState<RailStageMode>('loading');
+  const { pos, phase, branch } = props.state;
+  const fork = phase === 'branch';
+  const showStops = phase==='question' || phase==='complete' ? [pos]
+    : [...new Set([Math.max(0,pos-1),pos, ...Array.from({length:3},(_,i)=>Math.min(18,pos+i+1))])];
+
+  useLayoutEffect(() => {
+    const element = canvas.current!;
+    element.setAttribute('aria-label','うみべと おおはしの ミニチュアてつどう');
+    const framing = oceanCamera();
+    const { camera } = framing;
+    function publish(mode: RailStageMode) {
+      setMode(mode);
+      live.current.onMode(mode);
+    }
+    return mount(element, recovery, ({ scene, cleanup }) => {
+      scene.background = new THREE.Color('#86c4da');
+      const world = new THREE.Group();
+      scene.add(world);
+      const tickScenery = buildRailOceanScenery(world);
+      buildRailOceanTrack(world);
+
+      const actor = new THREE.Group();
+      scene.add(actor);
+      const rig = Robot3D(robot, stars);
+      const train = buildTrain(rig.loadout);
+      rig.M.gold.metalness = .27;
+      rig.M.steel.metalness = .32;
+      const trainScale = .54;
+      const carrier = new THREE.Group();
+      const bot = new THREE.Group();
+      carrier.quaternion.copy(opposite);
+      carrier.scale.set(.94, .58, trainScale);
+      train.group.position.z = -1.2; // midpoint between its actual two bogies
+      train.group.position.y = -.025;
+      carrier.add(train.group);
+      bot.quaternion.copy(opposite);
+      bot.scale.setScalar(.83);
+      bot.add(rig.root);
+      actor.add(carrier, bot);
+
+      const contact = new THREE.Group();
+      const ring = new THREE.CircleGeometry(1,24);
+      for (let i = 0; i < 3; i++) {
+        const pad = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({
+          color:'#193040', transparent:true, opacity:.075 + .027*i, depthWrite:false,
+          polygonOffset:true, polygonOffsetFactor:-1, toneMapped:false,
+        }));
+        pad.rotation.x = -Math.PI/2;
+        pad.scale.set(1.09 - .16*i, 2.4 - .39*i, 1);
+        pad.position.y = -.028 + .002*i;
+        contact.add(pad);
+      }
+      scene.add(contact);
+      const hazard = new THREE.Group();
+      const rock = new THREE.DodecahedronGeometry(.82,0);
+      const stone = new THREE.MeshStandardMaterial({color:'#8b7570',roughness:.96,flatShading:true});
+      for (let i=0;i<4;i++) {
+        const boulder = new THREE.Mesh(rock,stone);
+        boulder.position.set(.47*(i%2-.56),.33, .62*(Math.floor(i/2)-.5));
+        boulder.rotation.set(i, i*1.59, -i*.4);
+        boulder.scale.set(i===0 ? 1.23 : .65, i===0 ? 1.12 : .55, .86);
+        hazard.add(boulder);
+      }
+      hazard.position.copy(railPoint(7,'thrill'));
+      hazard.visible = false;
+      scene.add(hazard);
+
+      let enemy: ReturnType<typeof Kaiju3D> | undefined;
+      let enemyAI: ReturnType<typeof spawn> | undefined;
+      let enemyVariant = -1, lastBattlePhase = '', previousMiss = 0, previousBarrier = 0, attackAt = -10;
+      let lastStep = '', since = 0, transform = 1, firstFrame = true, lastOrder: Branch | undefined;
+      let lastW = 0, lastH = 0;
+      const spot = new THREE.Vector3(), screen = new THREE.Vector3();
+      const bodyForward = new THREE.Vector3();
+      const write = (el:Element|undefined|null,n:string,v:string) => {
+        if (el && el.getAttribute(n)!==v) el.setAttribute(n,v);
+      };
+      const media = window.matchMedia?.('(orientation: landscape)');
+      cleanup(() => {
+        // The shared Stage3D owns attached scene objects and GPU disposal.
+        syncHud.current = undefined;
+        if (hud.current) hud.current.removeAttribute('viewBox');
+      });
+
+      function project(point: THREE.Vector3, w:number, h:number): ScreenPoint {
+        screen.copy(point).project(camera);
+        return [(screen.x*.5+.5)*w, (.5-screen.y*.5)*h];
+      }
+
+      return (time, dt) => {
+        const { state, paused, landed, duration, battle } = live.current;
+        const { pos, phase, branch } = state;
+        const w = element.clientWidth, h = element.clientHeight, wide = media?.matches ?? w > h;
+        const key = `${pos}|${phase}|${branch}|${paused}`;
+        if (lastStep !== key) { lastStep = key; since = time; }
+        const age = Math.max(0, time-since);
+        const ageFrac = limit(age * 1000 / duration);
+        const travel = !paused && phase==='moving' ? (landed ? 1 : reduced ? 0 : smooth(ageFrac))
+          : phase==='rock' ? reduced ? -1 : -smooth((ageFrac-.26)/.56)
+          : phase==='repair' ? reduced ? (ageFrac>.63 ? 1 : 0) : smooth((ageFrac-.66)/.34) : 0;
+        const along = Math.min(18, Math.max(0,pos+travel));
+        const at = railPose(along,branch,4.2*trainScale);
+        const wantsRobot = phase==='question' || phase==='complete' || (phase==='repair' && ageFrac<.63)
+          || (phase==='rock' && (reduced || ageFrac<.28));
+        const target = wantsRobot ? 0 : 1;
+        transform = reduced || firstFrame ? target : transform + Math.sign(target-transform)*Math.min(Math.abs(target-transform),dt/0.44);
+        morph(rig,train,smooth(transform));
+        // The rail's surface equals the rail head. Follow both bogies on slope/cant;
+        // only the vehicle tilts: a robot standing in the same spot remains upright.
+        actor.position.copy(at.position);
+        // A rigid body rides the bogie chord; at the stop the robot stands on
+        // the very same track reference, not in a second, floating scene.
+        carrier.position.copy(at.front).add(at.back).multiplyScalar(.5).sub(at.position).multiplyScalar(smooth(transform));
+        carrier.quaternion.copy(at.quaternion).multiply(opposite);
+        bodyForward.copy(at.forward).setY(0).normalize();
+        bot.rotation.set(0,Math.atan2(-bodyForward.x,-bodyForward.z),0);
+        bot.position.y = -.04;
+        contact.position.copy(at.position);
+        contact.quaternion.copy(at.quaternion);
+        contact.scale.z = transform < .5 ? .61 : 1;
+        animateFlames(train.fx.flames,reduced ? 0 : time, phase==='moving' && !paused ? .26 : .06);
+
+        const encounter = phase === 'question' ? battle.current : undefined;
+        if (encounter && encounter.variant !== enemyVariant) {
+          if (enemy) disposeTree(enemy.g);
+          enemy = Kaiju3D(kaijuFor(encounter.variant));
+          enemyAI = spawn(encounter.variant,time);
+          enemyVariant = encounter.variant;
+          scene.add(enemy.g);
+        }
+        let enemySpot: THREE.Vector3 | undefined;
+        let strike: ReturnType<typeof combat> | undefined;
+        if (enemy && enemyAI && encounter) {
+          enemy.g.visible = true;
+          const heading = railTangent(pos,branch).setY(0).normalize();
+          enemySpot = railPoint(pos,branch).addScaledVector(heading,pos===14 ? -3.65 : pos===4 ? -2.65 : 3.65);
+          enemySpot.y = at.position.y;
+          enemy.g.position.copy(enemySpot);
+          bot.rotation.y = Math.atan2(actor.position.x-enemySpot.x, actor.position.z-enemySpot.z);
+          if (encounter.phase === 'attack' && lastBattlePhase !== 'attack') attackAt = time;
+          if (encounter.phase === 'attack') strike = combat(encounter.move,rig.kind,limit((time-attackAt)/.78),reduced);
+          if (encounter.miss > previousMiss) enemyAI.start = time;
+          if (encounter.barriers < previousBarrier) enemyAI.hitAt = time;
+          enemyAI.hp = encounter.barriers; enemyAI.max = encounter.total;
+          enemyAI.act = encounter.miss > previousMiss || time-enemyAI.start < .7 ? 'roar' : 'idle';
+          enemyAI.now = time;
+          enemy.update(reduced ? 0 : time, dt, enemyAI, actor.position, reduced);
+          enemy.g.scale.multiplyScalar((pos===18 ? .72 : .57)/enemy.base);
+          lastBattlePhase = encounter.phase; previousMiss = encounter.miss; previousBarrier = encounter.barriers;
+        } else {
+          if (enemy) enemy.g.visible = false;
+          lastBattlePhase = ''; previousMiss = 0; previousBarrier = 0;
+        }
+        const working = phase==='repair' || phase==='rock' && ageFrac<.28;
+        rig.update(reduced ? 0 : time,dt,strike?.pose ?? (working ? P.guard : phase==='complete' ? P.land : P.idle),
+          wantsRobot ? .14 : .02,18);
+        rig.hover.rotation.set(strike?.pitch ?? 0,strike?.yaw ?? 0,strike?.roll ?? 0);
+        bot.position.x=0; bot.position.z=0;
+        if (strike) bot.position.addScaledVector(bodyForward,.30*strike.advance);
+        hazard.visible = (phase==='rock' || (phase==='repair' && ageFrac<.63) && ageFrac<.64);
+        hazard.scale.setScalar(phase==='repair' && !reduced ? Math.max(.03,1-smooth((ageFrac-.39)/.25)) : 1);
+        tickScenery(reduced ? 0 : time);
+
+        const points = [at.position.clone(), at.position.clone().add(new THREE.Vector3(0,wantsRobot ? 3.0 : 1.4,0))];
+        if (phase === 'branch') {
+          for (const lane of ['reward','thrill'] as const) {
+            for (let i=5;i<=8;i+=.5) points.push(railPoint(i,lane));
+          }
+        } else {
+          points.push(railPoint(Math.max(0,pos-(phase==='question' ? .6 : .85)),branch));
+          const end = Math.min(18,pos+(phase==='question' || phase==='complete' ? .75 : 3));
+          for (let i=pos; i<=end; i+=.5) points.push(railPoint(i,branch));
+          if (pos===0 && phase==='idle') points.push(railPoint(3.5,branch));
+        for (const mark of live.current.marks) points.push(railPoint(mark.pos,branch));
+        if (pos>=2 && pos<=4 && phase!=='question') {
+          points.push(new THREE.Vector3(1,5.85,14),new THREE.Vector3(8,5.85,14));
+        }
+        if (pos>=14 && pos<=16 && phase!=='question') points.push(new THREE.Vector3(-11,6.1,-13.7));
+          if (pos>=16) points.push(new THREE.Vector3(7.5,6.7,-16.2));
+        }
+        if (enemySpot) points.push(enemySpot,enemySpot.clone().add(new THREE.Vector3(0,2.55,0)));
+        framing.frame(points,w,h,wide && (phase!=='question' || w>=h*1.32),firstFrame || reduced || w !== lastW || h !== lastH,dt);
+        firstFrame = false;
+        lastW = w; lastH = h;
+        syncHud.current = () => {
+          const overlay = hud.current;
+          if (!overlay || w<=0 || h<=0) return;
+          const { state:{pos,phase,branch}, rollDisplay } = live.current;
+          const view = `0 0 ${w} ${h}`;
+          if (overlay.getAttribute('viewBox') !== view) overlay.setAttribute('viewBox',view);
+          const [cx,cy] = project(at.position,w,h);
+          const [tx,ty] = project(spot.copy(at.position).add(new THREE.Vector3(0,wantsRobot ? 2.9 : 1.3,0)),w,h);
+          const blocks: MarkerBox[] = [[Math.min(cx,tx)-13,Math.min(cy,ty)-8,Math.max(cx,tx)+13,Math.max(cy,ty)+9]];
+          if (rollDisplay === 'moving') blocks.push(!wide && pos>=12 ? [0,h-44,228,h] : [0,0,228,44]);
+          if (rollDisplay === 'prelude') {
+            const edge = Math.max(38,Math.min(w*.20,h*.22,108));
+            const readout = Math.min(245,w-8);
+            blocks.push([w-10-edge*1.5,0,w,12+edge*1.52]);
+            blocks.push([w-readout-4,edge*1.48,w,edge*1.48+46]);
+          } else if (phase === 'idle' && pos===0) {
+            blocks.push([0,0,174,51]);
+          }
+          let flagOrder: Branch | undefined;
+          let flagMid = 0;
+          if (phase==='branch') {
+            const a = project(railPoint(6.65,'reward'),w,h), b = project(railPoint(6.65,'thrill'),w,h);
+            const i = wide ? 1 : 0;
+            const first = a[i] <= b[i] ? 'reward' : 'thrill';
+            flagOrder = first;
+            flagMid = (a[i]+b[i])/2;
+            if (first !== lastOrder) { lastOrder = first; live.current.onOrder(first); }
+          }
+          const elements = [...overlay.querySelectorAll<SVGGElement>('[data-rail-glyph]')];
+          // Flags and dice numbers have priority over decorative stop badges.
+          elements.sort((a,b) => priority(a) - priority(b));
+          function priority(g: SVGGElement) { return g.dataset.railFlag ? 0 : g.hasAttribute('data-rail-ring') ? 1 : g.dataset.current ? 2 : 3; }
+          const anchors = elements.map(g => {
+            const flag = g.dataset.railFlag as Branch | undefined;
+            const n = Number(g.dataset.railAt);
+            const point = railPoint(n,flag ?? branch);
+            const xy = project(point,w,h);
+            const inside = xy[0]>=9 && xy[0]<=w-9 && xy[1]>=9 && xy[1]<=h-9;
+            if (inside) {
+              const [x,y] = xy, r = g.hasAttribute('data-rail-ring') ? 8 : 4;
+              blocks.push([x-r,y-r,x+r,y+r]);
+            }
+            return {g,n,flag,point,xy,inside};
+          });
+          for (const { g,n,flag,point,xy,inside } of anchors) {
+            if (!inside) { write(g,'visibility','hidden'); continue; }
+            const type = g.dataset.railGlyph!;
+            spot.copy(point).addScaledVector(railTangent(n,flag ?? branch),1);
+            const [sx,sy] = project(spot,w,h);
+            const len = Math.hypot(sx-xy[0],sy-xy[1]) || 1;
+            const side = Math.floor(n)%2 ? 1 : -1;
+            const normal: ScreenPoint = [-(sy-xy[1])*side/len,(sx-xy[0])*side/len];
+            const radius = sizeOf(type,h<170);
+            const safeMid = Math.max(40, Math.min((wide ? h : w)-40,flagMid));
+            const flagAxis = flag && (flag===flagOrder ? Math.min(xy[wide ? 1 : 0],safeMid-19)
+              : Math.max(xy[wide ? 1 : 0],safeMid+19));
+            const seed: ScreenPoint = typeof flagAxis !== 'number' ? xy : wide ? [xy[0],flagAxis] : [flagAxis,xy[1]];
+            const badge = fitBadge(seed,flag ? wide ? [1,0] : [0,-1] : normal,
+              type==='ring' ? 16 : radius,w,h,blocks,flag ? wide ? 'y' : 'x' : undefined);
+            const nextVisibility = inside && badge ? 'visible' : 'hidden';
+            if (g.getAttribute('visibility') !== nextVisibility) g.setAttribute('visibility',nextVisibility);
+            if (!badge || !inside) continue;
+            const [x,y] = xy, [mx,my] = badge;
+            // Exact projected rail position remains the origin; only its badge moves.
+            write(g,'transform',`translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+            const dx = (mx-x).toFixed(2), dy = (my-y).toFixed(2);
+            write(g.querySelector('[data-leader]'),'x2',dx);
+            write(g.querySelector('[data-leader]'),'y2',dy);
+            write(g.querySelector('[data-marker-body]'),'transform',`translate(${dx} ${dy})`);
+            write(g.querySelector('[data-badge-dot]'),'r',String(radius));
+          }
+        };
+        syncHud.current();
+        const vehicle = transform < .03 ? 'robot' : transform > .97 ? 'train' : 'transform';
+        if (element.dataset.railVehicle !== vehicle) element.dataset.railVehicle = vehicle;
+        write(element,'data-rail-at',along.toFixed(3));
+      };
+    }, 'rail', reduced, undefined, {
+      camera, onFallback: () => publish('fallback'), onReady: () => publish('3d'),
+    });
+  }, [id, reduced, recovery, stars]);
+
+  return <div className="sg-rail-stage" data-rail-stage={mode} aria-hidden={mode!=='3d' || undefined}>
+    <div ref={host} className="sg-rail-surface"/>
+    <svg ref={hud} className="sg-rail-hud" aria-hidden="true">
+      {showStops.filter(n=>!props.marks.some(m=>m.pos===n)).map(n => <Badge key={n} n={n} current={n===pos}
+        text={n===7 ? branch==='thrill' ? props.state.rockCleared ? '🔧' : '🪨' : '⚡' :
+          stationNames[n] ?? (questionCount(n,branch) > 0 ? '◇' : String(n))}/>)}
+      {props.marks.map(m => <Badge key={'r'+m.pos} n={m.pos} mark={m}
+        text={(m.kind==='bonus' ? '+' : '') + m.count}/>)}
+      {fork && (['reward','thrill'] as const).map(b=><Badge key={b} n={6.65} branch={b} text={railFlags[b].text}/>)}
+    </svg>
+  </div>;
+}

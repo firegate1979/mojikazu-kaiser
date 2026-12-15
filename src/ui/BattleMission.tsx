@@ -1,12 +1,13 @@
 import { kaijuFor } from '../game/kaiju';
 import { places, type Arena } from '../game/stages';
 import { awakenedName, awakenedSet } from '../game/sets';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
 import { lines } from '../audio/lines';
 import { attackDuration, missionMoves, attackFor, isCannon, autoFireDelay, beamDuration, chargeDuration,
   specialName } from '../anim/moves';
 import { View, HomeRobo3D } from '../three/View';
+import { RailBattle } from '../three/RailStage3D';
 import { FxCanvas, type Effect } from '../fx/FxCanvas';
 import type { Robot } from '../game/parts';
 import { isBrain, type Question } from '../learning/curriculum';
@@ -39,6 +40,12 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
   const phaseRef = useRef<Phase>('question');
   const powerRef = useRef(0);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const rail = useContext(RailBattle);
+  useLayoutEffect(() => {
+    if (!rail) return;
+    rail.current = {phase, move, variant, miss, barriers, total, power, awakenedBoss};
+    return () => { rail.current = undefined; };
+  }, [rail, phase, move, variant, miss, barriers, total, power, awakenedBoss]);
 
   useEffect(() => {
     const pending = timers.current;
@@ -139,11 +146,11 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
   const special = phase === 'ready' || phase === 'charge' || phase === 'beam';
   return <div className="battle-mission">
     <div className="battle-hud" data-boss={total === 5 || undefined} data-phase={phase} data-weapon={robot.weapon}>
-      <div className="battle-robot" data-move={move}>
+      {!rail && <div className="battle-robot" data-move={move}>
         <View>
           <HomeRobo3D arena={arena} robot={robot} stars={stars} pose={0} reduced={reduced} battle={{phase, move, variant, miss, barriers, total, power, awakenedBoss}}/>
         </View>
-      </div>
+      </div>}
       <div className="battle-center">
         <div className="battle-barriers" role="img" aria-label={`バリア のこり ${barriers}まい`}>
           {Array.from({ length: total }, (_, i) => <i key={i} data-broken={i >= barriers || undefined}/>)}

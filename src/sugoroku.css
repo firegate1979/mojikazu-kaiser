@@ -83,3 +83,81 @@
   }
 }
 @keyframes sg-step-spark { from { opacity:.8 } to { opacity:.27 } }
+
+/* A persistent ocean viewport, painted by the application's shared WebGL canvas. */
+.sg-diorama-fallback,.sg-rail-stage,.sg-rail-surface,.sg-rail-hud {
+  position:absolute; inset:0; width:100%; height:100%;
+}
+.sg-diorama-fallback > svg,.sg-rail-canvas { display:block; width:100%; height:100% }
+.sg-rail-stage:not([data-rail-stage="3d"]) { visibility:hidden }
+.sg-rail-hud { pointer-events:none; overflow:hidden }
+.sg-rail-hud text { font-size:13px; font-variant-numeric:tabular-nums; paint-order:stroke; stroke:#112638; stroke-width:.65px }
+.sg-rail-hud [data-rail-flag] text { font-size:18px }
+.sg-rail-hud [data-rail-ring] text { font-size:15px }
+.sg-choice [data-route-choice] { min-width:0 }
+.sg-choice [data-route-choice] .tap { max-width:none }
+.sg-lane-flag { flex:none; color:#fff0b9; background:#52391f; border:2px solid currentColor; border-radius:50%; width:1.5em; height:1.5em; display:inline-grid; place-items:center }
+.sg-choice [data-route-choice=thrill] .sg-lane-flag { color:#e0b0ff; background:#39265e }
+.sg-board[data-ocean-question] { --rail-question-height:clamp(90px,24dvh,180px); display:grid; grid-template: minmax(0,1fr) / minmax(0,1fr) }
+.sg-board[data-ocean-question] > .sg-map,.sg-board[data-ocean-question] > .sg-rail-question { grid-area:1 / 1 }
+.sg-board[data-ocean-question] > .sg-map { height:var(--rail-question-height); align-self:start; pointer-events:none }
+.sg-rail-question { position:relative; min-width:0; min-height:0 }
+.sg-rail-question .battle-mission { --battle-height:var(--rail-question-height); align-content:start }
+.sg-rail-question .battle-mission > .battle-hud,.sg-rail-question .battle-mission:has(.mission-trace) > .battle-hud {
+  background:transparent; border-color:transparent; pointer-events:none;
+  align-items:start; padding-top:4px;
+}
+.sg-rail-question .battle-mission:has(.scan-mission) > .battle-hud { position:relative; width:100%; }
+.sg-ocean-plate { position:absolute; top:7px; left:8px; z-index:1; pointer-events:none; display:grid;
+  justify-items:start; gap:3px; max-width:170px; padding:5px 9px; border:1px solid #d2faffd1;
+  border-radius:5px 13px 5px 5px; box-shadow:0 1px 4px #122d426b;
+  background:#112b45ee; color:#f2fcff; font-size:clamp(13px,3.5vmin,18px); }
+.sg-ocean-plate small { font-size:clamp(8px,2.35vmin,11px); color:#f9e5a3; font-weight:900 }
+.sg-board[data-theme="1"] .sg-dice:not([data-dice-phase=moving]) {
+  --edge:clamp(38px,min(20cqw,22cqh),108px);
+  background:linear-gradient(225deg,#081b354c 0%,transparent 39%);
+}
+.sg-board[data-theme="1"] .sg-dice:not([data-dice-phase=moving]) .sg-dice-floor {
+  left:auto; right:11px; top:9px; transform:none;
+}
+.sg-board[data-theme="1"] .sg-dice:not([data-dice-phase=moving]) .sg-dice-result {
+  left:auto; right:5px; top:calc(var(--edge)*1.48); transform:none;
+}
+/* Questions keep enough room for the original puzzle on short phones. The
+   miniature never takes a whole extra landscape row above the answer buttons. */
+.content:has(> .sg-board[data-ocean-question]) {
+  overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain;
+}
+@media (max-height:620px) and (orientation:portrait) {
+  .sg-board[data-ocean-question] { --rail-question-height:clamp(84px,19dvh,110px) }
+}
+@media (orientation:landscape) {
+  .content > .sg-board[data-ocean-question] {
+    --sg-rail-side:clamp(164px,31%,340px);
+    --sg-rail-gap:clamp(6px,1.3vw,14px);
+    grid-template:minmax(0,1fr) / var(--sg-rail-side) minmax(0,1fr);
+    gap:var(--sg-rail-gap);
+  }
+  .sg-board[data-ocean-question] > .sg-map {
+    grid-area:1 / 1; align-self:stretch; height:100%; min-height:0;
+  }
+  .sg-board[data-ocean-question] > .sg-rail-question { grid-area:1 / 2 }
+  .sg-board[data-ocean-question] .sg-rail-question .battle-mission {
+    --battle-height:0px;
+    position:static;
+    grid-template-rows:minmax(0,1fr);
+  }
+  .sg-board[data-ocean-question] .sg-rail-question .battle-mission > .battle-hud {
+    position:absolute; top:0; left:auto; right:calc(100% + var(--sg-rail-gap));
+    width:var(--sg-rail-side); height:100%; border:0; padding-top:7px;
+  }
+  .sg-board[data-ocean-question] .sg-rail-question .scan-mission .mission-body::before,
+  .sg-board[data-ocean-question] .sg-rail-question .mission-trace::before { display:none }
+  .sg-board[data-ocean-question] .sg-rail-question .scan-mission .mission-body {
+    grid-template-areas:"visual controls" "tools controls";
+    grid-template-rows:minmax(30px,1fr) auto;
+  }
+  .sg-board[data-ocean-question] .sg-rail-question .scan-mission:not(.mission-maze) .mission-feedback {
+    position:static; width:auto;
+  }
+}

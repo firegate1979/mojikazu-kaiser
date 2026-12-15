@@ -91,3 +91,12 @@ describe('Phase 7 saved board', () => {
     expect(completeSugoroku(limited)).toBe(limited);
   });
 });
+
+it('初出動は海。既存の出動テーマは上書きしない', () => {
+  for (const distance of [0, 2, 9, 20]) {
+    const save = { ...newSave(), distance };
+    const run = makeSugorokuRun(save, () => .4);
+    expect(run.theme).toBe(1);
+    expect(readSave({ getItem:() => JSON.stringify({ ...save, sugoroku:{ ...run, theme:3 } }) }).sugoroku?.theme).toBe(3);
+  }
+});

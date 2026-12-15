@@ -18,8 +18,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 // The prototype's five curves, adapted to the measured map (not the window).
 // All scenery, alternate rails, bridge spans, portals and rolling stock share them.
-function layout(theme: number, aspect: number, branch: Branch | null) {
-  const wide = aspect >= 1.34;
+function layout(theme: number, aspect: number, branch: Branch | null, forkAxis?: 'x'|'y') {
+  const wide = forkAxis ? forkAxis==='y' : aspect >= 1.34;
   const H = wide ? clamp(620 / aspect, 212, 374) : clamp(355 / aspect, 368, 550);
   const W = H * aspect;
   const route = branch === 'thrill' ? -1 : 1;
@@ -308,8 +308,8 @@ function DiceSteps({m, marks}: {m:Layout; marks:readonly DiceMark[]}) {
 }
 
 type Props = { state: BoardState; theme: number; color: number; duration: number; reduced: boolean;
-  pauseTrain?:boolean; landed?:boolean; diceMarks?:readonly DiceMark[] };
-export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,landed,diceMarks}: Props) {
+  pauseTrain?:boolean; landed?:boolean; diceMarks?:readonly DiceMark[]; forkAxis?:'x'|'y' };
+export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis}: Props) {
   const svg = useRef<SVGSVGElement>(null), train = useRef<SVGGElement>(null), shadow = useRef<SVGEllipseElement>(null);
   const [aspect,setAspect] = useState(1);
   useLayoutEffect(() => {
@@ -327,9 +327,10 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
     return () => ro.disconnect();
   }, []);
   const { branch,pos,phase } = state;
-  const m = useMemo(() => layout(theme,aspect,branch), [theme,aspect,branch]);
+  const m = useMemo(() => layout(theme,aspect,branch,forkAxis), [theme,aspect,branch,forkAxis]);
   const [body,shell,trim] = paint[color] ?? paint[0];
   const reducedLanding = reduced && !!landed;
+  const seaRobot = theme===1 && (phase==='repair' || phase==='question' || phase==='complete');
   useLayoutEffect(() => {
     const delta = pauseTrain ? 0 : phase === 'moving' || phase === 'repair' ? 1 : phase === 'rock' ? -1 : 0;
     const car = train.current!, shade = shadow.current!, start = performance.now();
@@ -358,15 +359,27 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
       <Stops m={m} state={state}/>
       <ellipse ref={shadow} rx="23" ry="6" fill="#0e2037"/>
       <g ref={train} data-train="" stroke="#152441" strokeWidth="1.5">
+        {seaRobot ? <g transform="translate(0 -4)">
+          <path d="M-5 0 -10 13H-2L0 8 2 13H10L5 0M-12 -8l-3 9 4 2 3-8M12 -8l3 9-4 2-3-8" fill={body}/>
+          <path d="M-10 -9 -6 -12H6l4 3-3 10H-7Z" fill={shell}/>
+          <path d="M-8 -18 -12 -24 -5 -21H5l7-3-4 6v7H-8Z" fill={body}/>
+          <path d="M-6 -16H6M-5 -5H5" stroke={trim} strokeWidth="2.7"/>
+        </g> : <>
         <path d="M-24 5Q-24 -11 -14 -11H7Q18 -11 24 0L30 6Q26 9 17 9H-23Z" fill={shell}/>
         <path d="M-23 1H23L29 6H-23Z" fill={body}/>
         <path d="M-15 -7h9v5h-9zm12 0h9v5h-9zm13 0h7l4 5H10z" fill="#274878"/>
         <path d="M-21 0H20" stroke={trim} strokeWidth="1.7"/>
         <circle cx="-15" cy="8" r="3" fill="#68758e"/><circle cx="14" cy="8" r="3" fill="#68758e"/>
         <path d="M22 2h3" stroke="#ffe66f" strokeWidth="2.6"/>
+        </>}
       </g>
     </g>
     <Front m={m}/>
+    {phase==='branch' && ([['reward',1,'★','#ffe291'],['thrill',-1,'◆','#e0b0ff']] as const).map(([lane,d,flag,ink]) =>
+      <g key={lane} data-rail-flag={lane} transform={at(m.xy(6.65,d))}>
+        <circle r="11" fill="#182f48" stroke={ink} strokeWidth="2"/>
+        <text fontSize="12" y=".5" dominantBaseline="central" fill={ink}>{flag}</text>
+      </g>)}
     {diceMarks?.length ? <DiceSteps m={m} marks={diceMarks}/> : null}
     {pos === 15 && phase === 'idle' && <g transform={at(m.xy(15))}>
       <circle r="13" fill="#ffdc4d" opacity=".48"/><circle r="7" fill="#fff5b8"/>
