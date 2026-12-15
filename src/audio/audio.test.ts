@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Sound } from './sound';
-import { NeuralVoice } from './voice';
+import { NeuralVoice, voiceIds } from './voice';
 import { songs } from './engine';
 import { parseScore, songPos, scheduleStep } from './score';
 import { scheduleGattai } from './scores/gattai';
@@ -323,4 +323,42 @@ it('adds each capsule layer without changing the tempo', () => {
   expect(bar(2).roll).toBe(18);
   expect(bar(3).bells).toBeGreaterThan(16);
   expect(bar(3).pads).toBe(2);
+});
+
+it('独立ミュートを守り、出目を先に、各マスを実際に進んだ順で再生する', () => {
+  const { sound, contexts, voice } = fixture();
+  const quiet = { ...settings, bgmOn: false };
+  sound.configure(quiet);
+  sound.diceLanding(3, 2, true);
+  expect(voice.play).not.toHaveBeenCalled();
+  sound.unlock();
+  const c = contexts[0];
+  sound.diceLanding(3, 2, true);
+  expect(c.sources.length).toBeGreaterThan(0);
+  const n = c.sources.length;
+  sound.diceCount(1);
+  sound.diceCount(2);
+  sound.diceCount(0);
+  sound.diceCount(6);
+  expect(c.sources.length).toBe(n);
+  expect(vi.mocked(voice.play).mock.calls[0][1]).toEqual(voiceIds('さん！ まず に ます すすむよ！'));
+  expect(vi.mocked(voice.play).mock.calls.map(([, ids, enqueue]) => [ids[0], enqueue])).toEqual([
+    [voiceIds('さん！')![0], false], [voiceIds('いち！')![0], true], [voiceIds('に！')![0], true],
+  ]);
+
+  sound.configure({ ...quiet, seOn: false });
+  sound.diceLanding(1, 1);
+  expect(c.sources.length).toBe(n);
+  expect(voice.play).toHaveBeenCalledTimes(4);
+  sound.configure({ ...quiet, voice: false });
+  sound.diceLanding(2, 1);
+  sound.diceCount(1);
+  expect(c.sources.length).toBeGreaterThan(n);
+  expect(voice.play).toHaveBeenCalledTimes(4);
+  sound.configure({ ...quiet, sound: false });
+  const muted = c.sources.length;
+  sound.diceLanding(3, 3);
+  sound.diceCount(2);
+  expect(c.sources.length).toBe(muted);
+  expect(voice.play).toHaveBeenCalledTimes(4);
 });

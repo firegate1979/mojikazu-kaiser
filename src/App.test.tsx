@@ -12,6 +12,7 @@ import { Parent } from './ui/Parent';
 vi.mock('./audio/sound', () => ({ sound: {
   listen: vi.fn(), layer: vi.fn(), prefetch: vi.fn(), configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(),
   stopLaser: vi.fn(), music: vi.fn(), effect: vi.fn(), chargePower: vi.fn(),
+  diceLanding: vi.fn(), diceCount: vi.fn(),
 } }));
 vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ onSolve, next, finish, index, segmentLength }: {
   onSolve: (first: boolean, energy: 2) => void; next: () => void; finish: () => void; index: number; segmentLength?: number;
@@ -356,7 +357,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v7.0');
+    expect(container.textContent).toContain('3D v7.1');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -461,7 +462,7 @@ describe('てつどう すごろく', () => {
     startApp();
     click('しゅつどう');
     expect(container.querySelector('[data-screen="sugoroku"]')).toBeTruthy();
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 220; i++) {
       const state = readSave().sugoroku?.board;
       if (!state || state.phase === 'complete') break;
       if (state.phase === 'idle') click('さいころを ふる');

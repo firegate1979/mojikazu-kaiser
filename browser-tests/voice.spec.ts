@@ -88,8 +88,8 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     await click('.patrol');
     await expect(q('.sg-board')).toBeVisible();
     const { voiceIds } = await import('../src/audio/voice');
-    const { sugorokuLines } = await import('../src/audio/lines');
-    for (const line of Object.values(sugorokuLines)) {
+    const { diceTexts, sugorokuLines } = await import('../src/audio/lines');
+    for (const line of [...Object.values(sugorokuLines), ...diceTexts]) {
       const ids = voiceIds(line);
       expect(ids).toBeDefined();
       for (const id of ids!) {
@@ -102,7 +102,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     return;
   }
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v7.0');
+  await expect(q('.version')).toHaveText('3D v7.1');
   await click('.patrol');
   await expect(q('.sg-board')).toBeVisible();
   await hear('すごろく: 鉄道パトロール');

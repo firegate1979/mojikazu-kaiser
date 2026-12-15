@@ -9,7 +9,7 @@ import { drawCapsule, type CapsuleDrop, type PartStars, type SetPity } from './g
 import { categories, partCatalog, partKey, type Category, type Robot } from './parts';
 import { awakenedSet, recommendedSet, sets, type Series } from './sets';
 export { parts, type Category, type Robot } from './parts';
-import { boardReducer, newBoard, readBoard, type BoardState } from './sugoroku';
+import { boardReducer, diceOrigin, newBoard, readBoard, type BoardState } from './sugoroku';
 
 export type Save = Profile & {
   sugoroku?: SugorokuRun;
@@ -35,6 +35,7 @@ type BoardAnswer = { index: number; first: boolean; charge: 1 | 2 | 4; slips?: n
 export type SugorokuRun = {
   v: 1; theme: number; seed: number; atDistance: number; atPlay: number;
   profile: DeckProfile; board: BoardState; earned: number; pending?: BoardAnswer;
+  diceOrigin?: number; // optional presentation only; never changes rewards, movement or questions
 };
 type BoardRewardResult = { fullMovie: boolean; drops: CapsuleDrop[]; ownedBefore: string[]; card: string | null };
 export type SugorokuReward = BoardRewardResult & {
@@ -245,8 +246,10 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
   const a = s.pending;
   const pending = board.phase === 'question' && a && a.index === board.solved && typeof a.first === 'boolean' &&
     (a.charge === 1 || a.charge === 2 || a.charge === 4) ? { index: a.index, first: a.first, charge: a.charge, slips: nonnegativeInt(a.slips) } : undefined;
+  const origin = diceOrigin(s.diceOrigin, board);
   return { v:1, theme:boardTheme(s.theme), seed:s.seed, atDistance:nonnegativeInt(s.atDistance),
-    atPlay:nonnegativeInt(s.atPlay), profile:boardProfile(s.profile), board, earned:Math.min(40, nonnegativeInt(s.earned)), pending };
+    atPlay:nonnegativeInt(s.atPlay), profile:boardProfile(s.profile), board, earned:Math.min(40, nonnegativeInt(s.earned)), pending,
+    ...(origin === undefined ? {} : { diceOrigin:origin }) };
 }
 function readSugorokuReward(value: unknown): SugorokuReward | undefined {
   if (!value || typeof value !== 'object') return;
@@ -303,7 +306,8 @@ export function commitSugorokuAnswer(save: Save): Save {
       next = { ...next, quick:{ ...next.quick, [key]:{ seen:q.seen+1, fast:q.fast+Number(a.charge===4) } } };
     }
   }
-  return { ...next, sugoroku:{ ...run, board, earned:Math.min(40,run.earned+a.charge), pending:undefined } };
+  return { ...next, sugoroku:{ ...run, board, earned:Math.min(40,run.earned+a.charge), pending:undefined,
+    diceOrigin:diceOrigin(run.diceOrigin,board) } };
 }
 /** Award once to the true long-route station, never to the optional visual boss. */
 export function completeSugoroku(save: Save, random = Math.random, day = dayKey()): Save {

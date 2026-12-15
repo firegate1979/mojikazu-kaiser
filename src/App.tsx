@@ -22,9 +22,9 @@ import { awakenedName, awakenedSet, recommendedSet } from './game/sets';
 import { EyeBreak } from './ui/Daily';
 import { Theater } from './ui/Theater';
 import { Parent } from './ui/Parent';
-import { brainLines, lines, sugorokuLines } from './audio/lines';
+import { brainLines, diceTexts, lines, sugorokuLines } from './audio/lines';
 import { SugorokuBoard } from './ui/SugorokuBoard';
-import { boardReducer, questionCount, type BoardAction } from './game/sugoroku';
+import { boardReducer, diceOrigin, questionCount, type BoardAction } from './game/sugoroku';
 
 type Screen = 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const categoryIcons = { head: '🪖', wing: '🪽', weapon: '⚔️', shield: '🛡️', color: '🎨', emblem: '⭐' };
@@ -191,7 +191,7 @@ export default function App() {
       : { ...previous, sugoroku:makeSugorokuRun(previous) });
     const run = resumed.sugoroku!;
     const deck = questionsForSugoroku(run);
-    sound.prefetch([...Object.values(sugorokuLines), ...deck.map(q => q.voice),
+    sound.prefetch([...Object.values(sugorokuLines), ...diceTexts, ...deck.map(q => q.voice),
       ...deck.flatMap(q => isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
     go('sugoroku', sugorokuLines.launch, false, stageForSugoroku(run.theme,run.atDistance));
   }
@@ -201,7 +201,8 @@ export default function App() {
       const run = previous.sugoroku;
       if (!run || run.pending) return previous;
       const board = boardReducer(run.board, action);
-      return board === run.board ? previous : { ...previous, sugoroku:{ ...run, board } };
+      return board === run.board ? previous : { ...previous, sugoroku:{ ...run, board,
+        diceOrigin:diceOrigin(action.type === 'roll' ? run.board.pos : run.diceOrigin, board) } };
     });
   }
 
@@ -329,8 +330,11 @@ export default function App() {
       : board.phase === 'mist' ? sugorokuLines.mist
       : board.phase === 'complete' ? sugorokuLines.complete
       : board.phase === 'idle' ? sugorokuLines.roll : '');
+  const previousBoardPhase = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (boardVoice) sound.say(boardVoice, board?.phase === 'idle' && board.pos === 0);
+    const afterStep = previousBoardPhase.current === 'moving';
+    previousBoardPhase.current = screen === 'sugoroku' ? board?.phase : undefined;
+    if (boardVoice) sound.say(boardVoice, afterStep || (board?.phase === 'idle' && board.pos === 0));
   }, [boardVoice, board?.solved, board?.phase, board?.pos, screen]);
 
   const todayRuns = save.day === dayKey() ? save.todayRuns : 0;
@@ -406,7 +410,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v7.0</small>
+        <small className="version">3D v7.1</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">

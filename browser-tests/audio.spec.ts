@@ -142,7 +142,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v7.0');
+  await expect(q('.version')).toHaveText('3D v7.1');
   await check('.patrol,.menu-grid .tap,.stage-picker button');
   await press(q('.stage-picker button').nth(layoutIndex + 1));
   await expect(q('.home-3d')).toHaveAttribute('data-arena',stageIds[layoutIndex]);

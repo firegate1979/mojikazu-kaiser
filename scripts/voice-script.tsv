@@ -347,6 +347,7 @@ ad04d6d3f92a	ja-JP-NanamiNeural	ぃの「ぃ」は どれかな？	小さい「�
 d70a8606d469	ja-JP-NanamiNeural	い、そうび！	「イ」、装備！
 d1056b173722	ja-JP-NanamiNeural	いいね！	いいね！
 9c3d871f94e6	ja-JP-NanamiNeural	いしの「い」は どれかな？	石の「イ」は、どれかな？
+d2da33e8d765	ja-JP-NanamiNeural	いち ます すすむよ！	1マス進むよ！
 ed964c5d55ab	ja-JP-NanamiNeural	いち、に、さん、よん！	いち、にー、さん、よん！
 8b4cc177098f	ja-JP-NanamiNeural	いち、に、さん！	いち、にー、さん！
 2f6d197ba8a1	ja-JP-NanamiNeural	いち、に！	いち、にー！
@@ -479,6 +480,9 @@ b52572d82361	ja-JP-NanamiNeural	げ、そうび！	「ゲ」、装備！
 2411a2c15680	ja-JP-NanamiNeural	こあらの「こ」は どれかな？	コアラの「コ」は、どれかな？
 602755a0ceca	ja-JP-NanamiNeural	こおり！	氷！
 b6f7d6c2ca0d	ja-JP-NanamiNeural	ここから つづきを はしろう！	ここから、続きを走ろう！
+4d35102dbb2f	ja-JP-NanamiNeural	ここで とまるよ！	ここで止まるよ！
+3d42c6786230	ja-JP-NanamiNeural	ここは いち ます すすむよ！	ここは、1マス進むよ！
+250664e753f2	ja-JP-NanamiNeural	ここは に ます すすむよ！	ここは、2マス進むよ！
 37380db729ca	ja-JP-NanamiNeural	この むきで はまるよ！	この向きで、はまるよ！
 72b2fe175961	ja-JP-NanamiNeural	ご と いち で、ろく！	ごと、いちで、ろく！
 ac632d606976	ja-JP-NanamiNeural	ご と ご で、じゅう！	ごと、ごで、じゅう！
@@ -499,6 +503,7 @@ d1ff7f438711	ja-JP-NanamiNeural	さきに 2 だよ！	先に、にだよ！
 62130c797833	ja-JP-NanamiNeural	さきに 3 だよ！	先に、さんだよ！
 e18ec3e64ca2	ja-JP-NanamiNeural	さきに コアを とってこよう！	先に、コアを取ってこよう！
 2804a6062e80	ja-JP-KeitaNeural	さしすせそ スター かんせい！	さしすせそ、スター、完成！
+6248b8e88215	ja-JP-NanamiNeural	さん ます すすむよ！	3マス進むよ！
 82e34d77d32e	ja-JP-NanamiNeural	さんかく ふたつで どれに なる？	三角ふたつで、どれになる？
 a1472f308423	ja-JP-NanamiNeural	さんこ！	さんこ！
 a290d674f149	ja-JP-NanamiNeural	さん！	さん！
@@ -655,6 +660,7 @@ aedfbac6833a	ja-JP-NanamiNeural	どれに なる？	どれになる？
 f042fe49863c	ja-JP-NanamiNeural	なすの「な」は どれかな？	ナスの「ナ」は、どれかな？
 32040fdb1249	ja-JP-NanamiNeural	なな！	なな！
 bb14d1b62b59	ja-JP-NanamiNeural	なにが できるかな？	何が、できるかな？
+497b9459ab0b	ja-JP-NanamiNeural	に ます すすむよ！	2マス進むよ！
 a3b61ba0eebc	ja-JP-NanamiNeural	に、そうび！	「ニ」、装備！
 2a17af5bda0d	ja-JP-NanamiNeural	にこ！	にこ！
 5e6493b873ec	ja-JP-NanamiNeural	にじの レールで ぎんがを ひとっとび！	虹のレールで、銀河をひとっ飛び！
@@ -739,6 +745,8 @@ cb2f8bbb7eb7	ja-JP-NanamiNeural	まえから 1ばんめは どれ？	前から�
 78eeb444399b	ja-JP-NanamiNeural	まえから 3ばんめは どれ？	前から、さんばんめは、どれ？
 0c4cff7f6d9e	ja-JP-NanamiNeural	まえから 4ばんめは どれ？	前から、よんばんめは、どれ？
 c07d284b3bb7	ja-JP-NanamiNeural	まえから かぞえよう！	前から、数えよう！
+7a7dbb865b02	ja-JP-NanamiNeural	まず いち ます すすむよ！	まず、1マス進むよ！
+64229f8c6be5	ja-JP-NanamiNeural	まず に ます すすむよ！	まず、2マス進むよ！
 5ea03364986f	ja-JP-NanamiNeural	まち！	街！
 58c1ec4acff5	ja-JP-NanamiNeural	まどの そとの とおくを みて、5 かぞえよう！	窓の外の、遠くを見て、いつつ数えよう！
 e60c6b356e13	ja-JP-NanamiNeural	まどの「ま」は どれかな？	窓の「マ」は、どれかな？

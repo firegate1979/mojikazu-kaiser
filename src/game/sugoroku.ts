@@ -39,9 +39,47 @@ export function newBoard(): BoardState {
   };
 }
 
-export function rollDie(rng: () => number = Math.random): 1 | 2 | 3 {
+export type DiceFace = 1 | 2 | 3;
+export function isDiceFace(value: number): value is DiceFace {
+  return value === 1 || value === 2 || value === 3;
+}
+export function rollDie(rng: () => number = Math.random, faces: 2 | 3 = 3): DiceFace {
   const n = rng();
-  return n < 1 / 3 ? 1 : n < 2 / 3 ? 2 : 3;
+  return faces === 2 ? n < .5 ? 1 : 2 : n < 1 / 3 ? 1 : n < 2 / 3 ? 2 : 3;
+}
+
+// Only the save's optional presentation metadata changes. v7.0 states (including
+// a possible three rolled at 9) must remain playable without changing the board graph.
+export const inDiceMist = (s: BoardState) => s.pos === 9;
+export type DiceMark = { pos: number; count: number; kind: 'die' | 'bonus'; reached: boolean };
+
+export function diceOrigin(value: unknown, s: BoardState): number | undefined {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 ||
+      value >= GOAL || !isDiceFace(s.roll) || s.phase === 'idle' || s.phase === 'complete') return;
+  const arrived = s.phase === 'repair' ? 7 : s.pos;
+  if (value > arrived) return;
+  const original = Math.min(s.roll, GOAL - value);
+  const bonus = value < 11 && arrived >= 11 ? s.energy : 0;
+  if (original + bonus - (arrived - value) !== s.remaining) return;
+  return value;
+}
+
+// Preview is read-only and stops at the first actual station/event. Never duplicate
+// dispatch or guess the active branch. Express moves are visibly distinct from dice pips.
+export function diceLeg(s: BoardState, origin: number, includeReached = true): DiceMark[] {
+  if (!isDiceFace(s.roll) || s.phase !== 'moving' || origin > s.pos) return [];
+  const finish = Math.min(GOAL, origin + s.roll);
+  const mark = (pos: number, reached: boolean): DiceMark => pos <= finish
+    ? { pos, count:pos-origin, kind:'die', reached }
+    : { pos, count:pos-finish, kind:'bonus', reached };
+  const marks: DiceMark[] = [];
+  if (includeReached && s.pos > origin) marks.push(mark(s.pos, true));
+  let next = s;
+  while (next.phase === 'moving' && next.pos < GOAL) {
+    next = boardReducer(next, { type:'step' });
+    marks.push(mark(next.pos, false));
+  }
+  return marks;
 }
 
 function depart(s: BoardState): BoardState {

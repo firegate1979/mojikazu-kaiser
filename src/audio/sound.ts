@@ -1,4 +1,5 @@
 import { NeuralVoice, voiceIds } from './voice';
+import { diceLines } from './lines';
 import { AudioEngine, type Settings } from './engine';
 export type { Music } from './engine';
 
@@ -50,6 +51,16 @@ export class Sound extends AudioEngine {
       return;
     }
     void this.neural.play(out, ids, enqueue);
+  }
+  diceLanding(face: number, steps: number, willResume = false) {
+    const caption = diceLines.landing(face, steps, willResume);
+    if (!caption) return;
+    this.effect('capTap', { stage: face || 1 });
+    this.say(caption);
+  }
+  diceCount(step: number) {
+    const call = diceLines.count(step);
+    if (call) this.say(call, true); // queue behind the die; never truncate the previous step
   }
   stopVoice() {
     this.neural.stop();

@@ -1,6 +1,6 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { paint } from '../game/parts';
-import { questionCount, type BoardState, type Branch } from '../game/sugoroku';
+import { questionCount, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
 
 const palette = [
  {sky:'#b7e3f4',haze:'#ecf5c9',soil:'#70a964',light:'#cee597',shade:'#42704e',rock:'#687966',river:'#32a6c2',deep:'#197294',bridge:'#d94947',roof:'#de7055',tree:'#2f754b'},
@@ -285,8 +285,31 @@ function Stops({m,state}: {m: Layout; state: BoardState}) {
   </g>;
 }
 
-type Props = { state: BoardState; theme: number; color: number; duration: number; reduced: boolean };
-export function RailDiorama({state,theme,color,duration,reduced}: Props) {
+function DiceSteps({m, marks}: {m:Layout; marks:readonly DiceMark[]}) {
+  return <g data-layer="dice-steps" aria-hidden="true">
+    {marks.map(({pos,count,kind,reached}) => {
+      const [x,y] = m.xy(pos);
+      const [a,b] = m.side(pos, count % 2 ? -24 : 24);
+      const id = kind === 'bonus' ? '＋' + count : String(count);
+      const edge = reached ? '#b5ffd7' : kind === 'bonus' ? '#b9f6ff' : '#fff5aa';
+      const body = reached ? '#084737' : kind === 'bonus' ? '#113e68' : '#232444';
+      return <g key={pos} className="sg-step" data-step={count} data-step-pos={pos}
+        data-step-kind={kind} data-step-reached={reached || undefined}>
+        <circle cx={x} cy={y} r="13" fill="none" stroke={edge} strokeWidth="2.5" opacity={reached ? .5 : .88}/>
+        <line x1={x} y1={y} x2={a} y2={b} stroke={edge} strokeWidth="2"/>
+        <g transform={at([a,b])}>
+          <circle className="sg-step-halo" r="16" fill={edge} opacity=".27"/>
+          <circle r="11.5" fill={body} stroke={edge} strokeWidth="1.8"/>
+          <text y=".5" dominantBaseline="central" fill="#fff" fontSize={kind === 'bonus' ? 10 : 14}>{id}</text>
+        </g>
+      </g>;
+    })}
+  </g>;
+}
+
+type Props = { state: BoardState; theme: number; color: number; duration: number; reduced: boolean;
+  pauseTrain?:boolean; landed?:boolean; diceMarks?:readonly DiceMark[] };
+export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,landed,diceMarks}: Props) {
   const svg = useRef<SVGSVGElement>(null), train = useRef<SVGGElement>(null), shadow = useRef<SVGEllipseElement>(null);
   const [aspect,setAspect] = useState(1);
   useLayoutEffect(() => {
@@ -306,12 +329,13 @@ export function RailDiorama({state,theme,color,duration,reduced}: Props) {
   const { branch,pos,phase } = state;
   const m = useMemo(() => layout(theme,aspect,branch), [theme,aspect,branch]);
   const [body,shell,trim] = paint[color] ?? paint[0];
+  const reducedLanding = reduced && !!landed;
   useLayoutEffect(() => {
-    const delta = phase === 'moving' || phase === 'repair' ? 1 : phase === 'rock' ? -1 : 0;
+    const delta = pauseTrain ? 0 : phase === 'moving' || phase === 'repair' ? 1 : phase === 'rock' ? -1 : 0;
     const car = train.current!, shade = shadow.current!, start = performance.now();
     let frame = 0;
     function draw(now: number) {
-      const u = reduced || !delta ? 0 : clamp((now-start)/duration,0,1);
+      const u = reduced ? Number(reducedLanding) : !delta ? 0 : clamp((now-start)/duration,0,1);
       const ratio = phase === 'moving' ? u : clamp((u-.47)*2.1,0,1);
       const t = pos + delta * ratio, [x,y] = m.xy(t);
       const high = t > 8.85 && t < 11.15;
@@ -325,7 +349,7 @@ export function RailDiorama({state,theme,color,duration,reduced}: Props) {
     }
     draw(start);
     return () => cancelAnimationFrame(frame);
-  }, [m,pos,phase,reduced,duration]);
+  }, [m,pos,phase,reduced,duration,pauseTrain,reducedLanding]);
 
   return <svg ref={svg} viewBox={`0 0 ${m.W} ${m.H}`} role="img" aria-label={`れっしゃは ${pos} ますめ`}
     strokeLinecap="round" strokeLinejoin="round">
@@ -343,6 +367,7 @@ export function RailDiorama({state,theme,color,duration,reduced}: Props) {
       </g>
     </g>
     <Front m={m}/>
+    {diceMarks?.length ? <DiceSteps m={m} marks={diceMarks}/> : null}
     {pos === 15 && phase === 'idle' && <g transform={at(m.xy(15))}>
       <circle r="13" fill="#ffdc4d" opacity=".48"/><circle r="7" fill="#fff5b8"/>
     </g>}

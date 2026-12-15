@@ -1,4 +1,5 @@
 // Regenerates the neural voice pack: public/voices/<id>.mp3 + src/audio/voiceManifest.ts.
+//   node scripts/generate-voices.mjs --pending  show missing clips only; no TTS or writes to the pack
 //   node scripts/generate-voices.mjs --list     print every sentence with its TTS reading
 //   VOICE_PYTHON=<python with edge-tts> node scripts/generate-voices.mjs
 // Keep the python environment outside the repo, e.g. %TEMP%\mojikazu-tts-venv
@@ -24,18 +25,24 @@ try {
     const id = createHash('sha1').update([r.voice, r.rate, r.pitch, r.text].join('|')).digest('hex').slice(0, 12);
     return { sentence, ...r, id, file: join(outDir, id + '.mp3') };
   });
-  if (process.argv.includes('--list')) {
-    for (const j of jobs) console.log([j.voice.slice(6, 11), j.sentence, j.text].join('\t'));
-    console.log(jobs.length, 'sentences');
+  const pending = process.argv.includes('--pending');
+  if (pending || process.argv.includes('--list')) {
+    const list = pending ? missingClips(jobs) : jobs;
+    for (const j of list) console.log([j.voice.slice(6, -6), j.sentence, j.text].join('\t'));
+    console.log(list.length, pending ? 'pending clips' : 'sentences');
   } else generate(jobs);
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
 
+function missingClips(jobs) {
+  // Sentences that share a reading share one clip.
+  return [...new Map(jobs.map(j => [j.id, j])).values()].filter(j => !existsSync(j.file) || statSync(j.file).size === 0);
+}
+
 function generate(jobs) {
   mkdirSync(outDir, { recursive: true });
-  // Sentences that share a reading share one clip.
-  const todo = [...new Map(jobs.map(j => [j.id, j])).values()].filter(j => !existsSync(j.file) || statSync(j.file).size === 0);
+  const todo = missingClips(jobs);
   if (todo.length) {
     const python = process.env.VOICE_PYTHON ?? join(tmpdir(), 'mojikazu-tts-venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
     const list = join(temp, 'jobs.json');

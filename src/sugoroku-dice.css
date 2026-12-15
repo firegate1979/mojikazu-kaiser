@@ -1,0 +1,149 @@
+/* A passive overlay inside the map. Size against the map, not the full screen. */
+.sg-dice {
+  position:absolute; inset:0; z-index:3; pointer-events:none; container-type:size;
+  --edge:clamp(52px,19vmin,132px);
+  background:radial-gradient(ellipse at 50% 42%,#06183699,#102b4d55 66%,#0b224233);
+}
+@supports (height:1cqh) {
+  .sg-dice { --edge:clamp(42px,min(30cqw,31cqh),136px) }
+}
+.sg-dice-floor {
+  position:absolute; left:50%; top:40%; width:var(--edge); height:var(--edge);
+  transform:translate(-50%,-50%);
+}
+.sg-dice-slide, .sg-dice-hop, .sg-dice-view, .sg-dice-spin, .sg-dice-cube {
+  position:absolute; inset:0;
+}
+.sg-dice-shadow {
+  position:absolute; inset:100% -27% auto; height:42%; border-radius:50%;
+  background:radial-gradient(ellipse,#071223b3 10%,#0712235e 45%,transparent 73%);
+}
+.sg-dice-hop { perspective:calc(var(--edge) * 8) }
+.sg-dice-view, .sg-dice-spin, .sg-dice-cube { transform-style:preserve-3d }
+.sg-dice-view { transform:rotateX(-63deg) rotateY(-21deg) }
+/* Home normals: 1 up, 2 forward, 3 right. Rotate the chosen normal to up
+   before the fixed camera tilt. Both animation endpoints use this same pose. */
+.sg-dice[data-face="2"] .sg-dice-cube { transform:rotateX(90deg) }
+.sg-dice[data-face="3"] .sg-dice-cube { transform:rotateZ(-90deg) }
+.sg-dice-face {
+  position:absolute; inset:0; display:grid; grid-template:repeat(3,1fr) / repeat(3,1fr);
+  place-items:center; padding:10%; border-radius:9%; backface-visibility:hidden;
+  transform:var(--side) translateZ(calc(var(--edge) / 2));
+  background:linear-gradient(140deg,#e5effa,#90adce);
+  box-shadow:inset 0 0 0 1px #6e8daf, inset 0 0 0 3px #e0eeff57;
+}
+.sg-dice-face[data-value="1"] { --side:rotateX(90deg) }
+.sg-dice-face[data-value="2"] { --side:rotateY(0deg) }
+.sg-dice-face[data-value="3"] { --side:rotateY(90deg) }
+.sg-dice-face[data-value="4"] { --side:rotateY(-90deg) }
+.sg-dice-face[data-value="5"] { --side:rotateY(180deg) }
+.sg-dice-face[data-value="6"] { --side:rotateX(-90deg) }
+.sg-dice-face[data-top] {
+  background:linear-gradient(145deg,#fff,#fffce9);
+  box-shadow:inset 0 0 0 2px #fff, inset 0 0 0 4px #ffcf61;
+}
+.sg-dice-pip {
+  width:69%; aspect-ratio:1; border-radius:50%;
+  background:radial-gradient(circle at 58% 68%,#345174,#122545 71%);
+  box-shadow:inset 0 2px 3px #04173475,0 1px #fff;
+}
+.sg-dice-face[data-top] .sg-dice-pip { width:85% }
+.sg-dice-face[data-value="1"] .sg-dice-pip {
+  width:159%; background:radial-gradient(circle at 56% 64%,#ff5451 2%,#e21a2b 62%,#b00e2c);
+}
+.sg-dice-pip[data-lit] {
+  box-shadow:0 0 0 calc(var(--edge)*.033) #ffbe1a,0 0 calc(var(--edge)*.11) #ffae00;
+}
+.sg-dice-face:not([data-value="1"]) .sg-dice-pip[data-lit] {
+  background:radial-gradient(circle at 43% 38%,#fffdb1,#ffa600 60%,#bf5700);
+}
+.sg-dice-result, .sg-dice-travel, .sg-dice-ticks {
+  display:flex; align-items:center; justify-content:center;
+}
+.sg-dice-result {
+  position:absolute; left:50%; top:calc(40% + var(--edge)*.88); transform:translateX(-50%);
+  line-height:1.28; font-size:clamp(13px,4vmin,23px); font-weight:950; white-space:nowrap;
+  border-radius:.78em; border:2px solid #fff; background:#0c2445; color:#fff;
+  box-shadow:0 4px 9px #00173360;
+}
+.sg-dice-roll { padding:.42em .6em }
+.sg-dice-travel {
+  align-self:stretch; padding:.44em .63em; gap:.4em; border-radius:.64em;
+  background:linear-gradient(#fff2a3,#ffd65c); color:#102743;
+}
+.sg-dice-mist {
+  color:#fff; font-size:.78em; background:#4d6387; padding:.12em .33em; border-radius:.4em;
+}
+.sg-dice-ticks { gap:.14em }
+.sg-dice-ticks i {
+  width:.75em; aspect-ratio:1; border-radius:50%; background:#fff9da; border:2px solid #5a4a29;
+}
+.sg-dice-ticks i[data-lit] { background:#047965; border-color:#003f40; box-shadow:0 0 0 1px #fff }
+/* Keep the moving train clear: dock a small, still readout above the track. */
+.sg-dice[data-dice-phase="moving"] {
+  --edge:23px; background:none;
+}
+.sg-dice[data-dice-phase="moving"] .sg-dice-floor {
+  top:22px; left:25px; z-index:1;
+}
+.sg-dice[data-dice-phase="moving"] .sg-dice-result {
+  top:4px; left:4px; transform:none; padding-left:40px; min-height:38px;
+  font-size:clamp(12px,2.9vmin,16px);
+}
+.sg-dice[data-dice-phase="moving"] .sg-dice-shadow { display:none }
+.sg-dice[data-dice-phase="moving"] .sg-dice-face[data-top] { box-shadow:inset 0 0 0 1px #ffdd74 }
+@container (max-width:345px) {
+  .sg-dice-result { font-size:13px }
+  .sg-dice[data-dice-phase="moving"] .sg-dice-result { font-size:11px }
+}
+@container (max-height:200px) {
+  .sg-dice-result { font-size:13px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .sg-dice[data-dice-phase="rolling"]:not([data-reduced]) .sg-dice-slide { animation:sgd-slide 960ms ease-out both }
+  .sg-dice[data-dice-phase="rolling"]:not([data-reduced]) .sg-dice-hop { animation:sgd-hop 960ms both }
+  .sg-dice[data-dice-phase="rolling"]:not([data-reduced]) .sg-dice-shadow { animation:sgd-shadow 960ms ease-in-out both }
+  .sg-dice[data-dice-phase="rolling"]:not([data-reduced]) .sg-dice-spin { animation:sgd-spin 960ms cubic-bezier(.17,.47,.42,1) both }
+}
+@keyframes sgd-slide {
+  from { transform:translateX(-27cqw) }
+  46% { transform:translateX(-9cqw) }
+  72% { transform:translateX(-2cqw) }
+  to { transform:translateX(0) }
+}
+@keyframes sgd-hop {
+  0%,46%,72%,94%,100% { transform:translateY(0); animation-timing-function:ease-out }
+  22% { transform:translateY(-35%); animation-timing-function:ease-in }
+  59% { transform:translateY(-19%); animation-timing-function:ease-in }
+  83% { transform:translateY(-7%); animation-timing-function:ease-in }
+}
+@keyframes sgd-shadow {
+  0%,46%,72%,94%,100% { transform:scale(1); opacity:1 }
+  22% { transform:scale(.54); opacity:.32 }
+  59% { transform:scale(.71); opacity:.53 }
+  83% { transform:scale(.88); opacity:.78 }
+}
+@keyframes sgd-spin {
+  from { transform:rotateX(-605deg) rotateY(360deg) rotateZ(-275deg) }
+  90%,100% { transform:rotateX(0deg) rotateY(0deg) rotateZ(0deg) }
+}
+.sg-dice-pip[data-past] {
+  background:radial-gradient(circle at 39% 35%,#fff3b1,#efbf69 80%);
+  box-shadow:inset 0 0 0 1px #bb8235;
+}
+
+/* The die docks opposite the active part of the portrait route late in the trip. */
+@media (orientation:portrait) {
+  .sg-board[data-dice-dock="lower"] .sg-dice[data-dice-phase="moving"] .sg-dice-floor {
+    top:auto; bottom:2px;
+  }
+  .sg-board[data-dice-dock="lower"] .sg-dice[data-dice-phase="moving"] .sg-dice-result {
+    top:auto; bottom:4px;
+  }
+}
+.sg-dice-roll b { display:inline-block; color:#fff2a8; font-size:1.42em; line-height:1 }
+.sg-dice[data-mist] .sg-dice-floor::before {
+  content:""; position:absolute; inset:-44%;
+  border-radius:50%;
+  background:radial-gradient(ellipse,#d4c1ff92 17%,#9faef76b 47%,transparent 71%);
+}
