@@ -6,6 +6,7 @@ import { newSave, updateName, type Save } from '../game/save';
 import { cognitiveGames, recordCognitive, progressFor, type CognitiveProgress, type CognitiveKind } from '../learning/cognitive';
 import { Parent } from './Parent';
 import { pilotInfo, type PilotId } from '../game/pilotProfiles';
+import type { Tier2Kind, Tier2Mode } from '../game/tier2Practice';
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -308,18 +309,19 @@ describe('保護者パイロット管理',()=>{
     return earned;
   };
 
-  it('ゲート内の3つの全体プリセットと18テーマ。個別の自動はプリセットを上書き',()=>{
+  it('ゲート内の3つの全体プリセットと20テーマ。個別の自動はプリセットを上書き',()=>{
     act(()=>root.render(<Setup/>));
     expect(select('[data-parent-progress]')).toBeNull();
     gate();
     expect(host.querySelectorAll('[data-progress-preset]')).toHaveLength(3);
     expect(select('[data-progress-preset=auto]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(host.querySelectorAll('[data-progress-theme]')).toHaveLength(18);
+    expect(host.querySelectorAll('[data-progress-theme]')).toHaveLength(20);
     expect([...theme('bridge').options].map(o=>o.value)).toEqual(['auto','1','2','3','4']);
     expect(theme('bridge').closest('label')?.textContent).toContain('はしを なおそう');
     expect(theme('camera').closest('label')?.textContent).toContain('えきの カメラ');
     for(const [key,label] of [['turntable','3D くるりん てんしゃだい！'],['cargo','3D かくれた にもつ ぶろっく！'],
-      ['share','わけっこ しゃこ'],['gridMap','しれい マップえき'],['story','おはなし はいたつえき']]) {
+      ['share','わけっこ しゃこ'],['gridMap','しれい マップえき'],['story','おはなし はいたつえき'],
+      ['balance','シーソー けいりょうじょ'],['fold','かさね・かがみ・おりがみ']]) {
       expect(theme(key).closest('label')?.textContent).toContain(label);
       expect([...theme(key).options].map(o=>o.value)).toEqual(['auto','1','2','3','4']);
     }
@@ -338,6 +340,8 @@ describe('保護者パイロット管理',()=>{
     expect(theme('share').value).toBe('1');
     expect(theme('gridMap').value).toBe('1');
     expect(theme('story').value).toBe('1');
+    expect(theme('balance').value).toBe('1');
+    expect(theme('fold').value).toBe('1');
     setTheme('turntable','4');
     setTheme('cargo','auto');
     expect(theme('turntable').value).toBe('4');
@@ -353,6 +357,8 @@ describe('保護者パイロット管理',()=>{
     expect(theme('share').value).toBe('2');
     expect(theme('gridMap').value).toBe('2');
     expect(theme('story').value).toBe('2');
+    expect(theme('balance').value).toBe('2');
+    expect(theme('fold').value).toBe('2');
     click('[data-progress-preset=auto]');
     expect(theme('numbers').value).toBe('auto');
     expect(theme('maze').value).toBe('auto');
@@ -410,6 +416,89 @@ describe('保護者パイロット管理',()=>{
       ...['independent','supported','visual'].map(key=>node.querySelector('[data-story-count="'+key+'"]')?.textContent)]);
   const storyRecord=(independent:number,supported:number,visual:number)=>({
     independent,supported,visual,completed:independent+supported+visual,recent:[],
+  });
+
+  const reasoningCard=(kind:Tier2Kind)=>select(`[data-${kind}-observations]`);
+  const reasoningRows=(kind:Tier2Kind)=>Array.from(reasoningCard(kind).querySelectorAll('article'),node=>[
+    node.getAttribute(`data-${kind}-observation-level`),node.getAttribute(`data-${kind}-observation-mode`),
+    node.getAttribute(`data-${kind}-observation-status`),...Array.from(node.querySelectorAll('dd'),dd=>dd.textContent),
+  ]);
+  const reasoningRecord=(mode:Tier2Mode,independent:number,supported:number)=>({
+    ...shareRecord(independent,supported,[]),byMode:{[mode]:{independent,supported}},
+  });
+  const reasoningKinds=['balance','fold'] as const;
+
+  it('つり合いと図形はゲート内だけ。出題指定・モード不明・未完了の記録を正答とみなさない',()=>{
+    state.ao={...state.ao,progressSettings:{preset:'challenge',perTheme:{fold:4,balance:3}},
+      balanceProgress:{1:shareRecord(2,0,[true,true]),2:{...reasoningRecord('unit',1,0),completed:0}},
+      foldProgress:{1:reasoningRecord('mirror',1,0)}};
+    const before=state.ao;
+    act(()=>root.render(<Setup/>));
+    for(const kind of reasoningKinds) expect(reasoningCard(kind)).toBeNull();
+    gate();
+    for(const kind of reasoningKinds) {
+      const card=reasoningCard(kind);
+      expect(card.querySelectorAll('.proficiency-status')).toHaveLength(4);
+      expect(card.querySelectorAll('dd')).toHaveLength(0);
+      expect(card.querySelector(`[data-${kind}-home-tip="1"]`)).not.toBeNull();
+      expect(card.textContent).toContain('未観察');
+      expect(card.textContent).not.toMatch(/あおいろ|そらいろ|ラベル[AB]|ランキング|順位|平均|%|％|0点/);
+    }
+    expect(reasoningCard('balance').textContent).toContain('スポンジ');
+    expect(reasoningCard('fold').textContent).toContain('透ける紙');
+    expect(state.ao).toBe(before);
+  });
+
+  it('各段階の実際の推理・重ね・鏡・折りの記録と家庭のヒントを分離し、両テーマの手動Lvは閲覧中の枠にだけ反映',()=>{
+    state.ao={...state.ao,progressSettings:{preset:'first',route:25,perTheme:{story:4}},
+      balanceProgress:{1:reasoningRecord('tilt',2,1),3:reasoningRecord('transitive',0,2)},
+      foldProgress:{1:reasoningRecord('overlap',2,0),2:reasoningRecord('mirror',0,1),3:reasoningRecord('unfold',1,1)}};
+    state.riku={...state.riku,balanceProgress:{2:reasoningRecord('unit',1,0),4:reasoningRecord('equal',1,2)},
+      foldProgress:{4:reasoningRecord('unfold',0,3)}};
+    const a=state.ao,b=state.riku;
+    act(()=>root.render(<Setup/>));
+    gate();
+    const balanceA=[['1','tilt','independent','2問','1問'],['2','unit','unobserved'],
+      ['3','transitive','supported','0問','2問'],['4','equal','unobserved']];
+    const foldA=[['1','overlap','independent','2問','0問'],['2','mirror','supported','0問','1問'],
+      ['3','unfold','independent','1問','1問'],['4','unfold','unobserved']];
+    expect(reasoningRows('balance')).toEqual(balanceA);
+    expect(reasoningRows('fold')).toEqual(foldA);
+    expect(select('[data-balance-home-tip="3"] > p').textContent).toContain('赤と黄');
+    expect(select('[data-fold-home-tip="2"] > p').textContent).toContain('縦線');
+    click('[data-fold-home-tip] summary');
+    expect(select<HTMLDetailsElement>('[data-fold-home-tip] details').open).toBe(true);
+    for(const kind of reasoningKinds) {
+      for(const level of ['1','2','3','4','auto']){
+        setTheme(kind,level);
+        expect(theme(kind).value).toBe(level);
+        expect(state.ao.progressSettings?.perTheme?.[kind]).toBe(level==='auto' ? level : Number(level));
+      }
+    }
+    setTheme('balance','4');
+    expect(state.ao.progressSettings).toEqual({preset:'first',route:25,perTheme:{story:4,balance:4,fold:'auto'}});
+    expect(withoutSettings(state.ao)).toEqual(withoutSettings(a));
+    expect(state.riku).toBe(b);
+    const changed=state.ao;
+
+    switchTo('riku');
+    expect(select<HTMLDetailsElement>('[data-fold-home-tip] details').open).toBe(false);
+    expect(reasoningRows('balance')).toEqual([['1','tilt','unobserved'],['2','unit','independent','1問','0問'],
+      ['3','transitive','unobserved'],['4','equal','independent','1問','2問']]);
+    expect(reasoningRows('fold')).toEqual([['1','overlap','unobserved'],['2','mirror','unobserved'],
+      ['3','unfold','unobserved'],['4','unfold','supported','0問','3問']]);
+    expect(select('[data-fold-home-tip="4"] > p').textContent).toContain('穴を2つ');
+    expect(theme('balance').value).toBe('auto');
+    setTheme('balance','2');
+    setTheme('fold','3');
+    expect(state.riku.progressSettings?.perTheme).toEqual({balance:2,fold:3});
+    expect(withoutSettings(state.riku)).toEqual(withoutSettings(b));
+    expect(state.ao).toBe(changed);
+    switchTo('ao');
+    expect(theme('balance').value).toBe('4');
+    expect(theme('fold').value).toBe('auto');
+    expect(reasoningRows('balance')).toEqual(balanceA);
+    expect(reasoningRows('fold')).toEqual(foldA);
   });
 
   it('聞き取りはゲート内だけ。旧保存では他の練習実績や出題指定から推定せず未観察にする',()=>{

@@ -10,6 +10,8 @@ import { createBridgeQuestion, createCameraQuestion, createCargoQuestion, create
 import { createShareQuestion, type ShareQuestion } from './share';
 import { createGridMapQuestion, type GridMapQuestion } from './gridMap';
 import { createStoryQuestion, type StoryQuestion } from './story';
+import { createBalanceQuestion, type BalanceQuestion } from './balance';
+import { createFoldQuestion, type FoldQuestion } from './fold';
 export { numberNames };
 export { brainKey, brainKinds, isBrain, type BrainKind, type BrainQuestion } from './brain';
 export type { LevelMap } from './brainTypes';
@@ -59,7 +61,7 @@ type TraditionalQuestion =
   | (Base & { kind: 'read'; value: string; options: string[]; support: boolean })
   | (Base & { kind: 'word'; value: string; icon: string; options: string[] })
   | (Base & { kind: 'trace'; value: string });
-export type Question = TraditionalQuestion | CognitiveQuestion | SpatialQuestion | ShareQuestion | GridMapQuestion | StoryQuestion;
+export type Question = TraditionalQuestion | CognitiveQuestion | SpatialQuestion | ShareQuestion | GridMapQuestion | StoryQuestion | BalanceQuestion | FoldQuestion;
 
 export type Profile = {
   name: string; known: string[]; focus: 'patrol' | 'numbers' | 'read' | 'trace' | 'brain';
@@ -292,9 +294,9 @@ export function boardV3SilentSwitch(profile:Profile,plays:number,rng:()=>number,
 }
 
 type BoardSpatialKind = 'bridge'|'camera'|'turntable'|'cargo';
-type BoardStationKind = BoardSpatialKind|'share'|'gridMap'|'story';
+type BoardStationKind = BoardSpatialKind|'share'|'gridMap'|'story'|'balance'|'fold';
 export type BoardSpatialLevels = Readonly<Partial<Record<BoardStationKind,Lv4>>>;
-export type BoardSpatialVersion = 1|2|3|4|5;
+export type BoardSpatialVersion = 1|2|3|4|5|6;
 type FlexibleStation = 'power'|'rescue'|'outfit';
 const expandedPairs = [
   ['power','rescue'], ['power','rescue'], ['power','outfit'], ['rescue','outfit'],
@@ -305,7 +307,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
   // `true` is the old in-process API for the v7.9 policy (marker 1).
   // Keep older policies' private streams and draws verbatim.
   const policy=spatialVersion===true ? 1 : spatialVersion===false ? 0 : spatialVersion;
-  const spatialEnabled=policy>=1 && policy<=5;
+  const spatialEnabled=policy>=1 && policy<=6;
   const random = Object.fromEntries(BOARD_SLOT_IDS.map(id=>[id,boardRng(rng)])) as Record<BoardSlotId,()=>number>;
   // This independent stream can change the modern flexible stations without
   // shifting questions, alternatives or rewards in any other slot.
@@ -327,7 +329,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
   const composeLevel=progressLevel(profile.progressSettings,'compose');
   const moraLevel=progressLevel(profile.progressSettings,'mora');
   const stationLevel=(kind:BoardStationKind)=>progressLevel(profile.progressSettings,kind) ?? spatialAuto?.[kind] ?? 1;
-  const expansion:Partial<Record<FlexibleStation,Question>>={};
+  const expansion:Partial<Record<FlexibleStation|'detour-second',Question>>={};
   if(policy>=2 && flexible) {
     // Two required, non-boss gates always cover the new themes, even when
     // a run skips all detours. The frequent early/later pair gives room
@@ -354,8 +356,27 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
         expansion[spare]=createGridMapQuestion(stationLevel('gridMap'),random[spare]);
       // Never displace Share, Map, the maze or a 3D station. Story's visual
       // practice uses the same question even if sound changes mid-journey.
-      else if(spare && policy===5 && flexible()<2/3)
+      else if(spare && policy>=5 && flexible()<2/3)
         expansion[spare]=createStoryQuestion(stationLevel('story'),random[spare]);
+    }
+    if(policy===6) {
+      // The tier-one draws above always win. Only rescue/outfit can take
+      // another tap choice: power would sit between departure and switch.
+      const spare=(['rescue','outfit'] as const).find(slot=>!expansion[slot]);
+      if(spare) {
+        const draw=flexible();
+        if(draw<.4) expansion[spare]=createBalanceQuestion(stationLevel('balance'),random[spare]);
+        else if(draw<.8) expansion[spare]=createFoldQuestion(stationLevel('fold'),random[spare]);
+      }
+      // The second detour is already a short choice (between maze and
+      // memory). Rotate in both themes without repeating the required gate
+      // or affecting any of its private draws, even on a skipped detour.
+      const used=spare && expansion[spare]?.kind;
+      const choice=flexible();
+      if(choice<1/3 && used!=='balance')
+        expansion['detour-second']=createBalanceQuestion(stationLevel('balance'),random['detour-second']);
+      else if(choice>=1/3 && choice<2/3 && used!=='fold')
+        expansion['detour-second']=createFoldQuestion(stationLevel('fold'),random['detour-second']);
     }
   }
   const pickPower=()=>{
@@ -400,7 +421,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
     // Separate the single-choice stations with a sequence or a hands-on task.
     // Use a positive load so even the shortest task needs a core and a launch.
     'detour-first':solo('detour-first','word'),
-    'detour-second':useBrain('pattern','detour-second',2),
+    'detour-second':expansion['detour-second'] ?? useBrain('pattern','detour-second',2),
     'detour-third':createMission('patrol',profile,plays,random['detour-third'],Math.min(1,theme),false,['load'])[0],
   };
 }

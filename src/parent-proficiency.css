@@ -103,15 +103,27 @@
   --theme-wash:#88ffd112;
   --theme-line:#33665d;
 }
-[data-story-observations] .proficiency-metrics { grid-template-columns:minmax(0,1fr) }
-[data-story-observations] .proficiency-metrics > div {
+[data-balance-observations] { --observation-accent:#ffc7a4 }
+[data-balance-observations] .proficiency-card {
+  --theme:var(--observation-accent);
+  --theme-wash:#ffaa7614;
+  --theme-line:#735444;
+}
+[data-fold-observations] { --observation-accent:#ddc2ff }
+[data-fold-observations] .proficiency-card {
+  --theme:var(--observation-accent);
+  --theme-wash:#cb99ff14;
+  --theme-line:#64547d;
+}
+:is([data-story-observations],.reasoning-observations) .proficiency-metrics { grid-template-columns:minmax(0,1fr) }
+:is([data-story-observations],.reasoning-observations) .proficiency-metrics > div {
   display:flex;
   flex-wrap:wrap;
   align-items:baseline;
   justify-content:space-between;
   gap:0 8px;
 }
-[data-story-observations] .proficiency-metrics dd { margin:0 }
+:is([data-story-observations],.reasoning-observations) .proficiency-metrics dd { margin:0 }
 .learning-observations h2 { line-height:1.4; text-wrap:balance }
 .learning-observations h2 > span {
   display:block;
@@ -132,6 +144,17 @@
 }
 .learning-home-tip h3 { color:var(--observation-accent); font-size:14px }
 .learning-home-tip p { color:#deecff }
+.learning-home-tip summary {
+  min-height:44px;
+  align-content:center;
+  cursor:pointer;
+  font-size:14px;
+  font-weight:800;
+  color:var(--observation-accent);
+}
+.learning-home-tip summary:focus-visible { outline:2px solid var(--observation-accent); border-radius:4px }
+.learning-home-tip details p { padding-bottom:8px }
+.learning-home-tip .proficiency-note { color:#b8c7e2 }
 @media (max-width:460px) {
   .proficiency-grid { grid-template-columns:minmax(0,1fr); gap:7px }
 }

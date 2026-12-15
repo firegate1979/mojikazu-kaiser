@@ -19,6 +19,7 @@ type Props = {
   shareActive?:boolean;
   gridMapActive?:boolean;
   storyActive?:boolean;
+  tier2Active?:'balance'|'fold';
   state: BoardState;
   theme: number;
   opponent?: number;
@@ -83,7 +84,7 @@ const call = {
   question: '', complete: 'だいせいこう！',
 };
 
-export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save, reduced, children, onFinish, spatialActive=false, shareActive=false, gridMapActive=false, storyActive=false }: Props) {
+export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save, reduced, children, onFinish, spatialActive=false, shareActive=false, gridMapActive=false, storyActive=false, tier2Active }: Props) {
   const { phase, pos, solved, energy, shards, roll, remaining } = state;
   const [prelude, setPrelude] = useState<RollShow | null>(null);
   const modern = state.v!==1;
@@ -255,12 +256,12 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
   // The current roll can finish beyond the first platform. Do not show
   // "43/38", or claim a fixed quota that differs from the actual itinerary.
   const gate = challenge && railGateById(challenge.gate);
-  const checkpoint = challenge ? storyActive ? 'おはなし はいたつえき' : gridMapActive ? 'しれい マップえき' : shareActive ? 'わけっこ しゃこ' : gate?.label ?? (challenge.kind==='departure' ? 'しゅっぱつまえ' : 'よりみち') : undefined;
+  const checkpoint = challenge ? tier2Active==='balance' ? 'シーソー けいりょうじょ' : tier2Active==='fold' ? 'かさね・かがみ・おりがみ' : storyActive ? 'おはなし はいたつえき' : gridMapActive ? 'しれい マップえき' : shareActive ? 'わけっこ しゃこ' : gate?.label ?? (challenge.kind==='departure' ? 'しゅっぱつまえ' : 'よりみち') : undefined;
   const clock = atGoal ? '🏁 ゴール！' : arrived<goal ? `🚉 ${arrived} / ${goal}` : `🚉 ${arrived}`;
   const meter = modern ? <div className="sg-meter sg-distance" data-solved={solved}>
       {checkpoint && challenge
         ? <span className="sg-checkpoint-name" aria-label={`${checkpoint}、${arrived} ますめ、${batch.length}もんの ${batch.index+1}`}>
-          <i aria-hidden="true">{storyActive ? '📢' : gridMapActive ? '🗺️' : shareActive ? '🚃' : gate?.icon ?? (challenge.kind==='detour' ? '↗' : '🚉')}</i> {checkpoint}{batch.length>1 && <> {batch.index+1}/{batch.length}</>}
+          <i aria-hidden="true">{tier2Active==='balance' ? '⚖️' : tier2Active==='fold' ? '🪞' : storyActive ? '📢' : gridMapActive ? '🗺️' : shareActive ? '🚃' : gate?.icon ?? (challenge.kind==='detour' ? '↗' : '🚉')}</i> {checkpoint}{batch.length>1 && <> {batch.index+1}/{batch.length}</>}
         </span>
         : <span>{clock}</span>}
       <span>⭐ {solved}もん</span>
@@ -295,7 +296,7 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
     : modern && moving ? `あと ${remaining} ます`
     : phase === 'express' ? `きゅうこう！ ＋${energy}` : call[phase];
   return <section className="sg-board" data-screen="sugoroku" data-theme={line}
-    data-version={state.v} data-spatial-active={spatialActive||undefined} data-dice-limit={limit} data-question-kind={kind}
+    data-version={state.v} data-tier2-active={tier2Active} data-spatial-active={spatialActive||undefined} data-dice-limit={limit} data-question-kind={kind}
     data-question-index={kind && batch.index} data-question-length={kind && batch.length}
     data-challenge-slot={challenge?.slotId} data-challenge-kind={challenge?.kind} data-challenge-gate={challenge?.gate} data-challenge-pos={gate?.pos}
     data-phase={phase} data-pos={pos} data-reduced={reduced || undefined}

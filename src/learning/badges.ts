@@ -6,7 +6,7 @@ import { isBrain, type Question } from './curriculum';
 import { isSpatial } from './spatial';
 
 export function badgeOf(q: Question): Badge {
-  if (isBrain(q) || isSpatial(q) || q.kind==='share' || q.kind==='gridMap'||q.kind==='story') return q.badge;
+  if (isBrain(q) || isSpatial(q) || q.kind==='share' || q.kind==='gridMap'||q.kind==='story'||q.kind==='balance'||q.kind==='fold') return q.badge;
   switch (q.kind) {
     case 'compose': return { icon: '🚃', text: q.prompt };
     case 'mora': return { icon: '🔤', text: q.prompt };

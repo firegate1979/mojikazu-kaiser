@@ -57,7 +57,11 @@ import { storyAttemptId, storyInputSolved, storyQuestionFor, type StoryInput } f
 import { advanceStoryPractice, finishStoryPractice, latchStoryPractice, saveStoryPracticeInput,
   startStoryPractice, storeSugorokuStory } from './game/save';
 
-type Screen = 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+import { Tier2Mission } from './ui/Tier2Mission';
+import {isTier2,tier2AttemptId,tier2QuestionFor,tier2Solved,type Tier2Input,type Tier2Kind} from './game/tier2Practice';
+import {advanceTier2Practice,finishTier2Practice,latchTier2Practice,saveTier2PracticeInput,startTier2Practice,storeSugorokuTier2} from './game/save';
+
+type Screen = 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'>;
 const sameBoard = (a:BoardRunKey,b:BoardRunKey) => a.v===b.v && a.seed===b.seed && a.atPlay===b.atPlay && a.atDistance===b.atDistance;
@@ -115,6 +119,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [today]);
   const [pose, setPose] = useState(0);
+  const [tier2Kind,setTier2Kind]=useState<Tier2Kind>('balance');
   const [category, setCategory] = useState<Category | 'emblem'>('head');
   const [guide, setGuide] = useState('');
   const [mission, setMission] = useState<{ arena: Arena; mode: Mode; questions: Question[]; id: number; variant: number; trip?: Station; sugoroku?: true }>();
@@ -342,7 +347,7 @@ export default function App() {
     const deck = questionsForSugoroku(run);
     sound.prefetch([...Object.values(sugorokuLines), ...diceTexts, ...deck.flatMap(q => isStory(q) ? [...q.lines] : [q.voice]),
       ...deck.flatMap(q => isCognitive(q) ? cognitiveVoices[q.kind]()
-        : isStory(q) ? [] : isGridMap(q) ? [q.hint,q.win] : isShare(q) ? shareVoices() : isSpatial(q) ? [q.hint,q.win] : isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
+        : isStory(q) ? [] : (isGridMap(q)||isTier2(q)) ? [q.hint,q.win] : isShare(q) ? shareVoices() : isSpatial(q) ? [q.hint,q.win] : isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
     go('sugoroku', pilotLines.launch(activePilot) + ' ' + sugorokuLines.launch, false, stageForSugoroku(run.theme,run.atDistance));
   }
 
@@ -361,11 +366,12 @@ export default function App() {
       const run = previous.sugoroku;
       if (!run || !sameBoard(run,expected) || run.pending || run.board.phase !== 'question' || run.board.solved !== index ||
         currentBoardChallenge(run.board)?.slotId!==slotId) return previous;
-      if(run.spatialVersion===3||run.spatialVersion===4||run.spatialVersion===5) {
+      if(run.spatialVersion&&run.spatialVersion>=3) {
         const q=currentSugorokuQuestion(run);
         if((q?.kind==='share'&&!shareInputSolved(q,run.shareInput))||
           (q?.kind==='gridMap'&&!gridMapInputSolved(q,run.gridMapInput))||
-          (q?.kind==='story'&&!storyInputSolved(q,run.storyInput)))return previous;
+          (q?.kind==='story'&&!storyInputSolved(q,run.storyInput))||
+          (isTier2(q)&&!tier2Solved(q,run.tier2Input)))return previous;
         if(q?.kind==='story')eligible=eligible===true&&previous.sound&&previous.voice&&run.storyInput?.exposure==='heard';
       }
       return { ...previous, sugoroku:{ ...run, moraVersion:2, pending:{ index, first, charge, slips, ...(slotId ? {slotId} : {}), ...(eligible === undefined ? {} : {eligible}) } } };
@@ -410,6 +416,15 @@ export default function App() {
       const run=previous.sugoroku;
       if(!run||!sameBoard(run,expected)||run.board.solved!==index)return previous;
       const next=storeSugorokuGridMap(run,progress);
+      return next===run?previous:{...previous,sugoroku:next};
+    });
+  }
+
+  function updateBoardTier2(expected:BoardRunKey,index:number,input:Tier2Input) {
+    update(previous=>{
+      const run=previous.sugoroku;
+      if(!run||!sameBoard(run,expected)||run.board.solved!==index)return previous;
+      const next=storeSugorokuTier2(run,input);
       return next===run?previous:{...previous,sugoroku:next};
     });
   }
@@ -490,6 +505,28 @@ export default function App() {
     const old=saveRef.current.shareExercise;
     const trial=update(s=>advanceSharePractice(s,id)).shareExercise;
     if(trial&&trial!==old)speak(shareQuestionFor(trial).voice);
+  }
+
+  function openTier2(kind:Tier2Kind) {
+    if(dailyLimitReached(saveRef.current)){openDock();return;}
+    const next=update(s=>startTier2Practice(s,kind));
+    if(dailyLimitReached(next)){openDock(next);return;}
+    const trial=next[`${kind}Exercise`];
+    if(!trial)return;
+    setTier2Kind(kind);
+    const q=tier2QuestionFor(kind,trial);
+    if(next.sound&&next.voice)sound.prefetch([q.voice,q.hint,q.win]);
+    go('tier2-practice',trial.answered?'':q.voice);
+  }
+  function nextTier2(kind:Tier2Kind,id:string) {
+    if(dailyLimitReached(saveRef.current)){openDock();return;}
+    const old=saveRef.current[`${kind}Exercise`];
+    const trial=update(s=>advanceTier2Practice(s,kind,id))[`${kind}Exercise`];
+    if(trial&&trial!==old){
+      const q=tier2QuestionFor(kind,trial);
+      if(saveRef.current.sound&&saveRef.current.voice)sound.prefetch([q.voice,q.hint,q.win]);
+      speak(q.voice);
+    }
   }
 
   function openStory() {
@@ -595,7 +632,7 @@ export default function App() {
       });
       return;
     }
-    if (question.kind === 'word' || isCognitive(question) || isSpatial(question) || isShare(question) || isGridMap(question) || isStory(question)) return;
+    if (question.kind === 'word' || isCognitive(question) || isSpatial(question) || isShare(question) || isGridMap(question) || isStory(question) || isTier2(question)) return;
     const domain = question.kind === 'trace' ? 'trace' : typeof question.value === 'number' ? 'numbers' : 'read';
     const key = question.kind === 'complement' ? 'to10-' + question.value : String(question.value);
     update(previous => {
@@ -653,6 +690,10 @@ export default function App() {
   const shareTrial=save.shareExercise;
   const shareQuestion=useMemo(()=>screen==='share-practice'&&shareTrial ? shareQuestionFor(shareTrial) : undefined,
     [screen,shareTrial?.seed,shareTrial?.level,shareTrial?.avoid]);
+  const tier2Trial=save[`${tier2Kind}Exercise`];
+  const tier2Question=useMemo(()=>screen==='tier2-practice'&&tier2Trial?tier2QuestionFor(tier2Kind,tier2Trial):undefined,
+    [screen,tier2Kind,tier2Trial?.seed,tier2Trial?.level,tier2Trial?.avoid]);
+  const tier2Id=tier2Trial?tier2AttemptId(tier2Kind,tier2Trial):undefined;
   const storyTrial=save.storyExercise;
   const storyQuestion=useMemo(()=>screen==='story-practice'&&storyTrial ? storyQuestionFor(storyTrial) : undefined,
     [screen,storyTrial?.seed,storyTrial?.level,storyTrial?.avoid]);
@@ -733,12 +774,13 @@ export default function App() {
       }} onReplay={() => openTheater(true)}/>
   </div>;
 
+  const fromHirameki=screen==='spatial-practice'||screen==='share-practice'||screen==='gridmap-practice'||screen==='story-practice'||screen==='tier2-practice';
   return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
     {saveNotice && <div className="pilot-save-notice" role="status">{saveNotice}</div>}
     {screen !== 'title' && screen !== 'finish' && <header className="topbar">
       <div className="top-left">
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
-          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : screen === 'cognitive' || screen === 'spatial-practice' || (screen==='share-practice'||screen==='gridmap-practice'||screen==='story-practice') ? 'あそびを えらぶ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : screen==='spatial-practice'||(screen==='share-practice'||screen==='gridmap-practice'||screen==='story-practice') ? 'brain' : 'home')}>{screen === 'practice' ? '↩️' : '🏠'}</button>}
+          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : screen==='cognitive'||fromHirameki ? 'あそびを えらぶ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : fromHirameki ? 'brain' : 'home')}>{screen === 'practice' ? '↩️' : '🏠'}</button>}
       </div>
       {screen === 'home' && <strong>⭐ ×{todayRuns}</strong>}
       {screen === 'hangar' && <Tap className="theater-trigger" onClick={() => openTheater(true)}>🎬 ガッタイ</Tap>}
@@ -769,7 +811,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v8.3</small>
+        <small className="version">3D v8.4</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'numbers' && <section className="stack" data-screen="numbers">
@@ -805,7 +847,7 @@ export default function App() {
             onClick={() => openSpatial('turntable')}><span><i aria-hidden="true">🔄</i> {spatialStations.turntable}</span></Tap>
           <Tap className="gold" data-spatial-launch="cargo" label={spatialStations.cargo}
             onClick={() => openSpatial('cargo')}><span><i aria-hidden="true">🧱</i> {spatialStations.cargo}</span></Tap>
-          <div className="tier-one-workshops">
+          <div className="learning-workshops">
             <Tap className="teal" data-share-launch="" label="わけっこ しゃこ" onClick={openShare}>
               <span><i aria-hidden="true">🚃</i> わけっこ しゃこ</span>
             </Tap>
@@ -815,10 +857,26 @@ export default function App() {
             <Tap className="gold" data-story-launch="" label="おはなし はいたつえき" onClick={openStory}>
               <span><i aria-hidden="true">📢</i> おはなし はいたつえき</span>
             </Tap>
+            <Tap className="purple" data-balance-launch="" label="シーソー けいりょうじょ" onClick={()=>openTier2('balance')}>
+              <span><i aria-hidden="true">⚖️</i> シーソー けいりょうじょ</span>
+            </Tap>
+            <Tap className="teal" data-fold-launch="" label="かさね・かがみ・おりがみ" onClick={()=>openTier2('fold')}>
+              <span><i aria-hidden="true">🪞</i> かさね・かがみ・おりがみ</span>
+            </Tap>
           </div>
         </div>
       </section>}
-      {screen==='share-practice' && shareTrial && shareQuestion && <section className="stack cog-session share-practice"
+      {screen==='tier2-practice' && tier2Trial && tier2Question && tier2Id && <section className="stack cog-session tier2-practice"
+        data-screen="tier2-practice" data-tier2-kind={tier2Kind} data-tier2-mode={tier2Trial.answered?'answered':'practice'} data-level={tier2Trial.level}>
+        {tier2Trial.answered ? <section className="panel cog-result"><h2>⭐ できた！</h2><div className="cog-result-actions">
+          <Tap className="gold" onClick={()=>nextTier2(tier2Kind,tier2Id)}>つぎの もんだい</Tap>
+        </div></section> : <Tier2Mission key={tier2Id} question={tier2Question} progress={tier2Trial.progress}
+          voiceAllowed={save.sound&&save.voice} reduced={reduced}
+          onProgress={input=>update(s=>saveTier2PracticeInput(s,tier2Kind,tier2Id,input))}
+          onCommit={first=>update(s=>latchTier2Practice(s,tier2Kind,tier2Id,first))}
+          onSolve={()=>update(s=>finishTier2Practice(s,tier2Kind,tier2Id))}/>}
+      </section>}
+      {screen==='share-practice'  && shareTrial && shareQuestion && <section className="stack cog-session share-practice"
         data-screen="share-practice" data-share-mode={shareTrial.answered?'answered':'practice'} data-level={shareTrial.level}>
         {shareTrial.answered ? <section className="panel cog-result"><h2>⭐ できた！</h2><div className="cog-result-actions">
           <Tap className="gold" onClick={()=>nextShare(shareAttemptId(shareTrial))}>つぎの もんだい</Tap>
@@ -894,7 +952,7 @@ export default function App() {
         </div>)}
       </section>}
       {screen === 'sugoroku' && boardRun && board &&
-        <SugorokuBoard spatialActive={isSpatial(boardQuestion)} shareActive={isShare(boardQuestion)} gridMapActive={isGridMap(boardQuestion)} storyActive={isStory(boardQuestion)} state={board} theme={boardRun.theme} save={save} reduced={reduced} opponent={boardOpponent}
+        <SugorokuBoard spatialActive={isSpatial(boardQuestion)} shareActive={isShare(boardQuestion)} gridMapActive={isGridMap(boardQuestion)} storyActive={isStory(boardQuestion)} tier2Active={isTier2(boardQuestion)?boardQuestion.kind:undefined} state={board} theme={boardRun.theme} save={save} reduced={reduced} opponent={boardOpponent}
           dispatch={action => dispatchSugoroku(boardRun,action)} onTheme={(theme: number) => update(previous => {
             const run=previous.sugoroku;
             return run && sameBoard(run,boardRun) && !run.pending && Number.isInteger(theme) && theme>=0 && theme<=4 &&
@@ -906,6 +964,7 @@ export default function App() {
             onSpatialProgress={input=>updateBoardSpatial(boardRun,board.solved,input)} shareInput={boardRun.shareInput}
             onShareProgress={input=>updateBoardShare(boardRun,board.solved,input)}
             gridMapInput={boardRun.gridMapInput} onGridMapProgress={input=>updateBoardGridMap(boardRun,board.solved,input)}
+            tier2Input={boardRun.tier2Input} onTier2Progress={input=>updateBoardTier2(boardRun,board.solved,input)}
             storyInput={boardRun.storyInput} onStoryProgress={input=>updateBoardStory(boardRun,board.solved,input)} mazeProgress={boardRun.mazeProgress}
             onMazeProgress={boardSlot==='maze' ? p => updateBoardMaze(boardRun,board.solved,p) : undefined}
             turntableAngle={boardRun.turntableAngle} onTurntableAngle={a=>turnBoard(boardRun,board.solved,a)}

@@ -105,7 +105,7 @@ describe('Story evidence stays audibly qualified or visual, per pilot',()=>{
 
   it('integrates pending visual answers once in Board, isolates old runs, defers active difficulty edits',()=>{
     const s={...newSave(),sound:false,progressSettings:setProgressTheme(undefined,'story',4)};
-    const {run,q}=reachStory(makeSugorokuRun(s,()=>.05,false));
+    const {run,q}=reachStory(makeSugorokuRun(s,()=>.05,false,3,5));
     expect(run.spatialVersion).toBe(5);
     expect(q.level).toBe(4);
     const slot=currentBoardChallenge(run.board)!;

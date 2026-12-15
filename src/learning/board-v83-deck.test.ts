@@ -119,7 +119,7 @@ describe('おはなし はいたつえき・Board v3',()=>{
 
   it.each([1,2,3,4] as const)('Lv%s の上書きはおはなしだけ。自動値も全5景の再開時に維持',level=>{
     for(const [seed,slot] of [[.05,'rescue'],[.71,'outfit']] as const) {
-      const fresh=makeSugorokuRun(newSave(),()=>seed,false);
+      const fresh=makeSugorokuRun(newSave(),()=>seed,false,3,5);
       expect(fresh.spatialVersion).toBe(5);
       const index=BOARD_SLOT_IDS.indexOf(slot);
       expect(questionsForSugoroku(fresh)[index]).toMatchObject({kind:'story',level:1});

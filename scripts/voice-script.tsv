@@ -343,6 +343,8 @@ b1920627ff46	ja-JP-NanamiNeural	あと 6まい！	あと、ろくまい！
 971dbbb26751	ja-JP-NanamiNeural	あと 8こ！	あと、はっこ！
 26fd666bd5ab	ja-JP-NanamiNeural	あと 9こ！	あと、きゅうこ！
 f5e51a4116fe	ja-JP-NanamiNeural	あと いくつで 10？	あと、いくつで、じゅう？
+7851e196df73	ja-JP-NanamiNeural	あと いくつで つりあう？	あといくつで、釣り合う？
+da8d3f4453ba	ja-JP-NanamiNeural	あなが でてきたね！	穴が出てきたね！
 be958aaec355	ja-JP-NanamiNeural	あまった にもつは しゃこに いれよう！	余った荷物は、車庫に入れよう！
 e170da4e0b19	ja-JP-NanamiNeural	ありの「あ」は どれかな？	アリの「ア」は、どれかな？
 0d36289f6184	ja-JP-NanamiNeural	ぃ、そうび！	小さい「イ」、装備！
@@ -363,6 +365,7 @@ ed964c5d55ab	ja-JP-NanamiNeural	いち、に、さん、よん！	いち、に�
 ee02dbb6fc3e	ja-JP-NanamiNeural	いちごを、はなの えきへ とどけよう！	イチゴを、花の駅へ届けよう！
 ed8d6ae9b5e4	ja-JP-NanamiNeural	いちごを、ほしの えきへ とどけよう！	イチゴを、星の駅へ届けよう！
 a8f095be3f47	ja-JP-NanamiNeural	いちばん おおきいのは どれ？	一番大きいのは、どれ？
+83c3f7ea17c7	ja-JP-NanamiNeural	いちばん おもいのは？	一番重いのは？
 e55fe2ca41aa	ja-JP-NanamiNeural	いちばん たかいのは どれ？	一番高いのは、どれ？
 d5efb3ff63d5	ja-JP-NanamiNeural	いちばん ちいさいのは どれ？	一番小さいのは、どれ？
 ade500c90c90	ja-JP-NanamiNeural	いちばん ながいのは どれ？	一番長いのは、どれ？
@@ -448,19 +451,25 @@ a565c5b34a39	ja-JP-NanamiNeural	おきゃくさんと ざせきを ひとつず�
 5326165aca11	ja-JP-NanamiNeural	おしい！	おしい！
 b2d347f72d46	ja-JP-NanamiNeural	おっと いきどまり！	おっと、行き止まり！
 26b4dd1d57af	ja-JP-NanamiNeural	おと オン！	音、オン！
+cc39fbe12d8e	ja-JP-NanamiNeural	おなじ おもさなら かえても いっしょ！	同じ重さなら、替えても一緒！
 bd78fa187a73	ja-JP-NanamiNeural	おなじ かずかな？	同じ数かな？
 28c4223a6447	ja-JP-NanamiNeural	おなじ かずずつ、くばれるだけ のせよう！	同じ数ずつ、配れるだけ乗せよう！
 d6bc9c95cdcd	ja-JP-NanamiNeural	おなじ かずを、べつの わけかたに しよう！	同じ数を、別の分け方にしよう！
 9dd779b6b3f3	ja-JP-NanamiNeural	おなじ しゃしんを みつけたね！	同じ写真を見つけたね！
 c95e391808d5	ja-JP-NanamiNeural	おなじ なかまが ジャンプするよ！	同じ仲間が、ジャンプするよ！
+87e878ed4b5c	ja-JP-NanamiNeural	おなじ にもつを みつけよう！	同じ荷物を見つけよう！
 a2f7c4164d73	ja-JP-NanamiNeural	おなじ むきに まわして、わくに はめよう！	同じ向きに回して、枠にはめよう！
 6a55c3d5aa4b	ja-JP-NanamiNeural	おにの「お」は どれかな？	鬼の「オ」は、どれかな？
+dbe07028b72e	ja-JP-NanamiNeural	おもい ほうが さがったね！	重いほうが、下がったね！
 d1a85ee36cbd	ja-JP-NanamiNeural	おもいのは どっち？	重いのは、どっち？
 602d3e177014	ja-JP-NanamiNeural	おやすみ〜！	おやすみー！
+48c723d7bb25	ja-JP-NanamiNeural	おりめの むこうにも あなが できるよ！	折り目の向こうにも、穴ができるよ！
 8f2815eede6e	ja-JP-NanamiNeural	か、そうび！	「カ」、装備！
 e9bb85a97025	ja-JP-KeitaNeural	かいじゅう かんせい！	怪獣、完成！
 c6a58311581b	ja-JP-KeitaNeural	かいじゅうだ！	怪獣だ！
 da3fe9a75ce5	ja-JP-NanamiNeural	かいじゅうと こうじちゅうを よけて ゴールへ！	怪獣と、工事中をよけて、ゴールへ！
+b1f7f931f5f7	ja-JP-NanamiNeural	かがみと おなじだね！	鏡と同じだね！
+270693ceb92a	ja-JP-NanamiNeural	かがみに うつるのは どれ？	鏡に映るのは、どれ？
 4604a77c669f	ja-JP-KeitaNeural	かきくけこ ヨット かんせい！	かきくけこ、ヨット、完成！
 50f0dc948a96	ja-JP-NanamiNeural	かくれた はこが みえたね！	隠れた箱が見えたね！
 8812f14ff7a6	ja-JP-NanamiNeural	かくれた はこも あわせて、ぜんぶで いくつ？	隠れた箱も合わせて、全部でいくつ？
@@ -567,6 +576,7 @@ a09353c063c0	ja-JP-NanamiNeural	さいしょに、りんごを つもう！	最�
 74284d839938	ja-JP-NanamiNeural	さいしょの おとが おなじ えを えらぼう！	最初の音が同じ絵を選ぼう！
 dd7e0b9a3823	ja-JP-NanamiNeural	さかな。	さかな。
 7b4ba3a3560c	ja-JP-NanamiNeural	さかなの「さ」は どれかな？	魚の「サ」は、どれかな？
+39f6f5104f0a	ja-JP-NanamiNeural	さがった ほうが おもいよ！	下がったほうが、重いよ！
 5bf36e785234	ja-JP-NanamiNeural	さきっぽを おってみよう。	先っぽを追ってみよう。
 b3a6d6b93f8e	ja-JP-NanamiNeural	さきに 1 だよ！	先に、いちだよ！
 d1ff7f438711	ja-JP-NanamiNeural	さきに 2 だよ！	先に、にだよ！
@@ -610,6 +620,7 @@ ad1e1e6bc563	ja-JP-NanamiNeural	ず、そうび！	「ズ」、装備！
 bfced79bb6f3	ja-JP-NanamiNeural	ずかんの「ず」は どれかな？	図鑑の「ズ」は、どれかな？
 58392756a0a0	ja-JP-NanamiNeural	せ、そうび！	「セ」、装備！
 6732c5a8c954	ja-JP-NanamiNeural	せっけんの「せ」は どれかな？	石けんの「セ」は、どれかな？
+86a5c829f6aa	ja-JP-NanamiNeural	せんから おなじだけ はなれるよ！	線から同じだけ、離れるよ！
 0a060404496e	ja-JP-NanamiNeural	せんが きえた かげだよ！	線が消えた、影だよ！
 0437cf852581	ja-JP-NanamiNeural	ぜ、そうび！	「ゼ」、装備！
 d196d3b70685	ja-JP-NanamiNeural	ぜの「ぜ」は どれかな？	「ゼ」は、どれかな？
@@ -634,6 +645,7 @@ f5258d36d5e8	ja-JP-KeitaNeural	たちつてと ハウス かんせい！	たち�
 20e7f5695a30	ja-JP-NanamiNeural	たて	盾
 1daff21b57c8	ja-JP-NanamiNeural	たてと よこが あう ところだよ！	たてと横が合うところだよ！
 964f3fd0984c	ja-JP-NanamiNeural	たまご。	たまご。
+a2734d71a9f2	ja-JP-NanamiNeural	たりない ぶんを かぞえよう！	足りない分を数えよう！
 8d476a6afa14	ja-JP-NanamiNeural	だ、そうび！	「ダ」、装備！
 767cbee69998	ja-JP-KeitaNeural	だいしょうり！	やったあ！大勝利！
 e4cf5b4c6956	ja-JP-NanamiNeural	だくてん	濁点
@@ -750,6 +762,7 @@ fec5c81942ae	ja-JP-NanamiNeural	ど、そうび！	「ド」、装備！
 80e7dbce1ea9	ja-JP-NanamiNeural	どっちが おおいかな？	どっちが多いかな？
 adc252801b3d	ja-JP-NanamiNeural	どっちの せんろへ いく？	どっちの線路へ行く？
 1627908d4114	ja-JP-NanamiNeural	どの えきに いったかな？	どの駅に行ったかな？
+6d0020ad20eb	ja-JP-NanamiNeural	どの かたむきに なる？	どの傾きになる？
 aedfbac6833a	ja-JP-NanamiNeural	どれに なる？	どれになる？
 4568d87db7c4	ja-JP-NanamiNeural	どーなつの「ど」は どれかな？	ドーナツの「ド」は、どれかな？
 868547be38a1	ja-JP-NanamiNeural	な、そうび！	「ナ」、装備！
@@ -835,18 +848,23 @@ cf805e230b6f	ja-JP-NanamiNeural	ひとつだけ ちがうのは どれ？	ひと
 0c6509d69f39	ja-JP-NanamiNeural	ひとりに ひとつ ざせきを みつけよう！	一人に一つ、座席を見つけよう！
 b611079d0e7d	ja-JP-NanamiNeural	ひみつだよ！	ひみつだよ！
 a0c25d49a7db	ja-JP-NanamiNeural	ひよこの「ひ」は どれかな？	ひよこの「ヒ」は、どれかな？
+3c8f20a02dd0	ja-JP-NanamiNeural	ひらくと あなは どこ？	開くと、穴はどこ？
 f96b79791c0d	ja-JP-NanamiNeural	ひらめきラボ！	ひらめきラボ！
 09122a60db25	ja-JP-NanamiNeural	ひらめき！	ひらめき！
 e40d38db0958	ja-JP-NanamiNeural	び、そうび！	「ビ」、装備！
 d73deb640e7d	ja-JP-NanamiNeural	びんの「び」は どれかな？	ビンの「ビ」は、どれかな？
 a958b274a830	ja-JP-NanamiNeural	ぴ、そうび！	「ピ」、装備！
 f917b61098f4	ja-JP-NanamiNeural	ぴったり あう パーツは どれ？	ぴったり合うパーツは、どれ？
+1743b67aecf0	ja-JP-NanamiNeural	ぴったり かさなったね！	ぴったり重なったね！
+923fe34e0e4c	ja-JP-NanamiNeural	ぴったり つりあったね！	ぴったり釣り合ったね！
 21c52e1f44e7	ja-JP-NanamiNeural	ぴったり！	ぴったり！
 659e575f76e0	ja-JP-NanamiNeural	ぴの「ぴ」は どれかな？	「ピ」は、どれかな？
 bc9adb378833	ja-JP-NanamiNeural	ふ、そうび！	「フ」、装備！
 91d2fc1d337a	ja-JP-NanamiNeural	ふうせんを もつの「を」は どれかな？	風船を持つの「ヲ」は、どれかな？
 c28b5b8007fd	ja-JP-NanamiNeural	ふたつ といて、せんろを あけよう！	2つ解いて、線路を開けよう！
 3c8938c3964f	ja-JP-NanamiNeural	ふたつの まとまりを たして みよう！	ふたつの まとまりを たして みよう！
+4c3922942302	ja-JP-NanamiNeural	ふたつの もようを あわせよう！	二つの模様を合わせよう！
+ffac41191f02	ja-JP-NanamiNeural	ふたつを かさねると どれ？	二つを重ねると、どれ？
 c5510b43c2e0	ja-JP-NanamiNeural	ふたつを くっつけて みるよ！	ふたつを、くっつけてみるよ！
 1bc7490022bb	ja-JP-NanamiNeural	ふね。	ふね。
 49cc7a9196b1	ja-JP-NanamiNeural	ふねの「ふ」は どれかな？	船の「フ」は、どれかな？
@@ -933,6 +951,7 @@ c07d284b3bb7	ja-JP-NanamiNeural	まえから かぞえよう！	前から、数�
 64229f8c6be5	ja-JP-NanamiNeural	まず に ます すすむよ！	まず、2マス進むよ！
 a9efb9ee7d8d	ja-JP-NanamiNeural	まだ つないでいない ところを みてね！	まだつないでいないところを見てね！
 5ea03364986f	ja-JP-NanamiNeural	まち！	街！
+b26faf786f9f	ja-JP-NanamiNeural	まっすぐなら おなじ おもさ！	まっすぐなら、同じ重さ！
 58c1ec4acff5	ja-JP-NanamiNeural	まどの そとの とおくを みて、5 かぞえよう！	窓の外の、遠くを見て、いつつ数えよう！
 e60c6b356e13	ja-JP-NanamiNeural	まどの「ま」は どれかな？	窓の「マ」は、どれかな？
 6fd11bba2918	ja-JP-NanamiNeural	まる はんぶん ふたつで どれに なる？	半分の丸ふたつで、どれになる？

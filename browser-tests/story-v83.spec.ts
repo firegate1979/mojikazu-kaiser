@@ -279,7 +279,7 @@ test('v8.3 保護者：自動・手動と聞き直し・絵の記録を二人で
   for (let i = 0; i < 5; i++) ao.storyProgress = recordStoryObservation(ao.storyProgress, 1, i ? 'independent' : 'supported');
   ri.storyProgress = recordStoryObservation(undefined, 3, 'visual');
   const errors = await prepare(page, ao, true, ri);
-  await expect(home(page).locator('.version')).toHaveText('3D v8.3');
+  await expect(home(page).locator('.version')).toHaveText('3D v8.4');
   await expect(page.locator('[data-story-observations]')).toHaveCount(0);
   const settings = await parent(page);
   const card = settings.locator('[data-story-observations]');
@@ -289,7 +289,7 @@ test('v8.3 保護者：自動・手動と聞き直し・絵の記録を二人で
   await expect(row(1)).toHaveAttribute('data-story-observation-status', 'independent');
   await expect(row(1).locator('[data-story-count]')).toHaveText(['4問', '1問', '0問']);
   await expect(card.locator('[data-story-home-tip="2"]')).toContainText('椅子');
-  await expect(settings.locator('[data-progress-theme]')).toHaveCount(18);
+  await expect(settings.locator('[data-progress-theme]')).toHaveCount(20);
   const menu = settings.locator('[data-progress-themes]');
   const selector = menu.locator('[data-progress-theme=story]');
   async function setLevel(value: string) {

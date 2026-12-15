@@ -1,5 +1,5 @@
 /** Parent choices change what is offered, never earned history or the other pilot. */
-export const PROGRESS_THEMES=['numbers','compose','share','gridMap','story','letters','mora','maze','dots','tangram','bridge','camera','turntable','cargo','shape','pattern','scan','memory'] as const;
+export const PROGRESS_THEMES=['numbers','compose','share','gridMap','story','balance','fold','letters','mora','maze','dots','tangram','bridge','camera','turntable','cargo','shape','pattern','scan','memory'] as const;
 export type ProgressTheme=typeof PROGRESS_THEMES[number];
 export type ProgressLevel=1|2|3|4;
 export type ProgressChoice='auto'|ProgressLevel;

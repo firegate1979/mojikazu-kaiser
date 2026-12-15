@@ -313,12 +313,12 @@ test('v8.1 親の観察：個別・唯一の提案・無順位・自動の次の
   for (let i = 0; i < 5; i++) ao.shareProgress = recordShareObservation(ao.shareProgress, 1, i !== 0);
   ri.shareProgress = recordShareObservation(ri.shareProgress, 3, false);
   const errors = await prepare(page, ao, true, ri);
-  await expect(home(page).locator('.version')).toHaveText('3D v8.3');
+  await expect(home(page).locator('.version')).toHaveText('3D v8.4');
   await expect(page.locator('[data-share-observations]')).toHaveCount(0);
   await expect(page.locator('[data-share-home-tip]')).toHaveCount(0);
   const settings = await parent(page);
   await expect(settings).toHaveAttribute('data-parent-pilot', 'ao');
-  await expect(settings.locator('[data-progress-theme]')).toHaveCount(18);
+  await expect(settings.locator('[data-progress-theme]')).toHaveCount(20);
   await expect(observation(settings, 1)).toHaveAttribute('data-share-observation-status', 'independent');
   await expect(observation(settings, 2)).toHaveAttribute('data-share-observation-status', 'unobserved');
   const content = settings.locator('[data-share-observations]');

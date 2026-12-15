@@ -213,7 +213,7 @@ test('v8.2 位置と移動：保護者の観察・自動と手動・パイロッ
   for (let i = 0; i < 5; i++) ao.gridMapProgress = recordGridMapObservation(ao.gridMapProgress, 1, i !== 0);
   ri.gridMapProgress = recordGridMapObservation(undefined, 3, false);
   const errors = await prepare(page, ao, true, ri);
-  await expect(home(page).locator('.version')).toHaveText('3D v8.3');
+  await expect(home(page).locator('.version')).toHaveText('3D v8.4');
   await expect(card(page.locator('main'))).toHaveCount(0);
   const settings = await parent(page);
   const map = card(settings);
@@ -222,7 +222,7 @@ test('v8.2 位置と移動：保護者の観察・自動と手動・パイロッ
   await expect(map.locator('[data-grid-map-home-tip]')).toContainText('2×3');
   await expect(map.locator('[data-grid-map-home-tip]')).toHaveAttribute('data-grid-map-home-tip', '2');
   await expect(observation(settings, 1)).toHaveAttribute('data-grid-map-observation-status', 'independent');
-  await expect(settings.locator('[data-progress-theme]')).toHaveCount(18);
+  await expect(settings.locator('[data-progress-theme]')).toHaveCount(20);
   const menu = settings.locator('[data-progress-themes]');
   const selector = menu.locator('[data-progress-theme=gridMap]');
   async function setLevel(value: string) {

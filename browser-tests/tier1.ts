@@ -13,6 +13,8 @@ import { bridgeHint, bridgeMatches, editBridge } from '../src/learning/spatial';
 import { strokes } from '../src/learning/strokes';
 import { dotPoints, mazeRoute, solveBrain } from './layout';
 import { tracePaths } from './trace';
+import type { BalanceQuestion } from '../src/learning/balance';
+import type { FoldQuestion } from '../src/learning/fold';
 import type { StoryQuestion } from '../src/learning/story';
 import type { GridMapQuestion } from '../src/learning/gridMap';
 
@@ -168,8 +170,9 @@ export async function tap(target: Locator) {
   await target.page().touchscreen.tap(at.x, at.y);
 }
 
-type Tier1Solver = (question: ShareQuestion | GridMapQuestion | StoryQuestion) => Promise<void>;
-async function solveBoard(field: Locator, browserName: string, solveTier1: Tier1Solver) {
+type Lesson = ShareQuestion | GridMapQuestion | StoryQuestion | BalanceQuestion | FoldQuestion;
+type LessonSolver = (question: Lesson) => Promise<void>;
+async function solveBoard(field: Locator, browserName: string, solveLesson: LessonSolver) {
   const page = field.page(), prev = await run(page);
   const q = currentSugorokuQuestion(prev);
   if (!q || prev.board.v !== 3) throw Error('Expected a legal v3 question');
@@ -177,8 +180,8 @@ async function solveBoard(field: Locator, browserName: string, solveTier1: Tier1
   if (!slot) throw Error('Missing stable board slot');
   const idx = prev.board.solved;
   const solved = async () => (await run(page)).board.solved === idx + 1;
-  if (q.kind === 'share' || q.kind === 'gridMap' || q.kind === 'story') {
-    await solveTier1(q);
+  if (q.kind === 'share' || q.kind === 'gridMap' || q.kind === 'story' || q.kind === 'balance' || q.kind === 'fold') {
+    await solveLesson(q);
   } else if (q.kind === 'turntable' || q.kind === 'cargo') {
     const mission = field.locator('.spatial-mission[data-spatial-kind="' + q.kind + '"]');
     await expect(field).toHaveAttribute('data-spatial-active', 'true');
@@ -289,11 +292,11 @@ export async function launchBoard(page: Page, stableDraw?: number) {
 
 /** Exercise an ordinary new patrol. Freeze only its initial draw and each die. */
 export async function allSix(page: Page, browserName: string, save: Save, stableDraw: number,
-  lesson: 'share' | 'gridMap' | 'story', expectedSlot: BoardSlotId, solveTier1: Tier1Solver) {
+  lesson: Lesson['kind'], expectedSlot: BoardSlotId, solveLesson: LessonSolver) {
   const errors = await prepare(page, save, true);
   const field = await launchBoard(page, stableDraw);
   const fresh = await run(page);
-  expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 5 });
+  expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 6 });
   let pos = 0;
   const themes = new Map<string, BoardSlotId>();
   for (const [i, [slot, target]] of mandatory.entries()) {
@@ -306,7 +309,7 @@ export async function allSix(page: Page, browserName: string, save: Save, stable
     await expect(field).toHaveAttribute('data-pos', String(target));
     await expect(questionSlot(field)).toHaveAttribute('data-question-slot', slot);
     await expect(questionSlot(field)).toHaveAttribute('data-question-ordinal', String(i));
-    const kind = await solveBoard(field, browserName, solveTier1);
+    const kind = await solveBoard(field, browserName, solveLesson);
     if (kind === lesson || kind === 'turntable' || kind === 'cargo') expect(firstSide).toContain(slot);
     if ([lesson, 'turntable', 'cargo', 'maze', 'camera', 'bridge'].includes(kind)) {
       expect(themes.get(kind)).toBeUndefined();
@@ -331,6 +334,8 @@ export async function allSix(page: Page, browserName: string, save: Save, stable
   await page.reload({ waitUntil: 'domcontentloaded' });
   const saved = await stored(page);
   expect(saved?.shareProgress).toEqual(scored?.shareProgress);
+  expect(saved?.balanceProgress).toEqual(scored?.balanceProgress);
+  expect(saved?.foldProgress).toEqual(scored?.foldProgress);
   expect(saved?.storyProgress).toEqual(scored?.storyProgress);
   expect(saved?.gridMapProgress).toEqual(scored?.gridMapProgress);
   expect(await stored(page)).toMatchObject({ plays: 1, distance: 1, stamps: 1 });

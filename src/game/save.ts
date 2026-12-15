@@ -2,7 +2,7 @@ import { dotFigures, recordDots } from '../learning/dots';
 import { tangramPuzzles, recordTangram } from '../learning/tangram';
 import type { DotsRecord, TangramRecord } from '../learning/brainTypes';
 import { dayKey, isStage, stageForSugoroku, visit, type StageId } from './stages';
-import { brainKey, brainKinds, createBoardV3Deck, createSugorokuDeck, isBrain, kana, starterKana, type BrainKind, type Profile } from '../learning/curriculum';
+import { brainKey, brainKinds, createBoardV3Deck, createSugorokuDeck, isBrain, kana, starterKana, type BoardSpatialVersion, type BrainKind, type Profile } from '../learning/curriculum';
 import { cards, bossCard, station, type Station } from './routes';
 export { cards } from './routes';
 import { drawCapsule, type CapsuleDrop, type PartStars, type SetPity } from './gacha';
@@ -34,6 +34,9 @@ import {cleanStoryInput,storyAttemptId,storyAutoLevel,storyEvidence,storyInputSo
   newStoryExercise,readStoryExercise,readStoryObservations,recordStoryObservation,
   type StoryExercise,type StoryInput,type StoryObservations} from './storyPractice';
 
+import {cleanTier2Input,isTier2,tier2AttemptId,tier2AutoLevel,tier2QuestionFor,tier2Solved,newTier2Exercise,readTier2Exercise,
+  readTier2Observations,recordTier2Observation,type Tier2Exercise,type Tier2Input,type Tier2Kind,type Tier2Observations} from './tier2Practice';
+
 export type Save = Profile & {
   /** Optional label for a parent on this device, separate from the learner's kana name. */
   parentPilotLabel?: string;
@@ -61,6 +64,10 @@ export type Save = Profile & {
   gridMapProgress?:GridMapObservations;
   storyExercise?:StoryExercise;
   storyProgress?:StoryObservations;
+  balanceExercise?:Tier2Exercise;
+  balanceProgress?:Tier2Observations;
+  foldExercise?:Tier2Exercise;
+  foldProgress?:Tier2Observations;
   sound: boolean; voice: boolean; bgmOn: boolean; seOn: boolean; bgm: number; se: number;
   playSettingsVersion: 2;
   limit: 0 | 3 | 5 | 10; day: string; stamps: number; todayRuns: number; plays: number;
@@ -86,11 +93,12 @@ export type SugorokuRun = {
   cognitiveUnassessed?: boolean;
   moraVersion?: 2;
   mazeProgress?: MazeProgress;
-  spatialVersion?:1|2|3|4|5;
-  spatialAuto?:Partial<Record<SpatialKind|'share'|'gridMap'|'story',Lv4>>;
+  spatialVersion?:BoardSpatialVersion;
+  spatialAuto?:Partial<Record<SpatialKind|'share'|'gridMap'|'story'|Tier2Kind,Lv4>>;
   shareInput?:ShareInput;
   gridMapInput?:GridMapInput;
   storyInput?:StoryInput;
+  tier2Input?:Tier2Input;
   spatialInput?:SpatialInput;
   /** Null removes a previous override after the active question is committed. */
   nextProgressSettings?:ProgressSettings|null;
@@ -196,6 +204,10 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
       gridMapProgress:readGridMapObservations(value.gridMapProgress),
       storyExercise:readStoryExercise(value.storyExercise),
       storyProgress:readStoryObservations(value.storyProgress),
+      balanceExercise:readTier2Exercise('balance',value.balanceExercise),
+      foldExercise:readTier2Exercise('fold',value.foldExercise),
+      balanceProgress:readTier2Observations('balance',value.balanceProgress),
+      foldProgress:readTier2Observations('fold',value.foldProgress),
       progressSettings:readProgressSettings(value.progressSettings),
       stagePick: value.stagePick?.day === dayKey() && isStage(value.stagePick.id)
         ? {day: value.stagePick.day, id: value.stagePick.id} : undefined,
@@ -573,6 +585,42 @@ function copyLevels(input: unknown): Record<string, number> {
     .filter(([key, value]) => /^(?:[ぁ-ゖ]|\d{1,2}|to10-[1-9]|(?:shape|pattern|compare|order|odd|memory|maze):[123]|(?:dots|tangram):[1234])$/.test(key)
       && typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 2));
 }
+// Tier 2 exercises and evidence belong to the active pilot Save, not a shared deck.
+export function startTier2Practice(save:Save,kind:Tier2Kind,random=Math.random):Save {
+  const key=`${kind}Exercise` as const, old=save[key];
+  let s=withToday(save);
+  if(old?.pending)s=finishTier2Practice(s,kind,tier2AttemptId(kind,old));
+  if(dailyLimitReached(s))return s;
+  const e=s[key], forced=progressLevel(s.progressSettings,kind);
+  if(e&&e.forced===forced)return s;
+  return {...s,[key]:newTier2Exercise(kind,e,forced??tier2AutoLevel(s[`${kind}Progress`]),forced,random)};
+}
+export function advanceTier2Practice(save:Save,kind:Tier2Kind,id:string,random=Math.random):Save {
+  const s=withToday(save), key=`${kind}Exercise` as const,e=s[key];
+  if(!e?.answered||tier2AttemptId(kind,e)!==id||dailyLimitReached(s))return s;
+  const forced=progressLevel(s.progressSettings,kind);
+  return {...s,[key]:newTier2Exercise(kind,e,forced??tier2AutoLevel(s[`${kind}Progress`]),forced,random)};
+}
+export function saveTier2PracticeInput(s:Save,kind:Tier2Kind,id:string,input:Tier2Input):Save {
+  const key=`${kind}Exercise` as const,e=s[key];
+  if(!e||tier2AttemptId(kind,e)!==id||e.answered||e.pending)return s;
+  const progress=cleanTier2Input(tier2QuestionFor(kind,e),input,e.progress);
+  return progress?{...s,[key]:{...e,progress}}:s;
+}
+export function latchTier2Practice(s:Save,kind:Tier2Kind,id:string,first:boolean):Save {
+  const key=`${kind}Exercise` as const,e=s[key];
+  if(!e||tier2AttemptId(kind,e)!==id||e.answered||e.pending||!tier2Solved(tier2QuestionFor(kind,e),e.progress))return s;
+  return {...s,[key]:{...e,pending:{first:first&&!e.progress?.assisted&&!e.progress?.wrong}}};
+}
+export function finishTier2Practice(save:Save,kind:Tier2Kind,id:string):Save {
+  const key=`${kind}Exercise` as const,obs=`${kind}Progress` as const,e=save[key];
+  if(!e?.pending||e.answered||tier2AttemptId(kind,e)!==id)return save;
+  const q=tier2QuestionFor(kind,e), s=withToday(save);
+  if(!tier2Solved(q,e.progress)||dailyLimitReached(s))return s;
+  return {...s,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily??0)+1),
+    [obs]:recordTier2Observation(s[obs],q,e.pending.first),[key]:{...e,pending:undefined,answered:true}};
+}
+
 function boardProfile(value: unknown,settings?:ProgressSettings): DeckProfile {
   const data = value && typeof value === 'object' ? value as Partial<DeckProfile> : {};
   return {
@@ -602,10 +650,10 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
     } : undefined;
   const cognitiveDeck=board.v!==1 ? readCognitiveDeck(s.cognitiveDeck) : undefined;
   if(board.v===3 && !cognitiveDeck) return;
-  const spatialVersion=board.v===3&&(s.spatialVersion===1||s.spatialVersion===2||s.spatialVersion===3||s.spatialVersion===4||s.spatialVersion===5)?s.spatialVersion:undefined;
+  const spatialVersion=board.v===3&&(s.spatialVersion===1||s.spatialVersion===2||s.spatialVersion===3||s.spatialVersion===4||s.spatialVersion===5||s.spatialVersion===6)?s.spatialVersion:undefined;
   const modernSpatial=spatialVersion!==undefined;
   const origin = diceOrigin(s.diceOrigin, board);
-  const spatialAuto=Object.fromEntries((spatialVersion===5?[...spatialKinds,'share','gridMap','story'] as const:spatialVersion===4?[...spatialKinds,'share','gridMap'] as const:spatialVersion===3?[...spatialKinds,'share'] as const:spatialKinds.slice(0,spatialVersion===2?4:2)).flatMap(k=>{
+  const spatialAuto=Object.fromEntries((spatialVersion===6?[...spatialKinds,'share','gridMap','story','balance','fold'] as const:spatialVersion===5?[...spatialKinds,'share','gridMap','story'] as const:spatialVersion===4?[...spatialKinds,'share','gridMap'] as const:spatialVersion===3?[...spatialKinds,'share'] as const:spatialKinds.slice(0,spatialVersion===2?4:2)).flatMap(k=>{
     const l=s.spatialAuto?.[k];
     return l===1||l===2||l===3||l===4?[[k,l]]:[];
   }));
@@ -635,17 +683,20 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
       if(progress) run.spatialInput=progress;
     }
   }
-  if((spatialVersion===3||spatialVersion===4||spatialVersion===5)&&board.phase==='question') {
+  if(spatialVersion&&spatialVersion>=3&&board.phase==='question') {
     const q=currentSugorokuQuestion(run);
     if(q?.kind==='share') {
       run.shareInput=cleanShareInput(q,s.shareInput);
       if(run.pending&&!shareInputSolved(q,run.shareInput))run.pending=undefined;
-    } else if(q?.kind==='gridMap'&&(spatialVersion===4||spatialVersion===5)) {
+    } else if(q?.kind==='gridMap'&&spatialVersion>=4) {
       run.gridMapInput=cleanGridMapInput(q,s.gridMapInput);
       if(run.pending&&!gridMapInputSolved(q,run.gridMapInput))run.pending=undefined;
-    } else if(q?.kind==='story'&&spatialVersion===5) {
+    } else if(q?.kind==='story'&&spatialVersion>=5) {
       run.storyInput=cleanStoryInput(q,s.storyInput);
       if(run.pending&&!storyInputSolved(q,run.storyInput))run.pending=undefined;
+    } else if(spatialVersion===6&&isTier2(q)){
+      run.tier2Input=cleanTier2Input(q,s.tier2Input);
+      if(run.pending&&!tier2Solved(q,run.tier2Input))run.pending=undefined;
     }
   }
   return run;
@@ -668,7 +719,7 @@ function readSugorokuReward(value: unknown): SugorokuReward | undefined {
     ownedBefore:Array.isArray(r.ownedBefore) ? r.ownedBefore.filter(key => validParts.has(key)) : [],
     card:typeof r.card === 'string' && cards.some(c => c[1] === r.card) ? r.card : null };
 }
-export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=save.sound&&save.voice, version:2|3=3,spatialEnabled:boolean|1|2|3|4|5=5): SugorokuRun {
+export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=save.sound&&save.voice, version:2|3=3,spatialEnabled:boolean|BoardSpatialVersion=6): SugorokuRun {
   const level=(kind:CognitiveKind):1|2 => progressFor(save.cognitiveProgress,kind).level===1 ? 1 : 2;
   return { v:version===3?2:1, theme:1, seed:drawSeed(random),
     atPlay:save.plays, atDistance:version===3&&spatialEnabled?routeLimit(save.distance,save.progressSettings):save.distance,
@@ -678,9 +729,10 @@ export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=
       spatialAuto:{
         ...Object.fromEntries(spatialKinds.slice(0,spatialEnabled===1||spatialEnabled===true?2:4)
           .map(kind=>[kind,spatialAutoLevel(save.spatialScores,kind)])),
-        ...(spatialEnabled===3||spatialEnabled===4||spatialEnabled===5?{share:shareAutoLevel(save.shareProgress)}:{}),
-        ...(spatialEnabled===4||spatialEnabled===5?{gridMap:gridMapAutoLevel(save.gridMapProgress)}:{}),
-        ...(spatialEnabled===5?{story:storyAutoLevel(save.storyProgress)}:{}),
+        ...(typeof spatialEnabled==='number'&&spatialEnabled>=3?{share:shareAutoLevel(save.shareProgress)}:{}),
+        ...(typeof spatialEnabled==='number'&&spatialEnabled>=4?{gridMap:gridMapAutoLevel(save.gridMapProgress)}:{}),
+        ...(typeof spatialEnabled==='number'&&spatialEnabled>=5?{story:storyAutoLevel(save.storyProgress)}:{}),
+        ...(spatialEnabled===6?{balance:tier2AutoLevel(save.balanceProgress),fold:tier2AutoLevel(save.foldProgress)}:{}),
       },
     }:{}),
     cognitiveDeck:{v:1,compose:level('compose'),mora:level('mora'),voice:voiceEligible===true} };
@@ -689,7 +741,7 @@ type GeneratedDeck = ReturnType<typeof createBoardV3Deck>;
 const boardDeckCache = new WeakMap<DeckProfile,{key:string;deck:GeneratedDeck}>();
 function modernDeck(run:SugorokuRun):GeneratedDeck {
   const d=run.cognitiveDeck, line=station(run.atDistance).line;
-  const key=[run.seed,run.atPlay,line,d?.compose,d?.mora,d?.voice,run.spatialVersion,run.spatialAuto?.bridge,run.spatialAuto?.camera,run.spatialAuto?.turntable,run.spatialAuto?.cargo,run.spatialAuto?.share,run.spatialAuto?.gridMap,run.spatialAuto?.story].join(':');
+  const key=[run.seed,run.atPlay,line,d?.compose,d?.mora,d?.voice,run.spatialVersion,run.spatialAuto?.bridge,run.spatialAuto?.camera,run.spatialAuto?.turntable,run.spatialAuto?.cargo,run.spatialAuto?.share,run.spatialAuto?.gridMap,run.spatialAuto?.story,run.spatialAuto?.balance,run.spatialAuto?.fold].join(':');
   const prior=boardDeckCache.get(run.profile);
   if(prior?.key===key) return prior.deck;
   const deck=createBoardV3Deck({ ...run.profile, name:'', focus:'patrol' },run.atPlay,seededRng(run.seed),line,d,run.spatialVersion,run.spatialAuto);
@@ -727,6 +779,7 @@ function useBoardDifficulty(run:SugorokuRun,value:ProgressSettings|undefined):Su
 }
 function boardSupportsTheme(version:SugorokuRun['spatialVersion'],kind:(typeof PROGRESS_THEMES)[number]) {
   const marker=version??0;
+  if(kind==='balance'||kind==='fold')return marker>=6;
   if(kind==='story')return marker>=5;
   if(kind==='gridMap')return marker>=4;
   if(kind==='share')return marker>=3;
@@ -734,9 +787,9 @@ function boardSupportsTheme(version:SugorokuRun['spatialVersion'],kind:(typeof P
   return true;
 }
 function boardQuestionSettings(s:ProgressSettings|undefined,version:SugorokuRun['spatialVersion']) {
-  if(!s||version===5)return questionSettings(s);
-  const perTheme=Object.fromEntries(Object.entries(s.perTheme??{}).filter(([k])=>
-    k!=='story'&&(version===4||k!=='gridMap'))) as ProgressSettings['perTheme'];
+  if(!s||version===6)return questionSettings(s);
+  const perTheme={...s.perTheme};
+  for(const kind of PROGRESS_THEMES) if(!boardSupportsTheme(version,kind)) delete perTheme[kind];
   const filtered={...s,perTheme};
   return PROGRESS_THEMES.some(k=>boardSupportsTheme(version,k)&&progressLevel(filtered,k)!==undefined)
     ? questionSettings(filtered) : undefined;
@@ -758,25 +811,32 @@ export function storeSugorokuSpatial(run:SugorokuRun,progress:SpatialInput):Sugo
   return valid?{...run,spatialInput:valid}:run;
 }
 export function storeSugorokuShare(run:SugorokuRun,progress:ShareInput):SugorokuRun {
-  if((run.spatialVersion!==3&&run.spatialVersion!==4&&run.spatialVersion!==5)||run.pending)return run;
+  if(!run.spatialVersion||run.spatialVersion<3||run.pending)return run;
   const q=currentSugorokuQuestion(run);
   if(q?.kind!=='share')return run;
   const valid=cleanShareInput(q,progress,run.shareInput);
   return valid?{...run,shareInput:valid}:run;
 }
 export function storeSugorokuGridMap(run:SugorokuRun,progress:GridMapInput):SugorokuRun {
-  if((run.spatialVersion!==4&&run.spatialVersion!==5)||run.pending)return run;
+  if(!run.spatialVersion||run.spatialVersion<4||run.pending)return run;
   const q=currentSugorokuQuestion(run);
   if(q?.kind!=='gridMap')return run;
   const valid=cleanGridMapInput(q,progress,run.gridMapInput);
   return valid?{...run,gridMapInput:valid}:run;
 }
 export function storeSugorokuStory(run:SugorokuRun,progress:StoryInput):SugorokuRun {
-  if(run.spatialVersion!==5||run.pending)return run;
+  if(!run.spatialVersion||run.spatialVersion<5||run.pending)return run;
   const q=currentSugorokuQuestion(run);
   if(q?.kind!=='story')return run;
   const valid=cleanStoryInput(q,progress,run.storyInput);
   return valid?{...run,storyInput:valid}:run;
+}
+export function storeSugorokuTier2(run:SugorokuRun,progress:Tier2Input):SugorokuRun {
+  if(run.spatialVersion!==6||run.pending)return run;
+  const q=currentSugorokuQuestion(run);
+  if(!isTier2(q))return run;
+  const valid=cleanTier2Input(q,progress,run.tier2Input);
+  return valid?{...run,tier2Input:valid}:run;
 }
 /** Advances the question and learning statistics in a single saved transition. */
 export function commitSugorokuAnswer(save: Save): Save {
@@ -786,7 +846,8 @@ export function commitSugorokuAnswer(save: Save): Save {
   const question = currentSugorokuQuestion(run);
   if(!question||(question.kind==='share'&&!shareInputSolved(question,run.shareInput))||
     (question.kind==='gridMap'&&!gridMapInputSolved(question,run.gridMapInput))||
-    (question.kind==='story'&&!storyInputSolved(question,run.storyInput)))
+    (question.kind==='story'&&!storyInputSolved(question,run.storyInput))||
+    (isTier2(question)&&!tier2Solved(question,run.tier2Input)))
     return {...save,sugoroku:{...run,pending:undefined}};
   const board = boardReducer(run.board, { type:'solve', index:a.index, slotId:a.slotId });
   if (board === run.board) return { ...save, sugoroku:{ ...run, pending:undefined } };
@@ -800,6 +861,9 @@ export function commitSugorokuAnswer(save: Save): Save {
   } else if(question.kind==='story') {
     next.storyProgress=recordStoryObservation(next.storyProgress,question.level,
       storyEvidence(run.storyInput,a.first&&!a.slips,a.eligible===true));
+  } else if(isTier2(question)) {
+    const obs=`${question.kind}Progress` as const;
+    next[obs]=recordTier2Observation(next[obs],question,a.first&&!a.slips&&!run.tier2Input?.assisted&&!run.tier2Input?.wrong);
   } else if(isSpatial(question)) {
     next.spatialScores=recordSpatial(next.spatialScores,question.kind,question.level,a.first&&!run.spatialInput?.assisted&&!run.spatialInput?.wrong);
   } else if (isCognitive(question)) {
@@ -826,9 +890,9 @@ export function commitSugorokuAnswer(save: Save): Save {
       next = { ...next, quick:{ ...next.quick, [key]:{ seen:q.seen+1, fast:q.fast+Number(a.charge===4) } } };
     }
   }
-  const charge=question.kind==='share'||question.kind==='gridMap'||question.kind==='story'?2:a.charge;
+  const charge=question.kind==='share'||question.kind==='gridMap'||question.kind==='story'||isTier2(question)?2:a.charge;
   const finalized:SugorokuRun={ ...run, board, earned:Math.min(board.v===1?40:4*board.solved,run.earned+charge),
-    pending:undefined,cognitiveAssisted:undefined,cognitiveUnassessed:undefined,mazeProgress:undefined,turntableAngle:undefined,spatialInput:undefined,shareInput:undefined,gridMapInput:undefined,storyInput:undefined,
+    pending:undefined,cognitiveAssisted:undefined,cognitiveUnassessed:undefined,mazeProgress:undefined,turntableAngle:undefined,spatialInput:undefined,shareInput:undefined,gridMapInput:undefined,storyInput:undefined,tier2Input:undefined,
     diceOrigin:diceOrigin(run.diceOrigin,board) };
   return {...next,sugoroku:run.nextProgressSettings!==undefined
     ? useBoardDifficulty(finalized,run.nextProgressSettings??undefined):finalized};

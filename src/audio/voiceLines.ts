@@ -20,6 +20,8 @@ import { spatialVoices } from '../learning/spatial';
 import { storyVoices } from '../learning/story';
 import { gridMapVoices } from '../learning/gridMap';
 import { shareVoices } from '../learning/share';
+import { balanceVoices } from '../learning/balance';
+import { foldVoices } from '../learning/fold';
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 // Any hiragana a parent can type into the name field may appear in read questions and emblems.
@@ -43,8 +45,9 @@ export const fixedLines = [
 export function spokenTexts(): string[] {
   const out: string[] = [...fixedLines, ...Object.values(sugorokuLines), ...pilotTexts];
   const add = (...texts: string[]) => out.push(...texts);
+  // The same prompts, hints and confirmations in free play and Board v3.
+  add(...storyVoices(), ...balanceVoices(), ...foldVoices());
   // Both version-one stop announcements and the full v2 throw and step recordings.
-  add(...storyVoices());
   add(...diceTexts, ...composeVoices(), ...moraVoices(), ...spatialVoices(), ...shareVoices(), ...gridMapVoices());
   const awakened = sets.map(awakenedName);
   for (const series of sets) add(lines.dock(series.name));

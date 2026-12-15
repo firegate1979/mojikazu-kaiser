@@ -6,6 +6,7 @@ import { connectCar, frame, numberFeedback, picture, type Question } from '../le
 import type { CognitiveQuestion } from '../learning/cognitive';
 import type { SpatialQuestion } from '../learning/spatial';
 import type { ShareQuestion } from '../learning/share';
+import type { Tier2Question } from '../game/tier2Practice';
 import type { StoryQuestion } from '../learning/story';
 import type { GridMapQuestion } from '../learning/gridMap';
 import { badgeOf } from '../learning/badges';
@@ -32,7 +33,7 @@ function Stars({ value }: { value: number }) {
 }
 
 type Props = {
-  question: Exclude<Question,CognitiveQuestion|SpatialQuestion|ShareQuestion|GridMapQuestion|StoryQuestion>;
+  question: Exclude<Question,CognitiveQuestion|SpatialQuestion|ShareQuestion|GridMapQuestion|StoryQuestion|Tier2Question>;
   onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
   onMiss: () => void;
   onLoadMiss?: () => void;

@@ -7,6 +7,7 @@ import { tangramPuzzles } from '../learning/tangram';
 import { cognitiveKinds, progressFor } from '../learning/cognitive';
 import { spatialStations } from '../learning/spatial';
 import { pilotInfo, type PilotId } from '../game/pilotProfiles';
+import type { Tier2Kind, Tier2Mode, Tier2Observations } from '../game/tier2Practice';
 import { PilotSwitch } from './PilotSwitch';
 import { lines as routeLines, station } from '../game/routes';
 import { PROGRESS_THEMES, progressThemeChoice, routeLimit, setProgressPreset, setProgressRoute, setProgressTheme,
@@ -270,6 +271,8 @@ const progressNames: Record<ProgressTheme, {label:string; icon:string}> = {
   share:{label:'わけっこ しゃこ',icon:'🚃'},
   gridMap:{label:'しれい マップえき',icon:'🗺️'},
   story:{label:'おはなし はいたつえき',icon:'📢'},
+  balance:{label:'シーソー けいりょうじょ',icon:'⚖️'},
+  fold:{label:'かさね・かがみ・おりがみ',icon:'🪞'},
   letters:{label:'もじ（よむ・なぞる）',icon:'✏️'},
   mora:{label:'えきめい・しりとり',icon:'🔊'},
   maze:{label:'めいろ',icon:'🌀'},
@@ -416,6 +419,90 @@ function StoryObservations({progress}:{progress:Save['storyProgress']}) {
     <div className="learning-home-tip" data-story-home-tip={next?.level ?? 'review'}>
       <h3>おうちで配達ごっこ</h3>
       <p>{next?.tip ?? '今度はお子さんが駅長さん。荷物と届け先を決めてもらい、大人が配達してみましょう。'}</p>
+    </div>
+  </section>;
+}
+
+const reasoningThemes = {
+  balance:{
+    title:'つり合いと重さの推理',
+    activity:'おうちで量りくらべ',
+    setup:'てんびんがあれば、左右の皿が空のときに水平になるのを確かめてから始めます。',
+    topics:{
+      1:{ mode:'tilt', label:'傾き', describe:'重い方の荷物を選ぶ',
+        tip:'大きなスポンジと小さな積み木を両手に持ち、「どちらの皿が下がるかな？」と聞いてみましょう。左右を入れ替えてもう一度。' },
+      2:{ mode:'unit', label:'つり合い', describe:'水平にするおもりの数を選ぶ',
+        tip:'同じ重さの積み木を左の皿に3個。「右には何個のせる？」と聞き、1個ずつのせて確かめます。' },
+      3:{ mode:'transitive', label:'重さの推理', describe:'2台を見ていちばん重い荷物を選ぶ',
+        tip:'同じ袋を赤・青・黄の印で区別し、同じ積み木を順に3個、2個、1個入れます。赤と青、青と黄を比べたら「赤と黄はどっちが重い？」。予想してから確かめます。' },
+      4:{ mode:'equal', label:'同じ重さ', describe:'荷物を入れ替えたときの傾きを予想する',
+        tip:'同じ重さの袋を2つ用意します。片方と絵本を比べてから「もう一つの袋に替えたらどうなる？」。入れ替えて確かめてみましょう。' },
+    },
+    review:'今度はお子さんが出題役です。3つの荷物から2つずつ選び、どの組み合わせを比べればいちばん重いものが分かるか、考えてもらいましょう。',
+  },
+  fold:{
+    title:'重ね・鏡・折りの予想',
+    activity:'おうちで切符づくり',
+    setup:'穴あけは大人が行い、紙くずはすぐに片付けます。',
+    topics:{
+      1:{ mode:'overlap', label:'重ね', describe:'透明な2枚の模様を合わせる',
+        tip:'同じ大きさの透ける紙に、1枚は左上、もう1枚は右下に丸を描きます。「重ねると丸はどこ？」。角をそろえて見てみましょう。' },
+      2:{ mode:'mirror', label:'鏡', describe:'線の反対側に映る形を選ぶ',
+        tip:'方眼紙の真ん中に縦線を引き、左側に丸を2つ描きます。反対側の位置を指さしたら、線に沿って折り、光に透かして確かめます。' },
+      3:{ mode:'unfold', label:'折り・1穴', describe:'切符を開くと穴がどこに来るか考える',
+        tip:'紙の切符を半分に折り、折り目から離れて穴を1つ開けます。「もう一つの穴はどこかな？」。指さしてから開いてみましょう。' },
+      4:{ mode:'unfold', label:'折り・2穴', describe:'ずらした2つの穴の広がりを予想する',
+        tip:'半分に折った紙の切符に、折り目までの距離と高さを変えて穴を2つ開けます。開くとどこに穴が並ぶか描いてから、切符を広げて比べましょう。' },
+    },
+    review:'広げた切符を見せ、「どこで折ると穴と穴がぴったり重なるかな？」と聞き、折って確かめます。',
+  },
+} as const satisfies Record<Tier2Kind,{
+  title:string; activity:string; setup:string; review:string;
+  topics:Record<typeof progressLevels[number],{mode:Tier2Mode;label:string;describe:string;tip:string}>;
+}>;
+
+/** Only a completed observation of the displayed mode is evidence. In particular,
+ * the two unfolding activities stay separate even though they share a mode. */
+function ReasoningObservations({theme,progress}:{theme:Tier2Kind;progress?:Tier2Observations}) {
+  const id=useId();
+  const {title,topics,activity,setup,review}=reasoningThemes[theme];
+  const rows=progressLevels.map(level=>{
+    const topic=topics[level];
+    const record=progress?.[level];
+    const counts=record?.completed ? record.byMode?.[topic.mode] : undefined;
+    const {independent=0,supported=0}=counts ?? {};
+    const status:keyof typeof observationText=independent ? 'independent' : supported ? 'supported' : 'unobserved';
+    return {level,...topic,status,independent,supported};
+  });
+  const next=rows.find(row=>row.status==='supported') ?? rows.find(row=>row.status==='unobserved');
+  return <section className="panel parent-proficiency learning-observations reasoning-observations"
+    aria-labelledby={id} {...{[`data-${theme}-observations`]:''}}>
+    <h2 id={id}><span>学びの観察カード</span>{title}</h2>
+    <p>「{progressNames[theme].label}」で最後まで答えた問題の記録です。出題レベルを変えても記録は変わりません。</p>
+    <div className="proficiency-grid">
+      {rows.map(({level,mode,label,describe,status,independent,supported})=>{
+        const topicId=id+'-'+level;
+        return <article key={level} className="proficiency-card" aria-labelledby={topicId}
+          {...{[`data-${theme}-observation-level`]:level,[`data-${theme}-observation-status`]:status,
+            [`data-${theme}-observation-mode`]:mode}}>
+          <div className="proficiency-tag"><span>{label}</span><b>Lv{level}</b></div>
+          <h3 id={topicId}>{describe}</h3>
+          {status==='unobserved' ? <p className="proficiency-status">未観察</p> :
+            <dl className="proficiency-metrics">
+              <div><dt>初回に自力で正解</dt><dd {...{[`data-${theme}-count`]:'independent'}}>{independent}問</dd></div>
+              <div><dt>手がかり・やり直し</dt><dd {...{[`data-${theme}-count`]:'supported'}}>{supported}問</dd></div>
+            </dl>}
+        </article>;
+      })}
+    </div>
+    <div className="learning-home-tip" {...{[`data-${theme}-home-tip`]:next?.level ?? 'review'}}>
+      <h3>{activity}：{next?.label ?? '応用'}</h3>
+      <p>{next?.tip ?? review}</p>
+      <details>
+        <summary>ほかの遊び方</summary>
+        {rows.filter(row=>row!==next).map(row=><p key={row.level}><b>{row.label}：</b>{row.tip}</p>)}
+      </details>
+      <p className="proficiency-note">{setup}</p>
     </div>
   </section>;
 }
@@ -592,6 +679,8 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
     <LearningObservations theme="share" progress={save.shareProgress}/>
     <LearningObservations theme="gridMap" progress={save.gridMapProgress}/>
     <StoryObservations progress={save.storyProgress}/>
+    <ReasoningObservations key={'balance:'+pilot?.active} theme="balance" progress={save.balanceProgress}/>
+    <ReasoningObservations key={'fold:'+pilot?.active} theme="fold" progress={save.foldProgress}/>
     <div className="panel settings">
       <h2>おなまえヒーロー</h2>
       <IdentityInput key={(pilot?.active ?? 'default')+':'+save.name} kind="kana" value={save.name}

@@ -1,0 +1,122 @@
+/* Fixed frame and crease: only the surrounding controls change on rotation. */
+.fold-mission {
+  container-type:inline-size;
+  --fold-height:clamp(135px,35dvh,315px);
+  --fold-card:clamp(64px,19dvh,150px);
+  --fold-gap:clamp(5px,1.1dvh,12px);
+  display:grid;
+  grid-template:"title" auto "stage" auto "pick" auto "feedback" auto / minmax(0,1fr);
+  align-items:center;
+  align-content:center;
+  justify-items:center;
+  width:100%;
+  min-width:0;
+  gap:var(--fold-gap);
+  color:#fff5c7;
+  font-weight:850;
+  text-align:center;
+  direction:ltr;
+}
+.sg-board .fold-mission { --fold-height:clamp(114px,28dvh,280px); --fold-card:clamp(64px,16dvh,135px) }
+.fold-title {
+  grid-area:title;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:center;
+  width:100%;
+  gap:6px;
+}
+.fold-mission .fold-title h1 {
+  text-align:left; margin:0;
+  line-height:1.2;
+  font-size:clamp(15px,min(5.6cqw,5vmin),26px);
+  color:inherit; word-break:keep-all; overflow-wrap:anywhere; text-wrap:balance;
+}
+.fold-mission button {
+  position:relative;
+  display:inline-grid;
+  place-items:center;
+  min-width:48px; min-height:48px;
+  padding:0; margin:0;
+  border:1px solid #83bcdc;
+  border-bottom:3px solid #52789a;
+  border-radius:13px;
+  background:linear-gradient(#285875,#1b395c);
+  color:white; font-size:21px;
+  line-height:1;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+  appearance:none;
+}
+.fold-mission button:focus-visible { outline:3px solid white; outline-offset:1px }
+.fold-mission button:disabled { cursor:default; opacity:1 }
+.fold-title button:disabled { opacity:.55 }
+.fold-stage {
+  grid-area:stage;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);
+  place-items:center;
+  width:100%;
+  height:var(--fold-height);
+  padding:clamp(3px,1vmin,10px);
+  border-radius:20px;
+  background:radial-gradient(ellipse at top,#234963,#102338 90%);
+  border:1px solid #477190;
+  box-shadow:inset 0 1px #a6d6ee40,0 3px 5px #02091440;
+}
+.fold-stage[data-compare] { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) }
+.fold-stage span { font-size:clamp(15px,4.5vmin,27px); color:#ffdb68 }
+.fold-mission svg { display:block; width:100%; height:100%; pointer-events:none; min-width:0; min-height:0 }
+.fold-stage svg * { transition-property:none !important }
+.fold-choices {
+  grid-area:pick;
+  display:flex;
+  width:100%;
+  justify-content:center;
+  gap:clamp(4px,1.6cqw,12px);
+}
+.fold-choices button {
+  flex:0 1 var(--fold-card);
+  aspect-ratio:1;
+  background:linear-gradient(#45688d,#254467); padding:1%;
+  grid-template:minmax(0,1fr) / minmax(0,1fr);
+  border:2px solid #93bdd6;
+  border-bottom-width:4px;
+  box-shadow:0 3px 5px #040f2952;
+}
+.fold-choices button[data-picked] { border-color:#ffea75; background:#167467; box-shadow:0 0 0 2px #ffea75 }
+.fold-choices button[data-retry] { border-color:#ffaf7d; background:#8c4a3c; border-style:dashed }
+.fold-feedback {
+  grid-area:feedback; color:#d2f6ff; min-height:2.45em;
+  width:100%; font-size:clamp(13px,3.6vmin,18px); line-height:1.2; text-wrap:balance;
+}
+.fold-mission[data-fold-verified] .fold-feedback { color:#ffea96 }
+@media (orientation:landscape) {
+  .fold-mission,.sg-board .fold-mission {
+    grid-template:"title title" auto "stage pick" auto "feedback feedback" auto / minmax(0,53fr) minmax(0,47fr);
+    --fold-height:clamp(96px,calc(var(--play-height,76dvh) - 100px),310px);
+    --fold-card:clamp(54px,28dvh,150px);
+  }
+  .fold-feedback { min-height:1.2em }
+}
+@media (orientation:landscape), (min-height:625px) {
+  .fold-mission:not([data-fold-mode=unfold]) .fold-stage[data-compare] {
+    grid-template:minmax(0,1fr) auto minmax(0,1fr) / minmax(0,1fr);
+  }
+  .fold-mission:not([data-fold-mode=unfold]) .fold-stage[data-compare] span { transform:rotate(90deg);line-height:1 }
+}
+@media (orientation:landscape) and (max-height:430px) {
+  .fold-mission,.sg-board .fold-mission {
+    --fold-height:clamp(88px,calc(var(--play-height,75dvh) - 98px),185px);
+    --fold-gap:4px;
+  }
+  .fold-feedback { font-size:12px }
+  .fold-title { gap:4px }
+  .fold-choices { gap:3px }
+  .fold-choices button { padding:0; border-radius:9px }
+}
+@media (orientation:portrait) and (max-height:570px) {
+  .fold-mission,.sg-board .fold-mission { --fold-height:24dvh; --fold-card:16dvh; --fold-gap:5px }
+  .fold-feedback { font-size:12px }
+}

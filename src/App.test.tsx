@@ -14,14 +14,15 @@ import { voiceIds } from './audio/voice';
 import { Parent } from './ui/Parent';
 import { SHARE_DEPOT, shareCarCapacity, shareClassification } from './learning/share';
 import type { ShareInput } from './game/sharePractice';
+import type { Tier2Input } from './game/tier2Practice';
 
 vi.mock('./audio/sound', () => ({ sound: {
   listen: vi.fn(), layer: vi.fn(), prefetch: vi.fn(), configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(), stop:vi.fn(),
   stopLaser: vi.fn(), music: vi.fn(), effect: vi.fn(), chargePower: vi.fn(),
   diceLanding: vi.fn(), diceResult: vi.fn(), diceCount: vi.fn(),
 } }));
-vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ question, onShareProgress, onSolve, next, finish, index, segmentLength }: {
-  question:curriculum.Question; onShareProgress?:(input:ShareInput)=>void;
+vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ question, onShareProgress, onTier2Progress, onSolve, next, finish, index, segmentLength }: {
+  question:curriculum.Question; onShareProgress?:(input:ShareInput)=>void; onTier2Progress?:(input:Tier2Input)=>void;
   onSolve: (first: boolean, energy: 2) => void; next: () => void; finish: () => void; index: number; segmentLength?: number;
 }) => <button onClick={() => {
   if(question.kind==='share') {
@@ -31,6 +32,7 @@ vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ question, onShareProgre
       {kind:'pairs',pairs:Array.from({length:Math.min(q.passengers,q.seats)},(_,i)=>[i,i] as const),
         ...(q.level>1?{classification:shareClassification(q)}:{})}});
   }
+  if(question.kind==='balance'||question.kind==='fold') onTier2Progress?.({id:question.id,choice:question.answer});
   onSolve(true, 2); if (index + 1 < (segmentLength ?? 4)) next(); else finish();
 }}>テスト解答 {index + 1}</button> }));
 
@@ -394,12 +396,12 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v8.3');
+    expect(container.textContent).toContain('3D v8.4');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
     expect([...container.querySelectorAll('[data-screen="brain"] button')].map(b => b.textContent))
-      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー','🌀めいろ','⭐てんつなぎ','🧩タングラム','🚃 れんけつ・しゃこ','🔤 えきめい・しりとり','🌉 3D はしを なおそう！','📷 3D えきの カメラ！','🔄 3D くるりん てんしゃだい！','🧱 3D かくれた にもつ ぶろっく！','🚃 わけっこ しゃこ','🗺️ しれい マップえき','📢 おはなし はいたつえき']);
+      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー','🌀めいろ','⭐てんつなぎ','🧩タングラム','🚃 れんけつ・しゃこ','🔤 えきめい・しりとり','🌉 3D はしを なおそう！','📷 3D えきの カメラ！','🔄 3D くるりん てんしゃだい！','🧱 3D かくれた にもつ ぶろっく！','🚃 わけっこ しゃこ','🗺️ しれい マップえき','📢 おはなし はいたつえき','⚖️ シーソー けいりょうじょ','🪞 かさね・かがみ・おりがみ']);
     click('かたち');
     for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
     const save = readSave();

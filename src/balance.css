@@ -1,0 +1,123 @@
+.bl-mission {
+  container-type:inline-size;
+  --bl-gap:clamp(5px,1.25dvh,14px);
+  --bl-height:min(37dvh,320px);
+  --bl-choice:clamp(68px,12dvh,124px);
+  width:100%;
+  min-width:0;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:center;
+  justify-items:center;
+  text-align:center;
+  gap:var(--bl-gap);
+  color:#f5faff;
+  font-weight:850;
+  direction:ltr;
+}
+.bl-mission[data-pair] { --bl-height:min(50dvh,525px) }
+.sg-board .bl-mission { --bl-height:min(31dvh,300px) }
+.sg-board .bl-mission[data-pair] { --bl-height:min(38dvh,430px) }
+.bl-head {
+  width:100%;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:center;
+  gap:6px;
+}
+.bl-mission .bl-head h1 {
+  text-align:left;
+  color:#fff3ba;
+  font-size:clamp(16px,4.9vmin,28px);
+  line-height:1.24;
+  text-wrap:balance;
+  overflow-wrap:anywhere;
+}
+.bl-mission button {
+  position:relative;
+  display:grid;
+  min-width:48px;
+  min-height:48px;
+  place-items:center;
+  padding:0;
+  appearance:none;
+  border:1.5px solid #83c7e6;
+  border-bottom:4px solid #477096;
+  color:white;
+  background:linear-gradient(#2b5374,#1e3f62);
+  border-radius:14px;
+  font-size:21px;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+.bl-mission button:disabled { cursor:default; opacity:1 }
+.bl-head button:disabled { opacity:.55 }
+.bl-mission button:focus-visible { outline:3px solid white; outline-offset:0 }
+.bl-mission button:not(:disabled):active { transform:translateY(2px) }
+.bl-scene {
+  box-sizing:border-box;
+  display:grid;
+  grid-template:minmax(0,1fr) / minmax(0,1fr);
+  width:100%;
+  height:min(var(--bl-height),58cqw);
+  padding:4px;
+  border-radius:20px;
+  border:1px solid #5385a6;
+  background:radial-gradient(at 50% 36%,#2b6177,#173650 80%);
+  box-shadow:inset 0 2px #ffffff22,0 4px 12px #0002;
+}
+.bl-mission[data-pair] .bl-scene { height:min(var(--bl-height),112cqw) }
+.bl-scene[data-two] { grid-template-rows:repeat(2,minmax(0,1fr)) }
+.bl-scene[data-two] svg+svg { border-top:2px solid #80ddfa40 }
+.bl-mission svg { display:block; width:100%; height:100%; min-height:0; min-width:0; pointer-events:none }
+.bl-scene svg *, .bl-scene svg { transition-property:none !important }
+.bl-options {
+  width:100%;
+  min-width:0;
+  display:flex;
+  justify-content:center;
+  gap:clamp(4px,1.8cqw,12px);
+}
+.bl-options button {
+  flex:1;
+  max-width:195px;
+  height:var(--bl-choice);
+  background:linear-gradient(#325473,#193652);
+  box-shadow:inset 0 1px #a6e2fe66;
+}
+.bl-options button[data-retry] { border-color:#f6bd83; background:#64443b }
+.bl-options button[data-picked] { border-color:#8dffce; background:#1b605e }
+.bl-options svg { position:absolute; inset:0; padding:4px }
+.bl-mission[data-balance-mode=equal] .bl-options svg { padding:0 }
+.bl-feedback {
+  min-height:2.5em;
+  color:#f3fcff;
+  text-wrap:balance;
+  font-size:clamp(13px,3.65vmin,21px);
+  line-height:1.25;
+}
+.bl-mission:not([data-balance-phase=play]) .bl-feedback { color:#ffe780 }
+@media (orientation:portrait) and (max-height:750px) {
+  .sg-board .bl-mission[data-pair] { --bl-height:34dvh; --bl-choice:11dvh }
+}
+@media (orientation:portrait) and (max-height:635px) {
+  .sg-board .bl-mission,.sg-board .bl-mission[data-pair] { --bl-height:min(34dvh,190px); --bl-choice:58px; --bl-gap:4px }
+  .bl-mission .bl-head h1 { font-size:16px }
+  .bl-feedback { font-size:12px }
+}
+@media (orientation:landscape) {
+  .bl-mission,.bl-mission[data-pair],.sg-board .bl-mission,.sg-board .bl-mission[data-pair] {
+    --bl-height:min(42dvh,310px);
+    --bl-choice:clamp(60px,19dvh,110px);
+    --bl-gap:clamp(4px,1.2dvh,10px);
+  }
+  .bl-scene[data-two] { grid-template:minmax(0,1fr) / repeat(2,minmax(0,1fr)) }
+  .bl-scene[data-two] svg+svg { border-top:none; border-left:2px solid #80ddfa40 }
+}
+@media (orientation:landscape) and (max-height:465px) {
+  .bl-mission,.bl-mission[data-pair],.sg-board .bl-mission,.sg-board .bl-mission[data-pair] {
+    --bl-height:clamp(78px,calc(var(--play-height,77dvh) - 160px),210px);
+  }
+  .bl-mission .bl-head h1 { font-size:clamp(15px,4vmin,19px) }
+  .bl-feedback { font-size:12px; min-height:1.25em }
+}

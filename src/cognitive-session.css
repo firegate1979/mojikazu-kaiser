@@ -13,13 +13,13 @@
 .cog-result > * { margin:0; }
 .cog-result-actions { display:grid; grid-template-columns: 1fr 1fr; gap:.55rem; width: 100%; }
 .cog-result-actions button { min-width:0; overflow-wrap:anywhere; }
-.cog-menu-links :is([data-spatial-launch],[data-share-launch],[data-gridmap-launch],[data-story-launch]) span {
+.cog-menu-links :is([data-spatial-launch],[data-share-launch],[data-gridmap-launch],[data-story-launch],[data-balance-launch],[data-fold-launch]) span {
   word-break:keep-all;
   overflow-wrap:anywhere;
   text-wrap:balance;
   line-height:1.12;
 }
-.cog-menu-links :is([data-spatial-launch],[data-share-launch],[data-gridmap-launch],[data-story-launch]) i {
+.cog-menu-links :is([data-spatial-launch],[data-share-launch],[data-gridmap-launch],[data-story-launch],[data-balance-launch],[data-fold-launch]) i {
   font-style:normal;
   font-size:clamp(20px, min(7vw, 3.7dvh), 34px);
   line-height:1;
@@ -61,18 +61,41 @@
   .content-brain [data-screen=brain] .cog-menu-links .tap { padding:2px 5px; }
 }
 
-/* The three Tier 1 workshops fit in the original final portrait row. */
-.tier-one-workshops { display:contents; }
+/* Show three earlier workshops, then two wider new workshops. */
+.learning-workshops { display:contents; }
 @media (orientation:portrait) {
-  .tier-one-workshops {
-    display:grid; grid-column:1/-1; grid-template-columns:repeat(3,minmax(0,1fr));
+  .learning-workshops {
+    display:grid; grid-column:1/-1; grid-template-columns:repeat(6,minmax(0,1fr));
     gap:inherit;
   }
-  .content-brain [data-screen=brain] .tier-one-workshops .tap {
-    min-width:0; font-size:clamp(12px,3.45vw,18px);
+  .content-brain [data-screen=brain] .learning-workshops .tap {
+    grid-column:span 2; min-width:0; font-size:clamp(12px,3.45vw,18px);
   }
-  .tier-one-workshops .tap i { font-size:clamp(18px,5vw,26px); }
+  .content-brain [data-screen=brain] .learning-workshops .tap:nth-child(n+4) { grid-column:span 3; }
+  .learning-workshops .tap i { font-size:clamp(18px,5vw,26px); }
 }
 @media (orientation:landscape) and (max-height:450px) {
-  .content-brain [data-screen=brain] .cog-menu-links { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .content-brain [data-screen=brain] .cog-menu-links { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .content-brain [data-screen=brain] .cog-menu-links .tap {
+    padding:2px 4px;
+    font-size:clamp(12px,2vw,14px);
+    line-height:1.12;
+  }
+  .learning-workshops {
+    display:grid; grid-column:1/-1; grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:inherit;
+  }
+}
+/* Phone portrait: keep the workshop launchers above the bottom edge without
+   shrinking the actual touch targets. The tall portrait keeps two columns. */
+@media (orientation:portrait) and (max-height:880px) {
+  .content-brain [data-screen=brain] .brain-grid:is([data-count="7"],[data-count="8"]) {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .content-brain [data-screen=brain] .brain-grid:is([data-count="7"],[data-count="8"]) .tap {
+    min-height:48px; font-size:clamp(13px,3.7vw,18px); gap:3px;
+  }
+  .content-brain [data-screen=brain] .brain-grid .tap span { font-size:clamp(21px,6vw,26px); }
+  .content-brain [data-screen=brain] .cog-menu-links { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .content-brain [data-screen=brain] .cog-menu-links .tap { font-size:clamp(12px,3.5vw,18px); }
 }
