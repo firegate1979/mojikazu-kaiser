@@ -5,6 +5,16 @@ import { primitives } from './sfxPrimitives';
 export function recipes(synth: Synth, A: { SX: Registry; sfx: GainNode; revIn: AudioNode }) {
   const { ctx, G, BQ, shaper, O, NS, ahr, run } = synth;
   const { sx, outNode, nz, tn, fm, sub, crackle, brassHit, sxInst, explosion, roar } = primitives(synth, A);
+  // Small plastic shell: a rounded attack and two short, inharmonic modes.
+  // All voices are registered in SX and use the existing effects/return buses.
+  function shell(t: number, hz: number, level: number, duration: number) {
+    tn(t, duration, { f0: hz, f1: hz * .86, a: .002, g: level, rev: 0 });
+    tn(t, duration * .55, { f0: hz * 2.22, a: .0017, g: level * .42, rev: 0 });
+    nz(t, .032, { f0: hz * 3.1, f1: hz * 1.5, Q: 1.4, a: .0016, g: level * .81, rev: 0 });
+  }
+  // A capsule can touch several neighbours during one physics tick. Use the
+  // graph's audio clock, not a timer that could fire after mute or navigation.
+  let lastCollision = -Infinity;
   const fx = {
     coreOn(t: number, n: number) {
       const sc = [84, 86, 88, 89, 91, 93, 95, 96, 98, 100],
@@ -695,6 +705,53 @@ export function recipes(synth: Synth, A: { SX: Registry; sfx: GainNode; revIn: A
       run(o, t, t + 1.85);
       run(am, t, t + 1.85);
     },
+    gachaCoin(t: number, power = 1) {
+      // Rim hits the slot, then the lower metal stop. Their decays overlap.
+      for (const [offset, hz, level, tail] of [[0, 1640, .116, .22], [.145, 1140, .139, .302]]) {
+        const start = t + offset;
+        fm(start, tail, { f: hz, r: 1.37, idx: .64, idec: .051, a: .002, g: level * power, rev: .055 });
+        tn(start, tail * .71, { f0: hz * 1.72, a: .002, g: level * power * .4, rev: .035 });
+        nz(start, .032, { f0: 2500, f1: 1050, Q: 1.3, a: .0016, g: .092 * power, rev: 0 });
+      }
+    },
+    gachaRatchet(t: number, power = 1) {
+      // One light pawl at 30 degrees; the 90-degree detent replaces this sound.
+      shell(t, 739, .096 * power, .067);
+    },
+    gachaGear(t: number, power = 1) {
+      shell(t, 422, .157 * power, .103);
+      tn(t, .136, { f0: 191, f1: 127, a: .003, g: .117 * power, rev: 0 });
+      shell(t + .031, 596, .079 * power, .058);
+    },
+    gachaCollision(t: number, power = 1) {
+      if (power <= 0 || t - lastCollision < .08) return;
+      lastCollision = t;
+      shell(t, 534 + power * 118, .054 * power, .066);
+    },
+    gachaDrop(t: number, power = 1) {
+      // Start exactly on tray contact. A low tray mode supports the shell;
+      // smaller rebounds give way to slower rolling contacts at the lip.
+      tn(t, .19, { f0: 232, f1: 113, a: .004, g: .188 * power, rev: .024 });
+      shell(t, 438, .147 * power, .135);
+      shell(t + .107, 527, .092 * power, .09);
+      shell(t + .17, 568, .059 * power, .069);
+      nz(t + .174, .223, { f0: 712, f1: 319, a: .033, Q: .94, g: .076 * power, rev: 0, lin: true });
+      for (const [offset, level] of [[.204,.04],[.251,.034],[.312,.029],[.394,.024]]) {
+        tn(t + offset, .046, { f0: 431, f1: 332, a: .002, g: level * power, rev: 0 });
+      }
+    },
+    gachaOpen(t: number, power = 1) {
+      // Flexible catch releases, then the two halves spring apart.
+      nz(t, .047, { f0: 960, f1: 2480, a: .012, Q: 1, g: .17 * power, rev: 0 });
+      shell(t + .016, 1014, .139 * power, .067);
+      tn(t + .028, .134, { f0: 354, f1: 564, a: .0025, g: .114 * power, rev: .02 });
+    },
+    gachaDock(t: number, power = 1) {
+      // Short, dry joint closure. No fanfare over the next spoken prompt.
+      shell(t, 299, .164 * power, .115);
+      fm(t + .037, .128, { f: 593, r: 1.51, idx: .94, idec: .027, g: .11 * power, rev: .03 });
+      tn(t + .039, .148, { f0: 228, f1: 138, a: .003, g: .132 * power, rev: 0 });
+    },
     capTap(t: number, stage = 1) {
       fm(t, 0.14, { f: 520 + stage * 120, r: 1.41, idx: 2, g: 0.3, rev: 0.2 });
       nz(t, 0.03, { type: 'highpass', f0: 3000, g: 0.4, a: 0.001 });
@@ -784,10 +841,21 @@ export type Effect =
   | 'combine'
   | 'charge'
   | 'capsuleTap';
-export type Options = { stage?: number; weapon?: number; skeleton?: Rig; delay?: number };
+export type Options = { stage?: number; weapon?: number; skeleton?: Rig; delay?: number; power?: number };
 
 export function playEffect(fx: Recipes, t: number, name: Effect, options: Options = {}) {
   switch (name) {
+    case 'gachaCoin':
+    case 'gachaRatchet':
+    case 'gachaGear':
+    case 'gachaCollision':
+    case 'gachaDrop':
+    case 'gachaOpen':
+    case 'gachaDock': {
+      const power = options.power ?? 1;
+      if (Number.isFinite(power) && power > 0) fx[name](t, Math.min(1, power));
+      return;
+    }
     case 'roar':
       return {
         biped: fx.roarBiped,

@@ -69,11 +69,22 @@ function reachCapsules(mode = 'かず') {
   expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
 }
 
+function openReward() {
+  const panel=container.querySelector('.capsule-screen')!;
+  for (let i=0; i<9 && panel.getAttribute('data-open')!=='true'; i++) {
+    const phase=panel.getAttribute('data-phase');
+    if (phase==='ready') click('まわす');
+    else if (phase==='unopened') click('あける');
+    else act(() => vi.advanceTimersByTime(1050));
+  }
+  expect(panel.getAttribute('data-open')).toBe('true');
+}
 function finish() {
-  while (container.querySelector('[data-screen="capsule"]')) {
-    act(() => vi.advanceTimersByTime(3000));
+  for(let i=0;i<5 && container.querySelector('[data-screen="capsule"]');i++){
+    openReward();
     click('つぎへ');
   }
+  expect(container.querySelector('[data-screen="capsule"]')).toBeNull();
 }
 
 describe('カプセルとフィニッシュ', () => {
@@ -95,10 +106,11 @@ describe('カプセルとフィニッシュ', () => {
     vi.spyOn(Math, 'random').mockReturnValue(.93);
     reachCapsules();
     const drop = container.querySelector('.capsule-screen');
-    for (let i = 0; i < 4; i++) click('トントン');
+    openReward();
     expect(drop?.getAttribute('data-open')).toBe('true');
     click('そうび！');
     expect(readSave().robot).not.toEqual(newSave().robot);
+    act(() => vi.advanceTimersByTime(1000));
     click('つぎへ');
     finish();
     if (container.querySelector('.reward-equip')) click('そうび！');
@@ -357,7 +369,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v7.3');
+    expect(container.textContent).toContain('3D v7.4');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);

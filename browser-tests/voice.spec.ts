@@ -1,3 +1,4 @@
+import { openGacha } from './gacha-flow';
 import { trace } from './trace';
 import { solveBrain } from './layout';
 import { expect, test, type Locator } from '@playwright/test';
@@ -102,7 +103,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     return;
   }
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v7.3');
+  await expect(q('.version')).toHaveText('3D v7.4');
   await click('.patrol');
   await expect(q('.sg-board')).toBeVisible();
   await hear('すごろく: 鉄道パトロール');
@@ -164,9 +165,12 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await hear('beam ready');
   await click('.pilot-top .tap');
   await expect(q('html')).toHaveAttribute('data-music', 'capsule', { timeout: 20000 });
-  for (let i = 0; i < 4 && await q('.capsule-knock').count(); i++) await click('.capsule-knock');
+  await openGacha(page, press);
   await hear('capsule open');
-  while (await q('.capsule-screen').count()) await click('.capsule-actions .gold:not(.capsule-knock)');
+  while (await q('.capsule-screen').count()) {
+    await openGacha(page, press);
+    await click('.capsule-actions .gold:not(.capsule-knock)');
+  }
   await hear('mission clear');
   await press(q('.finish-actions .purple'));
   await press(q('.menu-grid .tap').nth(4));

@@ -74,6 +74,13 @@ export default function App() {
   const [result, setResult] = useState<Pick<SugorokuReward, 'fullMovie' | 'drops' | 'ownedBefore' | 'card'>>();
   const [movie, setMovie] = useState({ gallery: false, run: 0 });
   const [capsuleIndex, setCapsuleIndex] = useState(0);
+  const capsuleCursor = useRef(0);
+  const capsuleEquipped = useRef(false);
+  function setRewardCursor(index: number) {
+    capsuleCursor.current=index;
+    capsuleEquipped.current=false;
+    setCapsuleIndex(index);
+  }
   const [systemReduced, setSystemReduced] = useState(false);
   const energy = useRef(0);
   const serial = useRef(0);
@@ -176,7 +183,7 @@ export default function App() {
     const arena = stageForSugoroku(reward.theme, reward.atDistance);
     sound.prefetch([sugorokuLines.complete]);
     setMission({ arena, mode:'patrol', questions:[], id:++serial.current, trip, variant:trip.enemy, sugoroku:true });
-    setCapsuleIndex(reward.capsuleIndex);
+    setRewardCursor(reward.capsuleIndex);
     setResult({ fullMovie:reward.fullMovie, drops:reward.drops, ownedBefore:reward.ownedBefore, card:reward.card });
     if (reward.phase === 'theater') setMovie(previous => ({ gallery:false, run:previous.run+1 }));
     go(reward.phase, '', true, arena);
@@ -245,7 +252,7 @@ export default function App() {
     const next = update(previous => ({ ...previous, robot: { ...previous.robot, [category]: index } }));
     setCategory(category);
     setPose(n => n + 1);
-    sound.effect('dock');
+    if (screen !== 'capsule') sound.effect('dock');
     const complete = awakenedSet(next.robot);
     sound.say(complete ? lines.awaken(awakenedName(complete)) : 'パーツを そうび したぞ！');
   }
@@ -293,7 +300,7 @@ export default function App() {
     completed.current = true;
     const { save: nextSave, ...reward } = completeMission(saveRef.current, energy.current, Math.random, dayKey(), mission.trip);
     update(() => nextSave);
-    setCapsuleIndex(0);
+    setRewardCursor(0);
     setResult(reward);
     openTheater(false);
   }
@@ -410,7 +417,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v7.3</small>
+        <small className="version">3D v7.4</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
@@ -451,13 +458,24 @@ export default function App() {
         awakenedBoss={awakenedBoss(mission.trip)} index={index} variant={mission.variant} robot={save.robot} stars={equippedStars(save)}
         onSolve={solve} next={advance} finish={finishBattle} voiceAllowed={save.sound && save.voice}
         reduced={reduced}/>}
-      {screen === 'capsule' && result && <Capsule preview={<Stage save={save} reduced={reduced} pose={pose} focus={reward?.category}/>} key={capsuleIndex} drop={result.drops[capsuleIndex]}
-        equip={() => equipReward(result.drops[capsuleIndex])}
+      {screen === 'capsule' && result && reward && <Capsule key={mission?.id} drop={reward} robot={save.robot}
+        preview={null} stars={equippedStars(save)} fittedStars={equippedStars({ ...save,
+          robot:{ ...save.robot, [reward.category]:reward.index } })}
+        reduced={reduced} index={capsuleIndex} total={result.drops.length}
+        equip={() => {
+          if (capsuleCursor.current!==capsuleIndex || capsuleEquipped.current) return;
+          capsuleEquipped.current=true;
+          equipReward(reward);
+        }}
         next={() => {
+          // A stale handler can be invoked twice before React switches the visible drop.
+          if (capsuleCursor.current!==capsuleIndex) return;
           if (capsuleIndex + 1 < result.drops.length) {
             if (mission?.sugoroku) moveSugorokuReward('capsule',capsuleIndex + 1);
-            setPose(0); setCapsuleIndex(capsuleIndex + 1);
+            setPose(0);
+            setRewardCursor(capsuleIndex + 1);
           } else {
+            capsuleCursor.current = -1;
             if (mission?.sugoroku) update(previous => ({ ...previous, sugorokuReward:undefined }));
             go('finish', 'ミッション クリア！');
           }

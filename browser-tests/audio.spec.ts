@@ -1,3 +1,4 @@
+import { openGacha } from './gacha-flow';
 import { trace } from './trace';
 import { solveBrain } from './layout';
 import { expect, test, type Locator } from '@playwright/test';
@@ -142,7 +143,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v7.3');
+  await expect(q('.version')).toHaveText('3D v7.4');
   await check('.patrol,.menu-grid .tap,.stage-picker button');
   await press(q('.stage-picker button').nth(layoutIndex + 1));
   await expect(q('.home-3d')).toHaveAttribute('data-arena',stageIds[layoutIndex]);
@@ -232,13 +233,12 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await expect(q('.pilot')).toHaveAttribute('data-cue', 'purify', { timeout: 15000 });
   await music('pilot');
   await music('capsule');
+  await expect(q('.capsule-screen')).toHaveAttribute('data-phase',/^(ready|unopened)$/);
   await check('.capsule-knock');
-  for (let i = 0; i < 3; i++) {
-    await click('.capsule-knock');
-  }
-  if (await q('.capsule-knock').count()) await click('.capsule-knock');
+  await openGacha(page, press);
   await check('.capsule-actions .tap');
   while (await q('.capsule-screen').count()) {
+    await openGacha(page, press);
     await click('.capsule-actions .gold:not(.capsule-knock)');
   }
   await check('.finish-actions .tap');

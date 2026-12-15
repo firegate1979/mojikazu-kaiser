@@ -59,10 +59,10 @@ export type Stage = {
   pink: THREE.PointLight;
   cleanup: (fn: () => void) => void;
 };
-type RailSurface = { camera: THREE.OrthographicCamera; onReady: () => void; onFallback: () => void };
+type DirectSurface = { camera: THREE.OrthographicCamera; onReady: () => void; onFallback: () => void };
 
 export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typeof Recovery>, setup: (stage: Stage) => Frame,
-  mode: 'stage' | 'movie' | 'home' | 'rail' = 'stage', reduced = false, arena?: Arena, rail?: RailSurface) {
+  mode: 'stage' | 'movie' | 'home' | 'rail' | 'gacha' = 'stage', reduced = false, arena?: Arena, direct?: DirectSurface) {
   active?.();
   active = dispose;
   dirty.add(canvas);
@@ -99,7 +99,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       surface = undefined;
       try { previous?.dispose(); } catch { /* lost GPU */ }
     }
-    if (rail) rail.onFallback();
+    if (direct) direct.onFallback();
     else recovery.retry();
   }
   function lost(event: Event) {
@@ -124,9 +124,9 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       return dispose;
     }
     const renderer = context ? rendererCache ??= new THREE.WebGLRenderer({ canvas, context, alpha: true }) : null;
-    if (!renderer && rail) {
+    if (!renderer && direct) {
       dispose();
-      rail.onFallback();
+      direct.onFallback();
       return dispose;
     }
     const output = renderer ? null : canvas.getContext('2d');
@@ -149,7 +149,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
         renderer.setSize(1, 1, false);
         canvas.dataset.released = Object.values(renderer.info.memory).join(',');
       });
-      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, reduced || attempt ? 1 : light || rail ? 1.5 : mode === 'movie' ? 1.25 : 2));
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, reduced || attempt ? 1 : light || direct ? 1.5 : mode === 'movie' ? 1.25 : 2));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 0.95;
       renderer.info.autoReset = false;
@@ -159,7 +159,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
     const scene = new THREE.Scene();
     cleanup(() => disposeTree(scene));
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, theme ? 2400 : 600);
-    const renderCamera = rail?.camera ?? camera;
+    const renderCamera = direct?.camera ?? camera;
     camera.position.set(2, 4, 12);
     const ambient = new THREE.HemisphereLight('#9fc6ff', '#2a1440', 2.2);
     scene.add(ambient);
@@ -179,7 +179,20 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
     key.position.set(5, 9, -5);
     pink.position.set(-6, 4, 4);
     function lighting(bloom: boolean) {
-      if (rail) {
+      if (direct) {
+        if (mode === 'gacha') {
+          ambient.color.set('#fff4df');
+          ambient.groundColor.set('#90a5dc');
+          ambient.intensity = 2.45;
+          key.color.set('#fff3dc');
+          key.intensity = 3.15;
+          key.position.set(-7,11,10);
+          rim.color.set('#85c9ff');
+          rim.intensity = 2.0;
+          rim.position.set(9,5,-8);
+          pink.intensity = 0;
+          return;
+        }
         ambient.color.set('#d9f2ff');
         ambient.groundColor.set('#9e8d72');
         ambient.intensity = 2.1;
@@ -222,7 +235,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       frames = 0,
       slow = 0;
     let composer: EffectComposer | undefined;
-    let effects = !!renderer && !rail && !attempt && !light && !reduced;
+    let effects = !!renderer && !direct && !attempt && !light && !reduced;
     let ready = false;
     let sized = false, checkGL = true;
     const optional: (() => void)[] = [];
@@ -326,7 +339,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
         if (stopped) return;
       }
       if (!sized || (!dirty.has(canvas) && (document.hidden || !visible ||
-          now - prev < (software ? 65 : light || (rail && (quality < 3 || reduced)) ? 1000 / 30 - .5 : 0)))) {
+          now - prev < (software ? 65 : light || (direct && (quality < 3 || reduced)) ? 1000 / 30 - .5 : 0)))) {
         frame = requestAnimationFrame(tick);
         return;
       }
@@ -340,7 +353,7 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
           renderer.info.reset();
           // The same context just rendered another screen. Clear stale errors
           // before the rail's initial/resize draw, but still catch new ones.
-          if (rail && checkGL && context) {
+          if (direct && checkGL && context) {
             for (let i=0; i<8 && context.getError()!==context.NO_ERROR; i++) { /* drain */ }
           }
           if (composer) {
@@ -355,11 +368,11 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
               renderer.render(scene, renderCamera);
             }
           } else renderer.render(scene, renderCamera);
-          const railError = rail && checkGL ? context?.getError() ?? 0 : 0;
+          const railError = direct && checkGL ? context?.getError() ?? 0 : 0;
           if (shaderError || railError) throw Error('3D render failed' + (railError ? ': GL ' + railError : ''));
-          if (rail) {
+          if (direct) {
             checkGL = false;
-            if (!ready) { ready = true; rail.onReady(); }
+            if (!ready) { ready = true; direct.onReady(); }
           }
         } else software!.render(scene, camera);
         const path = software ? 'cpu' : composer ? 'bloom' : 'webgl';
@@ -372,13 +385,13 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
         frames++;
         if (renderer && !light && now - sample > 1000) {
           const fps = (frames * 1000) / (now - sample);
-          if (rail) {
-            canvas.dataset.railFps = String(Math.round(fps));
-            canvas.dataset.railCalls = String(renderer.info.render.calls);
+          if (direct) {
+            canvas.dataset[mode==='gacha' ? 'gachaFps' : 'railFps'] = String(Math.round(fps));
+            canvas.dataset[mode==='gacha' ? 'gachaCalls' : 'railCalls'] = String(renderer.info.render.calls);
           }
           sample = now;
           frames = 0;
-          slow = fps < (rail && (quality < 3 || reduced) ? 27 : 42) ? slow + 1 : 0;
+          slow = fps < (direct && (quality < 3 || reduced) ? 27 : 42) ? slow + 1 : 0;
           if (slow >= 2 && quality) {
             slow = 0;
             quality--;
