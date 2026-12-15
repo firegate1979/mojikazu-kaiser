@@ -53,7 +53,7 @@ it('急行分は元の目の後に別表示、ゴールの手前は実マスで�
 });
 it('移動途中の追加情報を往復し、旧版と不正値は進行を保持したまま読み込む', () => {
   const board=step(boardReducer(newBoard(1), {type:'roll',value:3}));
-  const run={...makeSugorokuRun(newSave(),()=>.3),board};
+  const run={...makeSugorokuRun(newSave(),()=>.3,true,2),board};
   expect(readSugorokuRun(JSON.parse(JSON.stringify({...run,diceOrigin:0})))).toMatchObject({board,diceOrigin:0});
   for (const v of [undefined,NaN,-1,1,20,'0']) {
     const read=readSugorokuRun({...run,diceOrigin:v});

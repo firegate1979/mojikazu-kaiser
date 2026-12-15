@@ -6,7 +6,7 @@ import { stageForSugoroku } from './stages';
 
 // Keep exercising persisted v1 runs with the original 10-question deck.
 const legacyRun = (s:ReturnType<typeof newSave>,random=Math.random) => ({
-  ...makeSugorokuRun(s,random),board:newBoard(1),
+  ...makeSugorokuRun(s,random,undefined,2),board:newBoard(1),
 });
 const fromJson = (v: unknown) => readSave({ getItem:()=>JSON.stringify(v) });
 function drive(run: SugorokuRun, branch: Branch, answerFirst = true) {
@@ -86,7 +86,7 @@ describe('Phase 7 saved board', () => {
     expect(fromJson(next).sugorokuReward).toEqual(next.sugorokuReward);
   });
   it('keeps special capsule rarity on reload, including the seventh-day bonus', () => {
-    const save = drive(makeSugorokuRun(newSave()), 'reward');
+    const save = drive(makeSugorokuRun(newSave(),undefined,undefined,2), 'reward');
     const next = completeSugoroku({ ...save, stampDays:6 }, () => .5);
     const reward = next.sugorokuReward!;
     expect(reward.drops.at(-1)).toMatchObject({kind:'legend', rarity:'rainbow'});
@@ -94,7 +94,7 @@ describe('Phase 7 saved board', () => {
   });
   it('keeps all seven existing arenas and honors the daily limit at finish', () => {
     expect(new Set([0,1,2,3,4].flatMap(x=>[stageForSugoroku(x,0),stageForSugoroku(x,1)])).size).toBe(7);
-    const save = drive(makeSugorokuRun(newSave()),'reward');
+    const save = drive(makeSugorokuRun(newSave(),undefined,undefined,2),'reward');
     const limited = {...save,limit:3 as const,stamps:3};
     expect(completeSugoroku(limited)).toBe(limited);
   });
@@ -111,7 +111,7 @@ it('初出動は海。既存の出動テーマは上書きしない', () => {
 
 it('v2は出目・解答速度に依存せず路線別の固定報酬。既存v1のみ従来の計算',()=>{
   for (const branch of ['reward','thrill'] as const) {
-    const s=drive(makeSugorokuRun(newSave(),()=>.34),branch);
+    const s=drive(makeSugorokuRun(newSave(),()=>.34,undefined,2),branch);
     const reward=(earned:number)=>completeSugoroku(
       {...s,sugoroku:{...s.sugoroku,earned}},()=>.4);
     const slow=reward(s.sugoroku.board.solved), quick=reward(4*s.sugoroku.board.solved);

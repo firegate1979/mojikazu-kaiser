@@ -1,5 +1,7 @@
 import { strokes } from './strokes';
-import { lines, numberNames } from '../audio/lines';
+import { createShape } from './shapes';
+import { BOARD_SLOT_IDS, type BoardSlotId } from '../game/sugoroku';
+import { lines, numberNames, sugorokuLines } from '../audio/lines';
 import type { Base, DotsRecord, LevelMap, Lv4, TangramRecord } from './brainTypes';
 import { brainGames, brainKinds, brainLevel, isBrainKind, labMix, patrolLevelCap, pickBrain, slowKinds, scanMix, type BrainKind, type BrainQuestion } from './brain';
 import { cognitiveGames, type CognitiveDeck, type CognitiveQuestion } from './cognitive';
@@ -225,4 +227,67 @@ export function createSugorokuDeck(profile: Profile, plays: number, rng: () => n
   mixed[short[0]]=cognitiveGames.compose.create(cognitive.compose,rng);
   if(cognitive.voice) mixed[short[1]]=cognitiveGames.mora.create(cognitive.mora,rng);
   return mixed;
+}
+
+/** Board v3 names questions by station, never by the number previously answered.
+ * The three detour platforms can all be bypassed. Each slot has a private RNG
+ * stream so muting the phonology station cannot change any later question. */
+export type BoardV3Deck = Record<BoardSlotId, Question>;
+
+function boardRng(rng:()=>number) {
+  let state=(Math.floor(rng()*0x100000000)>>>0)^0x6d2b79f5;
+  return () => {
+    state=(state+0x6d2b79f5)|0;
+    let t=Math.imul(state^(state>>>15),1|state);
+    t=(t+Math.imul(t^(t>>>7),61|t))^t;
+    return ((t^(t>>>14))>>>0)/0x100000000;
+  };
+}
+
+/** Picture plus a visible model kana; never an ear-only question with the
+ * audio removed. It is a complete, single-selection exercise. */
+export function boardV3SilentSwitch(profile:Profile,plays:number,rng:()=>number,line:number):Question {
+  const read=createMission('patrol',profile,plays,rng,line,false,['read'])[0];
+  return read.kind==='read' ? {...read,support:true,prompt:`「${read.value}」を つかまえよう！`} : read;
+}
+
+export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,line:number,cognitive?:CognitiveDeck):BoardV3Deck {
+  const random = Object.fromEntries(BOARD_SLOT_IDS.map(id=>[id,boardRng(rng)])) as Record<BoardSlotId,()=>number>;
+  const theme=Math.max(0,Math.min(3,Math.trunc(line)||0));
+  const solo=(slot:BoardSlotId,kind:TraditionalQuestion['kind'])=>
+    createMission('patrol',profile,plays,random[slot],theme,false,[kind])[0];
+  const brain=profile.brain ?? {};
+  const level=(kind:BrainKind,slot:BoardSlotId,cap:Lv4):Lv4=>
+    Math.min(cap,brainLevel(kind,brain,theme,random[slot])) as Lv4;
+  const ctx={known:profile.known,dotsProgress:profile.dotsProgress,tangramProgress:profile.tangramProgress};
+  const useBrain=(kind:BrainKind,slot:BoardSlotId,cap:Lv4,avoid?:ReadonlySet<string>)=>
+    brainGames[kind].create(level(kind,slot,cap),random[slot],avoid ?? new Set(),ctx);
+  const maze=useBrain('maze','maze',(brain['maze:1'] ?? 0)>=2 ? 2 : 1);
+  if(maze.kind==='maze') maze.rings=(brain[`maze:${maze.level}`] ?? 0)>=1 ? 'soft' : 'bright';
+  const finalRng=random['final-scan'];
+  // In the normal Lv3 shape menu either rotate or mirror is possible. This
+  // story gate is about rotation, deliberately not a coin flip into a mirror.
+  let rotation=createShape(3,finalRng);
+  for(let i=0;i<8 && rotation.task!=='rotate';i++) rotation=createShape(3,finalRng);
+  if(rotation.task!=='rotate') rotation=createShape(3,()=>.42);
+  return {
+    departure:cognitiveGames.compose.create(cognitive?.compose ?? 1,random.departure),
+    power:solo('power','trace'),
+    switch:cognitive?.voice
+      ? cognitiveGames.mora.create(cognitive.mora,random.switch)
+      : boardV3SilentSwitch(profile,plays,random.switch,theme),
+    maze,
+    // A required gate must remain playable if sound is turned off mid-run.
+    'middle-scan':useBrain('memory','middle-scan',2,new Set(['heard'])),
+    'middle-link':useBrain('tangram','middle-link',2),
+    rescue:cognitiveGames.compose.create(3,random.rescue),
+    outfit:useBrain('dots','outfit',2),
+    'final-scan':{...rotation,voice:sugorokuLines.turntable},
+    'final-charge':solo('final-charge','complement'),
+    // Separate the single-choice stations with a sequence or a hands-on task.
+    // Use a positive load so even the shortest task needs a core and a launch.
+    'detour-first':solo('detour-first','word'),
+    'detour-second':useBrain('pattern','detour-second',2),
+    'detour-third':createMission('patrol',profile,plays,random['detour-third'],Math.min(1,theme),false,['load'])[0],
+  };
 }

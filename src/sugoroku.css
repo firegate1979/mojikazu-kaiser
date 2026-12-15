@@ -158,9 +158,31 @@
    solved count, not a fixed ten-lamp target or a truncated platform. */
 .sg-meter.sg-distance { justify-content:space-evenly; font-variant-numeric:tabular-nums }
 .sg-meter.sg-distance span:nth-child(2) { color:#ffeca2 }
-.sg-board[data-version="2"] .sg-controls strong { white-space:nowrap }
+.sg-board:is([data-version="2"],[data-version="3"]) .sg-controls strong { white-space:nowrap }
 @media (orientation:landscape) {
   .sg-board > .sg-meter.sg-distance { grid-template-columns:1fr 1fr; gap:2px 5px; line-height:1.2 }
   .sg-board > .sg-meter.sg-distance span:first-child { grid-column:1 / -1 }
-  .sg-board[data-version="2"] .sg-controls strong { font-size:clamp(13px,1.85vw,21px) }
+  .sg-board:is([data-version="2"],[data-version="3"]) .sg-controls strong { font-size:clamp(13px,1.85vw,21px) }
+}
+
+/* A checkpoint occupies the existing position readout, not another overlay
+   or row above the answers. Medium titles truncate only in the top bar. */
+.sg-question .sg-checkpoint-name { min-width:0; overflow:hidden; text-overflow:ellipsis; color:#dcf3ff }
+.sg-checkpoint-name i { font-style:normal }
+.sg-rail-hud [data-rail-gate] text { font-size:14px }
+
+@media (orientation:landscape) {
+  /* v3 path puzzles have left instructions / a stable right play surface.
+     The generic scan grid creates implicit tracks for these distinct areas.
+     In short landscape those tracks can cover the maze or move the point
+     and piece targets between clicks, as their contents change. */
+  .sg-board[data-version="3"][data-rail-question] .sg-rail-question :is(.mission-maze,.mission-board) .mission-body {
+    grid-template-areas:"bar board" "feedback board" "tools board";
+    grid-template-columns:minmax(112px,.62fr) minmax(0,1.38fr);
+    grid-template-rows:auto minmax(0,1fr) auto;
+  }
+  .sg-board[data-version="3"][data-rail-question] :is(.mission-maze,.mission-board) .question-bar .q-badge {
+    flex-wrap:wrap;
+    white-space:normal;
+  }
 }

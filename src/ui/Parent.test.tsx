@@ -55,7 +55,7 @@ describe('おうちのひとのテーマ別練習', () => {
     openParent();
     expect(host.querySelectorAll('[data-proficiency-kind]')).toHaveLength(2);
     expect(card('compose').textContent).toContain('かずの くみあわせ');
-    expect(card('mora').textContent).toContain('ことばの リズム');
+    expect(card('mora').textContent).toContain('えきめい・しりとり');
     expect(card('compose').textContent).toContain('未体験');
     expect(card('mora').textContent).toContain('未体験');
     for (const kind of ['compose','mora'] as const) {

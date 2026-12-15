@@ -11,6 +11,7 @@ import { parseCar, type PatternQuestion } from '../learning/patterns';
 import { HapticButton } from './HapticButton';
 import { MemoryMission } from './MemoryMission';
 import { MazeMission } from './MazeMission';
+import type { MazeProgress } from '../learning/maze';
 import { DotsMission } from './DotsMission';
 import { TangramMission } from './TangramMission';
 import { QBadge } from './QBadge';
@@ -22,6 +23,8 @@ type Props = {
   onSolve: (first: boolean, energy: 1 | 2 | 4, slips?: number) => void;
   onMiss: () => void;
   reduced: boolean;
+  mazeProgress?: MazeProgress;
+  onMazeProgress?: (progress:MazeProgress) => void;
 };
 // Option tints: the shape is the cue, colour only tells the buttons apart.
 const tints = ['#ffd54a', '#4dc3ff', '#ff9d2e', '#b69cff', '#59e0a0', '#ff7fa8'];

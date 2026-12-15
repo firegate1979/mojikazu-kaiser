@@ -3,6 +3,7 @@ import { makeSugorokuRun, newSave, questionsForSugoroku, type Save } from '../sr
 import { saveKey } from './pilot-fixture';
 import { boardReducer, type Branch, type QuestionKind } from '../src/game/sugoroku';
 import { isBrain } from '../src/learning/curriculum';
+import { isComposeAnswer } from '../src/learning/compose';
 import { solveBrain } from './layout';
 
 const canvas = 'canvas[data-shared-webgl]';
@@ -13,7 +14,7 @@ const read = (page: Page): Promise<Save> => page.evaluate(key => JSON.parse(loca
 // rather than patching pos, solved, turn or event flags in a localStorage payload.
 function fixture(theme = 1, dice: number[] = [], branch: Branch = 'reward'): Save {
   const save = { ...newSave(), sound:false, reducedFx:true };
-  const run = makeSugorokuRun(save, () => 8 / 2**32);
+  const run = makeSugorokuRun(save,()=>8 / 2**32,undefined,2);
   let b = run.board;
   for (const value of dice) {
     b = boardReducer(b, { type:'roll', value });
@@ -182,10 +183,20 @@ async function answer(board: Locator, kind: QuestionKind, solved: number, index 
   const run = (await read(board.page())).sugoroku!;
   expect(run.board.solved).toBe(solved);
   const q = questionsForSugoroku(run)[solved];
-  const task = board.locator('.mission-'+q.kind);
+  const task = board.locator(q.kind==='compose'?'[data-compose]':'.mission-'+q.kind);
   await expect(task).toBeVisible();
   if (isBrain(q)) await solveBrain(task);
-  else if (q.kind === 'load') {
+  else if(q.kind==='compose'){
+    const index=q.choices.findIndex(choice=>isComposeAnswer(q,choice));
+    expect(index).toBeGreaterThanOrEqual(0);
+    await task.locator('[data-compose-option] .tap').nth(index).tap();
+    if(q.level===3) await task.locator('[data-compose-continue] .tap').tap();
+  } else if(q.kind==='mora'){
+    const answers=q.task==='chain'?q.route.slice(1):[q.answer];
+    if(await task.getAttribute('data-practice')!=='true')
+      await expect(task).toHaveAttribute('data-audible','true',{timeout:18000});
+    for(const answer of answers) await task.locator('.mora-pick[data-option="'+answer+'"]').tap();
+  } else if (q.kind === 'load') {
     for (let n=1; n<=q.value; n++) await task.getByLabel('コア '+n,{exact:true}).click();
     await task.locator('.charge-launch').click();
   } else if (q.kind === 'pods') {
@@ -225,7 +236,7 @@ test.afterEach(async ({page}) => expect(await page.pageErrors()).toEqual([]));
 test('v2 初出動：海で6を二群で読み、6歩のあとだけ出題・保存', async ({page}) => {
   test.slow();
   await page.emulateMedia({reducedMotion:'no-preference'});
-  const game = await open(page,{...newSave(),sound:false});
+  const game = await open(page,{...fixture(),reducedFx:false});
   const {board} = game;
   await expect(board).toHaveAttribute('data-theme','1');
   await expect(board.locator('.sg-meter')).toContainText('0 / 32');

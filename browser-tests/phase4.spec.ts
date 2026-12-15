@@ -104,7 +104,7 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
     if (m.text().includes('3D renderer restart') || m.type() === 'error') errors.push(m.text());
   });
   await start(page, 49);
-  await expect(page.locator('.version')).toHaveText('3D v7.7');
+  await expect(page.locator('.version')).toHaveText('3D v7.8');
   const click = (selector: string) => press(page.locator(selector));
   await click('.map-link');
   await click('.route-map > .gold');

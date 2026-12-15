@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { newSave, saveKey as oldSaveKey, type Save } from '../src/game/save';
+import { makeSugorokuRun, newSave, saveKey as oldSaveKey, type Save } from '../src/game/save';
 import { activePilotKey, newPilotSave, pilotSaveKey, type PilotId } from '../src/game/pilotProfiles';
 import { verifyLayout } from './layout';
 
@@ -18,9 +18,16 @@ async function slot(page: Page, id: PilotId): Promise<Save | null> {
 const legacy = JSON.stringify({...newSave(),name:'きゅうきろく',distance:12,stamps:6,energy:29,
   robot:{...newSave().robot,color:1,emblem:'★'}, sound:false});
 
-async function cold(page: Page) {
+async function cold(page: Page, legacyBoard = false) {
+  if(legacyBoard) {
+    const init=newPilotSave('ao');
+    await page.addInitScript(({key,save})=>{
+      if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(save));
+    },{key:pilotSaveKey('ao'),save:{...init,sugoroku:makeSugorokuRun(init,()=>.137,false,2)}});
+  }
   const errors:string[]=[];
   page.on('pageerror',err=>errors.push(err.message));
+  page.on('console',m=>{if(m.type()==='error') errors.push(m.text());});
   await page.emulateMedia({reducedMotion:'reduce'});
   // Only the ignored v7.6 slot exists. The fixture never rewrites it on reload.
   await page.addInitScript(({oldSaveKey,legacy})=>{
@@ -89,7 +96,7 @@ async function base(page: Page,id: PilotId) {
   await screen(page,'title').locator('.launch').tap();
   await selected(page,'home',id);
   await scene(page,'home',id);
-  await expect(screen(page,'home').locator('.version')).toHaveText('3D v7.7');
+  await expect(screen(page,'home').locator('.version')).toHaveText('3D v7.8');
 }
 
 async function back(page:Page) {
@@ -155,7 +162,7 @@ test('v7.7 ふたり：空の2枠・タイトル/基地の3D切替と再起動',
 
 test('v7.7 ふたり：あおの学習・すごろくを保存、音と親の集計・リセットは別々',async ({page},info)=>{
   test.setTimeout(150000);
-  const errors=await cold(page);
+  const errors=await cold(page,true);
   await base(page,'ao');
   const audio=page.locator('.topbar .audio');
   const home=screen(page,'home');

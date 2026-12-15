@@ -44,9 +44,8 @@ export class Sound extends AudioEngine {
   say(text: string, enqueue = false) {
     void this.sayChecked(text, enqueue);
   }
-  // The sound-only puzzle must distinguish scheduled speech from a missing
-  // clip, canceled request, suspended context or the player's voice setting.
-  async sayChecked(text: string, enqueue = false): Promise<boolean> {
+  // Listening assessments can wait for real playback, not just scheduling.
+  async sayChecked(text: string, enqueue = false, waitForEnd = false): Promise<boolean> {
     if (!this.active || !this.voiceOn) return false;
     const ids = voiceIds(text);
     const out = this.voiceOutput();
@@ -55,7 +54,7 @@ export class Sound extends AudioEngine {
       this.neural.stop();
       return false;
     }
-    return this.neural.play(out, ids, enqueue);
+    return this.neural.play(out, ids, enqueue, waitForEnd);
   }
   diceLanding(face: number, steps: number, willResume = false) {
     const caption = diceLines.landing(face, steps, willResume);

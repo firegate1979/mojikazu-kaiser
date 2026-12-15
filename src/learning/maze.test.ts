@@ -21,65 +21,64 @@ function drive(q: MazeQuestion, s: MazeState, cells: number[]) {
 }
 
 describe('🌀 めいろ generator (2000 seeds × Lv1-3)', () => {
-  it('is a spanning tree with one route, a leaf gate, reachable items and dead ends in range', () => {
-    for (const level of levels) {
-      const cfg = mazeLevels[level];
-      const missions = new Set<string>();
-      for (let seed = 1; seed <= 2000; seed++) {
-        const m = generateMaze(level, seed);
-        const n = m.cols * m.rows;
-        expect([m.cols, m.rows]).toEqual([cfg.cols, cfg.rows]);
-        // Every cell is reachable (BFS) and edges = cells − 1: a tree, so exactly one route.
-        const { dist } = mazeDistances(m, m.start);
-        expect(dist.every(d => d >= 0), `Lv${level} seed ${seed} reach`).toBe(true);
-        expect(m.adj.reduce((sum, a) => sum + a.length, 0) / 2).toBe(n - 1);
-        for (let c = 0; c < n; c++) for (const v of m.adj[c]) {
-          expect(m.adj[v]).toContain(c);
-          const [x, y, vx, vy] = [c % m.cols, Math.floor(c / m.cols), v % m.cols, Math.floor(v / m.cols)];
-          expect(Math.abs(x - vx) + Math.abs(y - vy)).toBe(1);
-        }
-        expect(m.path[0]).toBe(m.start);
-        expect(m.path.at(-1)).toBe(m.goal);
-        expect(m.path.length).toBeGreaterThanOrEqual(cfg.minPath);
-        expect(dist[m.goal]).toBe(m.path.length - 1);
-        // The gate is a leaf: nothing can lie behind it.
-        expect(m.adj[m.goal]).toHaveLength(1);
-        expect(m.dead.length).toBeGreaterThanOrEqual(cfg.dead[0]);
-        expect(m.dead.length).toBeLessThanOrEqual(cfg.dead[1]);
-        // Every item is reachable without passing the gate.
-        const noGate = { adj: m.adj.map((a, c) => c === m.goal ? [] : a.filter(v => v !== m.goal)) };
-        const free = mazeDistances(noGate, m.start).dist;
-        for (const c of Object.keys(m.items).map(Number)) {
-          expect(c).not.toBe(m.start);
-          expect(c).not.toBe(m.goal);
-          expect(free[c], `Lv${level} seed ${seed} item ${c}`).toBeGreaterThanOrEqual(0);
-        }
-        const kinds = Object.values(m.items).map(i => i.t);
-        if (level === 1) {
-          expect(kinds.filter(t => t === 'star')).toHaveLength(2);
-          expect(kinds.filter(t => t === 'rock')).toHaveLength(m.dead.length);
-        }
-        if (level === 2) {
-          expect(kinds).toContain('kaiju');
-          expect(m.blocked.length).toBe(1);
-          for (const [a, b] of m.blocked) expect(m.adj[a]).not.toContain(b);
-        }
-        if (level === 3) {
-          missions.add(m.mission!);
-          if (m.mission === 'core') {
-            expect(kinds.filter(t => t === 'core')).toHaveLength(1);
-            const core = Number(Object.keys(m.items).find(c => m.items[+c].t === 'core'));
-            // The core sits at a dead end off the route: a detour is needed.
-            expect(m.dead).toContain(core);
-            expect(m.path).not.toContain(core);
-          } else {
-            const nums = Object.entries(m.items).filter(([, i]) => i.t === 'num').map(([, i]) => i.n).sort();
-            expect(nums).toEqual([1, 2, 3]);
-          }
+  // Preserve the full seed sweep; report/time each level independently on slower CI.
+  it.each(levels)('Lv%s is a spanning tree, with one route, a leaf gate and reachable items', level => {
+    const cfg = mazeLevels[level];
+    const missions = new Set<string>();
+    for (let seed = 1; seed <= 2000; seed++) {
+      const m = generateMaze(level, seed);
+      const n = m.cols * m.rows;
+      expect([m.cols, m.rows]).toEqual([cfg.cols, cfg.rows]);
+      // Every cell is reachable (BFS) and edges = cells − 1: a tree, so exactly one route.
+      const { dist } = mazeDistances(m, m.start);
+      expect(dist.every(d => d >= 0), `Lv${level} seed ${seed} reach`).toBe(true);
+      expect(m.adj.reduce((sum, a) => sum + a.length, 0) / 2).toBe(n - 1);
+      for (let c = 0; c < n; c++) for (const v of m.adj[c]) {
+        expect(m.adj[v]).toContain(c);
+        const [x, y, vx, vy] = [c % m.cols, Math.floor(c / m.cols), v % m.cols, Math.floor(v / m.cols)];
+        expect(Math.abs(x - vx) + Math.abs(y - vy)).toBe(1);
+      }
+      expect(m.path[0]).toBe(m.start);
+      expect(m.path.at(-1)).toBe(m.goal);
+      expect(m.path.length).toBeGreaterThanOrEqual(cfg.minPath);
+      expect(dist[m.goal]).toBe(m.path.length - 1);
+      // The gate is a leaf: nothing can lie behind it.
+      expect(m.adj[m.goal]).toHaveLength(1);
+      expect(m.dead.length).toBeGreaterThanOrEqual(cfg.dead[0]);
+      expect(m.dead.length).toBeLessThanOrEqual(cfg.dead[1]);
+      // Every item is reachable without passing the gate.
+      const noGate = { adj: m.adj.map((a, c) => c === m.goal ? [] : a.filter(v => v !== m.goal)) };
+      const free = mazeDistances(noGate, m.start).dist;
+      for (const c of Object.keys(m.items).map(Number)) {
+        expect(c).not.toBe(m.start);
+        expect(c).not.toBe(m.goal);
+        expect(free[c], `Lv${level} seed ${seed} item ${c}`).toBeGreaterThanOrEqual(0);
+      }
+      const kinds = Object.values(m.items).map(i => i.t);
+      if (level === 1) {
+        expect(kinds.filter(t => t === 'star')).toHaveLength(2);
+        expect(kinds.filter(t => t === 'rock')).toHaveLength(m.dead.length);
+      }
+      if (level === 2) {
+        expect(kinds).toContain('kaiju');
+        expect(m.blocked.length).toBe(1);
+        for (const [a, b] of m.blocked) expect(m.adj[a]).not.toContain(b);
+      }
+      if (level === 3) {
+        missions.add(m.mission!);
+        if (m.mission === 'core') {
+          expect(kinds.filter(t => t === 'core')).toHaveLength(1);
+          const core = Number(Object.keys(m.items).find(c => m.items[+c].t === 'core'));
+          // The core sits at a dead end off the route: a detour is needed.
+          expect(m.dead).toContain(core);
+          expect(m.path).not.toContain(core);
+        } else {
+          const nums = Object.entries(m.items).filter(([, i]) => i.t === 'num').map(([, i]) => i.n).sort();
+          expect(nums).toEqual([1, 2, 3]);
         }
       }
-      if (level === 3) expect(missions).toEqual(new Set(['core', 'order']));
     }
+    if (level === 3) expect(missions).toEqual(new Set(['core', 'order']));
   }, 60000);
   it('keeps every road at least 48 px wide on a 390 px phone (5 columns)', () => {
     // 390 px minus the page padding (2 × 14) and the board frame: about 350 px for the board.

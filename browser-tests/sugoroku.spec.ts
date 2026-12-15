@@ -5,7 +5,7 @@ import { newBoard, boardReducer } from '../src/game/sugoroku';
 
 test('すごろくの5景、端末レイアウト、分岐と再開', async ({page}) => {
   const start = {...newSave(), reducedFx:true, sound:false};
-  const run = {...makeSugorokuRun(start,()=>.3),board:newBoard(1)};
+  const run = {...makeSugorokuRun(start,()=>.3,undefined,2),board:newBoard(1)};
   await page.addInitScript(({key,data}) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(data));
   },{key:saveKey,data:{...start,sugoroku:run}});
@@ -46,7 +46,7 @@ test('すごろくの5景、端末レイアウト、分岐と再開', async ({pa
 
 async function openDiceGame(page: import('@playwright/test').Page, position: number, draw: number, reducedFx: boolean) {
   const save = {...newSave(), reducedFx, sound:false};
-  const run = {...makeSugorokuRun(save,()=>.3),board:newBoard(1)};
+  const run = {...makeSugorokuRun(save,()=>.3,undefined,2),board:newBoard(1)};
   let board = run.board;
   for (let i=0; (board.pos!==position || board.phase!=='idle') && i<95; i++) {
     board=boardReducer(board,board.phase==='idle'?{type:'roll',value:1}:board.phase==='moving'?{type:'step'}:

@@ -3,15 +3,16 @@ import * as THREE from 'three';
 import { kaijuFor } from '../game/kaiju';
 import { spawn } from '../game/enemyAI';
 import type { Robot } from '../game/parts';
-import { boardEnd, isGoal, questionCount, questionKind, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
+import { boardEnd, boardGoal, currentBoardChallenge, isGoal, questionCount, questionKind, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
 import { combat } from './Combat';
+import { hero } from './Hero';
 import type { Battle } from './Encounter';
 import { Kaiju3D } from './Kaiju3D';
 import { P, Robot3D, buildTrain, morph, animateFlames } from './Robot3D';
 import { disposeTree } from './geometry';
 import { mount, useSurface } from './Stage3D';
 import type { RailScene } from './RailScene';
-import { boardRail, cutaway, forkAt, stationIcon } from './railScenes/RailMap';
+import { boardRail, cutaway, forkAt, gateInk, railGateAt, stationIcon, type RailGateVisual } from './railScenes/RailMap';
 import { fitFlag, fitRing, frameRail } from './railScenes/RailView';
 import { oceanCamera, fitBadge, type MarkerBox, type ScreenPoint } from './RailOceanCamera';
 
@@ -29,7 +30,7 @@ type Props = {
   onMode: (mode: RailStageMode) => void; onOrder: (first: Branch) => void;
 };
 
-const sizeOf = (type: string, compact: boolean) => type === 'flag' ? 15 : type === 'ring' ? 13 : compact ? 9 : 12;
+const sizeOf = (type: string, compact: boolean) => type === 'flag' ? 15 : type === 'gate' ? (compact ? 11 : 15) : type === 'ring' ? 13 : compact ? 9 : 12;
 const limit = (t: number) => THREE.MathUtils.clamp(t, 0, 1);
 const smooth = (t: number) => limit(t)**2 * (3 - 2*limit(t));
 const opposite = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
@@ -41,32 +42,77 @@ const notes: Record<number,string> = {
   10:'みちの うえ', 15:'くぐる せんろ',
 };
 
-function Badge({ n, mark, branch, current, text, label }: {
-  n:number; branch?:Branch; mark?:DiceMark; current?:boolean; text:string; label?:string;
+function Badge({ n, mark, branch, gate, current, text, label }: {
+  n:number; branch?:Branch; gate?:RailGateVisual; mark?:DiceMark; current?:boolean; text:string; label?:string;
 }) {
-  const type = branch ? 'flag' : mark ? 'ring' : 'station';
+  const type = branch ? 'flag' : mark ? 'ring' : gate ? 'gate' : 'station';
   const f = branch && railFlags[branch];
-  const ink = f ? f.color : mark?.reached ? '#b8ffdd' : mark?.kind === 'bonus' ? '#bceeff' : mark ? '#fff0a7' : current ? '#a6f7ff' : '#e9f6f4';
+  const ink = f ? f.color : gate ? gateInk(gate) : mark?.reached ? '#b8ffdd' : mark?.kind === 'bonus' ? '#bceeff' : mark ? '#fff0a7' : current ? '#a6f7ff' : '#e9f6f4';
   return <g visibility="hidden" data-rail-glyph={type} data-rail-at={n}
-    data-rail-mark={type==='station' ? n : undefined} data-rail-ring={mark ? '' : undefined}
+    data-rail-mark={type==='station' || gate ? n : undefined} data-rail-gate={gate?.pos} data-rail-gate-id={gate?.id} data-rail-ring={mark ? '' : undefined}
     data-rail-flag={branch} data-current={current || undefined}
     data-step={mark?.count} data-step-pos={mark?.pos} data-step-kind={mark?.kind}
     data-step-reached={mark?.reached || undefined} className={mark ? 'sg-step' : undefined}>
-    <title>{branch ? railFlags[branch].caption : label ?? notes[n] ?? `${n} ますめ`}</title>
+    <title>{branch ? railFlags[branch].caption : gate?.label ?? label ?? notes[n] ?? `${n} ますめ`}</title>
     <circle data-origin="" r={mark ? 7 : 3.2} fill={mark ? 'none' : ink} stroke={ink} strokeWidth={mark ? 2.4 : 1} />
     <line data-leader="" stroke={ink} strokeWidth="1.6" strokeLinecap="round"/>
     <g data-marker-body="">
       {mark && <circle className="sg-step-halo" r="16" fill={ink} opacity=".30"/>}
+      {gate && <path d="M-7 -6 -4 -11H4L7 -6Z" fill={ink} transform="translate(0 -4)"/>}
       <circle data-badge-dot="" r={sizeOf(type,false)} fill={f ? f.dark : mark?.reached ? '#075442' : mark ? '#142845' : '#152b44'}
         stroke={ink} strokeWidth={current ? 2.8 : 1.7}/>
-      <text dominantBaseline="central" textAnchor="middle" y=".4" fill={mark || f ? ink : '#fff'}>{text}</text>
+      <text dominantBaseline="central" textAnchor="middle" y=".4" fill={mark || f || gate ? ink : '#fff'}>{text}</text>
     </g>
   </g>;
 }
 
+// The two shapes are short geometric fins, attached to the actual rig
+// group. They swing from folded position only for the locomotive's middle
+// boss transformation; no equipment or persistent loadout is changed.
+function kaiserBoost(bot:THREE.Group, actor:THREE.Group) {
+  const gold=new THREE.MeshStandardMaterial({color:0xf8ba4d,emissive:0x8b4209,emissiveIntensity:.52,roughness:.44,metalness:.30});
+  const shell=new THREE.MeshStandardMaterial({color:0x283552,roughness:.53,metalness:.28});
+  const pulse=new THREE.MeshBasicMaterial({color:0xffce6d,side:THREE.DoubleSide,transparent:true,opacity:.65,
+    depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,toneMapped:false});
+  const outline=new THREE.Shape().moveTo(0,0).lineTo(.54,.51).lineTo(1.08,.94).lineTo(.91,.32)
+    .lineTo(.56,-.20).lineTo(.29,-.26).closePath();
+  const trim=new THREE.Shape().moveTo(.18,.05).lineTo(.57,.42).lineTo(.93,.73).lineTo(.72,.28)
+    .lineTo(.44,-.10).closePath();
+  const blade = new THREE.ExtrudeGeometry(outline,{depth:.115,bevelEnabled:false});
+  const face = new THREE.ShapeGeometry(trim);
+  const fins = ([-1,1] as const).map(side=>{
+    const pivot=new THREE.Group();
+    pivot.position.set(.92*side,2.08,.32);
+    const frame=new THREE.Mesh(blade,shell);
+    const ornament = new THREE.Mesh(face,gold);
+    ornament.position.z = -.008;
+    ornament.material.side = THREE.DoubleSide;
+    pivot.add(frame,ornament);
+    bot.add(pivot);
+    pivot.visible=false;
+    return {side,pivot};
+  });
+  const ring=new THREE.Mesh(new THREE.RingGeometry(1.32,1.40,36),pulse);
+  ring.rotation.x=-Math.PI/2;
+  ring.position.y=.038;
+  ring.visible=false;
+  actor.add(ring);
+  return (strength:number, sequence:number, active:boolean)=>{
+    for(const { side,pivot } of fins){
+      pivot.visible=active && strength>.02;
+      pivot.scale.set(strength*side,Math.max(.18,strength),Math.max(.18,strength));
+      pivot.rotation.y=side*(1-strength)*1.25;
+      pivot.rotation.z=side*(1-strength)*.49;
+    }
+    ring.visible=active && sequence>.055;
+    ring.scale.setScalar(1 + .43*Math.sin(Math.PI*sequence));
+    pulse.opacity=.41 + .23*Math.sin(Math.PI*sequence);
+  };
+}
+
 export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
   const version=props.state.v, endOfLine=boardEnd(props.state);
-  const modern=version===2, forkStart=forkAt(version), flagAt=forkStart+1.65;
+  const modern=version!==1, forkStart=forkAt(version), flagAt=forkStart+1.65;
   const rail=useMemo(()=>boardRail(spec,version),[spec,version]);
   const {point:railPoint, pose:railPose, tangent:railTangent, build:buildTrack} = rail;
   const { host, canvas, id, recovery } = useSurface('sg-rail-canvas', robot, stars);
@@ -87,8 +133,8 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
   function icon(n:number) {
     if(modern) {
       if(n===pos && isGoal(props.state)) return '🏁';
-      if(n===pos && questionKind(props.state)==='middle') return '👾';
-      return stationIcon(n,branch) ?? String(n);
+      if(n===pos && (version===3 ? currentBoardChallenge(props.state)?.kind : questionKind(props.state))==='middle') return '👾';
+      return stationIcon(n,branch,version) ?? String(n);
     }
     return n===7 ? branch==='thrill' ? props.state.rockCleared ? '🔧' : '🪨' : '⚡' :
       stationNames[n] ?? (questionCount(n,branch)>0 ? '◇' : String(n));
@@ -130,6 +176,10 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
       bot.scale.setScalar(.83);
       bot.add(rig.root);
       actor.add(carrier, bot);
+      const power = version===3 ? kaiserBoost(bot,actor) : undefined;
+      const revealPose = { ...hero(robot.weapon), wingR:[0,.62,.24], wingL:[0,-.62,-.24] };
+      const poweredPose = { ...P.idle, shR:[.28,0,.31], shL:[.15,0,-.32], wingR:[0,.52,.19], wingL:[0,-.52,-.19] };
+      let previousKaiser=false, kaiserElapsed=0;
 
       const contact = new THREE.Group();
       const ring = new THREE.CircleGeometry(1,24);
@@ -160,7 +210,7 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
 
       let enemy: ReturnType<typeof Kaiju3D> | undefined;
       let enemyAI: ReturnType<typeof spawn> | undefined;
-      let enemyVariant = -1, lastBattlePhase = '', previousMiss = 0, previousBarrier = 0, attackAt = -10;
+      let enemyVariant = -1, lastSlot = '', lastBattlePhase = '', previousMiss = 0, previousBarrier = 0, attackAt = -10;
       let lastStep = '', since = 0, transform = 1, firstFrame = true, lastOrder: Branch | undefined;
       let lastW = 0, lastH = 0, reserve = 0;
       const spot = new THREE.Vector3(), screen = new THREE.Vector3();
@@ -197,8 +247,25 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
         const wantsRobot = phase==='question' || phase==='complete' || (phase==='repair' && ageFrac<.63)
           || (phase==='rock' && (reduced || ageFrac<.28));
         const target = wantsRobot ? 0 : 1;
-        transform = reduced || firstFrame ? target : transform + Math.sign(target-transform)*Math.min(Math.abs(target-transform),dt/0.44);
+        const encounter = phase === 'question' ? battle.current : undefined;
+        const challenge = version===3 && phase==='question' ? currentBoardChallenge(state) : undefined;
+        const boss = challenge?.kind ?? questionKind(state);
+        const kaiser = challenge?.kind==='middle';
+        if(kaiser) {
+          if(!previousKaiser) kaiserElapsed=challenge.index>0 || reduced ? 1.08 : 0;
+          else kaiserElapsed+=dt;
+          // Stage3D caps delta time, so a slow frame cannot skip the folds.
+          // Answers never wait: a quick attack immediately deploys the rig.
+          if(reduced || encounter?.phase==='attack') kaiserElapsed=1.08;
+        }
+        const sequence=kaiser ? limit(kaiserElapsed/1.08) : 1;
+        const fins=kaiser ? smooth((sequence-.37)/.52) : 0;
+        previousKaiser=kaiser;
+        transform = kaiser ? 1-smooth((sequence-.14)/.49) :
+          reduced || firstFrame ? target : transform + Math.sign(target-transform)*Math.min(Math.abs(target-transform),dt/0.44);
         morph(rig,train,smooth(transform));
+        bot.scale.setScalar(.83+.105*fins);
+        power?.(fins,sequence,kaiser);
         // The rail's surface equals the rail head. Follow both bogies on slope/cant;
         // only the vehicle tilts: a robot standing in the same spot remains upright.
         actor.position.copy(at.position);
@@ -208,13 +275,21 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
         carrier.quaternion.copy(at.quaternion).multiply(opposite);
         bodyForward.copy(at.forward).setY(0).normalize();
         bot.rotation.set(0,Math.atan2(-bodyForward.x,-bodyForward.z),0);
-        bot.position.y = -.04;
+        bot.position.y = -.04 + (kaiser && !reduced ? .36*Math.sin(Math.PI*sequence)**2 : 0);
         contact.position.copy(at.position);
         contact.quaternion.copy(at.quaternion);
         contact.scale.z = transform < .5 ? .61 : 1;
         animateFlames(train.fx.flames,reduced ? 0 : time, phase==='moving' && !paused ? .26 : .06);
 
-        const encounter = phase === 'question' ? battle.current : undefined;
+        // Reuse the rig and retain its position when the second card appears;
+        // only the enemy's fresh barrier and response animation reset.
+        const slot=challenge?.slotId ?? '';
+        if(slot!==lastSlot) {
+          lastSlot=slot;
+          lastBattlePhase='';
+          previousMiss=0;
+          previousBarrier=encounter?.barriers ?? 0;
+        }
         if (encounter && encounter.variant !== enemyVariant) {
           if (enemy) disposeTree(enemy.g);
           enemy = Kaiju3D(kaijuFor(encounter.variant));
@@ -238,15 +313,18 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
           enemyAI.act = encounter.miss > previousMiss || time-enemyAI.start < .7 ? 'roar' : 'idle';
           enemyAI.now = time;
           enemy.update(reduced ? 0 : time, dt, enemyAI, actor.position, reduced);
-          enemy.g.scale.multiplyScalar((questionKind(state)==='final' ? .72 : .57)/enemy.base);
+          enemy.g.scale.multiplyScalar((boss==='final' ? version===3 ? .76 : .72 : boss==='middle' && version===3 ? .66 : .57)/enemy.base);
           lastBattlePhase = encounter.phase; previousMiss = encounter.miss; previousBarrier = encounter.barriers;
         } else {
           if (enemy) enemy.g.visible = false;
           lastBattlePhase = ''; previousMiss = 0; previousBarrier = 0;
         }
         const working = phase==='repair' || phase==='rock' && ageFrac<.28;
-        rig.update(reduced ? 0 : time,dt,strike?.pose ?? (working ? P.guard : phase==='complete' ? P.land : P.idle),
-          wantsRobot ? .14 : .02,18);
+        const restPose = working ? P.guard : phase==='complete' ? P.land :
+          kaiser ? reduced || sequence>=1 ? poweredPose : sequence<.44 ? P.tuck : revealPose : P.idle;
+        // A motion-reduced frame still shows the full deployed silhouette.
+        rig.update(reduced ? 0 : time,reduced && kaiser ? Math.max(dt,.25) : dt,strike?.pose ?? restPose,
+          kaiser ? .24 : wantsRobot ? .14 : .02,18);
         rig.hover.rotation.set(strike?.pitch ?? 0,strike?.yaw ?? 0,strike?.roll ?? 0);
         bot.position.x=0; bot.position.z=0;
         if (strike) bot.position.addScaledVector(bodyForward,.30*strike.advance);
@@ -254,7 +332,12 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
         hazard.scale.setScalar(phase==='repair' && !reduced ? Math.max(.03,1-smooth((ageFrac-.39)/.25)) : 1);
         tickScenery(reduced ? 0 : time);
 
-        const points = [at.position.clone(), at.position.clone().add(new THREE.Vector3(0,wantsRobot ? 3.0 : 1.4,0))];
+        const actorHeight=kaiser ? 3.85 : wantsRobot ? 3.0 : 1.4;
+        const points = [at.position.clone(), at.position.clone().add(new THREE.Vector3(0,actorHeight,0))];
+        if(kaiser) {
+          const width = new THREE.Vector3(bodyForward.z,0,-bodyForward.x);
+          for(const side of [-1,1]) points.push(at.position.clone().addScaledVector(width,2.2*side).add(new THREE.Vector3(0,2.4,0)));
+        }
         if (phase === 'branch') {
           for (const lane of ['reward','thrill'] as const) {
             for (let i=forkStart;i<=forkStart+3;i+=.5) points.push(railPoint(i,lane));
@@ -270,7 +353,8 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
           for (const mark of live.current.marks) points.push(railPoint(mark.pos,branch));
           if (phase!=='question' || !modern && isGoal(state)) points.push(...rail.landmarks(pos));
         }
-        if (enemySpot) points.push(enemySpot,enemySpot.clone().add(new THREE.Vector3(0,2.55,0)));
+        const enemyHeight=version===3 && (boss==='middle' || boss==='final') ? 3.20 : 2.55;
+        if (enemySpot) points.push(enemySpot,enemySpot.clone().add(new THREE.Vector3(0,enemyHeight,0)));
         let sideView=wide && (phase!=='question' || w>=h*1.32);
         if(modern && enemySpot) {
           // The two authored camera bearings are nearly perpendicular. Use
@@ -292,11 +376,11 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
           const view = `0 0 ${w} ${h}`;
           if (overlay.getAttribute('viewBox') !== view) overlay.setAttribute('viewBox',view);
           const [cx,cy] = project(at.position,w,h);
-          const [tx,ty] = project(spot.copy(at.position).add(new THREE.Vector3(0,wantsRobot ? 2.9 : 1.3,0)),w,h);
+          const [tx,ty] = project(spot.copy(at.position).add(new THREE.Vector3(0,actorHeight-.1,0)),w,h);
           const blocks: MarkerBox[] = [[Math.min(cx,tx)-13,Math.min(cy,ty)-8,Math.max(cx,tx)+13,Math.max(cy,ty)+9]];
           if(modern && enemySpot) {
             const [ex,ey]=project(enemySpot,w,h);
-            const [,top]=project(spot.copy(enemySpot).add(new THREE.Vector3(0,2.55,0)),w,h);
+            const [,top]=project(spot.copy(enemySpot).add(new THREE.Vector3(0,enemyHeight,0)),w,h);
             blocks.push([ex-18,top-7,ex+18,ey+6]);
           }
           if (rollDisplay === 'moving') blocks.push(!wide && pos>=12 ? [0,h-44,228,h] : [0,0,228,44]);
@@ -321,7 +405,7 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
           const elements = [...overlay.querySelectorAll<SVGGElement>('[data-rail-glyph]')];
           // Flags and dice numbers have priority over decorative stop badges.
           elements.sort((a,b) => priority(a) - priority(b));
-          function priority(g: SVGGElement) { return g.dataset.railFlag ? 0 : g.hasAttribute('data-rail-ring') ? 1 : g.dataset.current ? 2 : 3; }
+          function priority(g: SVGGElement) { return g.dataset.railFlag ? 0 : g.hasAttribute('data-rail-ring') ? 1 : g.dataset.current || g.hasAttribute('data-rail-gate') ? 2 : 3; }
           const anchors = elements.map(g => {
             const flag = g.dataset.railFlag as Branch | undefined;
             const n = Number(g.dataset.railAt);
@@ -362,6 +446,13 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
         syncHud.current();
         const vehicle = transform < .03 ? 'robot' : transform > .97 ? 'train' : 'transform';
         if (element.dataset.railVehicle !== vehicle) element.dataset.railVehicle = vehicle;
+        if(kaiser) {
+          write(element,'data-rail-form','kaiser');
+          write(element,'data-rail-transform',sequence<1 ? 'deploy' : 'ready');
+        } else if(element.dataset.railForm) {
+          delete element.dataset.railForm;
+          delete element.dataset.railTransform;
+        }
         write(element,'data-rail-at',along.toFixed(3));
         write(element,'data-rail-knot',rail.native(along).toFixed(3));
         if(roof) write(element,'data-rail-cutaway',String(!roof.visible));
@@ -376,8 +467,8 @@ export function RailStage3D({ robot, stars, reduced, spec, ...props }: Props) {
     <svg ref={hud} className="sg-rail-hud" aria-hidden="true">
       {showStops.filter(n=>!props.marks.some(m=>m.pos===n) &&
         !(modern && !branch && n>forkStart && n<forkStart+3)).map(n=>
-        <Badge key={n} n={n} current={n===pos} text={icon(n)}
-          label={n===0 ? spec.startLabel : n>=(modern ? 32 : 18) ? spec.endLabel : modern ? `${n} ますめ` : undefined}/>)}
+        <Badge key={n} n={n} gate={railGateAt(version,n)} current={n===pos} text={icon(n)}
+          label={n===0 ? spec.startLabel : n>=boardGoal(props.state) ? spec.endLabel : modern ? `${n} ますめ` : undefined}/>)}
       {props.marks.map(m => <Badge key={'r'+m.pos} n={m.pos} mark={m}
         text={(m.kind==='bonus' ? '+' : '') + m.count}/>)}
       {fork && (['reward','thrill'] as const).map(b=><Badge key={b} n={flagAt} branch={b} text={railFlags[b].text}/>)}

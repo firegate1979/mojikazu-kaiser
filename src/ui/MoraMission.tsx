@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
 import { moraFirst, moraLast, moraParts, moraPictures, moraSoundVoice, moraWordVoice,
   type MoraQuestion, type MoraWord } from '../learning/mora';
@@ -11,6 +11,8 @@ export type MoraMissionProps = {
   reduced?: boolean;
   assisted?: boolean;
   practiceOnly?: boolean;
+  initialStep?: 0|1;
+  onStep?: (step:1) => void;
   onSolve: (first:boolean, charge:1|2|4) => void;
   onMiss: () => void;
   onPracticeComplete: () => void;
@@ -22,65 +24,137 @@ export function MoraMission(props:MoraMissionProps) {
   return <Round key={props.question.id} {...props}/>;
 }
 
-function Parts({word,mark}:{word:MoraWord;mark:'all'|'head'|'tail'}) {
+function Parts({word,mark}:{word:MoraWord;mark:'head'|'tail'}) {
   const parts=moraParts(word);
   return <span className="mora-parts">{parts.map((part,i)=>
-    <b key={i} data-key={mark==='all' || i===(mark==='head' ? 0 : parts.length-1) || undefined}>{part}</b>)}</span>;
+    <b key={i} data-key={i===(mark==='head' ? 0 : parts.length-1) || undefined}>{part}</b>)}</span>;
 }
 
-function Round({question:q,voiceAllowed,reduced,assisted: previouslyAssisted=false,practiceOnly=false,onSolve,onMiss,onPracticeComplete,onPracticeStart,onFirstAssist}:MoraMissionProps) {
-  const [levelStep,setStep]=useState(0);
-  const [lamps,setLamps]=useState(0);
+function StationRail({route,lastPlaced,current,reading=false}:{route:readonly MoraWord[]; lastPlaced:number; current?:number; reading?:boolean}) {
+  const visited=route.slice(0,lastPlaced+1);
+  return <div className="mora-rail" role="group" aria-label={visited.length===route.length
+    ? visited.map((word,i)=>i===0 ? word : `${moraFirst(word)}で、${word}`).join('、') : 'おとの えき'}>
+    {route.map((word,i)=>{
+      const placed=i<=lastPlaced;
+      return <div key={word} className="mora-stop" data-current={i===current || undefined}>
+        {i>0 && <span className="mora-bridge" data-linked={placed || undefined} aria-hidden="true">
+          {placed ? moraFirst(word) : '→'}
+        </span>}
+        <span className="mora-station" data-placed={placed || undefined}
+          data-reading={(i===current && reading) || undefined} aria-hidden="true">
+          <span>{placed ? moraPictures[word] : '？'}</span>
+          <small>{i+1}</small>
+        </span>
+      </div>;
+    })}
+  </div>;
+}
+
+export function MoraResult({question}:{question:MoraQuestion}) {
+  return question.task==='chain' ? <div className="mora-result">
+    <StationRail route={question.route} lastPlaced={question.route.length-1}/>
+  </div> : null;
+}
+
+const isPictureWord = (value:string):value is MoraWord => Object.hasOwn(moraPictures,value);
+function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false,practiceOnly=false,
+  initialStep=0,onStep,onSolve,onMiss,onPracticeComplete,onPracticeStart,onFirstAssist}:MoraMissionProps) {
+  // The run ID and the outer key own the question; live save updates must not
+  // restart narration or reroll the options for a partially completed chain.
+  const q=useRef(question).current;
+  const [step,setStep]=useState<0|1>(q.level===4 ? initialStep : 0);
   const [feedback,setFeedback]=useState('');
-  const [checked,setChecked]=useState<MoraWord>();
-  const [listening,setListening]=useState('');
-  const [known,setKnown]=useState<ReadonlySet<string>>(()=>new Set());
+  const [checked,setChecked]=useState<string>();
+  const [reading,setReading]=useState('');
+  const [retryOffered,setRetryOffered]=useState(false);
+  const [heard,setHeard]=useState<0|1>();
   const [done,setDone]=useState(false);
   const [hinted,setHinted]=useState(false);
   const [unavailable,setUnavailable]=useState(!voiceAllowed || practiceOnly);
   const assisted=useRef(previouslyAssisted);
   const practiced=useRef(practiceOnly);
   const finished=useRef(false);
-  const pending=useRef(false);
   const audioToken=useRef(0);
+  const ownsVoice=useRef(false);
   const guard=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
-  const celebration=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
-  const playable = voiceAllowed && !practiceOnly && !unavailable;
-  const supported = hinted || !playable;
-  const step = Math.min(levelStep, q.task==='chain' ? q.route.length-2 : 0);
-  const head = q.task==='count' ? q.word : q.task==='chain' ? q.route[step] : undefined;
-  const wanted = q.task==='first' ? q.sound : q.task==='chain' ? moraLast(q.route[step]) : '';
-  const choices = q.task==='first' ? q.choices : q.task==='chain' ? q.choices[step]! : [];
-  const expected = q.task==='first' ? q.answer : q.task==='chain' ? q.route[step+1] : undefined;
-  const readKey = 'cue:'+step;
-  const optionKey = (word:MoraWord) => step+':'+word;
-  const heardCue=known.has(readKey);
-  const readyToChoose=playable && heardCue;
-  const hintLabel=q.task==='count' ? 'おとを わけて きく' : 'つなぐ おとの ヒント';
+  const playable=voiceAllowed && !practiceOnly && !unavailable;
+  const supported=hinted || !playable;
+  const head=q.task==='first' ? undefined : q.task==='last' ? q.word : q.route[step];
+  const wanted=q.task==='first' ? q.sound : moraLast(head!);
+  const choices:readonly string[]=q.task==='chain' ? q.choices[step]! : q.choices;
+  const expected=q.task==='chain' ? q.route[step+1] : q.answer;
+  const canAnswer=!playable || heard===step;
 
-  useEffect(()=>{
-    if (!voiceAllowed || practiceOnly) setUnavailable(true); // never score after seeing a practice clue
-  },[voiceAllowed,practiceOnly]);
+  const stopReading=useCallback(()=>{
+    ++audioToken.current;
+    clearTimeout(guard.current);
+    if (ownsVoice.current) sound.stopVoice();
+    ownsVoice.current=false;
+  },[]);
+
+  const listen=useCallback(async (gesture=false)=>{
+    if (!playable || finished.current) return;
+    stopReading();
+    setRetryOffered(false);
+    const token=audioToken.current;
+    ownsVoice.current=true;
+    if (gesture) sound.unlock();
+    const cue=head ? moraWordVoice(head) : moraSoundVoice(wanted);
+    const clips:Array<readonly [string,string]>=[
+      ...(step===0 ? [['instruction',q.voice] as const] : []),
+      ['cue',cue], ...choices.map(choice=>[choice,isPictureWord(choice) ? moraWordVoice(choice) : moraSoundVoice(choice)] as const),
+    ];
+    try {
+      for(const [key,clip] of clips) {
+        setReading(key);
+        const ok=await Promise.race([
+          sound.sayChecked(clip,false,true),
+          new Promise<false>(resolve=>{ guard.current=setTimeout(()=>resolve(false),6500); }),
+        ]);
+        if (token!==audioToken.current) return;
+        clearTimeout(guard.current);
+        if (!ok) {
+          stopReading();
+          setReading('');
+          // A browser may require a gesture before it can start voice. Let
+          // that user retry once without yet exposing the visual answer.
+          if (!gesture && sound.active===false) setRetryOffered(true);
+          else setUnavailable(true);
+          return;
+        }
+      }
+      setHeard(step);
+    } catch {
+      if (token!==audioToken.current) return;
+      stopReading();
+      setReading('');
+      setUnavailable(true);
+    } finally {
+      if (token===audioToken.current) {
+        ownsVoice.current=false;
+        clearTimeout(guard.current);
+        setReading('');
+      }
+    }
+  },[playable,head,wanted,q,choices,step,stopReading]);
+
   useLayoutEffect(()=>{
     if (previouslyAssisted) assisted.current=true;
   },[previouslyAssisted]);
   useLayoutEffect(()=>{
     if (!playable) {
-      audioToken.current++;
-      clearTimeout(guard.current);
-      pending.current=false;
-      setListening('');
+      setUnavailable(true); // revealing visual support is irreversible for this attempt
+      setReading('');
       if (!practiced.current) {
         practiced.current=true;
         if (!practiceOnly) onPracticeStart?.();
       }
     }
   },[playable,practiceOnly,onPracticeStart]);
-  useEffect(()=>()=>{
-    audioToken.current++;
-    clearTimeout(guard.current);
-    clearTimeout(celebration.current);
-  },[]);
+  useEffect(()=>{
+    if (playable) void listen();
+    return stopReading;
+  },[playable,listen,stopReading]);
 
   function assist() {
     if (!assisted.current && playable) {
@@ -93,171 +167,80 @@ function Round({question:q,voiceAllowed,reduced,assisted: previouslyAssisted=fal
     if (finished.current) return;
     finished.current=true;
     setDone(true);
-    const scored=playable, first=!assisted.current;
+    const scored=playable && canAnswer, first=!assisted.current;
     if (scored) sound.effect('connect');
-    // The last station and (Lv4) its kana bridge must be seen before the
-    // parent advances out of the question. Motion reduction leaves a still.
-    celebration.current=setTimeout(()=>{
-      if (scored) onSolve(first,first ? 2 : 1);
-      else onPracticeComplete();
-    },500);
+    // Save the decision before another screen, tab closure or reload can
+    // end this view. The parent owns result and board animations.
+    if (scored) onSolve(first,first ? 2 : 1);
+    else onPracticeComplete();
   }
 
-  function revealPractice() {
-    sound.stopVoice();
-    setFeedback('');
-    setUnavailable(true);
-  }
-
-  async function play(key:string,text:string) {
-    if (!playable || finished.current || pending.current) return;
-    pending.current=true;
-    const token=++audioToken.current;
-    setListening(key);
-    sound.unlock();
-    try {
-      const ok=await Promise.race([
-        sound.sayChecked(text),
-        new Promise<false>(resolve=>{guard.current=setTimeout(()=>resolve(false),6500);}),
-      ]);
-      if (token!==audioToken.current) return;
-      if (!ok) revealPractice();
-      else setKnown(prev=>new Set([...prev,key]));
-    } catch {
-      if(token===audioToken.current) revealPractice();
-    } finally {
-      if(token===audioToken.current) {
-        clearTimeout(guard.current);
-        pending.current=false;
-        setListening('');
-      }
-    }
-  }
-
-  function listen() {
-    void play(readKey,head ? moraWordVoice(head) : moraSoundVoice(wanted));
-  }
-
-  function hint() {
-    // Segmentation and visible kana are separate from a free word replay.
-    if (!playable || pending.current || finished.current) return;
-    assist();
-    setHinted(true);
-    void play(readKey,head ? moraParts(head).map(moraSoundVoice).join(' ') : moraSoundVoice(wanted));
-  }
-
-  function count(value:number) {
-    if (done || !(readyToChoose || !playable)) return;
-    setFeedback('');
-    setLamps(value);
-    if (value>lamps && playable) sound.effect('railTick');
-  }
-
-  function submitCount() {
-    if (q.task!=='count' || finished.current || lamps===0 || pending.current ||
-        (playable && !heardCue)) return;
-    if (lamps===q.answer) clear();
-    else {
+  function choose(choice:string) {
+    if (finished.current || !canAnswer) return;
+    stopReading();
+    setReading('');
+    if (choice!==expected) {
+      if (checked===choice) return;
       assist();
       if (playable) onMiss();
-      setFeedback('ランプを かぞえなおそう');
-    }
-  }
-
-  function choose(word:MoraWord) {
-    if (finished.current || pending.current || (playable && !(heardCue && known.has(optionKey(word))))) return;
-    if (word!==expected) {
-      if (checked===word) return;
-      assist();
-      if(playable) onMiss();
-      setChecked(word);
+      setChecked(choice);
       setFeedback('もういちど きいてみよう');
       return;
     }
     setFeedback('');
     setChecked(undefined);
     setHinted(false);
-    if(q.task==='chain' && step<q.route.length-2) {
-      setStep(step+1);
+    if(q.level===4 && step===0) {
+      onStep?.(1);
+      setStep(1);
       if (playable) sound.effect('connect');
     } else clear();
   }
 
-  const stage = q.task==='chain' ? <div className="mora-rail" role="group" aria-label="おとの えき">
-    {q.route.map((word,i)=>{
-      const placed = i<=step || done;
-      return <div key={word} className="mora-stop" data-current={(i===step && !done) || undefined}>
-        {i>0 && <span className="mora-bridge" data-linked={placed || undefined} aria-hidden="true">
-          {placed && (q.level===4 || !playable) ? moraFirst(word) : '→'}
-        </span>}
-        <span className="mora-station" data-placed={placed || undefined} aria-hidden="true">
-          <span>{placed ? moraPictures[word] : '？'}</span>
-          <small>{i+1}</small>
-        </span>
-      </div>;
-    })}
-  </div> : playable
-    ? <Tap className="mora-replay mora-cue-icon" label="おだいを きく" onClick={listen} disabled={done || !!listening}>
-      <span className="mora-picture" aria-hidden="true">{head ? moraPictures[head] : '👂'}</span>
-      <span className="mora-speaker" aria-hidden="true">🔊</span>
-    </Tap>
-    : <div className="mora-cue-icon" aria-hidden="true">{head ? moraPictures[head] : '👂'}</div>;
+  const stage=q.task==='chain'
+    ? <StationRail route={q.route} lastPlaced={done ? q.route.length-1 : step} current={done ? undefined : step}
+        reading={reading==='cue'}/>
+    : <div className="mora-cue-icon" data-reading={reading==='cue' || undefined} aria-hidden="true">
+      {q.task==='first' ? <b>{q.sound}</b> : moraPictures[q.word]}
+    </div>;
 
   return <section className={'mission mission-mora'+(done ? ' is-solved' : '')}
     data-screen="mora" data-level={q.level} data-task={q.task} data-step={step+1}
     data-practice={!playable || undefined} data-reduced={reduced || undefined}
-    data-audible={heardCue && playable || undefined}
-    data-hinted={hinted || undefined}>
+    data-audible={heard===step && playable || undefined} data-hinted={hinted || undefined}>
     <div className="mora-head">
-      <h1><span aria-hidden="true">👂</span> {q.prompt}</h1>
+      <h1><span aria-hidden="true">🚉</span> {q.prompt}</h1>
       {!playable && <p className="mora-practice">おと なし・れんしゅう</p>}
     </div>
     <div className="mora-source">
       {stage}
-      {supported && <div className="mora-model" data-support="">
-        {head ? <Parts word={head} mark={q.task==='count' ? 'all' : 'tail'}/>
-          : <strong>{wanted}</strong>}
+      <p className="mora-instruction">{q.task==='first' ? `「${q.sound}」で はじまる えは？`
+        : q.task==='last' ? 'さいごの おとは どっち？' : 'つぎの えきを えらぼう'}</p>
+      {supported && head && <div className="mora-model" data-support=""><Parts word={head} mark="tail"/></div>}
+      {playable && <div className="mora-tools">
+        <Tap className="mora-replay" label="おだいを きく" onClick={()=>void listen(true)} disabled={done || !!reading}>🔊 きく</Tap>
+        {retryOffered
+          ? <Tap className="mora-hint" onClick={()=>setUnavailable(true)}>👀 えで れんしゅう</Tap>
+          : <Tap className="mora-hint" label="つなぐ おとの ヒント" onClick={()=>{assist(); setHinted(true);}} disabled={done}>💡 ヒント</Tap>}
       </div>}
-      <div className="mora-tools">
-        {playable ? <>
-          {q.task==='chain' && <Tap className="mora-replay" label="おだいを きく" onClick={listen} disabled={done || !!listening}>🔊 きく</Tap>}
-          <Tap className="mora-hint" label={hintLabel} onClick={hint} disabled={done || !!listening}>💡 ヒント</Tap>
-        </> : <span className="mora-practice-tip">{q.task==='count' ? 'おと ひとつに ランプ ひとつ' : 'ひかる おとを つなごう'}</span>}
-      </div>
     </div>
-    {q.task==='count' ? <div className="mora-count">
-      <Tap className="mora-lamps" label="ランプを ひとつ つける"
-        disabled={done || (!readyToChoose && playable) || lamps===4} onClick={()=>count(lamps+1)}>
-        <span aria-hidden="true" className="mora-light-row">{[1,2,3,4].map(i=>
-          <i key={i} data-lit={i<=lamps || undefined}>{i<=lamps ? '✦' : '·'}</i>
-        )}</span><span className="mora-add" aria-hidden="true">＋</span>
-      </Tap>
-      <div className="mora-submit">
-        <Tap className="mora-undo" label="ランプを ひとつ けす" disabled={done || lamps===0} onClick={()=>count(lamps-1)}>↶ けす</Tap>
-        <Tap className="gold mora-confirm" label="この かずで こたえる"
-          disabled={done || lamps===0 || (!readyToChoose && playable) || !!listening} onClick={submitCount}>🚆 これ！</Tap>
-      </div>
-    </div> : <div className="mora-options" role="group" aria-label="えらぶ え">
-      {choices.map((word,index)=>{
-        const lead=optionKey(word);
-        const heard=known.has(lead);
-        return <div className="mora-card" key={word} data-guide={!playable && word===expected || undefined}
-          data-tried={checked===word || undefined} data-heard={heard && playable || undefined}>
-          {playable && <Tap className="mora-sample" disabled={done || !!listening} label={`え ${index+1} の おとを きく`}
-            onClick={()=>void play(lead,moraWordVoice(word))}>
-            <span className="mora-picture" aria-hidden="true">{moraPictures[word]}</span>
-            <span className="mora-speaker" aria-hidden="true">{heard ? '🔊✓' : '🔊'}</span>
-          </Tap>}
-          <Tap className="mora-pick" label={`え ${index+1} を えらぶ`}
-            disabled={done || !!listening || (playable && (!readyToChoose || !heard))} onClick={()=>choose(word)}>
-            {playable ? <span aria-hidden="true">○ これ</span> : <span className="mora-picture" aria-hidden="true">{moraPictures[word]}</span>}
-            {!playable && word===expected && <span className="mora-match" aria-hidden="true">✦</span>}
-            {supported && <Parts word={word} mark="head"/>}
-          </Tap>
-        </div>;
+    <div className={'mora-options'+(q.task==='last' ? ' mora-sounds' : '')} data-options={choices.length} role="group"
+      aria-label={q.task==='last' ? 'えらぶ おと' : 'えらぶ え'}>
+      {choices.map((choice,index)=>{
+        const isWord=isPictureWord(choice), guiding=!playable && choice===expected;
+        return <Tap className="mora-pick" key={choice} label={isWord
+          ? supported ? `${choice}を えらぶ` : `え ${index+1} を えらぶ`
+          : `「${choice}」を えらぶ`}
+          data-option={choice} data-reading={reading===choice || undefined}
+          data-tried={checked===choice || undefined} data-guide={guiding || undefined}
+          disabled={done || !canAnswer} onClick={()=>choose(choice)}>
+          <span className={isWord ? 'mora-picture' : 'mora-sound'} aria-hidden="true">{isWord ? moraPictures[choice] : choice}</span>
+          {supported && isWord && <Parts word={choice} mark="head"/>}
+          {guiding && <span className="mora-match" aria-hidden="true">✦</span>}
+        </Tap>;
       })}
-    </div>}
+    </div>
     <p className="mora-feedback" role="status">{done ? '🚉 できた！' : feedback ||
-      (listening ? '♪ おとを よんでいるよ' : playable && !heardCue ? '🔊 まず おだいを きこう' : '')}</p>
+      (reading ? '♪ おとを よんでいるよ' : !playable ? 'ひかる おとを つなごう' : retryOffered ? '🔊 おとを きいてみよう' : '')}</p>
   </section>;
 }

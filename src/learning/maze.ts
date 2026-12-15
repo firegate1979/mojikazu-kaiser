@@ -228,3 +228,45 @@ export const mazeVoices = () => [brainLines.maze, brainLines.mazeTraps, brainLin
   ...[1, 2, 3].flatMap(n => [lines.mazeFirst(n), lines.mazeCleared(n)])];
 /** Road width in CSS pixels when the board is `width` pixels wide. */
 export const mazeRoadPx = (q: Pick<MazeQuestion, 'cols'>, width: number) => MAZE_ROAD * width / (q.cols * MAZE_UNIT);
+
+/** A detour can be taken and unwound, so collected items outlive the trail.
+ * The station/board index is bound by the owner; this binds the record to the
+ * exact authored maze, not to any mutable display or player information. */
+export type MazeProgress = {v:1; seed:number; level:Lv; state:MazeState; assisted:boolean};
+
+const plainRecord = (value:unknown):value is Record<string,unknown> =>
+  value!==null && typeof value==='object' && !Array.isArray(value);
+
+export function readMazeProgress(q:MazeQuestion,value:unknown):MazeProgress|undefined {
+  if(!plainRecord(value) || value.v!==1 || value.seed!==q.seed || value.level!==q.level ||
+    typeof value.assisted!=='boolean' || !plainRecord(value.state)) return;
+  const {trail,stars,core,nextNum,bumps,won}=value.state;
+  const n=q.adj.length;
+  const validCell=(cell:unknown):cell is number=>typeof cell==='number' && Number.isInteger(cell) && cell>=0 && cell<n;
+  if(!Array.isArray(trail) || !trail.length || trail.length>n || trail[0]!==q.start ||
+    !trail.every(validCell) || new Set(trail).size!==trail.length || trail.includes(q.goal) ||
+    trail.some((c,i)=>i>0 && !q.adj[trail[i-1]].includes(c)) || won!==false ||
+    !Array.isArray(stars) || stars.length>n || !stars.every(validCell) ||
+    typeof core!=='boolean' || (q.mission!=='core' && core) ||
+    typeof nextNum!=='number' || !Number.isInteger(nextNum) || nextNum<1 || nextNum>(q.mission==='order' ? 4 : 1) ||
+    typeof bumps!=='number' || !Number.isSafeInteger(bumps) || bumps<0) return;
+
+  const onRoute=q.path.filter(c=>q.items[c]?.t==='star');
+  // Stars can only first be reached in order along the unique trunk.
+  if(stars.some((c,i)=>c!==onRoute[i]) || trail.some(c=>
+    q.items[c]?.t==='star' && !stars.includes(c) || q.items[c]?.t==='core' && !core)) return;
+  // A dead end, when it is the current cell, must have bumped on arrival.
+  const at=trail[trail.length-1], item=q.items[at];
+  if(at!==q.start && q.adj[at].length===1 && item?.t!=='core' && item?.t!=='num' && !bumps) return;
+  return {v:1,seed:q.seed,level:q.level,assisted:value.assisted,
+    state:{trail:[...trail],stars:[...stars],core,nextNum,bumps,won:false}};
+}
+
+/** Arrow keys and drag use the same adjacency and item rules. The x/y
+ * calculation rules out a left/right move wrapping round to another row. */
+export function mazeArrow(q:MazeQuestion,cell:number,key:string):number|undefined {
+  const x=cell%q.cols, y=Math.floor(cell/q.cols);
+  const next=key==='ArrowLeft' && x>0 ? cell-1 : key==='ArrowRight' && x<q.cols-1 ? cell+1
+    : key==='ArrowUp' && y>0 ? cell-q.cols : key==='ArrowDown' && y<q.rows-1 ? cell+q.cols : undefined;
+  return next!==undefined && q.adj[cell]?.includes(next) ? next : undefined;
+}

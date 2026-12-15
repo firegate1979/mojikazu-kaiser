@@ -1,3 +1,12 @@
+import {
+  BOARD_V3_END, BOARD_V3_GOAL, expeditionChallenge, expeditionReducer, newExpeditionBoard,
+  readExpeditionBoard, type BoardSlotId, type ExpeditionBoard, type ExpeditionQuestionKind,
+} from './sugoroku-v3';
+export {
+  BOARD_SLOT_IDS, BOARD_V3_DETOURS, BOARD_V3_END, BOARD_V3_GATES, BOARD_V3_GOAL,
+  type BoardGateId, type BoardSlotId, type ExpeditionBoard, type ExpeditionChallenge,
+} from './sugoroku-v3';
+
 // 盤面は出目だけを入力にする。時刻、乱数、問題デッキ、永続化は画面側で扱う。
 export type Branch = 'reward' | 'thrill';
 export type BoardPhase = 'idle' | 'moving' | 'branch' | 'rock' | 'repair' | 'mist'
@@ -22,18 +31,18 @@ type DistanceBoard = CommonBoard & {
   /** Set on the landing that crosses 18. Cleared on the next landing. */
   mistNext: boolean;
 };
-export type BoardState = LegacyBoard | DistanceBoard;
+export type BoardState = LegacyBoard | DistanceBoard | ExpeditionBoard;
 export type BoardAction =
   | { type: 'roll'; value: number }
-  | { type: 'step' }
+  | { type: 'step'; turn?: number; pos?: number }
   | { type: 'choose'; branch: Branch }
   | { type: 'resume' }
-  | { type: 'solve'; index: number };
+  | { type: 'solve'; index: number; slotId?: BoardSlotId };
 
 const GOAL = 18; // v1 only
 const FORK = 8, MIDDLE = 16, MIST = 18, PLATFORM = 32;
-export const boardGoal = (s:BoardState) => s.v===1 ? GOAL : PLATFORM;
-export const boardEnd = (s:BoardState) => s.v===1 ? GOAL : PLATFORM + 5;
+export const boardGoal = (s:BoardState) => s.v===1 ? GOAL : s.v===3 ? BOARD_V3_GOAL : PLATFORM;
+export const boardEnd = (s:BoardState) => s.v===1 ? GOAL : s.v===3 ? BOARD_V3_END : PLATFORM + 5;
 export const isGoal = (s:BoardState) => s.pos>=boardGoal(s) && s.remaining===0;
 
 const stops = {
@@ -45,7 +54,10 @@ export function questionCount(pos: number, branch: Branch | null): number {
   return stops[branch ?? 'reward'].filter(p => p === pos).length;
 }
 
-export function newBoard(version:1|2=2):BoardState {
+export function newBoard(version:3):ExpeditionBoard;
+export function newBoard(version?:BoardState['v']):BoardState;
+export function newBoard(version:BoardState['v']=2):BoardState {
+  if (version===3) return newExpeditionBoard();
   const base:CommonBoard = {
     pos:0, remaining:0, roll:0, branch:null, phase:'idle',
     solved:0, energy:0, shards:0, rockCleared:false,
@@ -63,27 +75,32 @@ export function rollDie(rng:()=>number=Math.random, faces:2|3|6=6):DiceFace {
   return Math.min(faces,1+Math.floor(sample*faces)) as DiceFace;
 }
 export const inDiceMist = (s:BoardState) => s.v===1 ? s.pos===9
-  : s.mistNext && (s.phase==='idle' || s.phase==='moving');
+  : s.v===2 && s.mistNext && (s.phase==='idle' || s.phase==='moving');
 export const diceFaceLimit = (s:BoardState):2|3|6 =>
   s.v===1 ? (inDiceMist(s)?2:3) : (inDiceMist(s)?3:6);
 
-export type QuestionKind = 'ordinary'|'middle'|'supplement'|'final';
+export type QuestionKind = ExpeditionQuestionKind | 'supplement';
+export const currentBoardChallenge=(s:BoardState) => s.v===3 ? expeditionChallenge(s) : undefined;
 
-/** Reserve the last question for the boss. Short routes get 1–2 warmups. */
+/** Legacy v2 uses warmups; the v3 final boss always has its own two rounds. */
 export function goalQuestionCount(s:BoardState) {
   if (!isGoal(s)) return 0;
-  return s.v===1 ? 1 : 1+Math.max(0,8-s.turn);
+  return s.v===1 ? 1 : s.v===3 ? 2 : 1+Math.max(0,8-s.turn);
 }
 export function questionKind(s:BoardState):QuestionKind|undefined {
   if (s.phase!=='question') return;
+  if (s.v===3) return currentBoardChallenge(s)?.kind;
   if (isGoal(s)) return s.v===2 && s.solved<7 ? 'supplement' : 'final';
   if (s.v===1 ? s.pos===8 : s.pos>=MIDDLE && !s.middleDone) return 'middle';
   return 'ordinary';
 }
 
-/** Index is local to this battle. The final boss is its own one-question
- * battle, never a third prompt in a two-question warmup. */
+/** Index is local to this battle. The legacy v2 warmup and final are separate batches. */
 export function questionBatch(s:BoardState):{index:number;length:1|2} {
+  if (s.v===3) {
+    const q=currentBoardChallenge(s);
+    return q ? {index:q.index,length:q.length} : {index:0,length:1};
+  }
   if (s.v===1 && s.phase==='question' && questionCount(s.pos,s.branch)===2) {
     return { index:s.solved-stops[s.branch??'reward'].indexOf(s.pos), length:2 };
   }
@@ -95,9 +112,9 @@ export function questionBatch(s:BoardState):{index:number;length:1|2} {
 export type DiceMark = { pos: number; count: number; kind: 'die' | 'bonus'; reached: boolean };
 
 export function diceOrigin(value: unknown, s: BoardState): number | undefined {
-  // Every v2 step is part of the same immutable roll, even on the extended
+  // Every modern step is part of the same immutable roll, even on the extended
   // platform. Missing presentation metadata can be reconstructed exactly.
-  if (s.v===2) {
+  if (s.v!==1) {
     if (s.phase==='idle' || s.phase==='complete' || !isDiceFace(s.roll)) return;
     return s.pos + s.remaining - s.roll;
   }
@@ -111,11 +128,11 @@ export function diceOrigin(value: unknown, s: BoardState): number | undefined {
   return value;
 }
 
-// v2 shows all pips throughout the leg. Only v1 can interrupt a roll and
+// v2 and v3 show all pips throughout the leg. Only v1 can interrupt a roll and
 // resume it later; its express steps are not numbered as extra dice pips.
 export function diceLeg(s: BoardState, origin: number, includeReached = true): DiceMark[] {
   if (!isDiceFace(s.roll) || s.phase !== 'moving' || origin > s.pos) return [];
-  if (s.v===2) {
+  if (s.v!==1) {
     if (origin!==diceOrigin(origin,s)) return [];
     const marks:DiceMark[]=[];
     for (let count=1;count<=s.roll;count++) {
@@ -138,12 +155,12 @@ export function diceLeg(s: BoardState, origin: number, includeReached = true): D
   return marks;
 }
 
-function depart(s: BoardState): BoardState {
+function depart(s: LegacyBoard): LegacyBoard {
   return { ...s, phase: s.remaining > 0 ? 'moving' : 'idle' };
 }
 
 // 駅やイベントは「到着時」に処理。再開時に報酬や急行を二重加算しない。
-function arrive(s: BoardState): BoardState {
+function arrive(s: LegacyBoard): LegacyBoard {
   const a = { ...s, pos: s.pos + 1, remaining: s.remaining - 1 };
   if (stops[a.branch ?? 'reward'][a.solved] === a.pos) return { ...a, phase: 'question' };
   switch (a.pos) {
@@ -198,6 +215,7 @@ function distanceReducer(s:DistanceBoard,a:BoardAction):DistanceBoard {
 }
 
 export function boardReducer(s: BoardState, a: BoardAction): BoardState {
+  if (s.v===3) return expeditionReducer(s,a);
   if (s.v===2) return distanceReducer(s,a);
   // v1 UI uses a two-sided roll at 9, but pre-v7.1 saves can contain a three
   // there. Retain the historical graph and all interrupted question stops.
@@ -299,10 +317,11 @@ export function readBoard(value:unknown):BoardState|undefined {
     const match=reachable.find(matches);
     return match && {...match};
   }
+  if (raw.v===3) return readExpeditionBoard(raw);
   if (raw.v!==2) return;
   const {turn,pos,remaining,roll}=raw;
   if (turn===0) {
-    const start=newBoard();
+    const start=newBoard(2);
     return matches(start)?start:undefined;
   }
   if (typeof turn!=='number' || !Number.isInteger(turn) || turn<1 || turn>PLATFORM ||

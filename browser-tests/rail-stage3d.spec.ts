@@ -8,7 +8,7 @@ const shared = 'canvas[data-shared-webgl]';
 // Keep the original 18-stop save playable, including moves begun before upgrading.
 async function enter(page: Page, start: 'legacy' | 'fork' | 'rock' | 8 | 12 | 18 = 'legacy', denyGL = false) {
   const save = { ...newSave(), sound: false, reducedFx: true };
-  const run = { ...makeSugorokuRun(save, () => .3), board: newBoard(1) };
+  const run = { ...makeSugorokuRun(save,()=>.3,undefined,2), board: newBoard(1) };
   if (start !== 'legacy') {
     for (let i = 0; i < 90; i++) {
       const b = run.board;

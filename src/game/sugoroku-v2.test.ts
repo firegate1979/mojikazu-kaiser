@@ -94,7 +94,7 @@ it('31から6歩すべてを走り、途中の32では完了しない。6投と7
 
 it('同一seedでv1は10問、v2は11問の固定デッキ。回答中に再起動しても消費・報酬は1回',()=>{
   for (const rolls of [[6,6,6,3,6,5],Array(32).fill(1)]) {
-    const start=newSave(), run=makeSugorokuRun(start,()=>.3125);
+    const start=newSave(), run=makeSugorokuRun(start,()=>.3125,true,2);
     const deck=questionsForSugoroku(run);
     expect(deck).toHaveLength(11);
     expect(deck.slice(5,7).map(q=>q.kind)).toEqual(['pods','read']);

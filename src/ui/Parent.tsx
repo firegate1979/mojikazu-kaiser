@@ -95,7 +95,7 @@ function Map({ label, items, levels }: { label: string; items: string[]; levels:
 }
 const proficiencyThemes = {
   compose: { area: 'かず', title: 'かずの くみあわせ' },
-  mora: { area: 'もじ', title: 'ことばの リズム' },
+  mora: { area: 'もじ', title: 'えきめい・しりとり' },
 };
 
 function ProficiencyCards({ progress }: { progress: Save['cognitiveProgress'] }) {
@@ -125,7 +125,7 @@ function ProficiencyCards({ progress }: { progress: Save['cognitiveProgress'] })
     </div>
     <p className="proficiency-note">
       直近の初回正解：今のレベルで判定した最新5問までのうち、ヒントなしで最初に正解した数。5問のうち4問で次のレベルに進みます。
-      「ことばの リズム」は、音声が聞けないときの練習を集計しません。
+      「えきめい・しりとり」は、音声が聞けないときの練習を集計しません。旧版の記録がある場合、累計に含まれます。
     </p>
   </section>;
 }

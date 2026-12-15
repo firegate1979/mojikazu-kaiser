@@ -11,12 +11,13 @@ import { awakenedBoss, bossCard, rivalStage, rivalUnlocked, cards, isBoss, roste
 import { RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
 import { Pilot } from './ui/Pilot';
-import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, recordBrain, tomorrowKey, withToday, type Category, type Save, type SugorokuReward, makeSugorokuRun, questionsForSugoroku, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
+import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, recordBrain, tomorrowKey, withToday, type Category, type Save, type SugorokuReward, type BoardAngle, isBoardAngle, makeSugorokuRun, questionsForSugoroku, currentSugorokuQuestion, storeSugorokuMaze, markMoraAttempt, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { PilotSwitch } from './ui/PilotSwitch';
 import { persistPilotSave, readActivePilot, readPilotSave, resetPilotSave, selectPilot, type PilotId } from './game/pilotProfiles';
 import { BattleMission } from './ui/BattleMission';
 import { CognitivePuzzle } from './ui/CognitivePuzzle';
+import { MoraResult } from './ui/MoraMission';
 import { isCognitive, type CognitiveKind } from './learning/cognitive';
 import { composeVoices } from './learning/compose';
 import { moraVoices } from './learning/mora';
@@ -31,12 +32,14 @@ import { Theater } from './ui/Theater';
 import { Parent } from './ui/Parent';
 import { brainLines, cognitiveLabels, diceTexts, lines, pilotLines, sugorokuLines } from './audio/lines';
 import { SugorokuBoard } from './ui/SugorokuBoard';
-import { boardReducer, diceOrigin, isGoal, questionBatch, questionKind, type BoardAction } from './game/sugoroku';
+import { boardReducer, currentBoardChallenge, diceOrigin, isGoal, questionBatch, questionKind, type BoardAction, type BoardSlotId } from './game/sugoroku';
+
+import type { MazeProgress } from './learning/maze';
 
 type Screen = 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
-type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'seed'|'atPlay'|'atDistance'>;
-const sameBoard = (a:BoardRunKey,b:BoardRunKey) => a.seed===b.seed && a.atPlay===b.atPlay && a.atDistance===b.atDistance;
+type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'>;
+const sameBoard = (a:BoardRunKey,b:BoardRunKey) => a.v===b.v && a.seed===b.seed && a.atPlay===b.atPlay && a.atDistance===b.atDistance;
 
 const categoryIcons = { head: '🪖', wing: '🪽', weapon: '⚔️', shield: '🛡️', color: '🎨', emblem: '⭐' };
 
@@ -319,33 +322,55 @@ export default function App() {
     go('sugoroku', pilotLines.launch(activePilot) + ' ' + sugorokuLines.launch, false, stageForSugoroku(run.theme,run.atDistance));
   }
 
-  function dispatchSugoroku(action: BoardAction) {
+  function dispatchSugoroku(expected:BoardRunKey, action: BoardAction) {
     update(previous => {
       const run = previous.sugoroku;
-      if (!run || run.pending) return previous;
+      if (!run || !sameBoard(run,expected) || run.pending) return previous;
       const board = boardReducer(run.board, action);
       return board === run.board ? previous : { ...previous, sugoroku:{ ...run, board,
         diceOrigin:diceOrigin(action.type === 'roll' ? run.board.pos : run.diceOrigin, board) } };
     });
   }
 
-  function recordSugorokuAnswer(expected: BoardRunKey, index: number, first: boolean, charge: 1 | 2 | 4, slips = 0, eligible?: boolean) {
+  function recordSugorokuAnswer(expected: BoardRunKey, index: number, slotId:BoardSlotId|undefined, first: boolean, charge: 1 | 2 | 4, slips = 0, eligible?: boolean) {
     update(previous => {
       const run = previous.sugoroku;
-      if (!run || !sameBoard(run,expected) || run.pending || run.board.phase !== 'question' || run.board.solved !== index) return previous;
-      return { ...previous, sugoroku:{ ...run, pending:{ index, first, charge, slips, ...(eligible === undefined ? {} : {eligible}) } } };
+      if (!run || !sameBoard(run,expected) || run.pending || run.board.phase !== 'question' || run.board.solved !== index ||
+        currentBoardChallenge(run.board)?.slotId!==slotId) return previous;
+      return { ...previous, sugoroku:{ ...run, moraVersion:2, pending:{ index, first, charge, slips, ...(slotId ? {slotId} : {}), ...(eligible === undefined ? {} : {eligible}) } } };
     });
   }
 
-  function advanceSugorokuAnswer(expected: BoardRunKey, index: number) {
-    update(previous => previous.sugoroku?.pending?.index === index && sameBoard(previous.sugoroku,expected)
+  function advanceSugorokuAnswer(expected: BoardRunKey, index: number, slotId:BoardSlotId|undefined) {
+    update(previous => previous.sugoroku?.pending?.index === index &&
+      previous.sugoroku.pending.slotId===slotId && sameBoard(previous.sugoroku,expected)
       ? commitSugorokuAnswer(previous) : previous);
   }
 
-  function finishSugorokuBoard() {
+  function updateBoardMaze(expected:BoardRunKey, index:number, progress:MazeProgress) {
+    update(previous => {
+      const run=previous.sugoroku;
+      if(!run || !sameBoard(run,expected) || run.board.solved!==index) return previous;
+      const next=storeSugorokuMaze(run,progress);
+      return next===run ? previous : {...previous,sugoroku:next};
+    });
+  }
+
+  function turnBoard(expected:BoardRunKey, index:number, angle:BoardAngle) {
+    update(previous=>{
+      const run=previous.sugoroku;
+      if(!run || !sameBoard(run,expected) || run.pending || run.board.solved!==index ||
+        currentBoardChallenge(run.board)?.slotId!=='final-scan' || !isBoardAngle(angle) ||
+        run.turntableAngle===angle) return previous;
+      return {...previous,sugoroku:{...run,turntableAngle:angle}};
+    });
+  }
+
+  function finishSugorokuBoard(expected:BoardRunKey) {
     if (!isCurrentPilot()) return;
     if (saveRef.current.sugorokuReward) return;
-    const next = update(previous => completeSugoroku(previous));
+    const next = update(previous => previous.sugoroku && sameBoard(previous.sugoroku,expected)
+      ? completeSugoroku(previous) : previous);
     if (next.sugorokuReward) showSugorokuReward(next.sugorokuReward);
     else if (dailyLimitReached(next)) openDock(next);
   }
@@ -482,16 +507,17 @@ export default function App() {
   const board = boardRun?.board;
   const boardArena = boardRun ? stageForSugoroku(boardRun.theme, boardRun.atDistance) : 'city';
   const boardQuestion = screen === 'sugoroku' && boardRun && board?.phase === 'question'
-    ? questionsForSugoroku(boardRun)[board.solved] : undefined;
+    ? currentSugorokuQuestion(boardRun) : undefined;
+  const boardSlot=board && currentBoardChallenge(board)?.slotId;
   const boardKind = board && questionKind(board);
   const batch = board?.phase === 'question' ? questionBatch(board) : undefined;
   const boardLength = batch?.length;
   const boardIndex = batch?.index ?? 0;
   const routeLine = boardRun ? station(boardRun.atDistance).line : 0;
-  const boardOpponent = board?.v === 2 && (boardKind === 'middle' || boardKind === 'final')
+  const boardOpponent = board && board.v !== 1 && (boardKind === 'middle' || boardKind === 'final')
     ? bossCard(routeLine, boardKind === 'final') : board?.v === 1 && isGoal(board) ? bossCard(routeLine, false) : 2;
   const stationCall = boardIndex !== 0 ? '' : boardKind === 'final' ? sugorokuLines.final
-    : boardKind === 'middle' ? sugorokuLines.monster
+    : boardKind === 'middle' ? board?.v===3 ? sugorokuLines.deploy : sugorokuLines.monster
     : board?.v === 1 && boardLength === 2 ? sugorokuLines.lock : '';
   const boardVoice = screen !== 'sugoroku' || !board ? '' : boardQuestion
     ? boardQuestion.kind === 'mora' ? '' : [stationCall, boardQuestion.voice].filter(Boolean).join(' ')
@@ -585,7 +611,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v7.7</small>
+        <small className="version">3D v7.8</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'numbers' && <section className="stack" data-screen="numbers">
@@ -620,18 +646,21 @@ export default function App() {
         <header><h1>{cognitiveLabels[cognitiveRun.kind]}</h1><span className="cog-level">レベル {cognitiveRun.level}</span></header>
         {cognitiveRun.mode === 'answered' ? <section className="panel cog-result">
           <h2>⭐ できた！</h2>
+          {cognitiveQuestion.kind==='mora' && !cognitiveRun.moraRetired && <MoraResult question={cognitiveQuestion}/>}
           <div className="cog-result-actions">
-            <Tap className="blue" onClick={() => nextCognitive(true,cognitiveRun.id)}>おなじ もんだい</Tap>
+            {!cognitiveRun.moraRetired && <Tap className="blue" onClick={() => nextCognitive(true,cognitiveRun.id)}>おなじ もんだい</Tap>}
             <Tap className="gold" onClick={() => nextCognitive(false,cognitiveRun.id)}>つぎの もんだい</Tap>
           </div>
         </section> : <>
           {cognitiveRun.mode === 'redo' && <p className="cog-guide">もういちど れんしゅう</p>}
           <CognitivePuzzle key={`${cognitiveRun.id}:${cognitiveRun.mode}`} question={cognitiveQuestion} reduced={reduced}
-            voiceAllowed={save.sound && save.voice} assisted={cognitiveRun.assisted} practiceOnly={cognitiveRun.unassessed}
+            voiceAllowed={save.sound && save.voice} assisted={cognitiveRun.assisted || cognitiveRun.moraWrong} practiceOnly={cognitiveRun.unassessed}
             onPracticeStart={() => { if (!saveRef.current.cognitiveRun?.unassessed)
               update(s => practiceCognitive(s,cognitiveRun.id)); }}
             onFirstAssist={() => update(s => assistCognitive(s,cognitiveRun.id))}
-            onMiss={() => {}}
+            initialStep={cognitiveRun.moraStep}
+            onStep={() => update(s => markMoraAttempt(s,cognitiveRun.id,'step'))}
+            onMiss={() => update(s => markMoraAttempt(s,cognitiveRun.id,'wrong'))}
             onSolve={first => update(s => commitCognitiveAnswer(s,cognitiveRun.id,{first,eligible:true}))}
             onPracticeComplete={() => update(s => commitCognitiveAnswer(s,cognitiveRun.id,{first:false,eligible:false}))}/>
         </>}
@@ -645,15 +674,23 @@ export default function App() {
       </section>}
       {screen === 'sugoroku' && boardRun && board &&
         <SugorokuBoard state={board} theme={boardRun.theme} save={save} reduced={reduced} opponent={boardOpponent}
-          dispatch={dispatchSugoroku} onTheme={(theme: number) => update(previous => previous.sugoroku?.board.phase === 'idle' && Number.isInteger(theme) && theme >= 0 && theme <= 4
-            ? { ...previous, sugoroku:{ ...previous.sugoroku, theme } } : previous)} onFinish={finishSugorokuBoard}>
-          {boardQuestion && boardLength && <BattleMission arena={boardArena} key={board.v === 2 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
+          dispatch={action => dispatchSugoroku(boardRun,action)} onTheme={(theme: number) => update(previous => {
+            const run=previous.sugoroku;
+            return run && sameBoard(run,boardRun) && !run.pending && Number.isInteger(theme) && theme>=0 && theme<=4 &&
+              (run.board.phase==='idle' || currentBoardChallenge(run.board)?.slotId==='departure')
+              ? {...previous,sugoroku:{...run,theme}} : previous;
+          })} onFinish={() => finishSugorokuBoard(boardRun)}>
+          {boardQuestion && boardLength && <BattleMission arena={boardArena} key={board.v !== 1 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
+            slotId={boardSlot} ordinal={board.solved} mazeProgress={boardRun.mazeProgress}
+            onMazeProgress={boardSlot==='maze' ? p => updateBoardMaze(boardRun,board.solved,p) : undefined}
+            turntableAngle={boardRun.turntableAngle} onTurntableAngle={a=>turnBoard(boardRun,board.solved,a)}
             index={boardIndex} segmentLength={boardLength} variant={boardOpponent}
             robot={save.robot} stars={equippedStars(save)} reduced={reduced} voiceAllowed={save.sound && save.voice}
             cognitiveAssisted={boardRun.cognitiveAssisted} onCognitiveAssist={() => markBoardPractice(boardRun,board.solved,'cognitiveAssisted')}
+            onCognitiveMiss={() => markBoardPractice(boardRun,board.solved,'cognitiveAssisted')}
             cognitiveUnassessed={boardRun.cognitiveUnassessed} onCognitivePractice={() => markBoardPractice(boardRun,board.solved,'cognitiveUnassessed')}
-            onSolve={(first, charge, slips, eligible) => recordSugorokuAnswer(boardRun,board.solved, first, charge, slips, eligible)}
-            next={() => advanceSugorokuAnswer(boardRun,board.solved)} finish={() => advanceSugorokuAnswer(boardRun,board.solved)}/>}
+            onSolve={(first, charge, slips, eligible) => recordSugorokuAnswer(boardRun,board.solved,boardSlot, first, charge, slips, eligible)}
+            next={() => advanceSugorokuAnswer(boardRun,board.solved,boardSlot)} finish={() => advanceSugorokuAnswer(boardRun,board.solved,boardSlot)}/>}
         </SugorokuBoard>}
       {screen === 'mission' && mission && <BattleMission arena={mission.arena} key={mission.id} question={mission.questions[index]}
         awakenedBoss={awakenedBoss(mission.trip)} index={index} variant={mission.variant} robot={save.robot} stars={equippedStars(save)}

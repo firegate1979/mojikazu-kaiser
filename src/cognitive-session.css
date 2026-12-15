@@ -13,6 +13,12 @@
 .cog-result > * { margin:0; }
 .cog-result-actions { display:grid; grid-template-columns: 1fr 1fr; gap:.55rem; width: 100%; }
 .cog-result-actions button { min-width:0; overflow-wrap:anywhere; }
+@media (max-height:600px) and (orientation:portrait) {
+  .content-brain [data-screen=brain].stack { gap:10px; }
+  .content-brain [data-screen=brain] .cog-menu-links .tap {
+    min-height:68px; font-size:16px; text-wrap:balance;
+  }
+}
 @media (max-height:450px) and (orientation:landscape) {
   .stack.cog-session { gap:.28rem; }
   .cog-session > header > h1 { font-size:1rem; }

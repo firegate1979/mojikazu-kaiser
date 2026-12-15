@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { sound } from '../audio/sound';
 import { equippedStars, type Save } from '../game/save';
 import {
-  boardReducer, boardGoal, diceFaceLimit, diceLeg, diceOrigin, inDiceMist, isDiceFace, isGoal,
+  boardReducer, boardGoal, currentBoardChallenge, diceFaceLimit, diceLeg, diceOrigin, inDiceMist, isDiceFace, isGoal,
   questionBatch, questionKind, rollDie, type BoardAction, type BoardState, type Branch, type DiceFace,
 } from '../game/sugoroku';
 import { RailBattle, RailStage3D, railFlags, type RailStageMode } from '../three/RailStage3D';
 import type { Battle } from '../three/Encounter';
 import { railScenes } from '../three/railScenes';
+import { inRailBore, railGateById } from '../three/railScenes/RailMap';
 import { HapticButton as Tap } from './HapticButton';
 import { RailDiorama } from './RailDiorama';
 import { DiceSlots, SugorokuDice, type DiceRead } from './SugorokuDice';
@@ -81,10 +82,13 @@ const call = {
 export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save, reduced, children, onFinish }: Props) {
   const { phase, pos, solved, energy, shards, roll, remaining } = state;
   const [prelude, setPrelude] = useState<RollShow | null>(null);
-  const modern = state.v===2;
+  const modern = state.v!==1;
+  const extended = state.v===3;
+  const turn = state.v===1 ? 0 : state.turn;
   const narrated = modern && save.sound && save.voice;
   const tickInstead = modern && save.sound && save.seOn && !save.voice;
   const kind = questionKind(state);
+  const challenge = extended ? currentBoardChallenge(state) : undefined;
   const batch = questionBatch(state);
   const limit = diceFaceLimit(state);
   const pips = prelude?.pips ?? 0;
@@ -128,7 +132,7 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
     if (phase === 'idle' && !prelude) rollLock.current = false;
   }, [phase, prelude]);
 
-  const stepKey = `${modern ? state.turn : 'legacy'}/${pos}/${remaining}/${phase}`;
+  const stepKey = `${modern ? turn : 'legacy'}/${pos}/${remaining}/${phase}`;
   const landed = moving && landedKey === stepKey;
   const marks = moving && hasDice ? diceLeg(state, origin) : [];
   const arriving = marks.find(m => !m.reached);
@@ -205,7 +209,8 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
           else if (hasDice) sound.effect('railTick');
         }
         const hold = reduced ? narrated ? 440 : 185 : modern ? 250 : 340;
-        id = window.setTimeout(() => send.current({type:'step'}), hasDice ? hold : 0);
+        const step:BoardAction = extended ? { type:'step', turn, pos } : { type:'step' };
+        id = window.setTimeout(() => send.current(step), hasDice ? hold : 0);
       };
       // The WebGL path waits for presentation; SVG keeps its immediate cue.
       const landedCanvas = () => Number(map.current?.querySelector<HTMLCanvasElement>(
@@ -234,14 +239,21 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
     return () => window.clearTimeout(id);
   // Renderer negotiation is read via paintMode; it must not restart a move
   // or replay its sound if the context is lost during the landing hold.
-  }, [moving, scene, prelude, landed, stepKey, duration, reduced, cueCount, hasDice, modern, narrated, tickInstead, pos, line]);
+  }, [moving, scene, prelude, landed, stepKey, duration, reduced, cueCount, hasDice, modern, narrated, tickInstead, pos, line, extended, turn]);
   const arrived = pos+Number(landed);
   const goal = boardGoal(state);
   const atGoal = isGoal(state) || (landed && remaining===1 && arrived>=goal);
-  // The current roll can finish beyond the first platform. Don't claim a
-  // premature finish, "33/32", or a fixed ten-question quota on a v2 trip.
+  // The current roll can finish beyond the first platform. Do not show
+  // "43/38", or claim a fixed quota that differs from the actual itinerary.
+  const gate = challenge && railGateById(challenge.gate);
+  const checkpoint = challenge ? gate?.label ?? (challenge.kind==='departure' ? 'しゅっぱつまえ' : 'よりみち') : undefined;
+  const clock = atGoal ? '🏁 ゴール！' : arrived<goal ? `🚉 ${arrived} / ${goal}` : `🚉 ${arrived}`;
   const meter = modern ? <div className="sg-meter sg-distance" data-solved={solved}>
-      <span>{atGoal ? '🏁 ゴール！' : arrived<goal ? `🚉 ${arrived} / ${goal}` : `🚉 ${arrived}`}</span>
+      {checkpoint && challenge
+        ? <span className="sg-checkpoint-name" aria-label={`${checkpoint}、${arrived} ますめ、${batch.length}もんの ${batch.index+1}`}>
+          <i aria-hidden="true">{gate?.icon ?? (challenge.kind==='detour' ? '↗' : '🚉')}</i> {checkpoint}{batch.length>1 && <> {batch.index+1}/{batch.length}</>}
+        </span>
+        : <span>{clock}</span>}
       <span>⭐ {solved}もん</span>
       <span>⚡{energy}　🎁{shards}</span>
     </div> : <div className="sg-meter">
@@ -256,11 +268,11 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
   const choiceOrder: Branch[] = [firstChoice,firstChoice==='reward' ? 'thrill' : 'reward'];
   const showDie = !!prelude || (moving && hasDice && arriving?.kind !== 'bonus');
   const numbered = showDie && (read==='number' || read==='moving');
-  const die = showDie && <SugorokuDice version={state.v} face={prelude?.face ?? roll as DiceFace}
+  const die = showDie && <SugorokuDice version={modern ? 2 : 1} face={prelude?.face ?? roll as DiceFace}
     phase={stage} read={read} steps={prelude?.steps ?? legSteps}
     counted={diceDone} revealed={pips} mist={prelude?.mist ?? mist}
     reduced={reduced} willResume={prelude?.willResume ?? legSteps < total}/>;
-  const tunnel = modern ? pos>=28 && pos<32 : pos===14 || pos===15;
+  const tunnel = inRailBore(state.v,pos);
   const captionText = modern && phase==='idle' && mist ? 'もや（1〜3）'
     : modern && prelude ? read==='rolling' ? 'ころころ…'
     : read==='number' ? `${roll} ます すすむよ！` : 'てんを みよう！'
@@ -276,6 +288,7 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
   return <section className="sg-board" data-screen="sugoroku" data-theme={line}
     data-version={state.v} data-dice-limit={limit} data-question-kind={kind}
     data-question-index={kind && batch.index} data-question-length={kind && batch.length}
+    data-challenge-slot={challenge?.slotId} data-challenge-kind={challenge?.kind} data-challenge-gate={challenge?.gate} data-challenge-pos={gate?.pos}
     data-phase={phase} data-pos={pos} data-reduced={reduced || undefined}
     data-rail-question={railQuestion || undefined} data-rail-wide={wide || undefined}
     data-dice-landed={landed || undefined} data-dice-dock={pos >= 12 ? 'lower' : 'upper'}>

@@ -19,6 +19,7 @@ const button = (container:Locator, text:string) => container.locator('.tap',{has
 async function launch(page:Page, level:Level=1, audible=false) {
   const errors:string[] = [];
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error') errors.push(m.text());});
   const initial:Save = {...newSave(),sound:audible,voice:audible,bgmOn:false,seOn:false,reducedFx:true};
   if (level>1) {
     const record = {level,seen:(level-1)*5,first:(level-1)*4,window:[],mastered:false,exposed:true};
@@ -128,20 +129,20 @@ async function silentMora(page:Page,level:Level) {
   const run=questionForCognitive((await read(page)).cognitiveRun);
   if (run?.kind!=='mora') throw Error('Expected saved mora question');
   expect(run.level).toBe(level);
-  if (run.task==='count') {
-    await expect(q.locator('.mora-model .mora-parts b')).toHaveCount(run.answer);
-    for(let i=0;i<run.answer;i++) await q.locator('.mora-lamps').tap();
-    await expect(q.locator('[data-lit]')).toHaveCount(run.answer);
-    await q.locator('.mora-confirm').tap();
-  } else {
-    for(let step=0;step<(level===4?2:1);step++) {
-      await expect(q).toHaveAttribute('data-step',String(step+1));
-      await child(page,'cognitive');
-      const target=run.task==='first'?run.answer:run.route[step+1];
-      const card=q.locator('.mora-card[data-guide=true] .mora-pick');
-      await expect(card.locator('.mora-parts')).toHaveText(target);
-      await card.tap();
+  const expected=run.task==='first'?[run.answer]:run.task==='last'?[run.answer]:run.route.slice(1);
+  expect(run.task).toBe(level===1?'first':level===2?'last':'chain');
+  await expect(q.locator('.mora-lamps,.mora-confirm')).toHaveCount(0);
+  for(let step=0;step<expected.length;step++) {
+    await expect(q).toHaveAttribute('data-step',String(step+1));
+    await expect(q.locator('.mora-pick')).toHaveCount(level===4?3:2);
+    await child(page,'cognitive');
+    const card=q.locator('.mora-pick[data-guide=true]');
+    await expect(card).toHaveAttribute('data-option',expected[step]);
+    if(run.task==='chain'){
+      await expect(q.locator('.mora-station[data-placed=true]')).toHaveCount(step+1);
+      await expect(q.locator('.mora-bridge[data-linked=true]')).toHaveCount(step);
     }
+    await card.tap();
   }
   const save=await answered(page);
   // Exposure is not an assessed attempt, a success, or a failure.
@@ -238,7 +239,7 @@ for(const level of [2,3,4] as const) test('v7.6 ひらめき：合成・分解�
   expect(errors).toEqual([]);
 });
 
-test('v7.6 ことば Lv2：録音の再生と選択の順序、実音声のみ集計',async ({page},info)=>{
+test('v7.8 ことば Lv2：自動読み上げ、最後の音2択、実音声のみ集計',async ({page},info)=>{
   test.setTimeout(90000);
   const voices=new Set<string>();
   page.on('response',response=>{
@@ -264,35 +265,84 @@ test('v7.6 ことば Lv2：録音の再生と選択の順序、実音声のみ�
   await openPuzzle(page,await openMenu(page,'letters'),'mora',2);
   const q=screen(page,'mora');
   const run=questionForCognitive((await read(page)).cognitiveRun);
-  if (run?.kind!=='mora' || run.task!=='first') throw Error('Expected a mora Lv2 question');
-  const target=q.locator('.mora-card').nth(run.choices.indexOf(run.answer));
-  const pick=target.locator('.mora-pick');
-  await expect(pick.locator('input').or(target.locator('button.mora-pick'))).toBeDisabled();
-  await expect(q.locator('.mora-parts')).toHaveCount(0);
-  const initial=await starts();
-  await q.locator('.mora-replay').tap();
+  if (run?.kind!=='mora' || run.task!=='last') throw Error('Expected a mora Lv2 last-sound question');
+  await expect(q).toHaveAttribute('data-task','last');
+  await expect(q.locator('.mora-pick')).toHaveCount(2);
+  await expect(q.locator('.mora-confirm,.mora-sample')).toHaveCount(0);
+  const target=q.locator('.mora-pick[data-option="'+run.answer+'"]');
+  const control=target.locator('input').or(q.locator('button.mora-pick[data-option="'+run.answer+'"]'));
   if (!await page.evaluate(()=>'AudioContext' in window || 'webkitAudioContext' in window)) {
     info.annotations.push({type:'no-web-audio',description:'Testing silent fallback, not recorded playback'});
+    await expect(q.locator('.mora-parts')).toHaveCount(1);
     await silentMora(page,2);
   } else {
-    await expect(q).toHaveAttribute('data-audible','true');
-    expect(await starts()).toBeGreaterThan(initial);
-    await expect(pick.locator('input').or(target.locator('button.mora-pick'))).toBeDisabled();
+    await expect(q.locator('.mora-parts')).toHaveCount(0);
+    await expect(control).toBeDisabled();
+    await expect(q).toHaveAttribute('data-audible','true',{timeout:18000});
+    await expect(control).toBeEnabled();
+    expect(await starts()).toBeGreaterThanOrEqual(4); // intro, cue, both choices
+    for (const clip of [run.voice,moraWordVoice(run.word),...run.choices.map(moraSoundVoice)])
+      expect(voices.has(voiceManifest[clip]),clip).toBe(true);
     const once=await starts();
     await q.locator('.mora-replay').tap();
     await expect.poll(starts).toBeGreaterThan(once);
-    const afterCue=await starts();
-    await target.locator('.mora-sample').tap();
-    await expect(target).toHaveAttribute('data-heard','true');
-    expect(await starts()).toBeGreaterThan(afterCue);
-    for (const clip of [moraSoundVoice(run.sound),moraWordVoice(run.answer)])
-      expect(voices.has(voiceManifest[clip]),clip).toBe(true);
     await child(page,'cognitive');
-    await shot(page,info,'mora-L2-audio');
-    await pick.tap();
+    await shot(page,info,'mora-L2-last-audio');
+    await target.tap();
     const save=await answered(page);
     expect(save.cognitiveProgress?.mora).toMatchObject({level:2,seen:6,first:5,window:[true]});
   }
   expect(errors).toEqual([]);
 });
 
+
+test('v7.8 ことば Lv4：3+3、初回ミスと2駅目を再読込で維持',async ({page},info)=>{
+  test.skip(!/^(chromium-375x560|webkit-844x320)$/.test(info.project.name),'狭い代表縦横の実音声');
+  test.setTimeout(95000);
+  const errors=await launch(page,4,true);
+  await openPuzzle(page,await openMenu(page,'letters'),'mora',4);
+  const q=screen(page,'mora');
+  const audio=await page.evaluate(()=>'AudioContext' in window || 'webkitAudioContext' in window);
+  if(!audio) info.annotations.push({type:'no-web-audio',description:'Unscored two-link practice with reload'});
+  await expect(q).toHaveAttribute(audio?'data-audible':'data-practice','true',{timeout:18000});
+  const initial=await read(page);
+  const run=questionForCognitive(initial.cognitiveRun);
+  if(run?.kind!=='mora'||run.task!=='chain'||run.level!==4) throw Error('missing two-link question');
+  const card=(word:string)=>q.locator('.mora-pick[data-option="'+word+'"]');
+  const choices=()=>q.locator('.mora-pick').evaluateAll(items=>items.map(item=>item.getAttribute('data-option')));
+  await expect(q).toHaveAttribute('data-step','1');
+  await expect(q.locator('.mora-pick')).toHaveCount(3);
+  await expect(q.locator('.mora-station[data-placed=true]')).toHaveCount(1);
+  await child(page,'cognitive');
+  const bad=run.choices[0].find(v=>v!==run.route[1])!;
+  await card(bad).tap();
+  await expect(card(bad)).toHaveAttribute('data-tried','true');
+  if(audio) await expect.poll(async()=>(await read(page)).cognitiveRun?.moraWrong).toBe(true);
+  await card(run.route[1]).tap();
+  await expect(q).toHaveAttribute('data-step','2');
+  await expect(q.locator('.mora-pick')).toHaveCount(3);
+  await expect(q.locator('.mora-station[data-placed=true]')).toHaveCount(2);
+  await expect(q.locator('.mora-bridge[data-linked=true]')).toHaveCount(1);
+  const secondCards=await choices();
+  const partial=await read(page);
+  const progress={id:initial.cognitiveRun?.id,moraStep:1,...(audio?{moraWrong:true}:{unassessed:true})};
+  expect(partial.cognitiveRun).toMatchObject(progress);
+  expect(partial.cognitiveProgress).toEqual(initial.cognitiveProgress);
+  await page.reload();
+  await enter(page);
+  await openPuzzle(page,await openMenu(page,'letters'),'mora',4);
+  await expect(q).toHaveAttribute('data-step','2');
+  expect(await choices()).toEqual(secondCards);
+  expect((await read(page)).cognitiveRun).toMatchObject(progress);
+  await expect(q).toHaveAttribute(audio?'data-audible':'data-practice','true',{timeout:18000});
+  await child(page,'cognitive');
+  await shot(page,info,'mora-lv4-second-link');
+  await card(run.route[2]).tap();
+  const done=await answered(page);
+  expect(done.cognitiveProgress?.mora).toMatchObject({level:4,seen:audio?16:15,first:12,window:audio?[false]:[]});
+  await page.reload();
+  await enter(page);
+  await openPuzzle(page,await openMenu(page,'letters'),'mora',4,'answered');
+  expect((await read(page)).cognitiveProgress).toEqual(done.cognitiveProgress);
+  expect(errors).toEqual([]);
+});

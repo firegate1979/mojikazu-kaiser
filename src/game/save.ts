@@ -2,20 +2,21 @@ import { dotFigures, recordDots } from '../learning/dots';
 import { tangramPuzzles, recordTangram } from '../learning/tangram';
 import type { DotsRecord, TangramRecord } from '../learning/brainTypes';
 import { dayKey, isStage, stageForSugoroku, visit, type StageId } from './stages';
-import { brainKey, brainKinds, createSugorokuDeck, isBrain, kana, starterKana, type BrainKind, type Profile } from '../learning/curriculum';
+import { brainKey, brainKinds, createBoardV3Deck, createSugorokuDeck, isBrain, kana, starterKana, type BrainKind, type Profile } from '../learning/curriculum';
 import { cards, bossCard, station, type Station } from './routes';
 export { cards } from './routes';
 import { drawCapsule, type CapsuleDrop, type PartStars, type SetPity } from './gacha';
 import { categories, partCatalog, partKey, type Category, type Robot } from './parts';
 import { awakenedSet, recommendedSet, sets, type Series } from './sets';
 export { parts, type Category, type Robot } from './parts';
-import { boardReducer, diceOrigin, newBoard, readBoard, type BoardState } from './sugoroku';
+import { BOARD_SLOT_IDS, boardReducer, currentBoardChallenge, diceOrigin, newBoard, readBoard, type BoardSlotId, type BoardState } from './sugoroku';
 import {
   cleanCognitiveProgress, cognitiveGames, isCognitive, isCognitiveKind, progressFor,
   readCognitiveDeck, recordCognitive, type CognitiveAnswer, type CognitiveDeck,
   type CognitiveKind, type CognitiveProgress, type CognitiveQuestion,
 } from '../learning/cognitive';
 import type { Lv4 } from '../learning/brainTypes';
+import { readMazeProgress, type MazeProgress } from '../learning/maze';
 
 export type Save = Profile & {
   /** Optional label for a parent on this device, separate from the learner's kana name. */
@@ -29,6 +30,8 @@ export type Save = Profile & {
   /** ひらめき questions answered and answered on the first try, per game. */
   brainStats: Partial<Record<BrainKind, BrainStat>>;
   cognitiveProgress?: CognitiveProgress;
+  /** Previous totals are historical; only the new course contributes to the current promotion window. */
+  moraCourse?: 2;
   cognitiveRun?: CognitiveRun;
   /** Switching between the two buttons preserves the other exercise. */
   cognitiveResume?: CognitiveRun;
@@ -45,19 +48,25 @@ export type Save = Profile & {
 };
 export type BrainStat = { seen: number; first: number };
 type DeckProfile = Pick<Profile, 'known' | 'numbers' | 'read' | 'trace' | 'brain' | 'dotsProgress' | 'tangramProgress'>;
-type BoardAnswer = CognitiveAnswer & { index: number; charge: 1 | 2 | 4; slips?: number };
+type BoardAnswer = CognitiveAnswer & { index: number; charge: 1 | 2 | 4; slips?: number; slotId?: BoardSlotId; legacyMora?: true };
 export type CognitiveRun = {
   v:1; kind:CognitiveKind; level:Lv4; seed:number; serial:number; index:number; id:string;
   mode:'practice'|'redo'|'answered'; avoid:string[]; assisted?:boolean; unassessed?:boolean;
+  moraVersion?:2; moraStep?:1; moraWrong?:true; moraRetired?:true;
 };
 export type SugorokuRun = {
-  v: 1; theme: number; seed: number; atDistance: number; atPlay: number;
+  v: 1 | 2; theme: number; seed: number; atDistance: number; atPlay: number;
   profile: DeckProfile; board: BoardState; earned: number; pending?: BoardAnswer;
   cognitiveDeck?: CognitiveDeck;
   cognitiveAssisted?: boolean;
   cognitiveUnassessed?: boolean;
+  moraVersion?: 2;
+  mazeProgress?: MazeProgress;
+  turntableAngle?:BoardAngle;
   diceOrigin?: number; // optional presentation only; never changes rewards, movement or questions
 };
+export type BoardAngle=0|90|180|270;
+export const isBoardAngle=(v:unknown):v is BoardAngle=>v===0 || v===90 || v===180 || v===270;
 type BoardRewardResult = { fullMovie: boolean; drops: CapsuleDrop[]; ownedBefore: string[]; card: string | null };
 export type SugorokuReward = BoardRewardResult & {
   v: 1; theme: number; atDistance: number; tripDistance: number;
@@ -81,7 +90,7 @@ export function newSave(): Save {
     name: '', known: [...starterKana], focus: 'patrol', numbers: {}, read: {}, trace: {}, brain: {},
     sound: true, voice: true, bgmOn: true, seOn: true, bgm: 0.6, se: 0.8, playSettingsVersion: 2, limit: 0, day: dayKey(), stamps: 0, todayRuns: 0,
     eyeBreak: true, stampDays: 0, setPity: {}, plays: 0, energy: 0, capsuleGauge: 0, duplicateStreak: 0, stars: {}, reducedFx: false, owned: [...initialOwned], robot: { ...initialRobot }, cardCount: 1,
-    dotsProgress: {}, tangramProgress: {}, cognitiveProgress:{}, cognitiveDaily:0,
+    dotsProgress: {}, tangramProgress: {}, cognitiveProgress:{}, cognitiveDaily:0, moraCourse:2,
   };
 }
 const clampInt = (n: unknown, max: number) => Math.min(max, nonnegativeInt(typeof n === 'number' ? n : undefined));
@@ -132,6 +141,8 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
     if (form && !collected.includes(28 + sets.indexOf(form))) collected.push(28 + sets.indexOf(form));
     const { limit } = value;
     const oldMix = value.playSettingsVersion !== 2 && value.bgm === .35 && value.se === .7;
+    const cognitiveProgress=cleanCognitiveProgress(value.cognitiveProgress);
+    if (value.moraCourse!==2 && cognitiveProgress.mora) cognitiveProgress.mora.window=[];
     const cognitiveRun=readCognitiveRun(value.cognitiveRun);
     const other=readCognitiveRun(value.cognitiveResume);
     const cognitiveResume=other?.kind!==cognitiveRun?.kind ? other : undefined;
@@ -142,7 +153,7 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
       parentPilotLabel: sanitizePilotLabel(value.parentPilotLabel) || undefined,
       sugoroku: readSugorokuRun(value.sugoroku),
       sugorokuReward: readSugorokuReward(value.sugorokuReward),
-      cognitiveRun, cognitiveResume, cognitiveProgress:cleanCognitiveProgress(value.cognitiveProgress),
+      cognitiveRun, cognitiveResume, cognitiveProgress, moraCourse:2,
       cognitiveSerial:Math.max(cognitiveRun?.serial ?? 0,cognitiveResume?.serial ?? 0,validSerial(value.cognitiveSerial)),
       cognitiveDaily:nonnegativeInt(value.cognitiveDaily),
       stagePick: value.stagePick?.day === dayKey() && isStage(value.stagePick.id)
@@ -278,7 +289,13 @@ function readCognitiveRun(value:unknown):CognitiveRun|undefined {
   const avoid=Array.isArray(run.avoid) ? run.avoid.slice(-5).filter(q=>typeof q==='string' && q.length<=120) : [];
   return {v:1,kind,level,seed,serial,id:practiceId(kind,serial),mode,avoid,index:validSerial(run.index),
     ...(run.assisted===true ? {assisted:true} : {}),
-    ...(kind==='mora' && run.unassessed===true ? {unassessed:true} : {})};
+    ...(kind==='mora' ? {
+      moraVersion:2 as const,
+      ...(run.unassessed===true ? {unassessed:true} : {}),
+      ...(mode==='answered' && (run.moraVersion!==2 || run.moraRetired===true) ? {moraRetired:true as const} : {}),
+      ...(run.moraVersion===2 && run.moraStep===1 && level===4 ? {moraStep:1 as const} : {}),
+      ...(run.moraVersion===2 && run.moraWrong===true ? {moraWrong:true as const} : {}),
+    } : {})};
 }
 
 /** Persona-free seeded question; reopening the same attempt keeps exact
@@ -301,8 +318,8 @@ function nextCognitive(save:Save,kind:CognitiveKind,random:()=>number,previous?:
   const avoid=q && previous ? [...previous.avoid,q.id].slice(-5) : [];
   const level=progressFor(save.cognitiveProgress,kind).level;
   const run:CognitiveRun={v:1,kind,level,seed:drawSeed(random),serial,index:previous ? previous.index+1 : 0,
-    id:practiceId(kind,serial),mode:'practice',avoid};
-  return {...save,cognitiveRun:run,cognitiveSerial:serial};
+    id:practiceId(kind,serial),mode:'practice',avoid,...(kind==='mora'?{moraVersion:2 as const}:{})};
+  return {...save,cognitiveRun:run,cognitiveSerial:serial,...(kind==='mora'?{moraCourse:2 as const}:{})};
 }
 export function startCognitive(save:Save,kind:CognitiveKind,random=Math.random):Save {
   const today=withToday(save);
@@ -323,11 +340,21 @@ export function practiceCognitive(save:Save,id:string):Save {
   return run?.kind==='mora' && run.id===id && run.mode==='practice' && !run.unassessed
     ? {...save,cognitiveRun:{...run,unassessed:true}} : save;
 }
+export function markMoraAttempt(save:Save,id:string,which:'step'|'wrong'):Save {
+  const r=save.cognitiveRun;
+  if(r?.kind!=='mora' || r.id!==id || r.mode==='answered') return save;
+  if(which==='step') {
+    if(r.level!==4 || r.moraStep===1) return save;
+    return {...save,cognitiveRun:{...r,moraVersion:2,moraStep:1}};
+  }
+  if(r.moraWrong===true) return save;
+  return {...save,cognitiveRun:{...r,moraVersion:2,moraWrong:true}};
+}
 export function redoCognitive(save:Save):Save {
   const run=save.cognitiveRun;
-  if(run?.mode!=='answered') return save;
+  if(run?.mode!=='answered' || run.moraRetired) return save;
   const serial=Math.max(validSerial(save.cognitiveSerial),validSerial(save.cognitiveResume?.serial),run.serial)+1;
-  return {...save,cognitiveSerial:serial,cognitiveRun:{...run,mode:'redo',serial,id:practiceId(run.kind,serial),unassessed:undefined}};
+  return {...save,cognitiveSerial:serial,cognitiveRun:{...run,mode:'redo',serial,id:practiceId(run.kind,serial),unassessed:undefined,moraStep:undefined,moraWrong:undefined}};
 }
 export function advanceCognitive(save:Save,random=Math.random):Save {
   const today=withToday(save), run=today.cognitiveRun;
@@ -341,8 +368,8 @@ export function commitCognitiveAnswer(save:Save,id:string,a:CognitiveAnswer):Sav
   if(run.mode==='redo') return {...save,cognitiveRun:{...run,mode:'answered'}};
   const s=withToday(save), q=questionForCognitive(run)!;
   const eligible=q.kind==='mora' ? !run.unassessed && s.sound && s.voice && a.eligible===true : a.eligible!==false;
-  return {...s,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily ?? 0)+1),
-    cognitiveProgress:recordCognitive(s.cognitiveProgress,q,{...a,eligible},run.assisted===true),
+  return {...s,...(run.kind==='mora'?{moraCourse:2 as const}:{}),cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily ?? 0)+1),
+    cognitiveProgress:recordCognitive(s.cognitiveProgress,q,{...a,first:a.first && run.moraWrong!==true,eligible},run.assisted===true),
     cognitiveRun:{...run,mode:'answered'}};
 }
 
@@ -367,22 +394,38 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
   if (!value || typeof value !== 'object') return;
   const s = value as Partial<SugorokuRun>;
   const board = readBoard(s.board);
-  if (s.v !== 1 || !board || !isSeed(s.seed)) return;
+  if (!board || s.v!==(board.v===3 ? 2 : 1) || !isSeed(s.seed)) return;
+  const active=currentBoardChallenge(board);
   const a = s.pending;
-  const pending = board.phase === 'question' && a && a.index === board.solved && typeof a.first === 'boolean' &&
+  const pending:BoardAnswer|undefined = board.phase === 'question' && a && a.index === board.solved &&
+    (board.v!==3 || (active && a.slotId===active.slotId)) && typeof a.first === 'boolean' &&
     (a.charge === 1 || a.charge === 2 || a.charge === 4) ? {
       index:a.index, first:a.first, charge:a.charge, slips:nonnegativeInt(a.slips),
+      ...(active ? {slotId:active.slotId} : {}),
       ...(typeof a.qualified==='boolean' ? {qualified:a.qualified} : {}),
       ...(typeof a.eligible==='boolean' ? {eligible:a.eligible} : {}),
     } : undefined;
-  const cognitiveDeck=board.v===2 ? readCognitiveDeck(s.cognitiveDeck) : undefined;
+  const cognitiveDeck=board.v!==1 ? readCognitiveDeck(s.cognitiveDeck) : undefined;
+  if(board.v===3 && !cognitiveDeck) return;
   const origin = diceOrigin(s.diceOrigin, board);
-  return { v:1, theme:boardTheme(s.theme), seed:s.seed, atDistance:nonnegativeInt(s.atDistance),
+  const run:SugorokuRun={v:s.v, theme:boardTheme(s.theme), seed:s.seed, atDistance:nonnegativeInt(s.atDistance),
     atPlay:nonnegativeInt(s.atPlay), profile:boardProfile(s.profile), board, earned:Math.min(board.v===1?40:4*board.solved, nonnegativeInt(s.earned)), pending,
     ...(cognitiveDeck ? {cognitiveDeck} : {}),
+    ...(board.v===3 || s.moraVersion===2 ? {moraVersion:2} : {}),
     ...(cognitiveDeck && board.phase==='question' && s.cognitiveAssisted===true ? {cognitiveAssisted:true} : {}),
     ...(cognitiveDeck && board.phase==='question' && s.cognitiveUnassessed===true ? {cognitiveUnassessed:true} : {}),
-    ...(origin === undefined ? {} : { diceOrigin:origin }) };
+    ...(origin === undefined ? {} : { diceOrigin:origin }),
+    ...(active?.slotId==='final-scan' && isBoardAngle(s.turntableAngle) ? {turntableAngle:s.turntableAngle} : {}) };
+  if(pending && board.v===2 && (s.moraVersion!==2 || a?.legacyMora===true) &&
+    currentSugorokuQuestion(run)?.kind==='mora') pending.legacyMora=true;
+  if(active?.slotId==='maze' && s.mazeProgress) {
+    const q=currentSugorokuQuestion(run);
+    if(q?.kind==='maze') {
+      const progress=readMazeProgress(q,s.mazeProgress);
+      if(progress) run.mazeProgress=progress;
+    }
+  }
+  return run;
 }
 function readSugorokuReward(value: unknown): SugorokuReward | undefined {
   if (!value || typeof value !== 'object') return;
@@ -402,30 +445,66 @@ function readSugorokuReward(value: unknown): SugorokuReward | undefined {
     ownedBefore:Array.isArray(r.ownedBefore) ? r.ownedBefore.filter(key => validParts.has(key)) : [],
     card:typeof r.card === 'string' && cards.some(c => c[1] === r.card) ? r.card : null };
 }
-export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=save.sound&&save.voice): SugorokuRun {
+export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=save.sound&&save.voice, version:2|3=3): SugorokuRun {
   const level=(kind:CognitiveKind):1|2 => progressFor(save.cognitiveProgress,kind).level===1 ? 1 : 2;
-  return { v:1, theme:1, seed:drawSeed(random),
-    atPlay:save.plays, atDistance:save.distance, profile:boardProfile(save), board:newBoard(), earned:0,
+  return { v:version===3?2:1, theme:1, seed:drawSeed(random),
+    atPlay:save.plays, atDistance:save.distance, profile:boardProfile(save), board:newBoard(version), earned:0, moraVersion:2,
     cognitiveDeck:{v:1,compose:level('compose'),mora:level('mora'),voice:voiceEligible===true} };
 }
+type GeneratedDeck = ReturnType<typeof createBoardV3Deck>;
+const boardDeckCache = new WeakMap<DeckProfile,{key:string;deck:GeneratedDeck}>();
+function modernDeck(run:SugorokuRun):GeneratedDeck {
+  const d=run.cognitiveDeck, line=station(run.atDistance).line;
+  const key=[run.seed,run.atPlay,line,d?.compose,d?.mora,d?.voice].join(':');
+  const prior=boardDeckCache.get(run.profile);
+  if(prior?.key===key) return prior.deck;
+  const deck=createBoardV3Deck({ ...run.profile, name:'', focus:'patrol' },run.atPlay,seededRng(run.seed),line,d);
+  boardDeckCache.set(run.profile,{key,deck});
+  return deck;
+}
 export function questionsForSugoroku(run: SugorokuRun) {
+  if(run.board.v===3) {
+    const deck=modernDeck(run);
+    return BOARD_SLOT_IDS.map(slot=>deck[slot]);
+  }
   return createSugorokuDeck({ ...run.profile, name:'', focus:'patrol' }, run.atPlay, seededRng(run.seed),
     station(run.atDistance).line,run.board.v,run.cognitiveDeck);
+}
+/** The rendered prompt and the commit use the same stable slot, independent of skipped detours. */
+export function currentSugorokuQuestion(run:SugorokuRun) {
+  if(run.board.phase!=='question') return;
+  if(run.board.v===3) {
+    const slot=currentBoardChallenge(run.board)?.slotId;
+    return slot ? modernDeck(run)[slot] : undefined;
+  }
+  return questionsForSugoroku(run)[run.board.solved];
+}
+export function storeSugorokuMaze(run:SugorokuRun,progress:MazeProgress):SugorokuRun {
+  if(run.board.v!==3 || currentBoardChallenge(run.board)?.slotId!=='maze' || run.pending) return run;
+  const q=currentSugorokuQuestion(run);
+  if(q?.kind!=='maze') return run;
+  const valid=readMazeProgress(q,progress);
+  if(!valid || valid.state.won) return run;
+  return {...run,mazeProgress:valid};
 }
 /** Advances the question and learning statistics in a single saved transition. */
 export function commitSugorokuAnswer(save: Save): Save {
   const run = save.sugoroku;
   if (!run || !run.pending) return save;
   const a = run.pending;
-  const board = boardReducer(run.board, { type:'solve', index:a.index });
+  const question = currentSugorokuQuestion(run);
+  if(!question) return {...save,sugoroku:{...run,pending:undefined}};
+  const board = boardReducer(run.board, { type:'solve', index:a.index, slotId:a.slotId });
   if (board === run.board) return { ...save, sugoroku:{ ...run, pending:undefined } };
-  const question = questionsForSugoroku(run)[a.index];
   let next = { ...withToday(save) };
   if (isCognitive(question)) {
     // Eligibility is captured at answer time, before a reload could mute
     // the app. The voice snapshot only determines deck membership.
     const outcome=question.kind==='mora' && run.cognitiveUnassessed===true ? {...a,eligible:false} : a;
-    next.cognitiveProgress=recordCognitive(next.cognitiveProgress,question,outcome,run.cognitiveAssisted===true || (a.slips ?? 0)>0);
+    if(!a.legacyMora) {
+      if(question.kind==='mora') next.moraCourse=2;
+      next.cognitiveProgress=recordCognitive(next.cognitiveProgress,question,outcome,run.cognitiveAssisted===true || (a.slips ?? 0)>0);
+    }
   } else if (isBrain(question)) {
     const key = brainKey(question);
     if (question.kind === 'dots') next.dotsProgress = recordDots(next.dotsProgress, question.figure, question.assist, a.slips ?? 0);
@@ -443,7 +522,7 @@ export function commitSugorokuAnswer(save: Save): Save {
     }
   }
   return { ...next, sugoroku:{ ...run, board, earned:Math.min(board.v===1?40:4*board.solved,run.earned+a.charge),
-    pending:undefined,cognitiveAssisted:undefined,cognitiveUnassessed:undefined,
+    pending:undefined,cognitiveAssisted:undefined,cognitiveUnassessed:undefined,mazeProgress:undefined,turntableAngle:undefined,
     diceOrigin:diceOrigin(run.diceOrigin,board) } };
 }
 /** Award once to the true long-route station, never to the optional visual boss. */

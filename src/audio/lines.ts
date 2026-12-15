@@ -150,6 +150,8 @@ export const sugorokuLines = {
   repair: 'いわを かたづけたよ！',
   mist: 'もやだよ。 ゆっくり すすもう！',
   monster: 'かいじゅうだ！ へんしん！',
+  deploy: 'カイザー、へんけい！',
+  turntable: 'おなじ むきに まわして、わくに はめよう！',
   lock: 'ふたつ といて、せんろを あけよう！',
   final: 'さいごの えきだ！',
   complete: 'じゅんび できた！ がったい しよう！',

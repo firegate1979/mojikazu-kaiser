@@ -98,7 +98,12 @@ export async function mazeRoute(mission: Locator): Promise<number[]> {
       const prev = new Map([[from, -1]]), queue = [from];
       while (queue.length) { const c = queue.shift()!; for (const v of adj[c]) if (!prev.has(v)) { prev.set(v, c); queue.push(v); } }
       const out = [to];
-      while (out[0] !== from) out.unshift(prev.get(out[0])!);
+      while (out[0] !== from) {
+        const parent=prev.get(out[0]);
+        if(parent===undefined || parent<0)
+          throw new Error('No legal rail path from '+from+' to '+to);
+        out.unshift(parent);
+      }
       return out;
     };
     const stops = [
@@ -237,5 +242,9 @@ export async function placeTangramPiece(mission: Locator, how: 'drag' | 'tap' = 
 export async function solveTangram(mission: Locator, how: 'drag' | 'tap' = 'drag') {
   // Pin this question: once it is won the next one appears under the same locator.
   const one = mission.page().locator(`.mission-tangram[data-puzzle="${await mission.getAttribute('data-puzzle')}"]`).last();
-  for (let i = 0; i < 8 && await one.getAttribute('data-won') === null; i++) if (!await placeTangramPiece(one, how)) break;
+  for (let i = 0; i < 8; i++) {
+    // A solved board can already have left the DOM on a fast commit.
+    const stillPlaying = await one.evaluateAll(nodes=>nodes.some(node=>!node.hasAttribute('data-won')));
+    if(!stillPlaying || !await placeTangramPiece(one, how)) break;
+  }
 }

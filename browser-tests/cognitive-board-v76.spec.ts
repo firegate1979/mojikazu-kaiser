@@ -7,7 +7,7 @@ for (const kind of ['compose','mora'] as const) test(`v7.6 ${kind}：盤の短�
   test.skip(!viewport || !['375x560','844x320'].includes(viewport.width+'x'+viewport.height),
     'すごろくの狭い縦・横の表示を代表検証');
   const initial={...newSave(),sound:true,voice:true,reducedFx:true};
-  const run=makeSugorokuRun(initial,()=>.583);
+  const run=makeSugorokuRun(initial,()=>.583,undefined,2);
   const deck=questionsForSugoroku(run);
   const index=deck.findIndex(q=>q.kind===kind);
   expect(index).toBeGreaterThanOrEqual(0);
@@ -41,9 +41,10 @@ for (const kind of ['compose','mora'] as const) test(`v7.6 ${kind}：盤の短�
     const panel=field.locator('[data-screen=mora]');
     await expect(panel).toHaveAttribute('data-practice','true');
     await expect(panel).toContainText('おと なし');
-    if(exercise.task!=='count') throw Error('Expected short Lv1 mora');
-    for(let i=0;i<exercise.answer;i++) await panel.locator('.mora-lamps').tap();
-    action=panel.locator('.mora-confirm');
+    if(exercise.task!=='first') throw Error('Expected migrated Lv1 first-sound question');
+    await expect(panel.locator('.mora-pick')).toHaveCount(2);
+    await expect(panel.locator('.mora-lamps,.mora-confirm')).toHaveCount(0);
+    action=panel.locator('.mora-pick[data-option="'+exercise.answer+'"]');
   }
   await expect(action).toBeInViewport({ratio:.93});
   await action.tap();
@@ -58,4 +59,39 @@ for (const kind of ['compose','mora'] as const) test(`v7.6 ${kind}：盤の短�
   await page.locator('.patrol').tap();
   expect((await get()).cognitiveProgress).toEqual(saved.cognitiveProgress);
   expect(errors).toEqual([]);
+});
+
+test('v7.8 旧v2の保留済み音節回答：盤を一度進め、新しりとりに加点しない',async ({page},info)=>{
+  test.skip(!/^(chromium-375x560|webkit-844x320)$/.test(info.project.name),'旧盤は代表縦横');
+  const initial={...newSave(),sound:true,voice:true,reducedFx:true};
+  const current=makeSugorokuRun(initial,()=>.583,true,2);
+  const index=questionsForSugoroku(current).findIndex(q=>q.kind==='mora');
+  expect(index).toBeGreaterThanOrEqual(0);
+  let board=current.board;
+  for(let i=0;i<80 && !(board.phase==='question'&&board.solved===index);i++){
+    if(board.phase==='idle') board=boardReducer(board,{type:'roll',value:1});
+    else if(board.phase==='moving') board=boardReducer(board,{type:'step'});
+    else if(board.phase==='branch') board=boardReducer(board,{type:'choose',branch:'reward'});
+    else if(board.phase==='question') board=boardReducer(board,{type:'solve',index:board.solved});
+  }
+  expect(board).toMatchObject({v:2,phase:'question',solved:index});
+  const {moraVersion:_newMarker,...original}=current;
+  const {moraCourse:_newCourse,...oldSave}=initial;
+  const stored={...oldSave,sound:false,sugoroku:{...original,board,pending:{index,charge:2,first:true,eligible:true}}};
+  await page.addInitScript(({save,key})=>{
+    if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(save));
+  },{save:stored,key:saveKey});
+  const boardView=page.locator('[data-screen=sugoroku]');
+  const get=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!) as Save,saveKey);
+  await page.goto('/');
+  for(let visit=0;visit<2;visit++){
+    await page.locator('.launch').tap();
+    await page.locator('.patrol').tap();
+    await expect(boardView).toHaveAttribute('data-version','2');
+    const after=await get();
+    expect(after.sugoroku?.board.solved).toBe(index+1);
+    expect(after.sugoroku?.pending).toBeUndefined();
+    expect(after.cognitiveProgress?.mora?.seen??0).toBe(0);
+    await page.reload();
+  }
 });

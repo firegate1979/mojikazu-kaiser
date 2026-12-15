@@ -19,18 +19,25 @@ import { isBoss } from '../game/routes';
 import { HapticButton as Tap } from './HapticButton';
 import { Mission } from './Mission';
 
+import type { MazeProgress } from '../learning/maze';
+import type { BoardSlotId } from '../game/sugoroku';
+import type { BoardAngle } from '../game/save';
+import { BoardTurntable } from './BoardTurntable';
+
 type Props = {
   arena: Arena;
+  slotId?:BoardSlotId; ordinal?:number; mazeProgress?:MazeProgress; onMazeProgress?:(p:MazeProgress)=>void;
+  turntableAngle?:BoardAngle; onTurntableAngle?:(v:BoardAngle)=>void;
   segmentLength?: 1 | 2; awakenedBoss?: boolean; question: Question; index: number; variant: number;
   robot: Robot; stars: number; reduced: boolean; voiceAllowed: boolean;
   onSolve: (first: boolean, energy: 1 | 2 | 4, slips?: number, eligible?: boolean) => void;
   cognitiveAssisted?: boolean; onCognitiveAssist?: () => void;
-  cognitiveUnassessed?: boolean; onCognitivePractice?: () => void;
+  cognitiveUnassessed?: boolean; onCognitivePractice?: () => void; onCognitiveMiss?:()=>void;
   next: (afterCharge: boolean) => void; finish: () => void;
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
-export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice }: Props) {
+export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice, onCognitiveMiss, slotId, ordinal, mazeProgress, onMazeProgress, turntableAngle, onTurntableAngle }: Props) {
   const move = missionMoves[index];
   const awakened = awakenedSet(robot);
   const total = segmentLength ?? (isBoss(variant) ? 5 : 4);
@@ -148,7 +155,7 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
   }
 
   const special = phase === 'ready' || phase === 'charge' || phase === 'beam';
-  return <div className="battle-mission">
+  return <div className="battle-mission" data-question-slot={slotId} data-question-ordinal={ordinal}>
     <div className="battle-hud" data-boss={total === 5 || undefined} data-phase={phase} data-weapon={robot.weapon}>
       {!rail && <div className="battle-robot" data-move={move}>
         <View>
@@ -178,14 +185,19 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
       <Tap className="gold full beam-trigger" disabled={phase === 'beam'} onClick={charge}>
         {phase === 'beam' ? '🌈 ビーム！' : '👆 れんだ！！'}
       </Tap>
-    </section> : isCognitive(question)
+    </section> : slotId==='final-scan' && question.kind==='shape' && question.task==='rotate'
+      ? <BoardTurntable key={slotId} question={question} onSolve={attack}
+          onMiss={() => {onCognitiveMiss?.(); guard();}} assisted={cognitiveAssisted} reduced={reduced}
+          angle={turntableAngle} onAngle={onTurntableAngle} voiceAllowed={voiceAllowed}/>
+      : isCognitive(question)
       ? <CognitivePuzzle key={`${index}:${question.id}`} question={question} reduced={reduced}
           assisted={cognitiveAssisted} practiceOnly={cognitiveUnassessed} onPracticeStart={onCognitivePractice}
-          voiceAllowed={voiceAllowed} onMiss={guard}
+          voiceAllowed={voiceAllowed} onMiss={() => { if(question.kind==='mora') onCognitiveMiss?.(); guard(); }}
           onFirstAssist={onCognitiveAssist ?? (() => {})} onSolve={first=>attack(first, first ? 2 : 1, undefined,true)}
           onPracticeComplete={()=>attack(false,1,undefined,false)}/>
       : isBrain(question)
-      ? <BrainMission key={index} question={question} onSolve={attack} onMiss={guard} reduced={reduced}/>
+      ? <BrainMission key={index} question={question} onSolve={attack} onMiss={guard} reduced={reduced}
+          mazeProgress={mazeProgress} onMazeProgress={onMazeProgress}/>
       : <Mission key={index} question={question} onSolve={attack} onMiss={guard} onLoadMiss={guard}
         voiceAllowed={voiceAllowed} reduced={reduced}/>}
   </div>;

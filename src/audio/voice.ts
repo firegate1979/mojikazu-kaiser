@@ -3,7 +3,7 @@ import { splitSpeech } from './voiceText';
 
 export type VoiceOutput = { ctx: BaseAudioContext; bus: AudioNode };
 type Clip = { buffer: AudioBuffer; offset: number; duration: number };
-type Playing = { source: AudioBufferSourceNode; gain: GainNode };
+type Playing = { source: AudioBufferSourceNode; gain: GainNode; interrupted?: () => void };
 
 const base = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
 export const voiceUrl = (id: string) => `${base}voices/${id}.mp3`;
@@ -109,11 +109,14 @@ export class NeuralVoice {
       }
   }
 
-  /** Resolves false when the clips could not be loaded. */
-  play(out: VoiceOutput, ids: readonly string[], enqueue = false): Promise<boolean> {
+  /** Resolve on scheduling by default, or after natural playback when requested. */
+  play(out: VoiceOutput, ids: readonly string[], enqueue = false, waitForEnd = false): Promise<boolean> {
     if (!enqueue) this.stop();
     const generation = this.generation;
     const prior = enqueue ? this.pending : Promise.resolve();
+    let finish:(ok:boolean)=>void = () => {};
+    let remaining=ids.length;
+    const finished=waitForEnd ? new Promise<boolean>(resolve=>{ finish=resolve; }) : undefined;
     const task = (async () => {
       let clips: Clip[];
       try {
@@ -131,12 +134,13 @@ export class NeuralVoice {
         const source = ctx.createBufferSource();
         source.buffer = clip.buffer;
         source.connect(gain).connect(out.bus);
-        const entry = { source, gain };
+        const entry:Playing = { source, gain, interrupted:waitForEnd ? ()=>finish(false) : undefined };
         this.playing.add(entry);
         source.onended = () => {
           source.disconnect();
           gain.disconnect();
           if (this.playing.delete(entry) && !this.playing.size) this.onSpeaking?.(false);
+          if (--remaining===0) finish(true);
         };
         source.start(at, clip.offset, clip.duration);
         this.started++;
@@ -144,10 +148,10 @@ export class NeuralVoice {
       }
       this.queueEnd = at - sentenceGap;
       if (clips.length) this.onSpeaking?.(true);
-      return true;
+      return clips.length>0;
     })();
     this.pending = task;
-    return task;
+    return finished ? task.then(ok=>ok ? finished : false) : task;
   }
 
   get speaking() {
@@ -159,7 +163,8 @@ export class NeuralVoice {
     this.queueEnd = 0;
     this.pending = Promise.resolve();
     if (!this.playing.size) return;
-    for (const { source, gain } of this.playing) {
+    for (const { source, gain, interrupted } of this.playing) {
+      interrupted?.();
       source.onended = null;
       try {
         const now = gain.context.currentTime;

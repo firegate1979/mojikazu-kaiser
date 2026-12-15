@@ -1,8 +1,8 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { paint } from '../game/parts';
-import { boardEnd, isGoal, questionCount, questionKind, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
+import { boardEnd, currentBoardChallenge, isGoal, questionCount, questionKind, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
 import { railScenes } from '../three/railScenes';
-import { boardRail, cutaway, forkAt, stationIcon } from '../three/railScenes/RailMap';
+import { boardRail, cutaway, forkAt, gateInk, railEndAt, railGateAt, railPlatformAt, stationIcon } from '../three/railScenes/RailMap';
 import { Enemy } from './Enemy';
 
 const palette = [
@@ -23,14 +23,14 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 // All scenery, alternate rails, bridge spans, portals and rolling stock share them.
 function layout(theme: number, aspect: number, branch: Branch | null, version:BoardState['v'], forkAxis?: 'x'|'y') {
   const wide = forkAxis ? forkAxis==='y' : aspect >= 1.34;
-  const modern=version===2;
+  const modern=version!==1;
   const rail=boardRail(railScenes[theme],version);
   const viewH = wide ? clamp(620 / aspect, 212, 374) : clamp(355 / aspect, 368, 550);
   const viewW = viewH * aspect;
-  // A 37-square itinerary must scroll rather than squash two numbered rows
+  // A longer itinerary must scroll rather than squash two numbered rows
   // into a single sprite. The view always accommodates an 8→16 preview.
   const stride=Math.min(54,(wide ? viewW : viewH)/11);
-  const extent=37*stride+122;
+  const extent=railEndAt(version)*stride+122;
   const H=modern&&!wide ? extent : viewH, W=modern&&wide ? extent : viewW;
   const route = branch === 'thrill' ? -1 : 1;
   function xy(t: number, b = route): Point {
@@ -73,7 +73,7 @@ function layout(theme: number, aspect: number, branch: Branch | null, version:Bo
     const x=clamp(center[0]-w/2,0,W-w), y=clamp(center[1]-h/2,0,H-h);
     return `${fmt(x)} ${fmt(y)} ${w} ${h}`;
   }
-  return { W, H, theme, route, branch, xy, side, path, c: palette[theme], rail, stop, viewBox, modern, wide };
+  return { W, H, theme, route, branch, xy, side, path, c: palette[theme], rail, stop, viewBox, modern, wide, version };
 }
 type Layout = ReturnType<typeof layout>;
 
@@ -274,7 +274,7 @@ const Back = memo(function Back({m}: {m: Layout}) {
     <g data-layer="rails"><Rails m={m}/></g>
     {m.modern && <g data-layer="platform">
       {range(6).map(i=><path key={i}
-        d={`M${m.side(m.rail.native(32+i),-6)}L${m.side(m.rail.native(32+i),6)}`}
+        d={`M${m.side(m.rail.native(railPlatformAt(m.version)+i),-6)}L${m.side(m.rail.native(railPlatformAt(m.version)+i),6)}`}
         stroke="#ffcb42" strokeWidth="3"/>)}
     </g>}
   </>;
@@ -303,15 +303,20 @@ function Stops({m,state}: {m: Layout; state: BoardState}) {
   return <g>
     {range(boardEnd(state)+1).map(t => {
       if(m.modern && !state.branch && (t===14 || t===15)) return null;
+      const gate=railGateAt(state.v,t);
       const icon = !m.modern ? icons[t] :
-        t===state.pos && questionKind(state)==='middle' ? '👾' : stationIcon(t,state.branch);
+        t===state.pos && questionKind(state)==='middle' ? '👾' : stationIcon(t,state.branch,state.v);
       const count = !m.modern && questionCount(t,state.branch);
       const position = at(m.stop(t));
       if (!icon && !count) return <circle key={t} transform={position} r="2.8" fill="#f8ffff"/>;
-      return <g key={t} transform={position}>
-        <circle r={icon ? 10:7.5} stroke="#fff5cc" strokeWidth="1.5"
+      return <g key={t} transform={position} data-rail-gate={gate?.pos} data-rail-gate-id={gate?.id}>
+        {gate && <>
+          <title>{gate.label}</title>
+          <path d="M-6 -8 -3 -15H3L6 -8Z" fill={gateInk(gate)}/>
+        </>}
+        <circle r={gate ? 12:icon ? 10:7.5} stroke={gate ? gateInk(gate) : '#fff5cc'} strokeWidth={gate ? '2':'1.5'}
           fill={t<state.pos ? '#107558':icon ? '#172d4c':'#1371cb'}/>
-        {icon ? <text y="4" fontSize="12" fill="#fff">{icon}</text> :
+        {icon ? <text y="4" fontSize={gate ? '13':'12'} fill={gate ? gateInk(gate) : '#fff'}>{icon}</text> :
           <path d="M0 -4.5 4 0 0 4.5 -4 0Z" fill="#c5fbff"/>}
       </g>;
     })}
@@ -378,12 +383,13 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
     return () => ro.disconnect();
   }, []);
   const { branch,pos,phase } = state;
-  const axis=state.v===2 && phase==='question' ? undefined : forkAxis;
+  const axis=state.v!==1 && phase==='question' ? undefined : forkAxis;
   const m = useMemo(() => layout(theme,aspect,branch,state.v,axis), [theme,aspect,branch,state.v,axis]);
   const open=cutaway(state,!!pauseTrain);
   const [body,shell,trim] = paint[color] ?? paint[0];
   const hold = phase==='moving' && !!landed;
   const rescueRobot = (phase==='repair' || phase==='question' || phase==='complete');
+  const powered=state.v===3 && currentBoardChallenge(state)?.kind==='middle';
   useLayoutEffect(() => {
     const delta = pauseTrain ? 0 : phase === 'moving' || phase === 'repair' ? 1 : phase === 'rock' ? -1 : 0;
     const car = train.current!, shade = shadow.current!, start = performance.now();
@@ -415,12 +421,18 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
     <g data-layer="train">
       <Stops m={m} state={state}/>
       <ellipse ref={shadow} rx="23" ry="6" fill="#0e2037"/>
-      <g ref={train} data-train="" stroke="#152441" strokeWidth="1.5">
-        {rescueRobot ? <g transform="translate(0 -4)">
+      <g ref={train} data-train="" data-rail-form={powered ? 'kaiser' : undefined}
+        data-rail-transform={powered ? 'ready' : undefined} stroke="#152441" strokeWidth="1.5">
+        {rescueRobot ? <g transform={powered ? "translate(0 -5) scale(1.17)" : "translate(0 -4)"}>
+          {powered && <>
+            <ellipse cy="15.2" rx="19" ry="5.1" fill="none" stroke="#ffde80" strokeWidth="1.6"/>
+            <path d="M-7 -5 -22 -20 -19 -9 -13 2 -8 -1M7 -5 22 -20 19 -9 13 2 8 -1" fill="#ffc65e"/>
+            <path d="M-18 -14 -11 -4M18 -14 11 -4" stroke="#fff1af" strokeWidth="1.35"/>
+          </>}
           <path d="M-5 0 -10 13H-2L0 8 2 13H10L5 0M-12 -8l-3 9 4 2 3-8M12 -8l3 9-4 2-3-8" fill={body}/>
           <path d="M-10 -9 -6 -12H6l4 3-3 10H-7Z" fill={shell}/>
           <path d="M-8 -18 -12 -24 -5 -21H5l7-3-4 6v7H-8Z" fill={body}/>
-          <path d="M-6 -16H6M-5 -5H5" stroke={trim} strokeWidth="2.7"/>
+          <path d="M-6 -16H6M-5 -5H5" stroke={powered ? '#fff2a8' : trim} strokeWidth="2.7"/>
         </g> : <>
         <path d="M-24 5Q-24 -11 -14 -11H7Q18 -11 24 0L30 6Q26 9 17 9H-23Z" fill={shell}/>
         <path d="M-23 1H23L29 6H-23Z" fill={body}/>

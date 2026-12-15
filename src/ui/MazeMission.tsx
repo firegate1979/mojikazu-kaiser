@@ -3,13 +3,13 @@
 // never fails on a wall. A dead end bounces gently, going back rewinds the rail, a tap on the
 // rail restarts from there, and a tap on a glowing ring drives to the next fork. Traced alone
 // with no dead end is イッパツ・ルート! (full charge); taps and idle hints are a normal clear.
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { brainLines, lines } from '../audio/lines';
 import {
-  MAZE_ROAD, MAZE_UNIT, mazeAt, mazeHintRing, mazeLocked, mazePath, mazeRuns, mazeStart, mazeStep,
-  type MazeEvent, type MazeQuestion, type MazeState,
+  MAZE_ROAD, MAZE_UNIT, mazeArrow, mazeAt, mazeHintRing, mazeLocked, mazePath, mazeRuns, mazeStart, mazeStep, readMazeProgress,
+  type MazeEvent, type MazeProgress, type MazeQuestion, type MazeState,
 } from '../learning/maze';
 import { HapticButton } from './HapticButton';
 import { QBadge } from './QBadge';
@@ -19,6 +19,8 @@ type Props = {
   onSolve: (first: boolean, energy: 1 | 2 | 4) => void;
   onMiss: () => void;
   reduced: boolean;
+  mazeProgress?: MazeProgress;
+  onMazeProgress?: (progress:MazeProgress) => void;
 };
 type P = { x: number; y: number };
 /** No move for this long: the ring on the right road glows (and the clear is no longer イッパツ). */
@@ -26,22 +28,36 @@ export const mazeIdleMs = 8000;
 const itemIcon = { star: '⭐', rock: '🪨', kaiju: '🦖', cone: '🚧', core: '⚡' } as const;
 const dist = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export function MazeMission({ question: q, onSolve, reduced }: Props) {
+export function MazeMission(props:Props) {
+  const q=props.question;
+  return <MazeRound key={q.level+':'+q.seed} {...props}/>;
+}
+
+function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMazeProgress }: Props) {
+  const resumable=!!onMazeProgress;
+  const keyboardNote=useId();
+  const [initial]=useState(()=>onMazeProgress ? readMazeProgress(q,mazeProgress) : undefined);
   const C = (c: number): P => ({ x: (c % q.cols) * MAZE_UNIT + MAZE_UNIT / 2, y: Math.floor(c / q.cols) * MAZE_UNIT + MAZE_UNIT / 2 });
   const board = useRef<SVGSVGElement>(null);
-  const stateRef = useRef<MazeState>(mazeStart(q));
+  const stateRef = useRef<MazeState>(initial?.state ?? mazeStart(q));
   const [state, setState] = useState(stateRef.current);
-  const [pos, setPos] = useState<P>(() => C(q.start));
+  const [pos, setPos] = useState<P>(() => C(mazeAt(stateRef.current)));
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
   const [bump, setBump] = useState(0);
   const [idle, setIdle] = useState(false);
   const [bonus, setBonus] = useState(0);
-  const assisted = useRef(false);
+  const assisted = useRef(initial?.assisted ?? false);
+  const riding = useRef(false);
   const down = useRef<{ x: number; y: number; p: P; id: number } | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const idleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const lastMove = useRef({ t: 0, p: C(q.start) });
+  const lastMove = useRef({ t: 0, p: C(mazeAt(stateRef.current)) });
+  const persist = useRef(onMazeProgress);
+  useLayoutEffect(()=>{persist.current=onMazeProgress;},[onMazeProgress]);
+  function checkpoint(s=stateRef.current) {
+    if (!s.won) persist.current?.({v:1,seed:q.seed,level:q.level,state:s,assisted:assisted.current});
+  }
 
   const after = (ms: number, fn: () => void) => {
     const timer = setTimeout(() => { timers.current.delete(timer); fn(); }, ms);
@@ -53,7 +69,11 @@ export function MazeMission({ question: q, onSolve, reduced }: Props) {
     if (stateRef.current.won) return;
     idleTimer.current = setTimeout(() => {
       // A hint: the ring on the right road glows. It still counts as a clear, just not イッパツ.
-      assisted.current = true;
+      if (resumable && document.hidden) return;
+      if (!assisted.current) {
+        assisted.current = true;
+        checkpoint();
+      }
       setIdle(true);
       sound.say(brainLines.mazeIdle);
     }, mazeIdleMs);
@@ -61,7 +81,18 @@ export function MazeMission({ question: q, onSolve, reduced }: Props) {
   useEffect(() => {
     wake();
     const pending = timers.current;
-    return () => { clearTimeout(idleTimer.current); for (const t of pending) clearTimeout(t); pending.clear(); sound.stopLaser(); };
+    function visibility() {
+      if (document.hidden) clearTimeout(idleTimer.current);
+      else wake();
+    }
+    if (resumable) document.addEventListener('visibilitychange',visibility);
+    return () => {
+      clearTimeout(idleTimer.current);
+      if (resumable) document.removeEventListener('visibilitychange',visibility);
+      for (const t of pending) clearTimeout(t);
+      pending.clear();
+      sound.stopLaser();
+    };
   }, []);
 
   function win(s: MazeState) {
@@ -69,7 +100,7 @@ export function MazeMission({ question: q, onSolve, reduced }: Props) {
     setDrag(false);
     sound.stopLaser();
     setPos(C(q.goal));
-    const first = s.bumps === 0;
+    const first = s.bumps === 0 && (!resumable || !assisted.current);
     const energy = answerEnergy(q, first, 0, assisted.current ? 1 : 0);
     setBonus(energy);
     sound.effect('bigclank');
@@ -86,6 +117,8 @@ export function MazeMission({ question: q, onSolve, reduced }: Props) {
     stateRef.current = s;
     setState(s);
     if (has('locked')) {
+      checkpoint(s);
+      if (resumable) onMiss();
       setBump(n => n + 1);
       sound.effect('hint');
       sound.say(q.mission === 'core' ? brainLines.mazeLocked : lines.mazeFirst(s.nextNum));
@@ -98,11 +131,13 @@ export function MazeMission({ question: q, onSolve, reduced }: Props) {
     if (has('num')) { sound.effect('spark'); sound.say(s.nextNum > 3 ? brainLines.mazeAllStops : lines.mazeCleared(s.nextNum - 1)); }
     if (has('early')) sound.say(lines.mazeFirst(s.nextNum));
     if (has('dead')) {
+      if (resumable) onMiss();
       setBump(n => n + 1);
       sound.effect('hint');
       sound.say(brainLines.mazeDead);
     }
     if (has('goal')) win(s);
+    else checkpoint(s);
     return true;
   }
   /** Magnet snap: project the finger on the roads out of the current cell and follow the best one. */
@@ -132,12 +167,15 @@ export function MazeMission({ question: q, onSolve, reduced }: Props) {
   }
   /** Drives along `cells` one by one (taps). */
   function ride(cells: number[]) {
-    assisted.current = true;
+    if (riding.current) return;
+    if (!resumable) assisted.current = true;
+    riding.current=true;
     setBusy(true);
     let i = 0;
+    const stop=()=>{ riding.current=false; setBusy(false); };
     const tick = () => {
-      if (i >= cells.length || stateRef.current.won) { setBusy(false); return; }
-      if (!step(cells[i++])) { setBusy(false); return; }
+      if (i >= cells.length || stateRef.current.won) { stop(); return; }
+      if (!step(cells[i++])) { stop(); return; }
       if (i % 2) sound.effect('rail');
       after(reduced ? 60 : 140, tick);
     };
@@ -167,7 +205,7 @@ export function MazeMission({ question: q, onSolve, reduced }: Props) {
     return { x: point.x, y: point.y };
   }
   function onDown(e: PointerEvent<SVGSVGElement>) {
-    if (stateRef.current.won || busy || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (stateRef.current.won || riding.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.preventDefault();
     wake();
     const p = toBoard(e);
@@ -203,6 +241,14 @@ export function MazeMission({ question: q, onSolve, reduced }: Props) {
     if (drag) { setDrag(false); sound.stopLaser(); setPos(C(mazeAt(stateRef.current))); }
   }
 
+  function onKeys(event:KeyboardEvent<SVGSVGElement>) {
+    if (!resumable || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key) ||
+        event.metaKey || event.altKey || event.ctrlKey || stateRef.current.won || riding.current || down.current) return;
+    event.preventDefault();
+    const next=mazeArrow(q,mazeAt(stateRef.current),event.key);
+    if (next!==undefined) { step(next); wake(); }
+  }
+
   const W = q.cols * MAZE_UNIT, H = q.rows * MAZE_UNIT;
   const cur = mazeAt(state);
   const locked = mazeLocked(q, state);
@@ -217,7 +263,7 @@ export function MazeMission({ question: q, onSolve, reduced }: Props) {
   const stars = Object.values(q.items).filter(i => i.t === 'star').length;
   return <section className={`mission brain-mission mission-maze scan-mission ${solved ? 'is-solved' : ''}`} data-screen="maze"
     data-task={q.mission ?? 'route'} data-level={q.level} data-cell={cur} data-won={solved || undefined} data-bumps={state.bumps}
-    data-drag={drag || undefined} data-busy={busy || undefined} data-reduced={reduced || undefined}>
+    data-resumable={resumable || undefined} data-drag={drag || undefined} data-busy={busy || undefined} data-reduced={reduced || undefined}>
     <div className="mission-body">
       <div className="mission-controls">
         <div className="question-bar"><QBadge badge={q.badge}>
@@ -229,6 +275,8 @@ export function MazeMission({ question: q, onSolve, reduced }: Props) {
         </QBadge></div>
         <div className="maze-wrap">
           <svg ref={board} className="maze-board" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="めいろ"
+            tabIndex={resumable ? 0 : undefined} aria-describedby={resumable ? keyboardNote : undefined}
+            aria-keyshortcuts={resumable ? "ArrowLeft ArrowUp ArrowRight ArrowDown" : undefined} onKeyDown={resumable ? onKeys : undefined}
             data-cols={q.cols} data-rows={q.rows} data-start={q.start} data-goal={q.goal} data-adj={JSON.stringify(q.adj)}
             data-items={JSON.stringify(q.items)} data-mission={q.mission} data-road={MAZE_ROAD}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onLostPointerCapture={onCancel}>
@@ -280,6 +328,7 @@ export function MazeMission({ question: q, onSolve, reduced }: Props) {
             </g>
           </svg>
         </div>
+        {resumable && <span id={keyboardNote} hidden>やじるしキーで すすむ。ゆびで なぞるか、まるを おしても すすむよ。</span>}
         <div className="mission-feedback" role="status">{solved ? `⭐ +${bonus}` : ''}</div>
       </div>
       <div className="mission-tools">

@@ -5,7 +5,7 @@ import { newBoard, boardReducer } from '../src/game/sugoroku';
 
 test('10問目の途中から復帰し、3D合体と30秒操縦・カプセルへ一度だけ進む', async ({page}) => {
   const initial={...newSave(),sound:false,reducedFx:true};
-  const run={...makeSugorokuRun(initial,()=>.4),board:newBoard(1)};
+  const run={...makeSugorokuRun(initial,()=>.4,undefined,2),board:newBoard(1)};
   let board=run.board;
   for(let i=0;i<160 && !(board.phase==='question'&&board.pos===18);i++){
     const s=board;

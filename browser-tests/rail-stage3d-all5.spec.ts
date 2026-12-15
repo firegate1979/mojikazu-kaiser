@@ -75,7 +75,7 @@ for(const theme of [0,1,2,3,4]) {
   test(`景色${theme}：分岐・再表示・実投影と同一盤面での変形`,async ({page}, info)=>{
     test.skip(!/chromium-390x844|chromium-844x320|webkit-390x844/.test(info.project.name),'代表サイズで分岐と実出題を確認');
     const initial={...newSave(),sound:false,reducedFx:true};
-    const run={...makeSugorokuRun(initial,()=>.3),board:newBoard(1)};
+    const run={...makeSugorokuRun(initial,()=>.3,undefined,2),board:newBoard(1)};
     run.theme=theme;
     for(let i=0;i<40 && run.board.phase!=='branch';i++){
       const b=run.board;

@@ -125,7 +125,7 @@ const expected={
 test('公開v7.5のv1/v2両デッキは、既存セーブの再開で内容・順番とも一致',()=>{
   for(const v of [1,2] as const) {
     const deck=seeds.map((seed,i)=>{
-      const base=makeSugorokuRun({...newSave(),...profile,distance:i*6,plays:i*7},()=>seed/2**32);
+      const base=makeSugorokuRun({...newSave(),...profile,distance:i*6,plays:i*7},()=>seed/2**32,undefined,2);
       const {cognitiveDeck:_,...old}=base;
       const saved=load({...newSave(),sugoroku:{...old,board:newBoard(v)}});
       expect(saved.sugoroku!.cognitiveDeck).toBeUndefined();
@@ -140,7 +140,7 @@ test('新v2だけ各1問、短い枠だけ差し替え。音声可否とレベ�
     const s={...newSave(),distance:i,plays:i,cognitiveProgress:{
       compose:{level:4 as const,seen:20,first:19,window:[true,true,true,true,true],mastered:true,exposed:true},
     }};
-    const start=makeSugorokuRun(s,()=>i/40,i%2===0);
+    const start=makeSugorokuRun(s,()=>i/40,i%2===0,2);
     expect(start.cognitiveDeck).toEqual({v:1,compose:2,mora:1,voice:i%2===0});
     const deck=questionsForSugoroku(start), old=questionsForSugoroku({...start,cognitiveDeck:undefined});
     expect(deck).toHaveLength(11);
@@ -171,7 +171,7 @@ function arrive(run:SugorokuRun,index:number) {
 }
 
 test('すごろくの保留回答・補助フラグは再開後も一度だけ反映、他の進捗や日次専用枠を増やさない',()=>{
-  const initial=newSave(), run=makeSugorokuRun(initial,()=>.71,true);
+  const initial=newSave(), run=makeSugorokuRun(initial,()=>.71,true,2);
   const index=questionsForSugoroku(run).findIndex(isCognitive);
   const q=questionsForSugoroku(run)[index];
   if(!isCognitive(q)) throw Error('missing v7.6 question');

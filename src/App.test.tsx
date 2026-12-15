@@ -7,7 +7,7 @@ import { makeSugorokuRun, newSave, saveKey as legacySingleSaveKey, type Save } f
 import { activePilotKey, newPilotSave, persistPilotSave, pilotSaveKey, readActivePilot, readPilotSave } from './game/pilotProfiles';
 const persist=(save:Save) => persistPilotSave('ao',save);
 const readSave=() => readPilotSave('ao');
-import { boardReducer, newBoard } from './game/sugoroku';
+import { boardReducer, currentBoardChallenge, newBoard, type BoardSlotId } from './game/sugoroku';
 import * as curriculum from './learning/curriculum';
 import { sound } from './audio/sound';
 import { voiceIds } from './audio/voice';
@@ -382,7 +382,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v7.7');
+    expect(container.textContent).toContain('3D v7.8');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -482,6 +482,35 @@ describe('🔷 ひらめき', () => {
 
 
 describe('てつどう すごろく', () => {
+  it('v3の6連発で駅を飛ばさず、到着してから新しい問いを出す', () => {
+    vi.spyOn(Math,'random').mockReturnValue(.99);
+    persist({...newPilotSave('ao'),sound:false,reducedFx:true});
+    startApp();
+    click('しゅつどう');
+    expect(container.querySelector('[data-screen="sugoroku"]')?.getAttribute('data-version')).toBe('3');
+    const slots:BoardSlotId[]=[];
+    const recorded=[];
+    for(let steps=0;steps<180;steps++) {
+      const state=readSave().sugoroku?.board;
+      if(!state || state.phase==='complete') break;
+      if(state.phase==='question') {
+        const slot=currentBoardChallenge(state)!;
+        expect(state.remaining).toBe(0);
+        slots.push(slot.slotId);
+        click(`テスト解答 ${slot.index+1}`);
+      } else if (state.phase==='branch') click('どきどきせん');
+      else if (state.phase==='idle') { recorded.push(state.pos); click('さいころを ふる'); }
+      else act(()=>vi.advanceTimersByTime(2000));
+    }
+    expect(recorded).toEqual([0,6,12,18,24,30,36]);
+    expect(slots).toEqual(['departure','power','switch','maze','middle-scan','middle-link','rescue','outfit','final-scan','final-charge']);
+    expect(readSave().sugoroku?.board).toMatchObject({phase:'complete',pos:42,solved:10});
+    expect(vi.mocked(sound.diceCount).mock.calls.map(([mark])=>mark)).toEqual(Array.from({length:7},()=>[1,2,3,4,5,6]).flat());
+    click('ごほうびを もらう');
+    expect(readSave()).toMatchObject({distance:1,plays:1,sugorokuReward:{phase:'theater'}});
+    expect(readPilotSave('riku').sugoroku).toBeUndefined();
+  });
+
   it('v2の出目6で終点を越えても6歩を完走し、補充と終点を別の問題として開く', () => {
     const original = newSave();
     let board = newBoard(2);
@@ -493,7 +522,7 @@ describe('てつどう すごろく', () => {
       if (board.phase === 'question') board = boardReducer(board,{type:'solve',index:board.solved});
     }
     persist({ ...original, sound:false, reducedFx:true,
-      sugoroku:{ ...makeSugorokuRun(original), board } });
+      sugoroku:{ ...makeSugorokuRun(original,undefined,undefined,2), board } });
     vi.spyOn(Math,'random').mockReturnValue(.99);
     startApp();
     click('しゅつどう');
@@ -510,7 +539,7 @@ describe('てつどう すごろく', () => {
   it('ホームから折り返しを含む全10問を進め、賞品と長期駅を一度だけ保存する', () => {
     vi.spyOn(Math,'random').mockReturnValue(.92);
     const initial = newSave();
-    persist({ ...initial, sugoroku: { ...makeSugorokuRun(initial), board: newBoard(1) } });
+    persist({ ...initial, sugoroku: { ...makeSugorokuRun(initial,undefined,undefined,2), board: newBoard(1) } });
     startApp();
     click('しゅつどう');
     expect(container.querySelector('[data-screen="sugoroku"]')).toBeTruthy();
@@ -614,7 +643,7 @@ describe('v7.7のパイロット', () => {
   });
   it('途中の盤と学びは交代の前後で混ざらず、同じ続きを開く', () => {
     const ao={...newPilotSave('ao'),sound:false,reducedFx:true};
-    let run=makeSugorokuRun(ao,()=>.57);
+    let run=makeSugorokuRun(ao,()=>.57,undefined,2);
     run={...run,board:boardReducer(run.board,{type:'roll',value:6})};
     persist({...ao,sugoroku:run});
     startApp();
