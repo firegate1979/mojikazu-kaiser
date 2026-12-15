@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from 'react';
+import { sound } from '../audio/sound';
+import type { PendingGate } from '../game/journeyV1';
+import { equippedStars, type Save } from '../game/save';
+import { worlds, type WorldId } from '../game/worlds';
+import { JourneyGate3D, gateDuration } from '../three/JourneyGate3D';
+import { GatePostcard } from './GatePostcard';
+import './JourneyGate.css';
+
+type Props={
+  gate:PendingGate; save:Save; saveError?:boolean; muted?:boolean; reduced?:boolean;
+  onHome:()=>void; onNext:()=>void; onSound?:()=>void;
+};
+
+function Frame({gate,closed}:{gate:PendingGate;closed:boolean}){
+  return <svg viewBox="0 0 800 680" className="gate94-static" aria-hidden="true">
+    {closed && <g>
+      <rect x="95" y="58" width="610" height="530" fill="#1d5686"/>
+      <path stroke="#ffe189" strokeWidth="12" d="M400 76 V568"/>
+      <circle cx="400" cy="336" r="96" fill="#142544" stroke="#ffd266" strokeWidth="26"/>
+      <path d="M376 387 390 332 A27 27 0 1 1 410 332 L424 387Z" fill="#fff4a1"/>
+    </g>}
+    <rect x="94" y="83" width="612" height="481" rx="28" fill="none" stroke="#0e2b4d" strokeWidth="64"/>
+    <rect x="96" y="83" width="608" height="481" rx="28" fill="none" stroke="#ffa93e" strokeWidth="42"/>
+    <rect x="96" y="83" width="608" height="481" rx="28" fill="none" stroke="#ffe488" strokeWidth="22"/>
+    {[-1,1].map(sign=><g key={sign} transform={`translate(${400+sign*321} 0)`}>
+      <rect x="-45" y="89" width="90" height="474" fill="#15406d" rx="15"/>
+      <path d="M-36 122 H36 M-36 518 H36" stroke="#ffd065" strokeWidth="18"/>
+      {gate.from==='ocean'?<g>
+        <path d="M-34 441 -21 266 H21 L34 441Z" fill="#fff7dc"/>
+        <path d="M-30 382 -26 328 H26 L30 382Z M-40 213 0 167 40 213Z M-37 257 H37 V276 H-37Z" fill="#f14d3e"/>
+        <path d="M-24 216 H24 V254 H-24Z" fill="#fff3a2"/>
+      </g>:gate.from==='dino'?<g>
+        <path d="M-33 373 Q0 342 33 373 L0 419Z M-30 434 Q0 401 30 434 L0 470Z" fill="#82dc66"/>
+        <ellipse rx="37" ry="52" cy="290" fill="#fff7dc"/>
+        <circle cy="261" cx="7" r="9" fill="#459668"/><circle cy="283" cx="-17" r="8" fill="#459668"/>
+        <circle cy="312" cx="11" r="12" fill="#459668"/>
+      </g>:[181,277,373,469].map(y=><circle key={y} cy={y} r="23" fill="#87f7d7"/>)}
+    </g>)}
+    <path d="M122 603 H678 M239 623 H561 M209 651 H591" stroke="#15365f" strokeWidth="20"/>
+    <path d="M282 670 337 564 M518 670 463 564" stroke="#fff1b8" strokeWidth="18"/>
+    <path d="M303 50 H497 M324 73 H476" stroke="#fff6a5" strokeWidth="13"/>
+    <circle cx="400" cy="69" r="51" stroke="#ffc23c" strokeWidth="10" fill="#142946"/>
+    <rect x="377" y="40" width="46" height="50" rx="7" fill="#ffebad"/>
+    <path d="M382 57 H417 M391 84 382 97 M409 84 418 97" stroke="#3079a2" strokeWidth="9"/>
+  </svg>;
+}
+
+function Icon({name}:{name:'home'|'next'|'sound'|'mute'|'skip'}){
+  return <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3"
+    strokeLinecap="round" strokeLinejoin="round">
+    {name==='home'?<path d="M2 15 16 3 30 15 M6 13 V28 H13 V20 H19 V28 H26 V13"/>:
+      name==='next'?<path d="M3 16 H28 M16 4 28 16 16 28"/>:
+      name==='skip'?<path d="M5 6 18 16 5 26Z M24 6 V26" fill="currentColor"/>:
+      <><path d="M3 12 H9 L16 6 V26 L9 20 H3Z" fill="currentColor"/>
+        <path d={name==='sound'?'M21 11 Q26 16 21 21 M25 6 Q34 16 25 26':'M21 12 29 20 M29 12 21 20'}/></>}
+  </svg>;
+}
+
+const clues:Record<WorldId,string>={
+  dino:'おおきな あしあとと ながい くびの かげ',volcano:'あかい ようがんと ゆげ',
+  city:'さくらと とけいだい',snow:'ゆきの やまに みどりの ひかり',
+  space:'わっかの ついた ほし',ocean:'うみに ひかる とうだい',
+};
+const phaseAt=(age:number)=>age>=gateDuration?'opened':age>=1.57?'reveal':age>=.53?'opening':'closed';
+
+/** The App owns the persisted receipt and rechecks its pilot/serial on
+ * either exit. Neither a completed scene nor a skip can start a patrol. */
+export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,saveError,
+  onHome,onNext,onSound}:Props){
+  const [mode,setMode]=useState<'loading'|'gl'|'fallback'>('loading');
+  const still=reduced || mode==='fallback' || typeof WebGL2RenderingContext==='undefined' ||
+    typeof ResizeObserver==='undefined' || typeof requestAnimationFrame==='undefined';
+  const clock=useRef(still?gateDuration:0);
+  const previous=useRef(0),spoken=useRef(false);
+  const [phase,setPhase]=useState(phaseAt(clock.current));
+  const shown=still?'opened':phase;
+  const revealed=shown==='opened'||shown==='reveal';
+  const prefix=gate.to?'つぎは、':'ぜんぶの せかいを ';
+  const name=gate.to?worlds[gate.to].name+'だ！':'たびしたよ！';
+  const line=prefix+name;
+  useEffect(()=>{
+    if(!still)return;
+    clock.current=gateDuration;
+    setPhase('opened');
+  },[still]);
+  useEffect(()=>{
+    if(!revealed || spoken.current)return;
+    spoken.current=true;
+    if(!muted && save.voice && !document.hidden)sound.say(line);
+  },[revealed,muted,line,save.voice]);
+  function advance(t:number){
+    const prior=previous.current;
+    if(!muted && t<gateDuration){
+      if(prior<.21 && t>=.21)sound.effect('capTap');
+      if(prior<.63 && t>=.63)sound.effect('connect');
+      if(prior<1.4 && t>=1.4)sound.effect('spark');
+    }
+    if(phaseAt(prior)!==phaseAt(t))setPhase(phaseAt(t));
+    previous.current=t;
+  }
+  function skip(){
+    spoken.current=true; // never queue a belated voice behind a skipped film
+    if(!muted)sound.stopVoice();
+    clock.current=gateDuration;
+    setPhase('opened');
+  }
+  return <main className="gate94" data-screen="journey-gate" data-gate-from={gate.from}
+    data-gate-to={gate.to} data-gate-kind={gate.kind} data-gate-phase={shown}
+    data-gate-renderer={still?'still':mode} data-gate-owner={gate.owner}>
+    <div className="gate94-bar">
+      {shown!=='opened' && <button type="button" data-gate-skip="" onClick={skip}>
+        スキップ<Icon name="skip"/>
+      </button>}
+      {onSound && <button type="button" data-gate-sound="" aria-label="おと" aria-pressed={!muted}
+        onClick={onSound}><Icon name={muted?'mute':'sound'}/></button>}
+    </div>
+    <div className="gate94-stage">
+      <div className="gate94-scene" role="img" aria-label={revealed?clues[gate.to??'ocean']:'ひかる とびら'}>
+        <GatePostcard key={String(still)} world={gate.to??'ocean'}/>
+        {(still||mode==='loading') && <Frame gate={gate} closed={!revealed}/>}
+        {!still && <JourneyGate3D from={gate.from} clock={clock} robot={save.robot}
+          stars={equippedStars(save)} onFrame={advance}
+          onReady={()=>setMode('gl')} onFallback={()=>setMode('fallback')}/>}
+      </div>
+    </div>
+    <h1 aria-live="polite" aria-atomic="true" aria-label={revealed?line:undefined}>
+      {revealed?<><span>{prefix}</span>{name}</>:<>とびらが ひらくよ！</>}
+    </h1>
+    <div className="gate94-actions">
+      {saveError && <p role="alert" data-gate-error="">ほぞん できなかったよ。もういちど おしてね。</p>}
+      <button type="button" data-gate-home="" onClick={onHome}><Icon name="home"/>きちにかえる</button>
+      <button type="button" data-gate-next="" onClick={onNext}>{gate.to?'つぎへ':'もういちど'}<Icon name="next"/></button>
+    </div>
+  </main>;
+}

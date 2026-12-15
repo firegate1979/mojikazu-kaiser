@@ -32,6 +32,12 @@ const maxStrokes = Math.max(...Object.values(strokes).map(paths => paths.length)
 
 // Literal sentences written directly at call sites (also cross-checked by a source scan test).
 export const fixedLines = [
+  'つぎは、きょうりゅうの もりだ！',
+  'つぎは、かざんと ダムだ！',
+  'つぎは、さくらまちだ！',
+  'つぎは、ゆきやまと オーロラだ！',
+  'つぎは、ほしの わっかだ！',
+  'ぜんぶの せかいを たびしたよ！',
   'つみきを ゆびで はこんで、みほんと おなじ はしを つくろう！',
   'みほんと おなじに まわそう！',
   'どっちの でんしゃ？ まわして あわせよう！',

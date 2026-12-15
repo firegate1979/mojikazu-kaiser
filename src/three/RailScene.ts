@@ -4,10 +4,15 @@ import type { RailRoute } from './RailRoute';
 import { railPoint, railPose, railTangent, railDistance, buildRailOceanTrack } from './RailOceanTrack';
 import { buildRailOceanScenery } from './RailOceanScenery';
 
+/** Mutable frame supplied by the shared rail surface; scenery only reads it.
+ * The position follows the rendered train between stops, not an extra timer. */
+export type RailMotion = {
+  position: Readonly<Vector3>; along:number; branch:Branch|null; moving:boolean; reduced:boolean; question:boolean;
+};
 export type RailScene = {
   route: RailRoute;
   /** Separate only the bore shell for a stopped v2 train's cutaway view. */
-  scenery: (root:Group, roof?:Group) => (time:number) => void;
+  scenery: (root:Group, roof?:Group) => (time:number, motion?:Readonly<RailMotion>) => void;
   background:string;
   title:string;
   startLabel:string;

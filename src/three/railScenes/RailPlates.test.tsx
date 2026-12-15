@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { Vector3 } from 'three';
 import { expect, test, vi } from 'vitest';
 import { oceanCamera } from '../RailOceanCamera';
-import { railScenes } from './index';
+import { dino, railScenes } from './index';
 import { boardRail, railEndAt, railPlatformAt } from './RailMap';
 import { placePlates, plateScale, RailPlates, rollFrame } from './RailPlates';
 import { frameRail } from './RailView';
@@ -16,9 +16,9 @@ const layouts = [
 
 for (const v of [1,2,3] as const) {
   const goal=railPlatformAt(v), end=railEndAt(v);
-  test('v'+v+'：5景・両路線・8枠、全出発地点で最大出目の間プレートが重ならず、実投影と一致',()=>{
+  test('v'+v+'：6景・両路線・8枠、全出発地点で最大出目の間プレートが重ならず、実投影と一致',()=>{
     let frames=0;
-    for (const scene of railScenes) for (const branch of ['reward','thrill'] as const) {
+    for (const scene of [...railScenes,dino]) for (const branch of ['reward','thrill'] as const) {
       const rail=boardRail(scene,v), view=oceanCamera();
       for (const [w,h,wide] of layouts) {
         const plates=placePlates(rail,v,branch,wide);
@@ -56,7 +56,7 @@ for (const v of [1,2,3] as const) {
         }
       }
     }
-    expect(frames).toBe(5*2*8*goal*2);
+    expect(frames).toBe(6*2*8*goal*2);
   },30000);
 
   test('v'+v+'：出発時に1〜終点を描画。出目、到着、通過で数字や位置を差し替えない',()=>{

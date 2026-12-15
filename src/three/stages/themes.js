@@ -1,5 +1,6 @@
 import { sky } from './sky.js';
 import { ocean } from './ocean.js';
+import { dino } from './dino.js';
 import { city } from './city.js';
 import { volcano } from './volcano.js';
 import { glacier } from './glacier.js';
@@ -18,6 +19,12 @@ export const STAGES = {
     rail: ['#bff8ff', '#2fd9ff', '#ffffff', '#2fd9ff', '#bff8ff'], railArc: 0.6,
     sky: { top: '#2a7ff0', hor: '#d6f0ff', bot: '#9fd3ef', sun: [-0.35, 0.33, -0.88], sunCol: '#fff4dc', sunSize: 0.0016, glow: 0.2, glowCol: '#ffffff' },
     fog: ['#b5dcff', 0.0012], hemi: ['#cdeaff', '#2e7fa8', 1.0], key: ['#fff4e2', 2.5], rim: ['#9fe8ff', 1.3], accent: ['#7fe8ff', 0], exposure: 0.92, bloom: [0.32, 0.3, 1.6], env: 0.7, shadow: false,
+  },
+  dino: {
+    alt: 0, bob: 0, build: dino,
+    rail: ['#ffcf56', '#9bff8f', '#befff2', '#9bff8f', '#ffcf56'], railArc: 0.45,
+    sky: { top: '#1d93d6', hor: '#cefffa', bot: '#a1d4af', sun: [-0.52, 0.64, -0.57], sunCol: '#fff2bc', sunSize: 0.0014, glow: 0.19, glowCol: '#fcf9cb' },
+    fog: ['#bde8d4', 0.012], hemi: ['#e6fffc', '#869859', 1.13], key: ['#fff1bf', 2.55], rim: ['#acfdff', 1.55], accent: ['#fff291', 8], exposure: 0.95, bloom: [0.26, 0.35, 1.5], env: 0.63, shadow: true,
   },
   city: {
     alt: 0, bob: 0, build: city,

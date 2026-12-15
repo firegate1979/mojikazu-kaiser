@@ -9,15 +9,6 @@
   grid-template-rows:auto auto minmax(0,1fr) auto;
   gap:clamp(5px,1.05dvh,12px); text-align:center; font-weight:900;
 }
-.sg-tabs,.sg-choice { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:clamp(4px,1vw,10px) }
-.sg-tabs .tap {
-  min-height:clamp(54px,8dvh,82px); font-size:clamp(11px,3.2vw,18px);
-  line-height:1.17; flex-direction:column; gap:2px; padding:3px 0;
-}
-.sg-tabs .tap span { font-size:clamp(20px,3.6dvh,34px) }
-.sg-tabs .tap:is([aria-pressed=true],[data-selected=true]) {
-  color:#122340; background:linear-gradient(157deg,#fff6bf,#ffcd63); border-color:#ffedab; border-bottom-color:#cb8432
-}
 .sg-meter { display:flex; gap:clamp(6px,2vw,19px); align-items:center; justify-content:center; font-size:clamp(12px,3.2vw,20px); white-space:nowrap }
 .sg-lamps { display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:clamp(2px,.6vw,6px); max-width:250px; flex:1 }
 .sg-lamps i { width:100%; aspect-ratio:1; border:1.5px solid #7294bb; border-radius:50%; background:#182846; box-shadow:inset 0 2px 3px #06142e }
@@ -31,13 +22,12 @@
 .sg-controls .sg-die span { font-size:clamp(39px,6.9dvh,66px); line-height:1.15 }
 .sg-controls .sg-die:is(:disabled,[data-disabled]) { opacity:1; color:#fff; background:#254c7d; font-size:clamp(16px,3.5vw,23px); border-color:#547fb8 }
 .sg-die b { color:#ffdd6e; letter-spacing:.13em }
-.sg-choice { width:100%; max-width:560px; grid-template-columns:1fr 1fr }
+.sg-choice { display:grid; gap:clamp(4px,1vw,10px); width:100%; max-width:560px; grid-template-columns:1fr 1fr }
+.sg-board[data-world=dino] .sg-choice .tap { gap:4px; font-size:clamp(14px,3.5vmin,21px); white-space:nowrap }
+.sg-board[data-world=dino] .sg-choice i { font-style:normal }
 .sg-choice .tap { font-size:clamp(16px,4.2vw,23px) }
 @media (orientation: landscape) {
   .content > .sg-board { grid-template-columns:minmax(0,1fr) clamp(145px,21vw,238px); grid-template-rows:auto minmax(0,1fr); gap:clamp(5px,1.45dvh,12px) }
-  .sg-tabs { grid-column:1 / -1 }
-  .sg-tabs .tap { flex-direction:row; min-height:clamp(48px,9dvh,66px); gap:4px; font-size:clamp(13px,2.2vw,19px) }
-  .sg-tabs .tap span { font-size:clamp(19px,5.5dvh,31px) }
   .sg-map { grid-column:1; grid-row:2 }
   .sg-meter, .sg-controls { grid-column:2; grid-row:2 }
   .sg-meter { align-self:start; display:grid; grid-template-columns:auto auto; gap:5px 3px; font-size:clamp(11px,1.74vw,17px); justify-content:space-between }
@@ -61,6 +51,9 @@
   display:flex; justify-content:center; margin:auto; max-width:460px; height:var(--header-height,58px);
   gap:clamp(5px,1.6vw,12px); font-size:clamp(11px,2.8vw,17px); pointer-events:none;
 }
+/* The observation cue and help button use this same strip. Give either
+   cue priority while keeping the checkpoint readable by screen readers. */
+.sg-question:has(.study-look,[data-answer-help]) > .sg-meter { clip-path:inset(100%) }
 .sg-question .sg-lamps { display:grid; gap:clamp(1px,.42vw,4px) }
 @media (max-width:385px) {
   .sg-question .sg-meter > span:last-child { display:none }

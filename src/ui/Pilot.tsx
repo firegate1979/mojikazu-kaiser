@@ -94,7 +94,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
   const onImpact = useCallback(() => {
     if (clock.current.paused || left.current) return;
     sound.effect(({sky:'sky',ocean:'ocean',city:'city',volcano:'volcano',glacier:'ice',
-      canyon:'canyon',galaxy:'space','dark-orbit':'space'} as const)[arena]);
+      canyon:'canyon',dino:'canyon',galaxy:'space','dark-orbit':'space'} as const)[arena]);
   }, [arena]);
 
   function commit(next: Patrol) {
@@ -253,7 +253,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
   const guided = s.notes.mode === 'together';
   const remaining = Math.max(0, 1 - (s.now - s.since) / windowMs(s));
   const note = s.notes.breached ? '🛡️ → ⭐ できた！' : s.notes.reflected ? '🛡️ の あとに ⭐！' : 'わっかで 🛡️！';
-  const title = rival?.name ?? 'かいじゅう';
+  const title = rival?.name ?? (arena==='dino' ? cards[enemy][1] : 'かいじゅう');
   // A first victory from the Hangar can also issue the second-patrol
   // accelerator. Don't show another receipt in a Board fight or a test.
   const bonusTicket = !test && !patrolSeconds && s.phase==='won' && (reduced || after>=3000)

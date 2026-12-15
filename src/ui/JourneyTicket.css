@@ -1,0 +1,87 @@
+.journey-ticket {
+  --ticket:#7adffc;
+  --stub:#173e62;
+  display:flex;
+  width:100%;
+  min-width:0;
+  justify-content:center;
+  align-items:center;
+  font-weight:900;
+  color:#f5fbff;
+  font-size:clamp(13px,3.6vmin,21px);
+  line-height:1.25;
+  white-space:nowrap;
+  gap:.72em;
+  pointer-events:none;
+}
+.journey-ticket[data-world=dino] {--ticket:#8eeabe;--stub:#135745}
+.journey-ticket[data-world=volcano] {--ticket:#ffc886;--stub:#6b3440}
+.journey-ticket[data-world=city] {--ticket:#ffbbd7;--stub:#683f61}
+.journey-ticket[data-world=snow] {--ticket:#c5eeff;--stub:#234f8a}
+.journey-ticket[data-world=space] {--ticket:#d4bfff;--stub:#42387e}
+.journey-origin {
+  display:inline-flex;
+  align-items:center;
+  gap:.5em;
+}
+.journey-origin i {font-style:normal;font-size:1.5em;line-height:1.4}
+.home-hero .journey-ticket {
+  justify-self:center;
+  width:min(100%,420px);
+  justify-content:space-between;
+  padding:.4em .83em;
+  border-radius:10px;
+  border:1px solid var(--ticket);
+  background:linear-gradient(130deg,var(--stub),#10223f);
+  gap:.45em;
+  font-size:clamp(12px,3.5vmin,18px);
+}
+.journey-call {color:var(--ticket);border-inline-start:2px dashed var(--ticket);padding-inline-start:.7em;font-size:.93em}
+.sg-board > .journey-ticket {grid-column:1/-1;min-height:32px;max-width:780px;justify-self:center;padding-inline:3px}
+.journey-track {
+  position:relative;
+  flex:1;
+  margin-inline:14px;
+  height:7px;
+  border-block:1px solid #819ab8;
+  background:repeating-linear-gradient(90deg,transparent 0 6px,#819ab8 6px 8px);
+}
+.journey-track span {display:block;height:100%;background:var(--ticket)}
+.journey-track svg {
+  position:absolute;
+  width:34px;
+  bottom:0;
+  transform:translate(-50%,12%);
+}
+.journey-cloud {display:grid;color:#daf3ff;place-items:center;width:2.6em}
+.journey-cloud svg,.journey-cloud b {grid-area:1/1}
+.journey-cloud svg {width:100%}
+.journey-cloud b {color:#25476b;font-size:1.04em}
+.journey-cloud[data-arrived] {color:#ffdf74}
+
+.scenery-panel {
+  box-sizing:border-box;
+  text-align:center;
+  width:min(92vw,390px);
+  padding:clamp(8px,3.5vmin,16px);
+  border-radius:22px;
+  border:2px solid #85cef3;
+  background:linear-gradient(155deg,#1e426d,#0f2442);
+  color:#eefaff;
+  max-height:calc(96dvh - var(--safe-top) - var(--safe-bottom));
+  overflow:auto;
+}
+.scenery-panel::backdrop {background:#040c21cf}
+.scenery-panel h2 {color:#ffdf83;font-size:clamp(16px,4.1vmin,21px)}
+.scenery-panel .stage-picker {margin-block:10px}
+.scenery-panel .stage-picker b {font-size:16px}
+.scenery-panel .stage-picker > div {display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.scenery-panel .stage-picker button {padding:2px;min-height:48px;font-size:25px;border-radius:12px}
+.scenery-panel .tap {width:100%;min-height:48px;font-size:18px}
+@media (orientation:landscape) and (max-height:420px) {
+  .sg-board > .journey-ticket {min-height:26px;font-size:14px}
+  .home-hero .journey-ticket {font-size:12px;padding:.15em .6em}
+}
+@media (max-width:355px) {
+  .home-hero .journey-ticket {font-size:12px;padding:.36em .5em}
+}

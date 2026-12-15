@@ -3,9 +3,11 @@ import { newSave, makeSugorokuRun } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
 import { newBoard, boardReducer } from '../src/game/sugoroku';
 
-test('すごろくの5景、端末レイアウト、分岐と再開', async ({page}) => {
-  const start = {...newSave(), reducedFx:true, sound:false};
-  const run = {...makeSugorokuRun(start,()=>.3,undefined,2),board:newBoard(1)};
+import { legacyLabels, legacyScene, resumeLegacy } from './legacy-rail';
+
+test('旧すごろくの5景、端末レイアウト、分岐と再開', async ({page}) => {
+  const start=legacyScene('ao',0);
+  const run=start.sugoroku;
   await page.addInitScript(({key,data}) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(data));
   },{key:saveKey,data:{...start,sugoroku:run}});
@@ -18,8 +20,9 @@ test('すごろくの5景、端末レイアウト、分岐と再開', async ({pa
   await expect(die).toBeInViewport();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   await expect(board.locator('svg').first()).toBeVisible();
-  for (const [i,theme] of ['まち','うみ','かざん','ゆきやま','うちゅう'].entries()) {
-    await board.getByLabel(theme,{exact:true}).click();
+  for (const [i,theme] of legacyLabels.entries()) {
+    if (i>0) await resumeLegacy(page,i%2 ? 'riku' : 'ao',i);
+    await expect(board.getByLabel(theme,{exact:true})).toHaveCount(0);
     await expect(board).toHaveAttribute('data-theme',String(i));
     await expect(die).toBeInViewport();
   }

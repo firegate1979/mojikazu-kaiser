@@ -145,10 +145,19 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v9.3');
-  await check('.patrol,.menu-grid .tap,.stage-picker button');
-  await press(q('.stage-picker button').nth(layoutIndex + 1));
-  await expect(q('.home-3d')).toHaveAttribute('data-arena',stageIds[layoutIndex]);
+  await expect(q('.version')).toHaveText('3D v9.4');
+  await check('.patrol,.menu-grid .tap');
+  await expect(q('.home-3d')).toHaveAttribute('data-arena','ocean');
+  await expect(q('.stage-picker')).toHaveCount(0);
+  await press(q('.menu-grid .tap').filter({hasText:'ロボ'}));
+  await click('[data-scenery-open]');
+  await check('.stage-picker button');
+  const scenery=q('.stage-picker button').nth(layoutIndex + 1);
+  await press(scenery);
+  await expect(scenery).toHaveAttribute('aria-pressed','true');
+  await click('[data-scenery-close]');
+  await click('.back');
+  await expect(q('.home-3d')).toHaveAttribute('data-arena','ocean');
   await press(q('.menu-grid .tap').nth(1));
   await check('.menu-grid .tap');
   await press(q('[data-screen=letters] .menu-grid .tap').filter({ hasText: 'えらぶ' }));

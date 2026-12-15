@@ -3,7 +3,7 @@ import type { Save } from './save';
 
 export const stageIds = ['sky','ocean','city','volcano','glacier','canyon','galaxy'] as const;
 export type StageId = typeof stageIds[number];
-export type Arena = StageId | 'dark-orbit';
+export type Arena = StageId | 'dark-orbit' | 'dino';
 export const isStage = (id: unknown): id is StageId => stageIds.some(stage => stage === id);
 const week: StageId[] = ['sky','city','volcano','ocean','glacier','galaxy','canyon'];
 export const todayStage = (now = new Date()) => week[now.getDay()];
@@ -19,6 +19,8 @@ export function stageFor(save: Pick<Save,'stagePick'>, trip?: Station, now = new
   return (trip?.boss && bossHome[trip.enemy]) || todayStage(now);
 }
 export function visit(save: Save, arena: Arena): Save {
+  // Discovery belongs to this pilot's journey, not the daily stage picker.
+  if (arena === 'dino') return save;
   const id = arena === 'dark-orbit' ? 'galaxy' : arena;
   return save.seenStages.includes(id) ? save : {...save, seenStages: [...save.seenStages,id]};
 }
@@ -30,10 +32,11 @@ export const places = {
   glacier: ['❄️','こおり','オーロラひょうげん','#184392','#67ffd2'],
   canyon: ['🏜️','ゆうやけ','ゆうやけの ダム','#703776','#ffae50'],
   galaxy: ['🌌','うちゅう','ちきゅう きどう','#161040','#9875ff'],
+  dino: ['🌿','もり','きょうりゅうの もり','#165541','#f9cf66'],
   'dark-orbit': ['🌑','やみ','ダーク・オービット','#13051e','#ed1852'],
 };
 
-/** No new 3D worlds are required: two maps have alternate existing stages. */
+/** Legacy saves retain the original two alternating stages. */
 export function stageForSugoroku(theme: number, cycle: number): StageId {
   const alt = cycle % 2 === 1;
   return (['city', alt ? 'sky' : 'ocean', alt ? 'canyon' : 'volcano', 'glacier', 'galaxy'] as const)[theme] ?? 'city';

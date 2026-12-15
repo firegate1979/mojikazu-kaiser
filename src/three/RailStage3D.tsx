@@ -11,7 +11,7 @@ import { Kaiju3D } from './Kaiju3D';
 import { P, Robot3D, buildTrain, morph, animateFlames } from './Robot3D';
 import { disposeTree } from './geometry';
 import { mount, useSurface } from './Stage3D';
-import type { RailScene } from './RailScene';
+import type { RailMotion, RailScene } from './RailScene';
 import { boardRail, cutaway, forkAt } from './railScenes/RailMap';
 import { fitFlag, frameRail } from './railScenes/RailView';
 import { RailPlates, placePlates, placeTitle, rollFrame, syncPlates } from './railScenes/RailPlates';
@@ -126,6 +126,7 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
 
       const actor = new THREE.Group();
       scene.add(actor);
+      const motion:RailMotion = { position:actor.position, along:0, branch:null, moving:false, reduced, question:false };
       const rig = Robot3D(robot, stars, weaponLevel);
       const train = buildTrain(rig.loadout);
       rig.M.gold.metalness = .27;
@@ -302,7 +303,11 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
         if (strike) bot.position.addScaledVector(bodyForward,.30*strike.advance);
         hazard.visible = (phase==='rock' || (phase==='repair' && ageFrac<.63) && ageFrac<.64);
         hazard.scale.setScalar(phase==='repair' && !reduced ? Math.max(.03,1-smooth((ageFrac-.39)/.25)) : 1);
-        tickScenery(reduced ? 0 : time);
+        motion.along=along;
+        motion.branch=branch;
+        motion.question=phase==='question';
+        motion.moving=phase==='moving' && !landed && !paused && !reduced;
+        tickScenery(reduced ? 0 : time, motion);
 
         const actorHeight=kaiser ? 3.85 : wantsRobot ? 3.0 : 1.4;
         const overlay=hud.current;
@@ -401,7 +406,7 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
     });
   }, [id, reduced, recovery, stars, weaponLevel, spec, rail]);
 
-  return <div className="sg-rail-stage" data-rail-stage={mode} data-rail-scene={spec.title} aria-hidden={mode!=='3d' || undefined}>
+  return <div className="sg-rail-stage" data-rail-stage={mode} data-rail-branch={branch??undefined} data-rail-scene={spec.title} aria-hidden={mode!=='3d' || undefined}>
     <div ref={host} className="sg-rail-surface"/>
     <svg ref={hud} className="sg-rail-hud" aria-hidden="true">
       <RailPlates version={version} plates={plates} marks={props.marks} plane={plane}/>

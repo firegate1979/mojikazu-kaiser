@@ -1,5 +1,6 @@
 import { readLearningEngine } from '../learning/learningEngine';
 import { partKey } from './parts';
+import { consistentJourney, newJourney, readJourney } from './journeyV1';
 import { newSave, readSave, saveKey, type Save } from './save';
 
 export const pilotIds = ['ao', 'riku'] as const;
@@ -45,10 +46,12 @@ export function selectPilot(id: PilotId, storage?: WriteStorage): boolean {
 
 export function newPilotSave(id: PilotId): Save {
   const fresh = newSave();
-  const { alias, initial, color } = pilotInfo[isPilotId(id) ? id : firstPilot];
+  const owner = isPilotId(id) ? id : firstPilot;
+  const { alias, initial, color } = pilotInfo[owner];
   const paint = partKey('color', color);
   return {
     ...fresh,
+    journeyV1:newJourney(owner),
     name: alias,
     robot: { ...fresh.robot, color, emblem: initial },
     owned: fresh.owned.includes(paint) ? fresh.owned : [...fresh.owned, paint],
@@ -67,6 +70,7 @@ function suitable(value: unknown, defaults: Save): value is Record<string, unkno
   if (!record(value) || value.playSettingsVersion !== 2 ||
       typeof value.day !== 'string' || !/^\d{4}-\d{1,2}-\d{1,2}$/.test(value.day)) return false;
   for (const [key, field] of Object.entries(defaults)) {
+    if (key==='journeyV1') continue; // validate independently, never reset the whole pilot
     const candidate = value[key];
     if (candidate === undefined) continue;
     if (Array.isArray(field) ? !Array.isArray(candidate)
@@ -94,7 +98,8 @@ export function readPilotSave(id: PilotId, storage?: ReadStorage): Save {
 }
 
 export function persistPilotSave(id: PilotId, save: Save, storage?: WriteStorage): boolean {
-  if (!isPilotId(id) || !record(save)) return false;
+  if (!isPilotId(id) || !record(save) || save.journeyReadOnly ||
+      (save.journeyV1!==undefined && !readJourney(save.journeyV1,id)) || !consistentJourney(save)) return false;
   try {
     (storage ?? globalThis.localStorage).setItem(pilotSaveKey(id), JSON.stringify(save));
     return true;

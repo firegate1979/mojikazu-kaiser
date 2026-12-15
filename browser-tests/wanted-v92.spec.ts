@@ -21,7 +21,7 @@ async function hitbox(loc: Locator) {
   expect(Math.min(box.w,box.h), String(loc)).toBeGreaterThanOrEqual(43.8);
 }
 async function open(page: Page) {
-  await expect(home(page).locator('.version')).toHaveText('3D v9.3');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.4');
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();
   await expect(notice(page)).toBeVisible();
   expect(await hangar(page).innerText()).not.toMatch(/\p{Script=Han}/u);

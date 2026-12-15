@@ -349,7 +349,14 @@ function SpatialRound({
         <button type="button" className="spatial-tool" aria-label="ひとつ もどす"
           data-bridge-tool="undo" disabled={solved || !!gate.hinting || bridge.dragging || !past.length} onClick={undoEdit}>↶ もどす</button>
         <button type="button" className="spatial-check" aria-label="できた"
-          data-bridge-tool="check" disabled={solved || gate.locked || bridge.dragging || !hasConstruction(house)} onClick={check}>✓ できた！</button>
+          data-bridge-tool="check" disabled={solved || gate.locked || bridge.dragging || !hasConstruction(house)}
+          onPointerUp={e=>{
+            // A quick tap after dragging can lose its compatibility click.
+            // check() latches the submitted house if a click follows as well.
+            if(e.pointerType!=='touch' || !e.isPrimary || e.currentTarget.disabled) return;
+            const r=e.currentTarget.getBoundingClientRect();
+            if(e.clientX>=r.left && e.clientX<r.right && e.clientY>=r.top && e.clientY<r.bottom) check();
+          }} onClick={check}>✓ できた！</button>
       </div>
     </>;
   } else if (q.kind==='camera') {

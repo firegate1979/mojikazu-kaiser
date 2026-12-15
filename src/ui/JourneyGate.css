@@ -1,0 +1,103 @@
+.gate94 {
+  position:fixed;inset:0;isolation:isolate;overflow:auto;
+  box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(84px,1fr) minmax(0,auto) auto;
+  grid-template-areas:"bar" "art" "title" "buttons";
+  align-items:center;justify-items:center;
+  padding:calc(var(--safe-top,0px) + 8px) calc(var(--safe-right,0px) + 10px)
+          calc(var(--safe-bottom,0px) + clamp(14px,3dvh,36px)) calc(var(--safe-left,0px) + 10px);
+  gap:clamp(6px,2dvh,22px);
+  background:radial-gradient(ellipse at 50% 42%,#257b98 0%,#154084 40%,#0b1c47 72%,#091633);
+}
+.gate94[data-gate-from=dino] {
+  background:radial-gradient(ellipse at 50% 42%,#ed974f,#90435c 39%,#432456 68%,#131941);
+}
+.gate94::before,.gate94::after {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+}
+.gate94::before {
+  background:radial-gradient(circle at 11px 16px,#bde9ed 0 1px, transparent 2px) 0 0 / 137px 91px,
+             radial-gradient(circle at 27px 34px,#fff6c1 0 1.5px,transparent 2px) 0 0 / 179px 141px;
+  opacity:.52;
+}
+.gate94::after {
+  background:repeating-conic-gradient(from 4deg at 50% 42%,rgba(210,251,255,.11) 0deg 4deg,transparent 4deg 14deg);
+  mask-image:radial-gradient(ellipse at 50% 42%,black,transparent 68%);
+}
+.gate94 button {
+  border:2px solid #7eb9ed;border-radius:24px;
+  background:#0e2853;color:white;min-height:44px;
+  display:flex;align-items:center;justify-content:center;gap:.32em;
+  font-weight:900;line-height:1;white-space:nowrap;min-width:44px;
+}
+.gate94 button:active{transform:translateY(2px)}
+.gate94 button svg {height:1.27em;width:1.27em;flex-shrink:0}
+.gate94-bar {display:flex;width:100%;grid-area:bar;align-self:start}
+.gate94-bar button[data-gate-skip] {padding:0 12px;font-size:15px}
+.gate94-bar button[data-gate-sound] {margin-left:auto;font-size:19px}
+.gate94-stage {
+  container-type:size;display:grid;align-items:center;justify-items:center;
+  grid-area:art;width:100%;height:100%;min-width:0;min-height:0;
+}
+.gate94-scene {
+  position:relative;width:min(100cqw,117.64cqh,970px);aspect-ratio:800/680;
+  filter:drop-shadow(0 8px 4px rgba(5,9,41,.43));
+}
+.gate94-postcard,.gate94-static,.gate94-canvas {
+  position:absolute;display:block;inset:0;width:100%;height:100%;pointer-events:none;
+}
+.gate94[data-gate-renderer=loading] .gate94-canvas {visibility:hidden}
+.gate94 h1 {
+  grid-area:title;align-self:center;display:grid;align-content:center;
+  margin:0;text-align:center;text-wrap:balance;
+  min-height:2.35em;color:#fff1a3;line-height:1.25;letter-spacing:.01em;
+  text-shadow:0 3px #0c2046,0 1px 11px rgba(10,7,43,.8);
+  font-size:clamp(20px,7.15vmin,48px);
+}
+.gate94 h1 span {
+  display:block;font-size:.69em;line-height:1.55;color:#fbfcff;
+}
+.gate94-actions {
+  grid-area:buttons;
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(7px,2.6vmin,18px);
+  width:min(100%,660px);align-self:center;
+}
+.gate94-actions button {
+  font-size:clamp(15px,4.75vmin,29px);font-weight:950;min-height:clamp(57px,10.2dvh,92px);
+  border:3px solid #fff3b3;border-bottom:5px solid #c67323;
+  border-radius:clamp(14px,5vmin,24px);padding:4px 0;
+  color:#192545;background:linear-gradient(172deg,#fff19b,#ffcf51 58%,#ffac36);
+  box-shadow:0 5px 0 #070f29,inset 0 2px 0 #fffaf0;
+}
+.gate94-actions p {
+  grid-column:1/-1;border:1px solid #f49c9a;border-radius:12px;
+  background:#591f36;color:white;padding:6px;text-align:center;line-height:1.32;font-weight:750;font-size:14px;
+}
+@media(orientation:landscape) and (min-width:490px){
+  .gate94 {
+    grid-template-areas:"bar bar" "art title" "art buttons";
+    grid-template-rows:auto minmax(0,1fr) auto;
+    grid-template-columns:minmax(0,1.35fr) minmax(208px,1fr);
+    column-gap:clamp(6px,2vw,24px);
+  }
+  .gate94 h1 {font-size:clamp(19px,3.02vw,42px)}
+  .gate94-actions {
+    width:min(100%,420px);grid-template-columns:1fr;align-self:start;
+    margin-bottom:clamp(0px,calc(12dvh - 46px),84px);
+  }
+  .gate94-actions button {font-size:clamp(17px,5.1vmin,31px);min-height:clamp(50px,15dvh,90px)}
+  .gate94-actions p {font-size:13px;padding:4px}
+}
+@media(max-height:370px){
+  .gate94 {row-gap:4px;padding-top:calc(var(--safe-top,0px) + 4px);padding-bottom:calc(var(--safe-bottom,0px) + 8px)}
+  .gate94 h1 {font-size:min(6.2dvh,3.2vw)}
+  .gate94-actions {gap:6px}
+  .gate94-actions button {min-height:46px}
+}
+/* Keep the two-line announcement close to the gate on tall phones. */
+@media(orientation:portrait) and (max-aspect-ratio:3/5) {
+  .gate94 {
+    grid-template-areas:"bar" "." "art" "title" "." "buttons";
+    grid-template-rows:auto minmax(0,1fr) min(85vw,49dvh) auto minmax(0,.86fr) auto;
+  }
+}

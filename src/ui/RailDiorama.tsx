@@ -1,10 +1,12 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { paint } from '../game/parts';
 import { diceOrigin, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
-import { railScenes } from '../three/railScenes';
+import { DinoArch, DinoValley } from './DinoValley';
+import { dino as dinoScene, railScenes } from '../three/railScenes';
 import { boardRail, cutaway, forkAt, railEndAt, railPlatformAt } from '../three/railScenes/RailMap';
 import { RailPlates } from '../three/railScenes/RailPlates';
 
+const forest={sky:'#a8e6db',haze:'#e5ffd4',soil:'#86c663',light:'#f7dd99',shade:'#6d7357',rock:'#876648',river:'#54cfd3',deep:'#197294',bridge:'#e6bd67',roof:'#9a5e34',tree:'#347348'};
 const palette = [
  {sky:'#b7e3f4',haze:'#ecf5c9',soil:'#70a964',light:'#cee597',shade:'#42704e',rock:'#687966',river:'#32a6c2',deep:'#197294',bridge:'#d94947',roof:'#de7055',tree:'#2f754b'},
  {sky:'#a1def5',haze:'#fff2cb',soil:'#99be78',light:'#efd39a',shade:'#567652',rock:'#a39579',river:'#238fc9',deep:'#154f8c',bridge:'#f7f9ff',roof:'#d47758',tree:'#4e8850'},
@@ -19,12 +21,12 @@ const fmt = (v: number) => Math.round(v * 10) / 10;
 const at = ([x, y]: Point, s = 1) => `translate(${fmt(x)} ${fmt(y)}) scale(${s})`;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-// The prototype's five curves, adapted to the measured map (not the window).
+// The prototype curves, adapted to the measured map (not the window).
 // All scenery, alternate rails, bridge spans, portals and rolling stock share them.
-function layout(theme: number, aspect: number, branch: Branch | null, version:BoardState['v'], forkAxis?: 'x'|'y') {
+function layout(theme: number, aspect: number, branch: Branch | null, version:BoardState['v'], dino:boolean, forkAxis?: 'x'|'y') {
   const wide = forkAxis ? forkAxis==='y' : aspect >= 1.34;
   const modern=version!==1;
-  const rail=boardRail(railScenes[theme],version);
+  const rail=boardRail(dino ? dinoScene : railScenes[theme],version);
   const viewH = wide ? clamp(620 / aspect, 212, 374) : clamp(355 / aspect, 368, 550);
   const viewW = viewH * aspect;
   // A longer itinerary must scroll rather than squash two numbered rows
@@ -35,7 +37,7 @@ function layout(theme: number, aspect: number, branch: Branch | null, version:Bo
   const route = branch === 'thrill' ? -1 : 1;
   function xy(t: number, b = route): Point {
     const u = t / 18, a = u * Math.PI;
-    const bend = [
+    const bend = dino ? Math.sin((6.5-t)*.42)*.89 : [
       Math.sin(a * 3.1 + .1),
       Math.sin(a * 2.5 + 1.1) * .86 + Math.sin(a * 4) * .13,
       Math.sin(a * 3.5 + 2.2) * .71 + Math.sin(a * 6.4) * .23,
@@ -46,7 +48,7 @@ function layout(theme: number, aspect: number, branch: Branch | null, version:Bo
     if(modern) {
       const station=61+rail.logical(t)*stride;
       return wide
-        ? [station,H*.56+H*.17*bend+fork*30]
+        ? [station,H*(dino ? .5 : .56)+H*.17*bend+fork*30]
         : [W*.5+W*.218*bend+fork*Math.min(W*.115,38), H-station];
     }
     return wide
@@ -73,7 +75,7 @@ function layout(theme: number, aspect: number, branch: Branch | null, version:Bo
     const x=clamp(center[0]-w/2,0,W-w), y=clamp(center[1]-h/2,0,H-h);
     return `${fmt(x)} ${fmt(y)} ${w} ${h}`;
   }
-  return { W, H, theme, route, branch, xy, side, path, c: palette[theme], rail, stop, viewBox, modern, wide, version };
+  return { W, H, theme, route, branch, xy, side, path, dino, c: dino ? forest : palette[theme], rail, stop, viewBox, modern, wide, version };
 }
 type Layout = ReturnType<typeof layout>;
 
@@ -258,18 +260,20 @@ function Rails({m}: {m: Layout}) {
         </g>)}
       </g>;
     })}
-    {m.theme === 1 && <path d={path(5.12,7.86,0,-1)} stroke="#8fe4ff" opacity=".46" strokeWidth="15"/>}
+    {!m.dino && m.theme === 1 && <path d={path(5.12,7.86,0,-1)} stroke="#8fe4ff" opacity=".46" strokeWidth="15"/>}
   </g>;
 }
 
 const Back = memo(function Back({m}: {m: Layout}) {
   const id = useId();
   return <>
-    <Terrain m={m} id={id}/>
-    <Village m={m}/>
+    {m.dino ? <DinoValley m={m} id={id}/> : <>
+      <Terrain m={m} id={id}/>
+      <Village m={m}/>
+    </>}
     <g data-layer="foundations">
       <Station m={m} t={0}/><Station m={m} t={18}/>
-      <Bridge m={m} front={false}/>
+      {!m.dino && <Bridge m={m} front={false}/>}
     </g>
     <g data-layer="rails"><Rails m={m}/></g>
     {m.modern && <g data-layer="platform">
@@ -281,6 +285,7 @@ const Back = memo(function Back({m}: {m: Layout}) {
 });
 
 const Front = memo(function Front({m,open}: {m: Layout; open:boolean}) {
+  if (m.dino) return <DinoArch m={m}/>;
   const { xy, theme, c, path } = m;
   const [x,y] = xy(15);
   return <g data-layer="foreground">
@@ -302,16 +307,25 @@ const Front = memo(function Front({m,open}: {m: Layout; open:boolean}) {
 function fallbackPlates(m:Layout) {
   return range(railEndAt(m.version)+1).map(n=>{
     const [x,y]=m.stop(n);
-    const offset=(n%2?-1:1)*(m.wide?29:36);
+    // Keep both fork labels on the selected outer shoulder. The unchosen
+    // flag remains unobstructed even on a narrow, tall fallback surface.
+    const start=forkAt(m.version);
+    const fork=m.dino && n>start && n<start+3;
+    let offset=(fork ? m.route : n%2 ? -1 : 1)*(m.wide ? 29 : 36);
+    if (fork) {
+      const [fx,fy]=m.stop(start+1.5);
+      const gap=m.route*(m.wide ? fy-y : fx-x);
+      offset=m.route*Math.max(Math.abs(offset),gap+25);
+    }
     const dx=m.wide?0:clamp(x+offset,13,m.W-13)-x;
     const dy=m.wide?clamp(y+offset,13,m.H-13)-y:0;
     return {x,y,dx,dy};
   });
 }
 
-type Props = { state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
+type Props = { dino?:boolean; state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
   pauseTrain?:boolean; landed?:boolean; diceMarks?:readonly DiceMark[]; forkAxis?:'x'|'y' };
-export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis}: Props) {
+export function RailDiorama({state,dino=false,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis}: Props) {
   const svg = useRef<SVGSVGElement>(null), train = useRef<SVGGElement>(null), shadow = useRef<SVGEllipseElement>(null);
   const [aspect,setAspect] = useState(1);
   useLayoutEffect(() => {
@@ -330,8 +344,8 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
   }, []);
   const { branch,pos,phase } = state;
   const axis=state.v!==1 && phase==='question' ? undefined : forkAxis;
-  const m = useMemo(() => layout(theme,aspect,branch,state.v,axis), [theme,aspect,branch,state.v,axis]);
-  const open=cutaway(state,!!pauseTrain);
+  const m = useMemo(() => layout(theme,aspect,branch,state.v,dino,axis), [theme,aspect,branch,state.v,dino,axis]);
+  const open=dino || cutaway(state,!!pauseTrain);
   const [body,shell,trim] = paint[color] ?? paint[0];
   const hold = phase==='moving' && !!landed;
   const plates=useMemo(()=>fallbackPlates(m),[m]);
@@ -360,7 +374,7 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
     return () => cancelAnimationFrame(frame);
   }, [m,pos,phase,reduced,duration,pauseTrain,hold,open]);
 
-  return <svg ref={svg} viewBox={m.viewBox(focus,phase)} role="img" aria-label={`れっしゃは ${pos} ますめ`}
+  return <svg ref={svg} data-rail-branch={branch??undefined} viewBox={m.viewBox(focus,phase)} role="img" aria-label={`れっしゃは ${pos} ますめ`}
     strokeLinecap="round" strokeLinejoin="round">
     <Back m={m}/>
     <g data-layer="train">
@@ -377,7 +391,7 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
     <Front m={m} open={open}/>
     <RailPlates version={state.v} plates={plates} marks={diceMarks}/>
     {phase==='branch' && ([['reward',1,'★','#ffe291'],['thrill',-1,'◆','#e0b0ff']] as const).map(([lane,d,flag,ink]) =>
-      <g key={lane} data-rail-flag={lane} transform={at(m.stop(forkAt(state.v)+1.65,d))}>
+      <g key={lane} data-rail-flag={lane} transform={at(m.stop(forkAt(state.v)+(dino?1.5:1.65),d))}>
         <circle r="11" fill="#182f48" stroke={ink} strokeWidth="2"/>
         <text fontSize="12" y=".5" dominantBaseline="central" fill={ink}>{flag}</text>
       </g>)}

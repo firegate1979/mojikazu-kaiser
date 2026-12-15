@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { boardEnd, boardGoal, newBoard } from '../../game/sugoroku';
 import { disposeTree } from '../geometry';
 import { oceanCamera, overlaps, type MarkerBox, type ScreenPoint } from '../RailOceanCamera';
-import { railScenes } from './index';
+import { dino, railScenes } from './index';
 import { boardRail, inRailBore, railGates } from './RailMap';
 import { fitFlag, frameRail } from './RailView';
 
@@ -15,14 +15,14 @@ const lanes = ['reward','thrill'] as const;
 const up = new Vector3(0,1,0);
 const wheelbase = 4.2*.54;
 
-test('全5景に44の実座標、分岐、駅標、終点43の台車の下までレールがある', () => {
+test('全6景に44の実座標、分岐、駅標、終点43の台車の下までレールがある', () => {
   const state = newBoard(3);
   expect([boardGoal(state),boardEnd(state)]).toEqual([38,43]);
   expect(railGates.map(g=>g.pos)).toEqual([2,8,14,20,26,32,38]);
   expect(inRailBore(3,31)).toBe(false);
   expect(inRailBore(3,32)).toBe(true);
   expect(inRailBore(3,38)).toBe(false);
-  for (const scene of railScenes) {
+  for (const scene of [...railScenes,dino]) {
     const route = boardRail(scene,3);
     for (let p=0;p<=43;p++) {
       expect(route.logical(route.native(p))).toBeCloseTo(p,8);
@@ -58,9 +58,9 @@ test('全5景に44の実座標、分岐、駅標、終点43の台車の下まで
   }
 },30000);
 
-test('全5景×8枠で480個の分岐旗が相互に重ならない', () => {
+test('全6景×8枠で576個の分岐旗が相互に重ならない', () => {
   let flags=0;
-  for(const scene of railScenes) for(const [w,h,wide] of layouts) {
+  for(const scene of [...railScenes,dino]) for(const [w,h,wide] of layouts) {
     const r=boardRail(scene,3), view=oceanCamera();
     const project=(p:Vector3):ScreenPoint=>{
       const q=p.clone().project(view.camera);
@@ -87,11 +87,11 @@ test('全5景×8枠で480個の分岐旗が相互に重ならない', () => {
       expect(positions[first][axis]).toBeLessThan(positions[1-first][axis]);
     }
   }
-  expect(flags).toBe(480);
+  expect(flags).toBe(576);
 },30000);
 
 test('中ボスの立体変形後も最小対戦枠に両者のシルエットが収まる', () => {
-  for(const scene of railScenes) for(const lane of lanes) {
+  for(const scene of [...railScenes,dino]) for(const lane of lanes) {
     const r=boardRail(scene,3), view=oceanCamera();
     for(let n=20;n<=25;n++) {
       const a=r.point(n,lane), b=r.enemy(n,lane), toward=b.clone().sub(a);

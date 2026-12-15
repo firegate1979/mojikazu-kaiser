@@ -206,6 +206,25 @@ describe('えきの カメラ', () => {
 });
 
 describe('v9.3 bridge direct manipulation',()=>{
+  it('accepts a touch release inside the check button once, even without a click after a drag',()=>{
+    const q=createBridgeQuestion(1,()=>0);
+    const calls=mount(q);
+    editToTarget(q);
+    const button=find(tool('check'));
+    vi.spyOn(button,'getBoundingClientRect').mockReturnValue(new DOMRect(10,10,80,40));
+    function release(x:number) {
+      const event=new MouseEvent('pointerup',{bubbles:true,clientX:x,clientY:20});
+      Object.defineProperties(event,{pointerType:{value:'touch'},isPrimary:{value:true}});
+      act(()=>{button.dispatchEvent(event);});
+    }
+    release(100);
+    expect(calls.onCommit).not.toHaveBeenCalled();
+    release(20);
+    expect(calls.onCommit).toHaveBeenCalledExactlyOnceWith(true,4,0);
+    press(tool('check'));
+    expect(calls.onCommit).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps drops transactional across touch cancellation, occupied bases and compatibility clicks',()=>{
     const q=createBridgeQuestion(4,()=>0);
     const callbacks=mount(q);

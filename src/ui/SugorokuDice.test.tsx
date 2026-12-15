@@ -31,8 +31,8 @@ const save=newSave();
 const idle=()=>{};
 function Play({start,voice=false,reduced=false,effectsOnly=false}:{start:BoardState;voice?:boolean;reduced?:boolean;effectsOnly?:boolean}) {
   const [board,setBoard]=useState(start);
-  return <SugorokuBoard state={board} theme={0} save={{...save,sound:voice||effectsOnly,voice}} reduced={reduced}
-    dispatch={action=>setBoard(previous=>boardReducer(previous,action))} onTheme={idle} onFinish={idle}/>;
+  return <SugorokuBoard state={board} worldId="city" save={{...save,sound:voice||effectsOnly,voice}} reduced={reduced}
+    dispatch={action=>setBoard(previous=>boardReducer(previous,action))} onFinish={idle}/>;
 }
 const show=(start=newBoard(),voice=false,reduced=false,effectsOnly=false)=>act(()=>root.render(<Play {...{start,voice,reduced,effectsOnly}}/>));
 const tick=(duration:number)=>act(()=>{vi.advanceTimersByTime(duration)});

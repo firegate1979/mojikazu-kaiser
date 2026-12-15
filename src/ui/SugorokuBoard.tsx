@@ -8,7 +8,9 @@ import {
 } from '../game/sugoroku';
 import { RailBattle, RailStage3D, railFlags, type RailStageMode } from '../three/RailStage3D';
 import type { Battle } from '../three/Encounter';
-import { railScenes } from '../three/railScenes';
+import { dino, railScenes } from '../three/railScenes';
+import { worlds, type WorldId } from '../game/worlds';
+import { JourneyTicket } from './JourneyTicket';
 import { inRailBore, railGateById } from '../three/railScenes/RailMap';
 import { HapticButton as Tap } from './HapticButton';
 import { RailDiorama } from './RailDiorama';
@@ -22,9 +24,8 @@ type Props = {
   storyActive?:boolean;
   tier2Active?:'balance'|'fold';
   state: BoardState;
-  theme: number;
+  worldId: WorldId;
   opponent?: number;
-  onTheme: (n: number) => void;
   dispatch: (action: BoardAction) => void;
   save: Save;
   reduced: boolean;
@@ -32,7 +33,7 @@ type Props = {
   onFinish: () => void;
 };
 
-const themes = [['🏙️','まち'],['🌊','うみ'],['🌋','かざん'],['❄️','ゆきやま'],['🪐','うちゅう']];
+const dinoFork = {reward:'たまごの す', thrill:'たきの うら'} as const;
 type RollShow = { face:DiceFace; steps:number; mist:boolean; willResume:boolean; read:DiceRead; pips:number };
 
 // A single committed die drives these presentation-only stages. Nothing
@@ -85,7 +86,7 @@ const call = {
   question: '', complete: 'だいせいこう！',
 };
 
-export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save, reduced, children, onFinish, spatialActive=false, shareActive=false, gridMapActive=false, storyActive=false, tier2Active }: Props) {
+export function SugorokuBoard({ state, worldId, opponent, dispatch, save, reduced, children, onFinish, spatialActive=false, shareActive=false, gridMapActive=false, storyActive=false, tier2Active }: Props) {
   const { phase, pos, solved, energy, shards, roll, remaining } = state;
   const [prelude, setPrelude] = useState<RollShow | null>(null);
   const modern = state.v!==1;
@@ -99,14 +100,17 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
   const limit = diceFaceLimit(state);
   const pips = prelude?.pips ?? 0;
   const [landedKey, setLandedKey] = useState('');
-  const line = themes[theme] ? theme : 0;
-  const spec = railScenes[line];
-  const [renderer, setRenderer] = useState<{line:number;mode:RailStageMode} | undefined>(undefined);
-  const railMode = spatialActive ? 'fallback' : renderer?.line===line ? renderer.mode : 'loading';
+  // A ride never changes scenes. The published numeric slots remain frozen
+  // for old saves, so dino must be selected by its ID, not by its fallback.
+  const line = worlds[worldId].theme;
+  const forest = worldId==='dino';
+  const spec = forest ? dino : railScenes[line];
+  const [renderer, setRenderer] = useState<RailStageMode>('loading');
+  const railMode = spatialActive ? 'fallback' : renderer;
   // Spatial uses the rail header rectangle for its second viewport. The rail
   // renderer is released before the puzzle takes over the same canvas.
   useLayoutEffect(()=>{
-    if(spatialActive) setRenderer(undefined);
+    if(spatialActive) setRenderer('loading');
   },[spatialActive]);
   const paintMode = useRef(railMode);
   useLayoutEffect(() => { paintMode.current = railMode; }, [railMode]);
@@ -239,7 +243,7 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
           // same board's SVG at this very landing, then sound and commit.
           // A hidden tab only persists its logical state as before.
           paintMode.current='fallback';
-          setRenderer({line,mode:'fallback'});
+          setRenderer('fallback');
           cancelFallback=afterRailPaint(advance);
         } else advance();
       };
@@ -250,7 +254,7 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
     return () => window.clearTimeout(id);
   // Renderer negotiation is read via paintMode; it must not restart a move
   // or replay its sound if the context is lost during the landing hold.
-  }, [moving, scene, prelude, landed, stepKey, duration, reduced, cueCount, hasDice, modern, narrated, tickInstead, pos, line, extended, turn]);
+  }, [moving, scene, prelude, landed, stepKey, duration, reduced, cueCount, hasDice, modern, narrated, tickInstead, pos, extended, turn]);
   const arrived = pos+Number(landed);
   const goal = boardGoal(state);
   const atGoal = isGoal(state) || (landed && remaining===1 && arrived>=goal);
@@ -293,29 +297,25 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
     : landed && cueCount ? `${cueCount}！`
     : moving && arriving?.kind === 'bonus' ? `きゅうこうで ＋${arriving.count}！`
     : tunnel && moving
-    ? line === 4 ? 'わーぷ！' : 'とんねるだ！'
+    ? worldId === 'space' ? 'わーぷ！' : 'とんねるだ！'
     : modern && moving ? `あと ${remaining} ます`
     : phase === 'express' ? `きゅうこう！ ＋${energy}` : call[phase];
-  return <section className="sg-board" data-screen="sugoroku" data-theme={line}
+  return <section className="sg-board" data-screen="sugoroku" data-theme={line} data-world={worldId}
     data-version={state.v} data-tier2-active={tier2Active} data-spatial-active={spatialActive||undefined} data-dice-limit={limit} data-question-kind={kind}
     data-question-index={kind && batch.index} data-question-length={kind && batch.length}
     data-challenge-slot={challenge?.slotId} data-challenge-kind={challenge?.kind} data-challenge-gate={challenge?.gate} data-challenge-pos={gate?.pos}
     data-phase={phase} data-pos={pos} data-reduced={reduced || undefined}
     data-rail-question={railQuestion || undefined} data-rail-wide={wide || undefined}
     data-dice-landed={landed || undefined} data-dice-dock={pos >= 12 ? 'lower' : 'upper'}>
-    {!railQuestion && <nav className="sg-tabs" aria-label="けしき">
-      {themes.map(([icon, name], i) => <Tap key={name} selected={i === line} label={name}
-        disabled={phase !== 'idle' || !!prelude} onClick={() => { if (i!==line) { sound.effect('small'); setRenderer({line:i,mode:'loading'}); setRailOrder('thrill'); onTheme(i); } }}>
-        <span aria-hidden="true">{icon}</span>{name}
-      </Tap>)}
-    </nav>}
+    {!railQuestion && <JourneyTicket worldId={worldId} mode="rail"
+      progress={Math.min(1,arrived/goal)} complete={phase==='complete'}/>}
     {!railQuestion && meter}
     <div className="sg-map" ref={map}>
-      {!spatialActive && railMode!=='fallback' && <RailStage3D key={line} spec={spec} wide={wide} state={state} robot={save.robot} stars={equippedStars(save)} weaponLevel={battleStats(save).weaponLv}
+      {!spatialActive && railMode!=='fallback' && <RailStage3D key={worldId} spec={spec} wide={wide} state={state} robot={save.robot} stars={equippedStars(save)} weaponLevel={battleStats(save).weaponLv}
         duration={duration} reduced={reduced} paused={!!prelude} landed={landed} marks={visibleMarks}
-        battle={railBattle} onMode={mode=>setRenderer({line,mode})} onOrder={setRailOrder}/>}
+        battle={railBattle} onMode={setRenderer} onOrder={setRailOrder}/>}
       {!railQuestion && railMode!=='3d' && <div className="sg-diorama-fallback" data-rail-stage={railMode}>
-        <RailDiorama state={state} opponent={opponent} theme={line} color={save.robot.color} duration={duration} reduced={reduced}
+        <RailDiorama dino={forest} state={state} opponent={opponent} theme={line} color={save.robot.color} duration={duration} reduced={reduced}
           pauseTrain={!!prelude} landed={landed} diceMarks={visibleMarks} forkAxis={wide ? 'y' : 'x'}/>
       </div>}
       {(!modern || prelude) && die}
@@ -330,9 +330,10 @@ export function SugorokuBoard({ state, theme, opponent, onTheme, dispatch, save,
       <strong role={modern ? undefined : 'status'}>{captionText}</strong>
       {phase === 'branch' ? <div className="sg-choice">
         {choiceOrder.map(b => <div key={b} data-route-choice={b}>
-          <Tap className={b==='reward' ? 'gold' : 'purple'} label={b==='reward' ? 'ごほうびせん' : 'どきどきせん'}
+          <Tap className={b==='reward' ? 'gold' : 'purple'} label={forest ? dinoFork[b] : b==='reward' ? 'ごほうびせん' : 'どきどきせん'}
             onClick={() => { sound.effect('connect'); dispatch({type:'choose',branch:b}); }}>
-            <span className="sg-lane-flag" aria-hidden="true">{railFlags[b].text}</span>{railFlags[b].caption}
+            <span className="sg-lane-flag" aria-hidden="true">{railFlags[b].text}</span>
+            {forest ? <span><i aria-hidden="true">{b==='reward'?'🥚':'💧'}</i> {dinoFork[b]}</span> : railFlags[b].caption}
           </Tap>
         </div>)}
       </div> : phase === 'complete' ?

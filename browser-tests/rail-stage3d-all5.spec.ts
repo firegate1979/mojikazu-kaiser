@@ -3,12 +3,12 @@ import { makeSugorokuRun, newSave } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
 import { newBoard, boardReducer, type Branch } from '../src/game/sugoroku';
 
-const labels=['まち','うみ','かざん','ゆきやま','うちゅう'] as const;
+import {legacyScene, resumeLegacy} from './legacy-rail';
 const scene='[data-rail-stage="3d"]';
 const canvas='canvas[data-shared-webgl]';
 
-test('全5景を切り替えても共有コンテキストは一つ、旧景の資源は解放される', async ({page})=>{
-  const initial={...newSave(),sound:false,reducedFx:true};
+test('旧保存の全5景を切り替えても共有コンテキストは一つ、旧景の資源は解放される', async ({page})=>{
+  const initial=legacyScene('ao',1);
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(({key,initial})=>{
@@ -45,8 +45,9 @@ test('全5景を切り替えても共有コンテキストは一つ、旧景の�
     return results;
   });
   const names=new Set<string>();
-  for(const i of [1,0,2,3,4,1]) {
-    await board.getByLabel(labels[i],{exact:true}).click();
+  for(const [index,i] of [1,0,2,3,4,1].entries()) {
+    if(index>0) await resumeLegacy(page,index%2 ? 'riku' : 'ao',i);
+    await expect(board.locator('.sg-tabs')).toHaveCount(0);
     await expect(board).toHaveAttribute('data-theme',String(i));
     if(gl) {
       const stage=board.locator(scene);

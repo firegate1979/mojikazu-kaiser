@@ -70,6 +70,10 @@ function stageLayer(I: Instruments, k: Step) {
     case 'glacier':
       if (pos === 0 || pos === 6 || pos === 12) I.bell(t, tones[(pos / 6) % tones.length] + 24, 0.6, 0.3, 5.4);
       break;
+    case 'dino':
+      if (pos === 0 || pos === 6) I.tom(t, pos ? 49 : 42, 0.42);
+      if (pos === 12 && bar % 2) I.bell(t, tones[0], 0.38, 0.24);
+      break;
     case 'canyon':
       if (pos === 0 || pos === 3 || pos === 4 || pos === 10) I.tom(t, pos === 10 ? 50 : 45, 0.45);
       break;

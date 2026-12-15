@@ -538,6 +538,16 @@ Object.assign(exact, {
   'ガチャを まわそう！': 'ガチャを回そう！',
 });
 
+// v9.4 gate announcements, only played once the child reaches the gate.
+Object.assign(exact, {
+  'つぎは、きょうりゅうの もりだ！': '次は、恐竜の森だ！',
+  'つぎは、かざんと ダムだ！': '次は、火山とダムだ！',
+  'つぎは、さくらまちだ！': '次は、さくらまちだ！',
+  'つぎは、ゆきやまと オーロラだ！': '次は、ゆきやまとオーロラだ！',
+  'つぎは、ほしの わっかだ！': '次は、星の輪っかだ！',
+  'ぜんぶの せかいを たびしたよ！': '全部の世界を旅したよ！',
+});
+
 export function reading(sentence) {
   if (exact[sentence] !== undefined)
     return { ...(heroLines.has(sentence) ? hero : navigator), text: exact[sentence] };
