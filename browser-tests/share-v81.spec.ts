@@ -16,7 +16,7 @@ import { dotPoints, mazeRoute, solveBrain } from './layout';
 import { tracePaths } from './trace';
 import type { ProgressLevel } from '../src/game/progressSettings';
 
-const projectPair = /^(chromium-375x560|webkit-844x320)$/;
+const practiceProjects = /^(chromium-375x560|chromium-375x667|chromium-667x375|webkit-844x320)$/;
 const screen = (page: Page, name: string) => page.locator('[data-screen="' + name + '"]');
 const home = (page: Page) => screen(page, 'home');
 const board = (page: Page) => screen(page, 'sugoroku');
@@ -312,7 +312,7 @@ function fixture(level: ProgressLevel, useful: (q: ShareQuestion) => boolean) {
 
 for (const lvl of [1, 2, 3, 4] as const) {
   test('v8.1 わけっこ Lv' + lvl + '：一対一の証拠・あまり・保存', async ({ page, browserName }, info) => {
-    test.skip(!projectPair.test(info.project.name), '最短縦Chromium・最短横WPEの実タッチ代表');
+    test.skip(!practiceProjects.test(info.project.name), '最短縦Chromium・最短横WPEの実タッチ代表');
     test.setTimeout(260000);
     const save = empty('ao');
     save.reducedFx = lvl !== 4;
@@ -457,7 +457,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
 }
 
 test('v8.1 親の観察：個別・唯一の提案・無順位・自動の次の段階', async ({ page }, info) => {
-  test.skip(!projectPair.test(info.project.name), '最短縦横代表');
+  test.skip(!practiceProjects.test(info.project.name), '最短縦横代表');
   test.setTimeout(215000);
   const ao = empty('ao'), ri = empty('riku');
   // Legitimate prior observations via exactly the same production reducer.

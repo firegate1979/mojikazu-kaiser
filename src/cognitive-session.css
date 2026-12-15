@@ -25,7 +25,7 @@
   line-height:1;
   vertical-align:middle;
 }
-/* Eight portrait rows including three pairs of practice links. */
+/* Nine portrait rows including the full-width share workshop. */
 @media (orientation:portrait) {
   .content-brain [data-screen=brain].stack,
   .content-brain [data-screen=brain] .brain-grid,
@@ -33,7 +33,7 @@
   .content-brain [data-screen=brain] .cog-menu-links { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .content-brain [data-screen=brain] .tap,
   .content-brain [data-screen=brain] .brain-grid[data-count] .tap {
-    min-height:clamp(48px,9.3dvh,100px); padding-block:4px;
+    min-height:clamp(48px,8.4dvh,100px); padding-block:4px;
   }
   .content-brain [data-screen=brain] .cog-menu-links .tap {
     font-size:clamp(14px,4.1vw,22px); text-wrap:balance; padding-inline:5px;
@@ -61,15 +61,7 @@
   .content-brain [data-screen=brain] .cog-menu-links .tap { padding:2px 5px; }
 }
 
-/* A dedicated optional full-width workshop keeps the twelve other controls
-   reachable at the minimum portrait height without tiny tap targets. */
 .cog-menu-links [data-share-launch] { grid-column:1 / -1; }
-@media (orientation:portrait) and (max-height:660px) {
-  .content-brain [data-screen=brain] .tap,
-  .content-brain [data-screen=brain] .brain-grid[data-count] .tap {
-    min-height:clamp(48px,8.4dvh,56px);
-  }
-}
 @media (orientation:landscape) {
   .cog-menu-links [data-share-launch] { grid-column:auto; }
 }

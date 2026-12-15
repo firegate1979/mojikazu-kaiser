@@ -340,6 +340,10 @@
   .share-tray { justify-content: flex-start; }
   .share-relationships > button { flex-direction: column; }
 }
+/* Leave room for the confirmation row on short, single-column phones. */
+@media (orientation: landscape) and (max-width: 739px) {
+  .share-mission .share-heading h1 { font-size: clamp(15px, 2.7vw, 18px); }
+}
 @media (orientation: landscape) and (max-height: 360px) {
   .share-pair-field { row-gap: 15px; }
   .share-mission button { border-radius: 9px; }
