@@ -6,7 +6,7 @@ import { spokenTexts, voiceSentences } from './voiceLines';
 import { splitSpeech } from './voiceText';
 
 it('出目・途中停車・終点の切り詰め・移動ゼロを区別する', () => {
-  expect([1, 2, 3, 4, 5].map(diceLines.count)).toEqual(['いち！', 'に！', 'さん！', 'よん！', 'ご！']);
+  expect([1, 2, 3, 4, 5, 6].map(diceLines.count)).toEqual(['いち！', 'に！', 'さん！', 'よん！', 'ご！', 'ろく！']);
   expect(diceLines.landing(3, 3)).toBe('さん！ さん ます すすむよ！');
   expect(diceLines.landing(3, 2, true)).toBe('さん！ まず に ます すすむよ！');
   expect(diceLines.landing(3, 2)).toBe('さん！ ここは に ます すすむよ！');
@@ -28,7 +28,13 @@ it('全出目と停車の組合せを列挙し、出目と補足の両方を収�
       expect(voiceIds(caption)).toHaveLength(2);
     }
   }
-  for (const n of [1, 2, 3, 4, 5]) expect(voiceIds(diceLines.count(n))).toHaveLength(1);
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    expect(voiceIds(diceLines.count(n))).toHaveLength(1);
+    expect(spoken.has(diceLines.result(n))).toBe(true);
+    expect(voiceIds(diceLines.result(n))).toHaveLength(2);
+  }
+  expect(diceLines.result(6)).toBe('ろく が でた！ ろく ます！');
+  expect(diceLines.result(7)).toBe('');
 });
 
 it('補足8文すべてに音声があり、未収録の台詞がない', () => {

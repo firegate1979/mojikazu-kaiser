@@ -1,14 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { makeSugorokuRun, newSave, saveKey } from '../src/game/save';
-import { boardReducer } from '../src/game/sugoroku';
+import { newBoard, boardReducer } from '../src/game/sugoroku';
 
 const shared = 'canvas[data-shared-webgl]';
 
-// Start from a normal v7.1-compatible save, not from a test-only board route.
-async function enter(page: Page, start: 'new' | 'fork' | 'rock' | 8 | 12 | 18 = 'new', denyGL = false) {
+// Keep the original 18-stop save playable, including moves begun before upgrading.
+async function enter(page: Page, start: 'legacy' | 'fork' | 'rock' | 8 | 12 | 18 = 'legacy', denyGL = false) {
   const save = { ...newSave(), sound: false, reducedFx: true };
-  if (start !== 'new') {
-    const run = makeSugorokuRun(save, () => .3);
+  const run = { ...makeSugorokuRun(save, () => .3), board: newBoard(1) };
+  if (start !== 'legacy') {
     for (let i = 0; i < 90; i++) {
       const b = run.board;
       if (typeof start === 'number' ? b.pos === start && b.phase === 'question'
@@ -17,8 +17,8 @@ async function enter(page: Page, start: 'new' | 'fork' | 'rock' | 8 | 12 | 18 = 
         b.phase === 'moving' ? { type:'step' } : b.phase === 'branch' ? { type:'choose', branch:'thrill' } :
         b.phase === 'question' ? { type:'solve', index:b.solved } : { type:'resume' });
     }
-    save.sugoroku = run;
   }
+  save.sugoroku = run;
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', m => { if (m.text().includes('3D renderer restart')) errors.push(m.text()); });
@@ -71,7 +71,7 @@ async function roll(board: Locator, draw: number) {
 }
 
 // All seven viewports (and both engines) come from playwright.config.ts.
-test('初出動は海。出目3でも手前の2で止まり、同じ描画面で出題する', async ({ page }) => {
+test('旧版の海を再開。出目3でも手前の2で止まり、同じ描画面で出題する', async ({ page }) => {
   const { board, gl, sameCanvas, errors } = await enter(page);
   await expect(board.getByLabel('さいころを ふる')).toBeInViewport({ ratio: .98 });
   if (gl) {

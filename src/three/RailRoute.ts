@@ -198,7 +198,8 @@ export function makeRailRoute(spec: WorldRouteSpec) {
     ties.receiveShadow = true;
     root.add(ties);
   }
-  return { point, tangent, pose, build, gauge };
+  const distance = (t:number, branch:Branch|null = null) => line(branch).distance(t);
+  return { point, tangent, pose, build, gauge, distance };
 }
 
 export type RailRoute = ReturnType<typeof makeRailRoute>;

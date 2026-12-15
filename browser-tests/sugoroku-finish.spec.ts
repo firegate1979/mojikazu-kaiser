@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { newSave, makeSugorokuRun, saveKey } from '../src/game/save';
-import { boardReducer } from '../src/game/sugoroku';
+import { newBoard, boardReducer } from '../src/game/sugoroku';
 
 test('10問目の途中から復帰し、3D合体と30秒操縦・カプセルへ一度だけ進む', async ({page}) => {
   const initial={...newSave(),sound:false,reducedFx:true};
-  const run=makeSugorokuRun(initial,()=>.4);
+  const run={...makeSugorokuRun(initial,()=>.4),board:newBoard(1)};
   let board=run.board;
   for(let i=0;i<160 && !(board.phase==='question'&&board.pos===18);i++){
     const s=board;
@@ -24,7 +24,11 @@ test('10問目の途中から復帰し、3D合体と30秒操縦・カプセル�
   await expect(page.getByRole('meter',{name:'できた もんだい'})).toHaveAttribute('aria-valuenow','10');
   await finish.click();
   await expect(page.locator('[data-screen="theater"]')).toBeVisible();
-  await page.getByLabel('スキップ').click();
+  // The short celebration can auto-advance while a software GPU waits for
+  // two stable frames. Activate the visible control before it unmounts.
+  const skip=page.getByLabel('スキップ');
+  await expect(skip).toBeVisible();
+  await skip.evaluate(el=>(el.querySelector('input')??el as HTMLElement).click());
   const pilot=page.locator('[data-screen="pilot"]');
   await expect(pilot).toBeVisible();
   expect(await pilot.locator('.fuel').evaluate(el=>(el as HTMLElement).style.getPropertyValue('--battle'))).toBe('30s');

@@ -87,6 +87,9 @@ function route(fork: typeof reward) {
 const outer = route(reward), inner = route(thrill);
 const line = (branch: Branch | null) => branch === 'thrill' ? inner : outer;
 
+export function railDistance(t: number, branch: Branch | null = null): number {
+  return line(branch).distance(t);
+}
 export function railPoint(t: number, branch: Branch | null = null): Vector3 {
   const path = line(branch);
   return path.point(path.distance(t));

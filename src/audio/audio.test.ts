@@ -339,7 +339,7 @@ it('独立ミュートを守り、出目を先に、各マスを実際に進ん�
   sound.diceCount(1);
   sound.diceCount(2);
   sound.diceCount(0);
-  sound.diceCount(6);
+  sound.diceCount(7);
   expect(c.sources.length).toBe(n);
   expect(vi.mocked(voice.play).mock.calls[0][1]).toEqual(voiceIds('さん！ まず に ます すすむよ！'));
   expect(vi.mocked(voice.play).mock.calls.map(([, ids, enqueue]) => [ids[0], enqueue])).toEqual([
@@ -361,4 +361,18 @@ it('独立ミュートを守り、出目を先に、各マスを実際に進ん�
   sound.diceCount(2);
   expect(c.sources.length).toBe(muted);
   expect(voice.play).toHaveBeenCalledTimes(4);
+});
+
+
+it('新しい六面の出目と「ろく！」を別々の声で鳴らす', () => {
+  const { sound, voice } = fixture();
+  sound.configure({ ...settings, bgmOn:false, seOn:false });
+  sound.unlock();
+  sound.diceResult(6);
+  sound.diceCount(6);
+  sound.diceResult(7);
+  expect(vi.mocked(voice.play).mock.calls.map(([, ids, enqueue]) => [ids, enqueue])).toEqual([
+    [voiceIds('ろく が でた！ ろく ます！'),false],
+    [voiceIds('ろく！'),true],
+  ]);
 });

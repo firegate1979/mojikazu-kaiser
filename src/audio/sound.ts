@@ -58,6 +58,12 @@ export class Sound extends AudioEngine {
     this.effect('capTap', { stage: face || 1 });
     this.say(caption);
   }
+  diceResult(face: number) {
+    const caption = diceLines.result(face);
+    if (!caption) return;
+    this.effect('capTap', { stage: face });
+    this.say(caption);
+  }
   diceCount(step: number) {
     const call = diceLines.count(step);
     if (call) this.say(call, true); // queue behind the die; never truncate the previous step

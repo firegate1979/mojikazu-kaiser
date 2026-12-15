@@ -153,3 +153,14 @@
     position:static; width:auto;
   }
 }
+
+/* The number of questions varies on the distance route. Show the actual
+   solved count, not a fixed ten-lamp target or a truncated platform. */
+.sg-meter.sg-distance { justify-content:space-evenly; font-variant-numeric:tabular-nums }
+.sg-meter.sg-distance span:nth-child(2) { color:#ffeca2 }
+.sg-board[data-version="2"] .sg-controls strong { white-space:nowrap }
+@media (orientation:landscape) {
+  .sg-board > .sg-meter.sg-distance { grid-template-columns:1fr 1fr; gap:2px 5px; line-height:1.2 }
+  .sg-board > .sg-meter.sg-distance span:first-child { grid-column:1 / -1 }
+  .sg-board[data-version="2"] .sg-controls strong { font-size:clamp(13px,1.85vw,21px) }
+}

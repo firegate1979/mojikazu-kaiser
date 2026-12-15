@@ -356,7 +356,7 @@ function gardens(p:Paint) {
 
 // The arch is open at BOTH ends. The lining and terrain use the same inclined
 // rail datum; no opacity changes, disappearance timers or camera-facing masks.
-function mountain(p:Paint) {
+function mountain(p:Paint, terrain:Paint) {
   const arch=(i:number,r:number):XY=>[-r*cos(i*PI/12),1.91+r*sin(i*PI/12)];
   const inner:XY[]=[[-1.79,-.47],...Array.from({length:13},(_,i)=>arch(i,1.79)),[1.79,-.47]];
   const rings=Array.from({length:9},(_,i)=>{
@@ -411,12 +411,13 @@ function mountain(p:Paint) {
     }
     p.beam(at(-.22,3.98,sign*.17),at(.22,3.98,sign*.17),.22,.65,milk);
   }
+  for(const [x,y,z,s] of [[-16.4,12.48,-17.51,.76],[-15.65,12.43,-16.69,.81],[-14.67,12.65,-17.4,.66]]) cedar(p,x,z,s,y);
+  p=terrain;
   for(const [x,z,s] of [[-22.55,-19.68,1.06],[-20.37,-18.86,1.44],[-26.22,-18.61,.92],
     [-37.4,-21.01,1.43],[-35.7,-22.03,.87],[-38.14,-18.32,1.64],[-24.1,-13.27,.57],
     [-11.09,-18.76,1.24],[-10.11,-20.34,1.59],[-8.68,-18.63,1.07],[-7.61,-19.51,.96],
     [-6.34,-18.58,1.31],[-4.91,-20.2,1.15],[-1.69,-18.92,1.23],[1.13,-19.68,1.62],
     [3.51,-18.41,1.32],[-9.63,-13.4,.55],[-6.76,-13.58,.61],[-1.35,-13.54,.6]]) cedar(p,x,z,s);
-  for(const [x,y,z,s] of [[-16.4,12.48,-17.51,.76],[-15.65,12.43,-16.69,.81],[-14.67,12.65,-17.4,.66]]) cedar(p,x,z,s,y);
   // Successive ridgelines are outside the train and portal sight lines.
   for(const [x,z,r,h] of [[-45,-25,8,8],[-26,-30,7.9,6],[-17,-31,10,9],[-7,-27,6,6],[2,-30,8,8]]) {
     p.drum(x,grade(x)-.8,z,r,r*.47,h*.67,0x488966,9);
@@ -458,10 +459,12 @@ function summit(p:Paint) {
   }
 }
 
-function scenery(root:Group) {
+function scenery(root:Group, roof?:Group) {
   const p=new Paint(), water=new Paint(), bus=new Paint();
   cityGround(p,water); highway(p); lanes(p); blocks(p); clockStation(p); crossing(p);
-  gardens(p); viaduct(p); mountain(p); summit(p);
+  const shell=roof ? new Paint() : p;
+  gardens(p); viaduct(p); mountain(shell,p); summit(p);
+  if(roof) shell.attach(roof,'city-tunnel');
   finishLandscape(p);
   p.attach(root,'city-clock-garden-summit');
   const ripple=water.attach(root,'city-river');

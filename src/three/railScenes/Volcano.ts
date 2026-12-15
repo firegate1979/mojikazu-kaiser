@@ -523,20 +523,26 @@ function bases(p:Paint) {
   }
 }
 
-function scenery(root:THREE.Group) {
+function scenery(root:THREE.Group, roof?:THREE.Group) {
   const p=new Paint(), fx=new Plumes();
   terrain(p);
   magma(p,fx);
   dam(p,fx);
   engineering(p);
-  lavaTube(p,fx);
+  const shell=roof ? new Paint() : p;
+  const vent=roof ? new Plumes() : fx;
+  lavaTube(shell,vent);
+  if(roof) shell.attach(roof,'volcano-tunnel');
   caldera(p,fx,4.71,5.58,-24.8,1.14);
   caldera(p,fx,12.11,5.05,6.25,.397);
   caldera(p,fx,23.9,5.07,-.62,.92);
   outcrops(p);
   bases(p);
   p.attach(root,'volcano-canyon-and-dam');
-  return fx.build(root);
+  const update=fx.build(root);
+  if (!roof) return update;
+  const steam=vent.build(roof);
+  return (time:number) => { update(time); steam(time); };
 }
 
 export const volcano: RailScene = {

@@ -157,7 +157,7 @@ export const sugorokuLines = {
 
 // v7.1: each pip is a separate clip. Express can extend a roll by two steps.
 function diceCount(step: number): string {
-  return Number.isInteger(step) && step >= 1 && step <= 5 ? `${numberNames[step]}！` : '';
+  return Number.isInteger(step) && step >= 1 && step <= 6 ? `${numberNames[step]}！` : '';
 }
 const stopHere = 'ここで とまるよ！';
 function diceLanding(face: number, steps: number, willResume = false): string {
@@ -170,10 +170,18 @@ function diceLanding(face: number, steps: number, willResume = false): string {
   return `${call} ${guide}`;
 }
 
-export const diceLines = { landing: diceLanding, count: diceCount };
+const diceFaces = [1, 2, 3, 4, 5, 6] as const;
+function diceResult(face: number): string {
+  if (!Number.isInteger(face) || face < 1 || face > 6) return '';
+  const number = numberNames[face];
+  return `${number} が でた！ ${number} ます！`;
+}
+
+export const diceLines = { landing: diceLanding, count: diceCount, result: diceResult };
+export const diceResultTexts = diceFaces.map(diceResult);
 // Include both standalone step counts and full landing announcements.
 export const diceTexts = [...new Set([
-  ...[1, 2, 3, 4, 5].map(diceCount), stopHere,
+  ...diceFaces.map(diceCount), ...diceResultTexts, stopHere,
   ...[1, 2, 3].flatMap(face => Array.from({ length: face + 1 }, (_, steps) =>
     [diceLanding(face, steps), diceLanding(face, steps, true)]).flat()),
 ])];

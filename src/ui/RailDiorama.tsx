@@ -1,6 +1,9 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { paint } from '../game/parts';
-import { questionCount, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
+import { boardEnd, isGoal, questionCount, questionKind, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
+import { railScenes } from '../three/railScenes';
+import { boardRail, cutaway, forkAt, stationIcon } from '../three/railScenes/RailMap';
+import { Enemy } from './Enemy';
 
 const palette = [
  {sky:'#b7e3f4',haze:'#ecf5c9',soil:'#70a964',light:'#cee597',shade:'#42704e',rock:'#687966',river:'#32a6c2',deep:'#197294',bridge:'#d94947',roof:'#de7055',tree:'#2f754b'},
@@ -18,10 +21,17 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 // The prototype's five curves, adapted to the measured map (not the window).
 // All scenery, alternate rails, bridge spans, portals and rolling stock share them.
-function layout(theme: number, aspect: number, branch: Branch | null, forkAxis?: 'x'|'y') {
+function layout(theme: number, aspect: number, branch: Branch | null, version:BoardState['v'], forkAxis?: 'x'|'y') {
   const wide = forkAxis ? forkAxis==='y' : aspect >= 1.34;
-  const H = wide ? clamp(620 / aspect, 212, 374) : clamp(355 / aspect, 368, 550);
-  const W = H * aspect;
+  const modern=version===2;
+  const rail=boardRail(railScenes[theme],version);
+  const viewH = wide ? clamp(620 / aspect, 212, 374) : clamp(355 / aspect, 368, 550);
+  const viewW = viewH * aspect;
+  // A 37-square itinerary must scroll rather than squash two numbered rows
+  // into a single sprite. The view always accommodates an 8→16 preview.
+  const stride=Math.min(54,(wide ? viewW : viewH)/11);
+  const extent=37*stride+122;
+  const H=modern&&!wide ? extent : viewH, W=modern&&wide ? extent : viewW;
   const route = branch === 'thrill' ? -1 : 1;
   function xy(t: number, b = route): Point {
     const u = t / 18, a = u * Math.PI;
@@ -33,6 +43,12 @@ function layout(theme: number, aspect: number, branch: Branch | null, forkAxis?:
       Math.sin(a * 2.55 + 4.2) * .86 + Math.cos(a * 5) * .12,
     ][theme];
     const fork = t > 5 && t < 8 ? Math.sin((t - 5) * Math.PI / 3) ** 2 * b : 0;
+    if(modern) {
+      const station=61+rail.logical(t)*stride;
+      return wide
+        ? [station,H*.56+H*.17*bend+fork*30]
+        : [W*.5+W*.218*bend+fork*Math.min(W*.115,38), H-station];
+    }
     return wide
       ? [36 + (W - 72) * u, H * .54 + H * .205 * bend + fork * 30]
       : [W * .5 + W * .234 * bend + fork * Math.min(W * .12, 38), H - 27 - (H - 84) * u];
@@ -46,7 +62,18 @@ function layout(theme: number, aspect: number, branch: Branch | null, forkAxis?:
     const n = Math.ceil((end - start) * 12);
     return range(n + 1).map(i => (i ? 'L' : 'M') + side(start + i * (end - start) / n, d, b).map(fmt).join(' ')).join('');
   }
-  return { W, H, theme, route, branch, xy, side, path, c: palette[theme] };
+  const stop=(pos:number,b=route) => xy(rail.native(pos),b);
+  function viewBox(pos:number,phase:BoardState['phase']) {
+    if(!modern) return `0 0 ${W} ${H}`;
+    const duel=phase==='question';
+    const focus=phase==='branch' ? (pos+16)/2 : duel||phase==='complete' ? pos : pos+2.45;
+    const mid=61+focus*stride;
+    const scale=duel ? .68 : 1, w=viewW*scale,h=viewH*scale;
+    const center=duel ? stop(focus) : wide ? [mid,H/2] : [W/2,H-mid];
+    const x=clamp(center[0]-w/2,0,W-w), y=clamp(center[1]-h/2,0,H-h);
+    return `${fmt(x)} ${fmt(y)} ${w} ${h}`;
+  }
+  return { W, H, theme, route, branch, xy, side, path, c: palette[theme], rail, stop, viewBox, modern, wide };
 }
 type Layout = ReturnType<typeof layout>;
 
@@ -245,14 +272,20 @@ const Back = memo(function Back({m}: {m: Layout}) {
       <Bridge m={m} front={false}/>
     </g>
     <g data-layer="rails"><Rails m={m}/></g>
+    {m.modern && <g data-layer="platform">
+      {range(6).map(i=><path key={i}
+        d={`M${m.side(m.rail.native(32+i),-6)}L${m.side(m.rail.native(32+i),6)}`}
+        stroke="#ffcb42" strokeWidth="3"/>)}
+    </g>}
   </>;
 });
 
-const Front = memo(function Front({m}: {m: Layout}) {
+const Front = memo(function Front({m,open}: {m: Layout; open:boolean}) {
   const { xy, theme, c, path } = m;
   const [x,y] = xy(15);
   return <g data-layer="foreground">
     <Bridge m={m} front/>
+    {!open && <>
     <path d={path(14.15,15.85)} stroke={c.rock} strokeWidth="24" fill="none"/>
     <g transform={at([x,y+5],1.12)}><Mountain c={c} hot={theme===2}/></g>
     {[14.15,15.85].map(t => <g key={t} transform={at(xy(t),.82)}>
@@ -260,6 +293,7 @@ const Front = memo(function Front({m}: {m: Layout}) {
       <path d="M-13 7H13" stroke={c.rock} strokeWidth="3"/>
       <circle cx="-7" cy="-5" r="1.7" fill="#ffdf88"/><circle cx="7" cy="-5" r="1.7" fill="#ffdf88"/>
     </g>)}
+    </>}
   </g>;
 });
 
@@ -267,9 +301,12 @@ function Stops({m,state}: {m: Layout; state: BoardState}) {
   const icons: Record<number,string> = {0:'🚉',3:'⚡',5:'🔀',7:state.branch === 'thrill' ? (state.rockCleared?'🔧':'🪨') : '⚡',8:'👾',9:'🌫️',11:'💨',13:'🎁',18:'👑'};
   if (state.branch === 'thrill') icons[12] = '🔒';
   return <g>
-    {range(19).map(t => {
-      const icon = icons[t], count = questionCount(t,state.branch);
-      const position = at(m.xy(t));
+    {range(boardEnd(state)+1).map(t => {
+      if(m.modern && !state.branch && (t===14 || t===15)) return null;
+      const icon = !m.modern ? icons[t] :
+        t===state.pos && questionKind(state)==='middle' ? '👾' : stationIcon(t,state.branch);
+      const count = !m.modern && questionCount(t,state.branch);
+      const position = at(m.stop(t));
       if (!icon && !count) return <circle key={t} transform={position} r="2.8" fill="#f8ffff"/>;
       return <g key={t} transform={position}>
         <circle r={icon ? 10:7.5} stroke="#fff5cc" strokeWidth="1.5"
@@ -278,7 +315,7 @@ function Stops({m,state}: {m: Layout; state: BoardState}) {
           <path d="M0 -4.5 4 0 0 4.5 -4 0Z" fill="#c5fbff"/>}
       </g>;
     })}
-    {!m.branch && <g transform={at(m.xy(7,-1))}>
+    {!m.modern && !m.branch && <g transform={at(m.xy(7,-1))}>
       <circle r="10" fill="#682d68" stroke="#fff3c5" strokeWidth="1.5"/>
       <text y="4" fontSize="12" fill="#fff">🪨</text>
     </g>}
@@ -288,8 +325,10 @@ function Stops({m,state}: {m: Layout; state: BoardState}) {
 function DiceSteps({m, marks}: {m:Layout; marks:readonly DiceMark[]}) {
   return <g data-layer="dice-steps" aria-hidden="true">
     {marks.map(({pos,count,kind,reached}) => {
-      const [x,y] = m.xy(pos);
-      const [a,b] = m.side(pos, count % 2 ? -24 : 24);
+      const [x,y] = m.stop(pos);
+      const offset=count%2 ? -27 : 27;
+      const [a,b] = !m.modern ? m.side(pos,count%2 ? -24 : 24) :
+        m.wide ? [x,clamp(y+offset,19,m.H-19)] : [clamp(x+offset,19,m.W-19),y];
       const id = kind === 'bonus' ? '＋' + count : String(count);
       const edge = reached ? '#b5ffd7' : kind === 'bonus' ? '#b9f6ff' : '#fff5aa';
       const body = reached ? '#084737' : kind === 'bonus' ? '#113e68' : '#232444';
@@ -307,9 +346,21 @@ function DiceSteps({m, marks}: {m:Layout; marks:readonly DiceMark[]}) {
   </g>;
 }
 
-type Props = { state: BoardState; theme: number; color: number; duration: number; reduced: boolean;
+function Opponent({m,pos,id}:{m:Layout;pos:number;id:number}) {
+  const [x,y]=m.xy(m.rail.enemyKnot(pos,m.branch)), [cx,cy]=m.stop(pos);
+  // Even the very longest fork span gets a readable silhouette on a small
+  // screen; the contact shadow stays at the actual meeting point.
+  const size=Math.min(46,Math.max(24,Math.hypot(cx-x,cy-y)*1.15));
+  return <g data-rail-opponent={id} transform={at([x,y])} aria-hidden="true">
+    <svg x={-size/2} y={-size*.76} width={size} height={size*.9}>
+      <Enemy variant={id}/>
+    </svg>
+  </g>;
+}
+
+type Props = { state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
   pauseTrain?:boolean; landed?:boolean; diceMarks?:readonly DiceMark[]; forkAxis?:'x'|'y' };
-export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis}: Props) {
+export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis,opponent=2}: Props) {
   const svg = useRef<SVGSVGElement>(null), train = useRef<SVGGElement>(null), shadow = useRef<SVGEllipseElement>(null);
   const [aspect,setAspect] = useState(1);
   useLayoutEffect(() => {
@@ -327,21 +378,27 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
     return () => ro.disconnect();
   }, []);
   const { branch,pos,phase } = state;
-  const m = useMemo(() => layout(theme,aspect,branch,forkAxis), [theme,aspect,branch,forkAxis]);
+  const axis=state.v===2 && phase==='question' ? undefined : forkAxis;
+  const m = useMemo(() => layout(theme,aspect,branch,state.v,axis), [theme,aspect,branch,state.v,axis]);
+  const open=cutaway(state,!!pauseTrain);
   const [body,shell,trim] = paint[color] ?? paint[0];
-  const reducedLanding = reduced && !!landed;
+  const hold = phase==='moving' && !!landed;
   const rescueRobot = (phase==='repair' || phase==='question' || phase==='complete');
   useLayoutEffect(() => {
     const delta = pauseTrain ? 0 : phase === 'moving' || phase === 'repair' ? 1 : phase === 'rock' ? -1 : 0;
     const car = train.current!, shade = shadow.current!, start = performance.now();
     let frame = 0;
     function draw(now: number) {
-      const u = reduced ? Number(reducedLanding) : !delta ? 0 : clamp((now-start)/duration,0,1);
+      // A slow RAF cannot leave the train short of its highlighted stop.
+      const u = hold ? 1 : reduced || !delta ? 0 : clamp((now-start)/duration,0,1);
       const ratio = phase === 'moving' ? u : clamp((u-.47)*2.1,0,1);
-      const t = pos + delta * ratio, [x,y] = m.xy(t);
+      const along=pos+delta*ratio, t=m.rail.native(along), [x,y] = m.xy(t);
+      if (m.modern) svg.current!.setAttribute('viewBox',m.viewBox(along,phase));
+      car.setAttribute('data-rail-at',along.toFixed(3));
+      car.setAttribute('data-rail-knot',t.toFixed(3));
       const high = t > 8.85 && t < 11.15;
       // A small glow at the tunnel's midpoint keeps the current stop legible.
-      const opacity = clamp((Math.abs(t-15)-.60)/.32,.05,1);
+      const opacity = open ? 1 : clamp((Math.abs(t-15)-.60)/.32,.05,1);
       car.setAttribute('transform',at([x,y-2],high ? 1.1:1));
       car.setAttribute('opacity',String(opacity));
       shade.setAttribute('transform',at([x+(high?6:2),y+(high?15:7)],high ? 1.2:1));
@@ -350,9 +407,9 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
     }
     draw(start);
     return () => cancelAnimationFrame(frame);
-  }, [m,pos,phase,reduced,duration,pauseTrain,reducedLanding]);
+  }, [m,pos,phase,reduced,duration,pauseTrain,hold,open]);
 
-  return <svg ref={svg} viewBox={`0 0 ${m.W} ${m.H}`} role="img" aria-label={`れっしゃは ${pos} ますめ`}
+  return <svg ref={svg} viewBox={m.viewBox(pos,phase)} role="img" aria-label={`れっしゃは ${pos} ますめ`}
     strokeLinecap="round" strokeLinejoin="round">
     <Back m={m}/>
     <g data-layer="train">
@@ -374,14 +431,19 @@ export function RailDiorama({state,theme,color,duration,reduced,pauseTrain,lande
         </>}
       </g>
     </g>
-    <Front m={m}/>
+    <Front m={m} open={open}/>
+    {m.modern && phase==='question' && <Opponent m={m} pos={pos} id={opponent}/>}
+    {m.modern && isGoal(state) && <g transform={at(m.stop(pos))}>
+      <circle cx="21" cy="-27" r="12" fill="#152b44" stroke="#ffe291" strokeWidth="1.8"/>
+      <text x="21" y="-22" fontSize="14" fill="#fff">🏁</text>
+    </g>}
     {phase==='branch' && ([['reward',1,'★','#ffe291'],['thrill',-1,'◆','#e0b0ff']] as const).map(([lane,d,flag,ink]) =>
-      <g key={lane} data-rail-flag={lane} transform={at(m.xy(6.65,d))}>
+      <g key={lane} data-rail-flag={lane} transform={at(m.stop(forkAt(state.v)+1.65,d))}>
         <circle r="11" fill="#182f48" stroke={ink} strokeWidth="2"/>
         <text fontSize="12" y=".5" dominantBaseline="central" fill={ink}>{flag}</text>
       </g>)}
     {diceMarks?.length ? <DiceSteps m={m} marks={diceMarks}/> : null}
-    {pos === 15 && phase === 'idle' && <g transform={at(m.xy(15))}>
+    {!m.modern && pos === 15 && phase === 'idle' && <g transform={at(m.xy(15))}>
       <circle r="13" fill="#ffdc4d" opacity=".48"/><circle r="7" fill="#fff5b8"/>
     </g>}
   </svg>;

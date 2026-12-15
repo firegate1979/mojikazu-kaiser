@@ -14,7 +14,7 @@ function actions(s: BoardState): BoardAction[] {
 }
 
 function trip(branch: Branch, die: number) {
-  let s = newBoard();
+  let s = newBoard(1);
   const history = [s];
   for (let i = 0; i < 100 && s.phase !== 'complete'; i++) {
     const a: BoardAction = s.phase === 'idle' ? { type: 'roll', value: die }
@@ -27,8 +27,8 @@ function trip(branch: Branch, die: number) {
 }
 
 it('出目の境界と範囲外の入力を区別する', () => {
-  expect([0, 1 / 3, 2 / 3, .99999].map(x => rollDie(() => x))).toEqual([1, 2, 3, 3]);
-  const s = newBoard();
+  expect([0, 1 / 3, 2 / 3, .99999].map(x => rollDie(() => x,3))).toEqual([1, 2, 3, 3]);
+  const s = newBoard(1);
   for (const value of [-1, 0, 1.5, 4, NaN, Infinity]) {
     expect(boardReducer(s, { type: 'roll', value })).toBe(s);
   }
@@ -102,12 +102,12 @@ it('全出目と分岐の到達状態で途中保存を往復し、全経路が�
     path.delete(key);
     visited.add(key);
   }
-  visit(newBoard());
+  visit(newBoard(1));
   expect(maxRemaining).toBe(4);
 });
 
 it('旧版、破損、到達不能な駅・出題数・報酬・残り歩数を拒否する', () => {
-  const s = newBoard();
+  const s = newBoard(1);
   for (const raw of [null, [], {}, { ...s, v: 2 }, { ...s, pos: 19 }, { ...s, solved: 1 },
     { ...s, shards: 1 }, { ...s, remaining: 2 }, { ...s, phase: 'complete' }]) {
     expect(readBoard(raw)).toBeUndefined();

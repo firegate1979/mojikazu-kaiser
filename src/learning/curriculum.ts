@@ -198,16 +198,20 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
   });
 }
 
-/** The short board always uses 3 numbers, 3 letters and 4 thinking games. */
-export function createSugorokuDeck(profile: Profile, plays: number, rng: () => number, line: number): Question[] {
+/** The old board keeps its original ten prompts and RNG sequence. A v2
+ * run consumes an 8–11 question prefix; slots 6 and 7 can be end-of-route
+ * warmups, so both are short choices rather than timed or tracing games. */
+export function createSugorokuDeck(profile: Profile, plays: number, rng: () => number, line: number, version:1|2=1): Question[] {
   const picks: BrainKind[] = [];
   let slow = 0;
   for (let i = 0; i < 4; i++) {
-    const excludes = slow >= 2 ? [...picks, ...slowKinds] : picks;
+    const excludes = slow >= (version===1 ? 2 : 1) ? [...picks, ...slowKinds] : picks;
     const kind = pickBrain(profile.brain, plays + i * 2, rng, excludes);
     picks.push(kind);
     if (slowKinds.includes(kind)) slow++;
   }
-  return createMission('patrol', profile, plays, rng, line, false,
-    ['count', 'read', picks[0], 'pods', 'word', picks[1], 'load', picks[2], 'read', picks[3]]);
+  const slots:Question['kind'][] = version===1
+    ? ['count', 'read', picks[0], 'pods', 'word', picks[1], 'load', picks[2], 'read', picks[3]]
+    : ['count', 'read', picks[0], 'load', picks[1], 'pods', 'read', picks[2], 'word', picks[3], 'count'];
+  return createMission('patrol', profile, plays, rng, line, false, slots);
 }

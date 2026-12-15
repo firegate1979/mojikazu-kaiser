@@ -404,11 +404,13 @@ function boat(p: Paint, x:number, z:number, size:number, hull:number, sail:boole
   }
 }
 
-export function buildRailOceanScenery(root: THREE.Group): (time: number) => void {
+export function buildRailOceanScenery(root: THREE.Group, roof?: THREE.Group): (time: number) => void {
   const island = new Paint(), waves = new Paint(), ferry = new Paint();
   bay(island,waves);
   bridges(island);
-  tunnel(island);
+  const shell = roof ? new Paint() : island;
+  tunnel(shell);
+  if (roof) shell.attach(roof,'ocean-tunnel');
   rocksAndTrees(island);
   coves(island);
   slipway(island);

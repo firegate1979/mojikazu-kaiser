@@ -1,12 +1,13 @@
 import { Vector3, type Group } from 'three';
 import type { Branch } from '../game/sugoroku';
 import type { RailRoute } from './RailRoute';
-import { railPoint, railPose, railTangent, buildRailOceanTrack } from './RailOceanTrack';
+import { railPoint, railPose, railTangent, railDistance, buildRailOceanTrack } from './RailOceanTrack';
 import { buildRailOceanScenery } from './RailOceanScenery';
 
 export type RailScene = {
   route: RailRoute;
-  scenery: (root:Group) => (time:number) => void;
+  /** Separate only the bore shell for a stopped v2 train's cutaway view. */
+  scenery: (root:Group, roof?:Group) => (time:number) => void;
   background:string;
   title:string;
   startLabel:string;
@@ -15,7 +16,7 @@ export type RailScene = {
   enemy?: (pos:number, branch:Branch|null) => Vector3;
 };
 export const ocean: RailScene = {
-  route:{ point:railPoint, tangent:railTangent, pose:railPose, build:buildRailOceanTrack, gauge:1.20 },
+  route:{ point:railPoint, tangent:railTangent, pose:railPose, distance:railDistance, build:buildRailOceanTrack, gauge:1.20 },
   scenery:buildRailOceanScenery,
   background:'#86c4da',title:'うみべと おおはし',startLabel:'みなとえき',endLabel:'とうだいきちえき',
   landmarks(pos) {

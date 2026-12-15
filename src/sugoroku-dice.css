@@ -25,6 +25,9 @@
    before the fixed camera tilt. Both animation endpoints use this same pose. */
 .sg-dice[data-face="2"] .sg-dice-cube { transform:rotateX(90deg) }
 .sg-dice[data-face="3"] .sg-dice-cube { transform:rotateZ(-90deg) }
+.sg-dice[data-face="4"] .sg-dice-cube { transform:rotateZ(90deg) }
+.sg-dice[data-face="5"] .sg-dice-cube { transform:rotateX(-90deg) }
+.sg-dice[data-face="6"] .sg-dice-cube { transform:rotateX(180deg) }
 .sg-dice-face {
   position:absolute; inset:0; display:grid; grid-template:repeat(3,1fr) / repeat(3,1fr);
   place-items:center; padding:10%; border-radius:9%; backface-visibility:hidden;
@@ -32,12 +35,12 @@
   background:linear-gradient(140deg,#e5effa,#90adce);
   box-shadow:inset 0 0 0 1px #6e8daf, inset 0 0 0 3px #e0eeff57;
 }
-.sg-dice-face[data-value="1"] { --side:rotateX(90deg) }
-.sg-dice-face[data-value="2"] { --side:rotateY(0deg) }
-.sg-dice-face[data-value="3"] { --side:rotateY(90deg) }
-.sg-dice-face[data-value="4"] { --side:rotateY(-90deg) }
-.sg-dice-face[data-value="5"] { --side:rotateY(180deg) }
-.sg-dice-face[data-value="6"] { --side:rotateX(-90deg) }
+.sg-dice-face[data-side="1"] { --side:rotateX(90deg) }
+.sg-dice-face[data-side="2"] { --side:rotateY(0deg) }
+.sg-dice-face[data-side="3"] { --side:rotateY(90deg) }
+.sg-dice-face[data-side="4"] { --side:rotateY(-90deg) }
+.sg-dice-face[data-side="5"] { --side:rotateY(180deg) }
+.sg-dice-face[data-side="6"] { --side:rotateX(-90deg) }
 .sg-dice-face[data-top] {
   background:linear-gradient(145deg,#fff,#fffce9);
   box-shadow:inset 0 0 0 2px #fff, inset 0 0 0 4px #ffcf61;
@@ -146,4 +149,96 @@
   content:""; position:absolute; inset:-44%;
   border-radius:50%;
   background:radial-gradient(ellipse,#d4c1ff92 17%,#9faef76b 47%,transparent 71%);
+}
+
+/* Distance route: full pip pattern first; numerals appear only after the
+   brief spatial groups. The cloud cube carries its own six physical sides. */
+.sg-board[data-version="2"] .sg-dice-view { transform:rotateX(-71deg) rotateY(-12deg) }
+.sg-board[data-version="2"] .sg-dice[data-mist] .sg-dice-face {
+  background:linear-gradient(140deg,#eeeaff,#a894e7);
+  box-shadow:inset 0 0 0 1px #745fa3,inset 0 0 0 3px #ebe4ff;
+}
+.sg-board[data-version="2"] .sg-dice[data-mist] .sg-dice-face[data-top] {
+  background:linear-gradient(145deg,#fff,#eee8ff);
+  box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 4px #9275d8;
+}
+.sg-dice[data-version="2"][data-dice-phase=rolling] :is(.sg-dice-slide,.sg-dice-spin,.sg-dice-hop,.sg-dice-shadow) {
+  animation-duration:760ms;
+}
+.sg-board[data-version="2"] .sg-dice:not([data-dice-phase=moving]) .sg-dice-floor {
+  right:calc(7px + var(--edge)*.13); top:calc(5px + var(--edge)*.18);
+}
+.sg-dice[data-version="2"] .sg-dice-face[data-top] .sg-dice-pip { width:79% }
+.sg-dice[data-version="2"] .sg-dice-face[data-value="1"] .sg-dice-pip { width:152% }
+.sg-dice[data-version="2"] .sg-dice-pip[data-past] {
+  background:radial-gradient(circle at 43% 38%,#54d1c0,#007c84 71%);
+  box-shadow:inset 0 0 0 1px #105975;
+}
+.sg-cloud-die {
+  position:absolute; right:calc(10px + var(--edge)*1.33); top:9px;
+  background:#412d7b; border:1.5px solid #e8dbff; color:#fff;
+  border-radius:1em; font-weight:950; padding:.14em .5em;
+  font-size:clamp(12px,3.8vmin,19px); line-height:1.38;
+}
+
+/* The roll button reserves the counting strip. A fixed six-position track
+   in the controls cannot cover the train or change the map's dimensions. */
+.sg-roll-place {
+  width:100%; max-width:360px; display:grid; grid-template-areas:"roll";
+}
+.sg-roll-place > .sg-die,.sg-dice-dock { grid-area:roll }
+.sg-roll-place[data-cloud] .sg-die {
+  background:linear-gradient(145deg,#f8f4ff,#bea9ff);
+  border-color:#f0e8ff; border-bottom-color:#715bb3; color:#26164e;
+}
+.sg-roll-place[data-cloud] .sg-die:is([disabled],[data-disabled]) {
+  background:#412d7b; border-color:#9686d1;
+}
+.sg-dice-dock {
+  display:grid; grid-template-columns:minmax(98px,.82fr) minmax(118px,1.18fr);
+  width:100%; align-items:center; justify-items:center; position:relative;
+  pointer-events:none; z-index:1; padding:4px 10px 7px; color:white;
+}
+.sg-dice-dock .sg-dock-hint { font-size:clamp(14px,4vmin,21px); white-space:nowrap }
+.sg-dice-dock .sg-dice[data-dice-phase=moving] {
+  --edge:clamp(21px,6vmin,31px); display:flex; gap:8px; position:relative; inset:auto;
+  align-items:center; justify-content:center; container-type:normal;
+}
+.sg-board[data-version="2"] .sg-dice-dock .sg-dice[data-dice-phase=moving] .sg-dice-floor {
+  position:relative; inset:auto; transform:none; flex:none;
+}
+.sg-board[data-version="2"] .sg-dice-dock .sg-dice[data-dice-phase=moving] .sg-dice-result {
+  position:static; line-height:1; transform:none; min-height:0;
+  padding:0; border:0; box-shadow:none; background:none; font-size:clamp(13px,3.8vmin,18px);
+}
+.sg-dice-dock .sg-dice-face:not([data-value="1"]) .sg-dice-pip[data-lit] { box-shadow:none }
+.sg-dice-dock .sg-dice-roll { padding:0 }
+.sg-dice-dock .sg-dice-roll b { color:#ffee87 }
+.sg-dice-dock .sg-dice-ticks {
+  display:grid; width:100%; max-width:172px; grid-template-columns:repeat(6,minmax(0,1fr));
+  align-items:center; justify-items:center; gap:0;
+}
+.sg-dice-dock .sg-dice-ticks i {
+  width:72%; border:2px solid #e2eeff; background:#132f57;
+  box-shadow:0 2px 1px #1525449c;
+}
+.sg-dice-dock .sg-dice-ticks i:not([data-active]) {
+  width:42%; background:#19345b; border:1px solid #7593b2; opacity:.62;
+}
+.sg-dice-dock .sg-dice-ticks i[data-lit] {
+  background:radial-gradient(circle at 37% 26%,#ffffd2,#ffca26 65%); border-color:#fff5a8;
+}
+.sg-dice-dock .sg-dice-ticks i[data-current] {outline:2px solid #fff; outline-offset:1px}
+.sg-dice-status {
+  position:absolute; width:1px; height:1px; overflow:hidden;
+  clip-path:inset(50%); white-space:nowrap; pointer-events:none;
+}
+@media (orientation:landscape) {
+  .sg-dice-dock { grid-template-columns:minmax(0,1fr); gap:4px; align-content:center; padding:4px 7px 8px }
+  .sg-dice-dock .sg-dice-ticks { max-width:min(158px,41dvh) }
+  .sg-dice-dock .sg-dice[data-dice-phase=moving] { --edge:clamp(17px,5.56dvh,28px) }
+  .sg-dice-dock .sg-dice-ticks i[data-current] {outline:1px solid #fff}
+}
+@media (orientation:landscape) and (max-height:360px) {
+  .sg-dice-dock { padding:3px 6px 6px; gap:2px }
 }

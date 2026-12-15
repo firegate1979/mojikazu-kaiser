@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { boardReducer, type Branch } from './sugoroku';
+import { boardReducer, newBoard, type Branch } from './sugoroku';
 import { commitSugorokuAnswer, completeSugoroku, makeSugorokuRun, newSave, questionsForSugoroku, readSave, visualSugorokuBoss, type SugorokuRun } from './save';
 import { isBrain } from '../learning/curriculum';
 import { stageForSugoroku } from './stages';
 
+// Keep exercising persisted v1 runs with the original 10-question deck.
+const legacyRun = (s:ReturnType<typeof newSave>,random=Math.random) => ({
+  ...makeSugorokuRun(s,random),board:newBoard(1),
+});
 const fromJson = (v: unknown) => readSave({ getItem:()=>JSON.stringify(v) });
 function drive(run: SugorokuRun, branch: Branch, answerFirst = true) {
   let save = { ...newSave(), sugoroku:run };
@@ -37,13 +41,17 @@ describe('Phase 7 saved board', () => {
     const found = new Set<string>();
     for(let k=0;k<80;k++){
       const start={...newSave(), distance:k, plays:k};
-      const run=makeSugorokuRun(start,()=>k/101);
+      const run=legacyRun(start,()=>k/101);
       const deck=questionsForSugoroku(run);
       expect(deck.filter(q=>typeof q.value==='number'&&!isBrain(q))).toHaveLength(3);
       expect(deck.filter(q=>q.kind==='word'||q.kind==='read')).toHaveLength(3);
       expect(deck.filter(isBrain)).toHaveLength(4);
       const slow = deck.filter(q=>['maze','memory','dots','tangram'].includes(q.kind));
       expect(slow.length).toBeLessThanOrEqual(2);
+      const modern=questionsForSugoroku({...run,board:newBoard(2)});
+      expect(modern.filter(q=>['maze','memory','dots','tangram'].includes(q.kind))).toHaveLength(
+        Math.min(1,slow.length));
+      expect(modern.slice(5,7).map(q=>q.kind)).toEqual(['pods','read']);
       for (const q of slow) found.add(q.kind);
       expect(questionsForSugoroku(fromJson({...start,sugoroku:run}).sugoroku!)).toEqual(deck);
     }
@@ -52,7 +60,7 @@ describe('Phase 7 saved board', () => {
   it('persists puzzle progress once per solved figure and keeps the board profile stable', () => {
     const kinds = new Set<string>();
     for (let plays=0; plays<12; plays++) {
-      const run = makeSugorokuRun({...newSave(), plays}, () => .6);
+      const run = legacyRun({...newSave(), plays}, () => .6);
       const deck = questionsForSugoroku(run);
       if (!deck.some(q => q.kind === 'dots' || q.kind === 'tangram')) continue;
       const result = fromJson(drive(run, 'reward'));
@@ -67,7 +75,7 @@ describe('Phase 7 saved board', () => {
     expect(kinds).toEqual(new Set(['dots','tangram']));
   });
   for (const branch of ['reward','thrill'] as const) it('resumes answers and commits a single long-route reward: '+branch, () => {
-    const save=drive(makeSugorokuRun(newSave(),()=>.8),branch);
+    const save=drive(legacyRun(newSave(),()=>.8),branch);
     expect(save.sugoroku.board).toMatchObject({phase:'complete',solved:10,pos:18});
     expect(Object.values(save.brainStats).reduce((n,s)=>n+(s?.seen??0),0)).toBe(4);
     const next=completeSugoroku(save,()=>.55);
@@ -98,5 +106,19 @@ it('初出動は海。既存の出動テーマは上書きしない', () => {
     const run = makeSugorokuRun(save, () => .4);
     expect(run.theme).toBe(1);
     expect(readSave({ getItem:() => JSON.stringify({ ...save, sugoroku:{ ...run, theme:3 } }) }).sugoroku?.theme).toBe(3);
+  }
+});
+
+it('v2は出目・解答速度に依存せず路線別の固定報酬。既存v1のみ従来の計算',()=>{
+  for (const branch of ['reward','thrill'] as const) {
+    const s=drive(makeSugorokuRun(newSave(),()=>.34),branch);
+    const reward=(earned:number)=>completeSugoroku(
+      {...s,sugoroku:{...s.sugoroku,earned}},()=>.4);
+    const slow=reward(s.sugoroku.board.solved), quick=reward(4*s.sugoroku.board.solved);
+    expect(quick).toEqual(slow);
+    expect(slow.energy).toBe(branch==='reward'?8:7);
+    const old=drive(legacyRun(newSave(),()=>.34),branch);
+    const legacy=completeSugoroku({...old,sugoroku:{...old.sugoroku,earned:10}},()=>.4);
+    expect(legacy.energy).toBe(branch==='reward'?7:6);
   }
 });

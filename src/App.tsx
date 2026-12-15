@@ -24,7 +24,7 @@ import { Theater } from './ui/Theater';
 import { Parent } from './ui/Parent';
 import { brainLines, diceTexts, lines, sugorokuLines } from './audio/lines';
 import { SugorokuBoard } from './ui/SugorokuBoard';
-import { boardReducer, diceOrigin, questionCount, type BoardAction } from './game/sugoroku';
+import { boardReducer, diceOrigin, isGoal, questionBatch, questionKind, type BoardAction } from './game/sugoroku';
 
 type Screen = 'sugoroku' | 'pilot' | 'test' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const categoryIcons = { head: '🪖', wing: '🪽', weapon: '⚔️', shield: '🛡️', color: '🎨', emblem: '⭐' };
@@ -325,10 +325,16 @@ export default function App() {
   const boardArena = boardRun ? stageForSugoroku(boardRun.theme, boardRun.atDistance) : 'city';
   const boardQuestion = screen === 'sugoroku' && boardRun && board?.phase === 'question'
     ? questionsForSugoroku(boardRun)[board.solved] : undefined;
-  const boardLength = board?.phase === 'question' ? questionCount(board.pos,board.branch) as 1 | 2 : undefined;
-  const boardIndex = board && boardLength === 2 ? board.solved - Array.from({length:board.pos}, (_,pos) => questionCount(pos,board.branch)).reduce((a,b)=>a+b,0) : 0;
-  const stationCall = boardIndex !== 0 ? '' : board?.pos === 18 ? sugorokuLines.final
-    : board?.pos === 8 ? sugorokuLines.monster : boardLength === 2 ? sugorokuLines.lock : '';
+  const boardKind = board && questionKind(board);
+  const batch = board?.phase === 'question' ? questionBatch(board) : undefined;
+  const boardLength = batch?.length;
+  const boardIndex = batch?.index ?? 0;
+  const routeLine = boardRun ? station(boardRun.atDistance).line : 0;
+  const boardOpponent = board?.v === 2 && (boardKind === 'middle' || boardKind === 'final')
+    ? bossCard(routeLine, boardKind === 'final') : board?.v === 1 && isGoal(board) ? bossCard(routeLine, false) : 2;
+  const stationCall = boardIndex !== 0 ? '' : boardKind === 'final' ? sugorokuLines.final
+    : boardKind === 'middle' ? sugorokuLines.monster
+    : board?.v === 1 && boardLength === 2 ? sugorokuLines.lock : '';
   const boardVoice = screen !== 'sugoroku' || !board ? '' : boardQuestion
     ? [stationCall, boardQuestion.voice].filter(Boolean).join(' ')
     : (board.phase === 'branch' ? sugorokuLines.branch
@@ -417,7 +423,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v7.4</small>
+        <small className="version">3D v7.5</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
@@ -445,11 +451,11 @@ export default function App() {
         </div>)}
       </section>}
       {screen === 'sugoroku' && boardRun && board &&
-        <SugorokuBoard state={board} theme={boardRun.theme} save={save} reduced={reduced}
+        <SugorokuBoard state={board} theme={boardRun.theme} save={save} reduced={reduced} opponent={boardOpponent}
           dispatch={dispatchSugoroku} onTheme={(theme: number) => update(previous => previous.sugoroku?.board.phase === 'idle' && Number.isInteger(theme) && theme >= 0 && theme <= 4
             ? { ...previous, sugoroku:{ ...previous.sugoroku, theme } } : previous)} onFinish={finishSugorokuBoard}>
-          {boardQuestion && boardLength && <BattleMission arena={boardArena} key={board.pos} question={boardQuestion}
-            index={boardIndex} segmentLength={boardLength} variant={board.pos === 18 ? bossCard(station(boardRun.atDistance).line,false) : 2}
+          {boardQuestion && boardLength && <BattleMission arena={boardArena} key={board.v === 2 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
+            index={boardIndex} segmentLength={boardLength} variant={boardOpponent}
             robot={save.robot} stars={equippedStars(save)} reduced={reduced} voiceAllowed={save.sound && save.voice}
             onSolve={(first, charge, slips) => recordSugorokuAnswer(board.solved, first, charge, slips)}
             next={() => advanceSugorokuAnswer(board.solved)} finish={() => advanceSugorokuAnswer(board.solved)}/>}

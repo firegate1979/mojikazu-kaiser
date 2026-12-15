@@ -13,7 +13,7 @@ const landmarks = (s: BoardState) => {
   }
 };
 function goTo(pos: number, phase: BoardState['phase']) {
-  let s = newBoard();
+  let s = newBoard(1);
   for (let i=0;i<100;i++){
     if (s.pos === pos && s.phase === phase) return s;
     s=landmarks(s);
@@ -23,13 +23,13 @@ function goTo(pos: number, phase: BoardState['phase']) {
 
 it('通常の出目とモヤの1/2を境界で確認', () => {
   expect([0,.499,.5,.999].map(v=>rollDie(()=>v,2))).toEqual([1,1,2,2]);
-  expect([0,1/3,2/3].map(v=>rollDie(()=>v))).toEqual([1,2,3]);
+  expect([0,1/3,2/3].map(v=>rollDie(()=>v,3))).toEqual([1,2,3]);
   expect(inDiceMist(goTo(9,'idle'))).toBe(true);
   expect(inDiceMist(goTo(8,'idle'))).toBe(false);
   expect(boardReducer(goTo(9,'idle'),{type:'roll',value:3}).roll).toBe(3); // legacy save graph
 });
 it('先に停車する駅で光を止め、解答後は元の3番を表示', () => {
-  const start=boardReducer(newBoard(),{type:'roll',value:3});
+  const start=boardReducer(newBoard(1),{type:'roll',value:3});
   expect(diceLeg(start,0,false).map(m=>[m.pos,m.count,m.kind])).toEqual([[1,1,'die'],[2,2,'die']]);
   const stopped=step(step(start));
   expect(stopped).toMatchObject({phase:'question',remaining:1});
@@ -52,7 +52,7 @@ it('急行分は元の目の後に別表示、ゴールの手前は実マスで�
   expect(diceLeg(end,17,false)).toEqual([{pos:18,count:1,kind:'die',reached:false}]);
 });
 it('移動途中の追加情報を往復し、旧版と不正値は進行を保持したまま読み込む', () => {
-  const board=step(boardReducer(newBoard(), {type:'roll',value:3}));
+  const board=step(boardReducer(newBoard(1), {type:'roll',value:3}));
   const run={...makeSugorokuRun(newSave(),()=>.3),board};
   expect(readSugorokuRun(JSON.parse(JSON.stringify({...run,diceOrigin:0})))).toMatchObject({board,diceOrigin:0});
   for (const v of [undefined,NaN,-1,1,20,'0']) {

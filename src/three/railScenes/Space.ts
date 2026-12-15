@@ -241,7 +241,7 @@ function sky(root:THREE.Group) {
 
 export const space:RailScene={
   route,title:'ほしの わっかと わーぷ',startLabel:'ろけっとえき',endLabel:'ほしぞらすてーしょん',background:'#161940',
-  scenery(root) {
+  scenery(root,roof) {
     sky(root);
     const p=new Paint();
     shelf(p,shelfA,.9,-2.6);shelf(p,shelfB,2.36,-2.2);shelf(p,rim,2.74,-3.0);
@@ -250,7 +250,8 @@ export const space:RailScene={
     crater(p,-14.9,2.74,-5.82,1.10);crater(p,-2.66,2.74,-18.67,1.46);
     transfers(p);gantry(p);
     module(p,-10.5,.91,8.16);module(p,-19.2,.91,12.2);
-    module(p,13.82,2.38,-1.32);module(p,16.15,2.38,4.02);
+    // Leave the moving car and a battle partner clear on either approach.
+    module(p,12.23,2.38,1.49);module(p,16.52,2.38,6.46);
     module(p,-10.15,2.75,-9.38);module(p,5.96,2.91,-18.22,true);
     p.box(6.63,2.77,-15.01,5.6,.51,.94,edge);
     p.box(7.64,3.32,-15.0,3.65,.19,.79,silver);
@@ -263,7 +264,9 @@ export const space:RailScene={
       const a=i*TAU/9,x=8.7+Math.cos(a)*1.26,z=-18.3+Math.sin(a)*1.26;
       p.box(x,2.76,z,.12,.15,.12,i%3===0?solar:cyan);
     }
-    const update=warp(p,root);
+    const shell = roof ? new Paint() : p;
+    const update=warp(shell,roof ?? root);
+    if(roof) shell.attach(roof,'orbital warp housing');
     p.attach(root,'orbital geology, bridges and station');
     return update;
   },

@@ -3,7 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { newSave, persist, readSave, saveKey } from './game/save';
+import { makeSugorokuRun, newSave, persist, readSave, saveKey } from './game/save';
+import { boardReducer, newBoard } from './game/sugoroku';
 import * as curriculum from './learning/curriculum';
 import { sound } from './audio/sound';
 import { voiceIds } from './audio/voice';
@@ -12,7 +13,7 @@ import { Parent } from './ui/Parent';
 vi.mock('./audio/sound', () => ({ sound: {
   listen: vi.fn(), layer: vi.fn(), prefetch: vi.fn(), configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(),
   stopLaser: vi.fn(), music: vi.fn(), effect: vi.fn(), chargePower: vi.fn(),
-  diceLanding: vi.fn(), diceCount: vi.fn(),
+  diceLanding: vi.fn(), diceResult: vi.fn(), diceCount: vi.fn(),
 } }));
 vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ onSolve, next, finish, index, segmentLength }: {
   onSolve: (first: boolean, energy: 2) => void; next: () => void; finish: () => void; index: number; segmentLength?: number;
@@ -35,6 +36,7 @@ afterEach(() => {
   // Every line the app spoke during the flow has a neural recording.
   const spoken = vi.mocked(sound.say).mock.calls.map(([text]) => text);
   vi.mocked(sound.say).mockClear();
+  vi.mocked(sound.diceCount).mockClear();
   expect(spoken.filter(text => !voiceIds(text))).toEqual([]);
   act(() => root.unmount());
   container.remove();
@@ -369,7 +371,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v7.4');
+    expect(container.textContent).toContain('3D v7.5');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -469,8 +471,35 @@ describe('🔷 ひらめき', () => {
 
 
 describe('てつどう すごろく', () => {
+  it('v2の出目6で終点を越えても6歩を完走し、補充と終点を別の問題として開く', () => {
+    const original = newSave();
+    let board = newBoard(2);
+    // Six turns altogether: final landing is 33, with two supplemental questions.
+    for (const value of [6,6,6,3,6]) {
+      board = boardReducer(board,{type:'roll',value});
+      while (board.phase === 'moving') board = boardReducer(board,{type:'step'});
+      if (board.phase === 'branch') board = boardReducer(board,{type:'choose',branch:'reward'});
+      if (board.phase === 'question') board = boardReducer(board,{type:'solve',index:board.solved});
+    }
+    persist({ ...original, sound:false, reducedFx:true,
+      sugoroku:{ ...makeSugorokuRun(original), board } });
+    vi.spyOn(Math,'random').mockReturnValue(.99);
+    startApp();
+    click('しゅつどう');
+    click('さいころを ふる');
+    for (let i=0; i<18 && readSave().sugoroku?.board.phase==='moving'; i++)
+      act(() => vi.advanceTimersByTime(2000));
+    expect(readSave().sugoroku?.board).toMatchObject({v:2,pos:33,phase:'question',solved:5,roll:6});
+    expect(vi.mocked(sound.diceCount).mock.calls.map(([step])=>step)).toEqual([1,2,3,4,5,6]);
+    click('テスト解答 1');
+    click('テスト解答 2');
+    click('テスト解答 1');
+    expect(readSave().sugoroku?.board).toMatchObject({phase:'complete',solved:8});
+  });
   it('ホームから折り返しを含む全10問を進め、賞品と長期駅を一度だけ保存する', () => {
     vi.spyOn(Math,'random').mockReturnValue(.92);
+    const initial = newSave();
+    persist({ ...initial, sugoroku: { ...makeSugorokuRun(initial), board: newBoard(1) } });
     startApp();
     click('しゅつどう');
     expect(container.querySelector('[data-screen="sugoroku"]')).toBeTruthy();

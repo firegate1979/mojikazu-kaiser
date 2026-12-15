@@ -280,14 +280,14 @@ function curtains(p:Paint) {
   }
 }
 
-function scenery(root:Group) {
+function scenery(root:Group, roof?:Group) {
   const terrain=new Paint(), ice=new Paint(), sky=new Paint();
   valley(terrain);
   railway(terrain);
   grotto(ice);
   curtains(sky);
   terrain.attach(root,'snow-valley');
-  ice.attach(root,'snow-ice-tunnel');
+  ice.attach(roof ?? root,'snow-ice-tunnel');
   const aurora=sky.attach(root,'snow-aurora');
   return (time:number) => {
     aurora.position.set(.31*sin(time*.4),.19*sin(time*.72),.11*cos(time*.33));

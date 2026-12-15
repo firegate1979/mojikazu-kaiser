@@ -248,7 +248,7 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
     (a.charge === 1 || a.charge === 2 || a.charge === 4) ? { index: a.index, first: a.first, charge: a.charge, slips: nonnegativeInt(a.slips) } : undefined;
   const origin = diceOrigin(s.diceOrigin, board);
   return { v:1, theme:boardTheme(s.theme), seed:s.seed, atDistance:nonnegativeInt(s.atDistance),
-    atPlay:nonnegativeInt(s.atPlay), profile:boardProfile(s.profile), board, earned:Math.min(40, nonnegativeInt(s.earned)), pending,
+    atPlay:nonnegativeInt(s.atPlay), profile:boardProfile(s.profile), board, earned:Math.min(board.v===1?40:4*board.solved, nonnegativeInt(s.earned)), pending,
     ...(origin === undefined ? {} : { diceOrigin:origin }) };
 }
 function readSugorokuReward(value: unknown): SugorokuReward | undefined {
@@ -279,7 +279,7 @@ export function questionsForSugoroku(run: SugorokuRun) {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     return s / 0x100000000;
   };
-  return createSugorokuDeck({ ...run.profile, name:'', focus:'patrol' }, run.atPlay, rng, station(run.atDistance).line);
+  return createSugorokuDeck({ ...run.profile, name:'', focus:'patrol' }, run.atPlay, rng, station(run.atDistance).line,run.board.v);
 }
 /** Advances the question and learning statistics in a single saved transition. */
 export function commitSugorokuAnswer(save: Save): Save {
@@ -306,17 +306,23 @@ export function commitSugorokuAnswer(save: Save): Save {
       next = { ...next, quick:{ ...next.quick, [key]:{ seen:q.seen+1, fast:q.fast+Number(a.charge===4) } } };
     }
   }
-  return { ...next, sugoroku:{ ...run, board, earned:Math.min(40,run.earned+a.charge), pending:undefined,
+  return { ...next, sugoroku:{ ...run, board, earned:Math.min(board.v===1?40:4*board.solved,run.earned+a.charge), pending:undefined,
     diceOrigin:diceOrigin(run.diceOrigin,board) } };
 }
 /** Award once to the true long-route station, never to the optional visual boss. */
 export function completeSugoroku(save: Save, random = Math.random, day = dayKey()): Save {
   const run = save.sugoroku;
-  if (!run || run.board.phase !== 'complete' || run.board.solved !== 10 || save.sugorokuReward || dailyLimitReached(save, day)) return save;
+  if (!run || run.board.phase !== 'complete' || save.sugorokuReward || dailyLimitReached(save, day)) return save;
+  // Only a reachable post-boss state is eligible, including the variable
+  // question count and the five platform extensions. Never reward a crossing.
+  if (!readBoard(run.board)) return save;
   const trip = station(save.distance);
   const arena = stageForSugoroku(run.theme, run.atDistance);
+  // A long route has a variable number of questions. Neither more rolls nor
+  // faster answers can buy a better completion reward; the branch still counts.
+  const base = run.board.v===1 ? Math.ceil(run.earned/3) : 5;
   const { save: next, ...reward } = completeMission(visit(save, arena),
-    Math.min(8, Math.ceil(run.earned / 3) + run.board.energy + run.board.shards), random, day, trip);
+    Math.min(8, base + run.board.energy + run.board.shards), random, day, trip);
   return { ...next, sugoroku:undefined, sugorokuReward:{ ...reward, v:1, theme:run.theme,
     atDistance:run.atDistance, tripDistance:trip.distance, phase:'theater', capsuleIndex:0 } };
 }
