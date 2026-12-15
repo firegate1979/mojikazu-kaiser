@@ -2,7 +2,7 @@ import { voiceManifest } from './voiceManifest';
 import { splitSpeech } from './voiceText';
 
 export type VoiceOutput = { ctx: BaseAudioContext; bus: AudioNode };
-type Clip = { buffer: AudioBuffer; offset: number; duration: number };
+type Clip = { buffer: AudioBuffer; offset: number; duration: number; silent?: boolean };
 type Playing = { source: AudioBufferSourceNode; gain: GainNode; interrupted?: () => void };
 
 const base = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
@@ -24,7 +24,7 @@ function trim(buffer: AudioBuffer): Clip {
   while (first < data.length && Math.abs(data[first]) < threshold) first++;
   let last = data.length - 1;
   while (last > first && Math.abs(data[last]) < threshold) last--;
-  if (first >= last) return { buffer, offset: 0, duration: buffer.duration };
+  if (first >= last) return { buffer, offset: 0, duration: buffer.duration, silent:true };
   const rate = buffer.sampleRate;
   const offset = Math.max(0, first / rate - 0.02);
   const end = Math.min(buffer.duration, last / rate + 0.08);
@@ -110,7 +110,8 @@ export class NeuralVoice {
   }
 
   /** Resolve on scheduling by default, or after natural playback when requested. */
-  play(out: VoiceOutput, ids: readonly string[], enqueue = false, waitForEnd = false): Promise<boolean> {
+  play(out: VoiceOutput, ids: readonly string[], enqueue = false, waitForEnd = false,
+       assessment?: { onScheduled:(durationSeconds:number)=>void }): Promise<boolean> {
     if (!enqueue) this.stop();
     const generation = this.generation;
     const prior = enqueue ? this.pending : Promise.resolve();
@@ -124,6 +125,9 @@ export class NeuralVoice {
       } catch {
         return false;
       }
+      // A silent but decodable asset may be fine for effects, never for an
+      // instruction. Validate the entire recording before playing any part.
+      if (assessment && clips.some(c => c.silent || !(c.duration > 0) || !Number.isFinite(c.duration))) return false;
       await prior;
       if (generation !== this.generation) return false;
       if (!(await running(out.ctx)) || generation !== this.generation) return false;
@@ -137,9 +141,12 @@ export class NeuralVoice {
         const entry:Playing = { source, gain, interrupted:waitForEnd ? ()=>finish(false) : undefined };
         this.playing.add(entry);
         source.onended = () => {
+          // stop() also triggers ended in Web Audio. Ignore a stale event or
+          // a duplicate callback, even if a platform already queued it.
+          if (!this.playing.delete(entry)) return;
           source.disconnect();
           gain.disconnect();
-          if (this.playing.delete(entry) && !this.playing.size) this.onSpeaking?.(false);
+          if (!this.playing.size) this.onSpeaking?.(false);
           if (--remaining===0) finish(true);
         };
         source.start(at, clip.offset, clip.duration);
@@ -147,6 +154,7 @@ export class NeuralVoice {
         at += clip.duration + sentenceGap;
       }
       this.queueEnd = at - sentenceGap;
+      assessment?.onScheduled(this.queueEnd - ctx.currentTime);
       if (clips.length) this.onSpeaking?.(true);
       return clips.length>0;
     })();

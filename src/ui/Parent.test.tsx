@@ -308,18 +308,18 @@ describe('保護者パイロット管理',()=>{
     return earned;
   };
 
-  it('ゲート内の3つの全体プリセットと17テーマ。個別の自動はプリセットを上書き',()=>{
+  it('ゲート内の3つの全体プリセットと18テーマ。個別の自動はプリセットを上書き',()=>{
     act(()=>root.render(<Setup/>));
     expect(select('[data-parent-progress]')).toBeNull();
     gate();
     expect(host.querySelectorAll('[data-progress-preset]')).toHaveLength(3);
     expect(select('[data-progress-preset=auto]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(host.querySelectorAll('[data-progress-theme]')).toHaveLength(17);
+    expect(host.querySelectorAll('[data-progress-theme]')).toHaveLength(18);
     expect([...theme('bridge').options].map(o=>o.value)).toEqual(['auto','1','2','3','4']);
     expect(theme('bridge').closest('label')?.textContent).toContain('はしを なおそう');
     expect(theme('camera').closest('label')?.textContent).toContain('えきの カメラ');
     for(const [key,label] of [['turntable','3D くるりん てんしゃだい！'],['cargo','3D かくれた にもつ ぶろっく！'],
-      ['share','わけっこ しゃこ'],['gridMap','しれい マップえき']]) {
+      ['share','わけっこ しゃこ'],['gridMap','しれい マップえき'],['story','おはなし はいたつえき']]) {
       expect(theme(key).closest('label')?.textContent).toContain(label);
       expect([...theme(key).options].map(o=>o.value)).toEqual(['auto','1','2','3','4']);
     }
@@ -337,6 +337,7 @@ describe('保護者パイロット管理',()=>{
     expect(theme('cargo').value).toBe('1');
     expect(theme('share').value).toBe('1');
     expect(theme('gridMap').value).toBe('1');
+    expect(theme('story').value).toBe('1');
     setTheme('turntable','4');
     setTheme('cargo','auto');
     expect(theme('turntable').value).toBe('4');
@@ -351,6 +352,7 @@ describe('保護者パイロット管理',()=>{
     expect(theme('cargo').value).toBe('2');
     expect(theme('share').value).toBe('2');
     expect(theme('gridMap').value).toBe('2');
+    expect(theme('story').value).toBe('2');
     click('[data-progress-preset=auto]');
     expect(theme('numbers').value).toBe('auto');
     expect(theme('maze').value).toBe('auto');
@@ -401,6 +403,84 @@ describe('保護者パイロット管理',()=>{
   const mapStatuses=()=>Array.from(mapObservation().querySelectorAll<HTMLElement>('[data-grid-map-observation-level]'),
     node=>[node.dataset.gridMapObservationLevel,node.dataset.gridMapObservationStatus,node.querySelector('.proficiency-status')?.textContent]);
   const mapTip=()=>select('[data-grid-map-home-tip]');
+  const storyObservation=()=>select('[data-story-observations]');
+  const storyTip=()=>select('[data-story-home-tip]');
+  const storyRows=()=>Array.from(storyObservation().querySelectorAll<HTMLElement>('[data-story-observation-level]'),
+    node=>[node.dataset.storyObservationLevel,node.dataset.storyObservationStatus,
+      ...['independent','supported','visual'].map(key=>node.querySelector('[data-story-count="'+key+'"]')?.textContent)]);
+  const storyRecord=(independent:number,supported:number,visual:number)=>({
+    independent,supported,visual,completed:independent+supported+visual,recent:[],
+  });
+
+  it('聞き取りはゲート内だけ。旧保存では他の練習実績や出題指定から推定せず未観察にする',()=>{
+    state.ao={...state.ao,gridMapProgress:{1:shareRecord(1,0,[true])},progressSettings:{preset:'challenge',perTheme:{story:4}}};
+    const before=state.ao;
+    act(()=>root.render(<Setup/>));
+    expect(storyObservation()).toBeNull();
+    expect(storyTip()).toBeNull();
+    gate();
+    expect(theme('story').value).toBe('4');
+    const card=storyObservation();
+    for(const label of ['聞き取り・おはなし','ひとつの指示','ふたつの条件','順序','お話の記憶','聞き取りの記録に含めません'])
+      expect(card.textContent).toContain(label);
+    expect(card.querySelectorAll('.proficiency-status')).toHaveLength(4);
+    expect(storyRows()).toEqual(['1','2','3','4'].map(l=>[l,'unobserved','0問','0問','0問']));
+    expect(storyTip().dataset.storyHomeTip).toBe('1');
+    expect(storyTip().textContent).toContain('タオルを持ってきて');
+    expect(mapStatuses()[0][1]).toBe('independent');
+    expect(state.ao).toBe(before);
+  });
+
+  it('聞き取りの初回・再生や再挑戦・絵の記録と家庭の提案は、出題設定とは別に閲覧中の枠だけを表示',()=>{
+    state.ao={...state.ao,storyProgress:{1:storyRecord(2,3,4),2:storyRecord(0,0,2),3:storyRecord(0,1,1)},
+      progressSettings:{preset:'first',route:13,perTheme:{gridMap:4}}};
+    state.riku={...state.riku,storyProgress:{3:storyRecord(0,0,0),4:storyRecord(0,1,0)}};
+    const a=state.ao,b=state.riku;
+    act(()=>root.render(<Setup/>));
+    gate();
+    const first=[['1','independent','2問','3問','4問'],['2','visual','0問','0問','2問'],
+      ['3','supported','0問','1問','1問'],['4','unobserved','0問','0問','0問']];
+    expect(storyRows()).toEqual(first);
+    expect(storyTip().dataset.storyHomeTip).toBe('2');
+    expect(storyTip().textContent).toContain('椅子の駅');
+    expect(storyObservation().textContent).not.toMatch(/あおいろ|そらいろ|ラベル[AB]|ランキング|順位|平均|%|％/);
+    for(const x of ['1','2','3','4','auto']){
+      setTheme('story',x);
+      expect(theme('story').value).toBe(x);
+      expect(theme('gridMap').value).toBe('4');
+      expect(state.ao.progressSettings?.perTheme?.story).toBe(x==='auto' ? x : Number(x));
+      expect(state.ao.progressSettings?.route).toBe(13);
+      expect(state.ao.storyProgress).toBe(a.storyProgress);
+      expect(storyRows()).toEqual(first);
+      expect(state.riku).toBe(b);
+    }
+    const updated=state.ao;
+    switchTo('riku');
+    expect(storyRows()).toEqual([...['1','2','3'].map(l=>[l,'unobserved','0問','0問','0問']),
+      ['4','supported','0問','1問','0問']]);
+    expect(storyTip().dataset.storyHomeTip).toBe('4');
+    expect(storyTip().textContent).toContain('何を持っていた？');
+    setTheme('story','3');
+    expect(state.riku.progressSettings?.perTheme?.story).toBe(3);
+    expect(state.riku.storyProgress).toBe(b.storyProgress);
+    expect(state.ao).toBe(updated);
+    switchTo('ao');
+    expect(theme('story').value).toBe('auto');
+    expect(storyRows()).toEqual(first);
+    expect(storyTip().dataset.storyHomeTip).toBe('2');
+  });
+
+  it('聞き取りを各段階で一度で答えたら配達ごっこの役割交代をひとつ提案する',()=>{
+    const done=storyRecord(1,0,0);
+    state.ao={...state.ao,storyProgress:{1:done,2:done,3:done,4:done}};
+    act(()=>root.render(<Setup/>));
+    gate();
+    expect(storyObservation().querySelectorAll('[data-story-home-tip]')).toHaveLength(1);
+    expect(storyTip().dataset.storyHomeTip).toBe('review');
+    expect(storyTip().textContent).toContain('お子さんが駅長さん');
+    expect(mapTip().dataset.gridMapHomeTip).toBe('1');
+    expect(tip().dataset.shareHomeTip).toBe('1');
+  });
 
   it('位置と移動はゲート内だけ。旧保存のわけっこの記録や出題指定は未観察のままにする',()=>{
     state.ao={...state.ao,shareProgress:{1:shareRecord(1,0,[true])},progressSettings:{preset:'challenge',perTheme:{gridMap:4}}};

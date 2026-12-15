@@ -13,13 +13,13 @@
 .cog-result > * { margin:0; }
 .cog-result-actions { display:grid; grid-template-columns: 1fr 1fr; gap:.55rem; width: 100%; }
 .cog-result-actions button { min-width:0; overflow-wrap:anywhere; }
-.cog-menu-links :is([data-spatial-launch],[data-share-launch],[data-gridmap-launch]) span {
+.cog-menu-links :is([data-spatial-launch],[data-share-launch],[data-gridmap-launch],[data-story-launch]) span {
   word-break:keep-all;
   overflow-wrap:anywhere;
   text-wrap:balance;
   line-height:1.12;
 }
-.cog-menu-links :is([data-spatial-launch],[data-share-launch],[data-gridmap-launch]) i {
+.cog-menu-links :is([data-spatial-launch],[data-share-launch],[data-gridmap-launch],[data-story-launch]) i {
   font-style:normal;
   font-size:clamp(20px, min(7vw, 3.7dvh), 34px);
   line-height:1;
@@ -59,4 +59,20 @@
   .content-brain [data-screen=brain] .brain-grid,
   .content-brain [data-screen=brain] .cog-menu-links { row-gap:4px; }
   .content-brain [data-screen=brain] .cog-menu-links .tap { padding:2px 5px; }
+}
+
+/* The three Tier 1 workshops fit in the original final portrait row. */
+.tier-one-workshops { display:contents; }
+@media (orientation:portrait) {
+  .tier-one-workshops {
+    display:grid; grid-column:1/-1; grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:inherit;
+  }
+  .content-brain [data-screen=brain] .tier-one-workshops .tap {
+    min-width:0; font-size:clamp(12px,3.45vw,18px);
+  }
+  .tier-one-workshops .tap i { font-size:clamp(18px,5vw,26px); }
+}
+@media (orientation:landscape) and (max-height:450px) {
+  .content-brain [data-screen=brain] .cog-menu-links { grid-template-columns:repeat(5,minmax(0,1fr)); }
 }

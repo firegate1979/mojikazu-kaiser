@@ -358,6 +358,10 @@ ed964c5d55ab	ja-JP-NanamiNeural	いち、に、さん、よん！	いち、に�
 8b4cc177098f	ja-JP-NanamiNeural	いち、に、さん！	いち、にー、さん！
 2f6d197ba8a1	ja-JP-NanamiNeural	いち、に！	いち、にー！
 89810116c5d5	ja-JP-NanamiNeural	いちこ！	いっこ！
+206055c60d45	ja-JP-NanamiNeural	いちごを つもう！	イチゴを積もう！
+89feb116fb85	ja-JP-NanamiNeural	いちごを、うみの えきへ とどけよう！	イチゴを、海の駅へ届けよう！
+ee02dbb6fc3e	ja-JP-NanamiNeural	いちごを、はなの えきへ とどけよう！	イチゴを、花の駅へ届けよう！
+ed8d6ae9b5e4	ja-JP-NanamiNeural	いちごを、ほしの えきへ とどけよう！	イチゴを、星の駅へ届けよう！
 a8f095be3f47	ja-JP-NanamiNeural	いちばん おおきいのは どれ？	一番大きいのは、どれ？
 e55fe2ca41aa	ja-JP-NanamiNeural	いちばん たかいのは どれ？	一番高いのは、どれ？
 d5efb3ff63d5	ja-JP-NanamiNeural	いちばん ちいさいのは どれ？	一番小さいのは、どれ？
@@ -415,9 +419,12 @@ f77b53546422	ja-JP-NanamiNeural	うえは 5こ、したは 3こ だよ！	上は
 5ebe7b71ba5b	ja-JP-NanamiNeural	うえは 5こ、したは 4こ だよ！	上は、ごこ。下は、よんこだよ！
 b5e1be4c289d	ja-JP-NanamiNeural	うえは 5こ、したは 5こ だよ！	上は、ごこ。下は、ごこだよ！
 ef8a86e2abaa	ja-JP-NanamiNeural	うさぎ。	うさぎ。
+aa50c03f1250	ja-JP-NanamiNeural	うさぎさんが、いちごを もって でんしゃに のりました。	ウサギさんが、イチゴを持って、電車に乗りました。
+ba4ed38d0e1f	ja-JP-NanamiNeural	うさぎさんが、ばななを もって でんしゃに のりました。	ウサギさんが、バナナを持って、電車に乗りました。
 05fb46b0da6d	ja-JP-NanamiNeural	うし。	うし。
 7b599fd9e4ee	ja-JP-NanamiNeural	うちゅう	宇宙
 1e9fb47d41a5	ja-JP-NanamiNeural	うちゅう！	宇宙！
+76e7cb54ff3a	ja-JP-NanamiNeural	うみの えきに いきました。	海の駅に行きました。
 b8683f753317	ja-JP-NanamiNeural	うみの「う」は どれかな？	海の「ウ」は、どれかな？
 a738998a7eea	ja-JP-NanamiNeural	うみ！	海！
 bec98af0e87e	ja-JP-NanamiNeural	うらがえさないよ！	裏返さないよ！
@@ -427,6 +434,7 @@ ee87b5b0b5a7	ja-JP-NanamiNeural	え、そうび！	「エ」、装備！
 8c7bce1cca22	ja-JP-NanamiNeural	えきの「え」は どれかな？	駅の「エ」は、どれかな？
 7733e334fea8	ja-JP-NanamiNeural	えきを みつけたね！	駅を見つけたね！
 8f266cf37ca7	ja-JP-NanamiNeural	えきを タップ！	駅を、タップ！
+b4c0292bea52	ja-JP-NanamiNeural	えを みて かんがえよう！	絵を見て、考えよう！
 225377a39436	ja-JP-KeitaNeural	えんとつの いえ かんせい！	煙突の家、完成！
 ff6b37f492c6	ja-JP-NanamiNeural	ぉ、そうび！	小さい「オ」、装備！
 1f094476e90a	ja-JP-NanamiNeural	ぉの「ぉ」は どれかな？	小さい「オ」は、どれかな？
@@ -506,6 +514,8 @@ d48ca8379dc6	ja-JP-NanamiNeural	きんの 10 に あおを たそう！	金の�
 ec849d03eecd	ja-JP-NanamiNeural	く、そうび！	「ク」、装備！
 41a2677d12ce	ja-JP-NanamiNeural	くしゃみを すると ながれぼしが とぶよ。	くしゃみをすると、流れ星が飛ぶよ。
 8f0589f08e47	ja-JP-NanamiNeural	くま。	くま。
+3a504845b782	ja-JP-NanamiNeural	くまさんが、ばななを もって でんしゃに のりました。	クマさんが、バナナを持って、電車に乗りました。
+257df1e889a4	ja-JP-NanamiNeural	くまさんが、りんごを もって でんしゃに のりました。	クマさんが、リンゴを持って、電車に乗りました。
 7eba82bef145	ja-JP-NanamiNeural	くまの「く」は どれかな？	クマの「ク」は、どれかな？
 3de7aaf9a8f4	ja-JP-NanamiNeural	くらい トンネルでも おとで みちが わかるよ。	暗いトンネルでも、音で道がわかるよ。
 1b08c58dc17f	ja-JP-NanamiNeural	くるくる まわって いるよ！	くるくる回っているよ！
@@ -547,6 +557,13 @@ e79e61336971	ja-JP-NanamiNeural	さ、そうび！	「サ」、装備！
 752e167e38a0	ja-JP-KeitaNeural	さいごの えきだ！	最後の駅だ！
 6080053cc571	ja-JP-NanamiNeural	さいごの おとから はじまる えを えらぼう！	最後の音から始まる絵を選ぼう！
 9eefd5a1ffbe	ja-JP-NanamiNeural	さいごの おとは どっち？	最後の音はどっち？
+93b054145cc7	ja-JP-NanamiNeural	さいしょに、いちごを つもう！	最初に、イチゴを積もう！
+ce18e571728a	ja-JP-NanamiNeural	さいしょに、うみの えきに とまりました。	最初に、海の駅に停まりました。
+4cf5eb6dc04a	ja-JP-NanamiNeural	さいしょに、はなの えきに とまりました。	最初に、花の駅に停まりました。
+3e79397ffbb6	ja-JP-NanamiNeural	さいしょに、ばななを つもう！	最初に、バナナを積もう！
+bdd3594a3fa4	ja-JP-NanamiNeural	さいしょに、ぱんを つもう！	最初に、パンを積もう！
+d54236f73f6f	ja-JP-NanamiNeural	さいしょに、ほしの えきに とまりました。	最初に、星の駅に停まりました。
+a09353c063c0	ja-JP-NanamiNeural	さいしょに、りんごを つもう！	最初に、リンゴを積もう！
 74284d839938	ja-JP-NanamiNeural	さいしょの おとが おなじ えを えらぼう！	最初の音が同じ絵を選ぼう！
 dd7e0b9a3823	ja-JP-NanamiNeural	さかな。	さかな。
 7b4ba3a3560c	ja-JP-NanamiNeural	さかなの「さ」は どれかな？	魚の「サ」は、どれかな？
@@ -620,6 +637,7 @@ f5258d36d5e8	ja-JP-KeitaNeural	たちつてと ハウス かんせい！	たち�
 8d476a6afa14	ja-JP-NanamiNeural	だ、そうび！	「ダ」、装備！
 767cbee69998	ja-JP-KeitaNeural	だいしょうり！	やったあ！大勝利！
 e4cf5b4c6956	ja-JP-NanamiNeural	だくてん	濁点
+2013c1d7a574	ja-JP-NanamiNeural	だれが のったかな？	誰が乗ったかな？
 f47f14443586	ja-JP-NanamiNeural	だんごの「だ」は どれかな？	おだんごの「ダ」は、どれかな？
 919bb67c5f90	ja-JP-NanamiNeural	だんだん おおきく なるね！	だんだん大きくなるね！
 7c7681071bcd	ja-JP-NanamiNeural	ち、そうび！	「チ」、装備！
@@ -634,6 +652,13 @@ ea6d8b549e20	ja-JP-NanamiNeural	っ、そうび！	小さい「ツ」、装備�
 9bac377d4064	ja-JP-NanamiNeural	つ、そうび！	「ツ」、装備！
 a22734edeff5	ja-JP-NanamiNeural	つき。	つき。
 183c28c0be08	ja-JP-NanamiNeural	つぎに つながる しゃりょうは どれ？	次につながる車両は、どれ？
+f00d2bcbe9fb	ja-JP-NanamiNeural	つぎに、いちごを つもう！	次に、イチゴを積もう！
+97820d56dbdf	ja-JP-NanamiNeural	つぎに、うみの えきに とまりました。	次に、海の駅に停まりました。
+b4a9cb006c05	ja-JP-NanamiNeural	つぎに、はなの えきに とまりました。	次に、花の駅に停まりました。
+49f5ea8b8f7d	ja-JP-NanamiNeural	つぎに、ばななを つもう！	次に、バナナを積もう！
+8240f4f719ab	ja-JP-NanamiNeural	つぎに、ぱんを つもう！	次に、パンを積もう！
+2c265f7ff0fe	ja-JP-NanamiNeural	つぎに、ほしの えきに とまりました。	次に、星の駅に停まりました。
+19280117d582	ja-JP-NanamiNeural	つぎに、りんごを つもう！	次に、リンゴを積もう！
 d2f2f8f90275	ja-JP-NanamiNeural	つぎの パトロール、はっしん！	次のパトロール、発進！
 bf12640b0876	ja-JP-NanamiNeural	つぎは 1 だよ！	次は、いちだよ！
 2323dd83f0cb	ja-JP-NanamiNeural	つぎは 10 だよ！	次は、じゅうだよ！
@@ -719,10 +744,12 @@ f2503f75ed60	ja-JP-NanamiNeural	で、そうび！	「デ」、装備！
 3be60f3b256c	ja-JP-NanamiNeural	と、そうび！	「ト」、装備！
 ad5fd546ecda	ja-JP-NanamiNeural	とうちゃく！	到着！
 ae15c2faceb2	ja-JP-NanamiNeural	とくべつないろも ゲット！	特別な色も、ゲット！
+f399f7e1b6c0	ja-JP-NanamiNeural	とまった じゅんに えきを えらぼう！	停まった順に、駅を選ぼう！
 d92e060a9ab8	ja-JP-NanamiNeural	とりの「と」は どれかな？	鳥の「ト」は、どれかな？
 fec5c81942ae	ja-JP-NanamiNeural	ど、そうび！	「ド」、装備！
 80e7dbce1ea9	ja-JP-NanamiNeural	どっちが おおいかな？	どっちが多いかな？
 adc252801b3d	ja-JP-NanamiNeural	どっちの せんろへ いく？	どっちの線路へ行く？
+1627908d4114	ja-JP-NanamiNeural	どの えきに いったかな？	どの駅に行ったかな？
 aedfbac6833a	ja-JP-NanamiNeural	どれに なる？	どれになる？
 4568d87db7c4	ja-JP-NanamiNeural	どーなつの「ど」は どれかな？	ドーナツの「ド」は、どれかな？
 868547be38a1	ja-JP-NanamiNeural	な、そうび！	「ナ」、装備！
@@ -731,6 +758,7 @@ ddcb7cb07002	ja-JP-NanamiNeural	なす。	なす。
 f042fe49863c	ja-JP-NanamiNeural	なすの「な」は どれかな？	ナスの「ナ」は、どれかな？
 32040fdb1249	ja-JP-NanamiNeural	なな！	なな！
 bb14d1b62b59	ja-JP-NanamiNeural	なにが できるかな？	何が、できるかな？
+3fc35823c597	ja-JP-NanamiNeural	なにを もっていたかな？	何を持っていたかな？
 8223e7b6cc70	ja-JP-NanamiNeural	に が でた！	に が でた！
 497b9459ab0b	ja-JP-NanamiNeural	に ます すすむよ！	2マス進むよ！
 190b8947d9dd	ja-JP-NanamiNeural	に ます！	に ます！
@@ -744,12 +772,15 @@ a3b61ba0eebc	ja-JP-NanamiNeural	に、そうび！	「ニ」、装備！
 e095ae479c5a	ja-JP-NanamiNeural	ぬいぐるみの「ぬ」は どれかな？	ぬいぐるみの「ヌ」は、どれかな？
 20aaae96f078	ja-JP-NanamiNeural	ね、そうび！	「ネ」、装備！
 d008c79cdb1c	ja-JP-NanamiNeural	ねこ。	ねこ。
+fabfd96ce89c	ja-JP-NanamiNeural	ねこさんが、いちごを もって でんしゃに のりました。	ネコさんが、イチゴを持って、電車に乗りました。
+12dfde19c126	ja-JP-NanamiNeural	ねこさんが、ぱんを もって でんしゃに のりました。	ネコさんが、パンを持って、電車に乗りました。
 532a18a77c39	ja-JP-NanamiNeural	ねこの「ね」は どれかな？	猫の「ネ」は、どれかな？
 d796349949ef	ja-JP-NanamiNeural	の、そうび！	「ノ」、装備！
 5b1cd8d714ff	ja-JP-NanamiNeural	のこった ざせきや おきゃくさんを みてね！	残った座席やお客さんを見てね！
 70e3e5cc4ce4	ja-JP-NanamiNeural	のこりの はんぶんは どれ？	残りの半分は、どれ？
 1b442bc6046f	ja-JP-NanamiNeural	のーとの「の」は どれかな？	ノートの「ノ」は、どれかな？
 8f558a876cb6	ja-JP-NanamiNeural	は、そうび！	「ハ」、装備！
+981c8e5b6171	ja-JP-NanamiNeural	はいたつ せいこう！	配達、成功！
 81f9c1389aa1	ja-JP-NanamiNeural	はこは ぜんぶで いくつ？	箱は全部でいくつ？
 def94d98449f	ja-JP-NanamiNeural	はこを ひとつずつ かぞえよう！	箱をひとつずつ数えよう！
 a987bebe7e5b	ja-JP-NanamiNeural	はしが なおったよ！	橋が直ったよ！
@@ -758,13 +789,24 @@ e4ffb377fee8	ja-JP-NanamiNeural	はじめの ひかりを おいかけて はし
 c1151be1f97b	ja-JP-NanamiNeural	はたに つく やじるしは どれ？	旗に着く矢印は、どれ？
 9cb3d282c8cd	ja-JP-NanamiNeural	はち！	はち！
 ec88ef2225b8	ja-JP-KeitaNeural	はっしゃ オーライ！	発車、オーライ！
+1f79efb6335e	ja-JP-NanamiNeural	はなの えきに いきました。	花の駅に行きました。
 9922844812ac	ja-JP-NanamiNeural	はなの「は」は どれかな？	花の「ハ」は、どれかな？
 5f9bb9fc0202	ja-JP-NanamiNeural	ば、そうび！	「バ」、装備！
 6e131e35a035	ja-JP-NanamiNeural	ばすの「ば」は どれかな？	バスの「バ」は、どれかな？
+ca82db958dd6	ja-JP-NanamiNeural	ばななを つもう！	バナナを積もう！
+a5d6ab7bd731	ja-JP-NanamiNeural	ばななを、うみの えきへ とどけよう！	バナナを、海の駅へ届けよう！
+d8f256a7c78c	ja-JP-NanamiNeural	ばななを、はなの えきへ とどけよう！	バナナを、花の駅へ届けよう！
+a2ce125ed8e7	ja-JP-NanamiNeural	ばななを、ほしの えきへ とどけよう！	バナナを、星の駅へ届けよう！
 7e6119f653d9	ja-JP-NanamiNeural	ぱ、そうび！	「パ」、装備！
 76a8c2f5bb98	ja-JP-NanamiNeural	ぱたんと うらがえして みるよ！	ぱたんと裏返して、みるよ！
+df3bb8c3ecfb	ja-JP-NanamiNeural	ぱんださんが、ぱんを もって でんしゃに のりました。	パンダさんが、パンを持って、電車に乗りました。
+189484d76349	ja-JP-NanamiNeural	ぱんださんが、りんごを もって でんしゃに のりました。	パンダさんが、リンゴを持って、電車に乗りました。
 cc773b2fe6a3	ja-JP-NanamiNeural	ぱんだの「ぱ」は どれかな？	パンダの「パ」は、どれかな？
 9e007e2186df	ja-JP-NanamiNeural	ぱんの「ん」は どれかな？	パンの「ン」は、どれかな？
+d65b61751193	ja-JP-NanamiNeural	ぱんを つもう！	パンを積もう！
+4d9039cabf57	ja-JP-NanamiNeural	ぱんを、うみの えきへ とどけよう！	パンを、海の駅へ届けよう！
+93a6370cdca4	ja-JP-NanamiNeural	ぱんを、はなの えきへ とどけよう！	パンを、花の駅へ届けよう！
+5e250e0d6451	ja-JP-NanamiNeural	ぱんを、ほしの えきへ とどけよう！	パンを、星の駅へ届けよう！
 99ffc64174c4	ja-JP-NanamiNeural	ひ、そうび！	「ヒ」、装備！
 46775c91591d	ja-JP-NanamiNeural	ひかった じゅんばんに おしてね！	光った順番に、押してね！
 070e9bac51fe	ja-JP-NanamiNeural	ひかった ところに はまる ピースを さがそう！	光ったところに、はまるピースを、探そう！
@@ -872,6 +914,7 @@ a12f8a632f19	ja-JP-NanamiNeural	ほしから みぎ、した、みぎ、どこ�
 c88eb1b9169a	ja-JP-NanamiNeural	ほしから みぎ、みぎ、した、どこに つく？	星から、みぎ、みぎ、した、どこに着く？
 11423e6ae45d	ja-JP-NanamiNeural	ほしから みぎ、みぎ、どこに つく？	星から、みぎ、みぎ、どこに着く？
 dd123bcacdb3	ja-JP-NanamiNeural	ほしが いちばんめだよ！	星が、いちばんめだよ！
+402a11bdf105	ja-JP-NanamiNeural	ほしの えきに いきました。	星の駅に行きました。
 43636edefc1b	ja-JP-NanamiNeural	ほしの すぐ そばだよ！	星のすぐそばだよ！
 0ef274dd5e08	ja-JP-NanamiNeural	ほしの となりは どこ？	星のとなりは、どこ？
 3012d7379e2c	ja-JP-NanamiNeural	ほしの「ほ」は どれかな？	星の「ホ」は、どれかな？
@@ -969,6 +1012,10 @@ c043bef09b95	ja-JP-NanamiNeural	り、そうび！	「リ」、装備！
 255f3ab27a8c	ja-JP-NanamiNeural	りく！	リク！
 c157c3803c4b	ja-JP-NanamiNeural	りす。	リス。
 ad9ac6c1dc3e	ja-JP-NanamiNeural	りんごの「り」は どれかな？	リンゴの「リ」は、どれかな？
+f5bf1826f5c9	ja-JP-NanamiNeural	りんごを つもう！	リンゴを積もう！
+7692c3663bbe	ja-JP-NanamiNeural	りんごを、うみの えきへ とどけよう！	リンゴを、海の駅へ届けよう！
+d5c64de8e011	ja-JP-NanamiNeural	りんごを、はなの えきへ とどけよう！	リンゴを、花の駅へ届けよう！
+e55057627b80	ja-JP-NanamiNeural	りんごを、ほしの えきへ とどけよう！	リンゴを、星の駅へ届けよう！
 a8fdb8ff0062	ja-JP-NanamiNeural	る、そうび！	「ル」、装備！
 af48f21238bf	ja-JP-NanamiNeural	るーぺの「る」は どれかな？	ルーペの「ル」は、どれかな？
 f71c9803cd9f	ja-JP-NanamiNeural	れ、そうび！	「レ」、装備！

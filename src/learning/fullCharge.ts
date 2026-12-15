@@ -2,7 +2,7 @@ import type { Question } from './curriculum';
 
 export function answerEnergy(question: Question, first: boolean, elapsedMs: number, rewrites = 0): 1 | 2 | 4 {
   // Share awards the same train energy with or without guidance.
-  if (question.kind==='share'||question.kind==='gridMap') return 2;
+  if (question.kind==='share'||question.kind==='gridMap'||question.kind==='story') return 2;
   if (!first) return 1;
   switch (question.kind) {
     case 'count':

@@ -9,6 +9,7 @@ import { cognitiveGames, type CognitiveDeck, type CognitiveQuestion } from './co
 import { createBridgeQuestion, createCameraQuestion, createCargoQuestion, createTurntableQuestion, type SpatialQuestion } from './spatial';
 import { createShareQuestion, type ShareQuestion } from './share';
 import { createGridMapQuestion, type GridMapQuestion } from './gridMap';
+import { createStoryQuestion, type StoryQuestion } from './story';
 export { numberNames };
 export { brainKey, brainKinds, isBrain, type BrainKind, type BrainQuestion } from './brain';
 export type { LevelMap } from './brainTypes';
@@ -58,7 +59,7 @@ type TraditionalQuestion =
   | (Base & { kind: 'read'; value: string; options: string[]; support: boolean })
   | (Base & { kind: 'word'; value: string; icon: string; options: string[] })
   | (Base & { kind: 'trace'; value: string });
-export type Question = TraditionalQuestion | CognitiveQuestion | SpatialQuestion | ShareQuestion | GridMapQuestion;
+export type Question = TraditionalQuestion | CognitiveQuestion | SpatialQuestion | ShareQuestion | GridMapQuestion | StoryQuestion;
 
 export type Profile = {
   name: string; known: string[]; focus: 'patrol' | 'numbers' | 'read' | 'trace' | 'brain';
@@ -291,9 +292,9 @@ export function boardV3SilentSwitch(profile:Profile,plays:number,rng:()=>number,
 }
 
 type BoardSpatialKind = 'bridge'|'camera'|'turntable'|'cargo';
-type BoardStationKind = BoardSpatialKind|'share'|'gridMap';
+type BoardStationKind = BoardSpatialKind|'share'|'gridMap'|'story';
 export type BoardSpatialLevels = Readonly<Partial<Record<BoardStationKind,Lv4>>>;
-export type BoardSpatialVersion = 1|2|3|4;
+export type BoardSpatialVersion = 1|2|3|4|5;
 type FlexibleStation = 'power'|'rescue'|'outfit';
 const expandedPairs = [
   ['power','rescue'], ['power','rescue'], ['power','outfit'], ['rescue','outfit'],
@@ -303,7 +304,8 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
   spatialVersion:BoardSpatialVersion|boolean=false,spatialAuto?:BoardSpatialLevels):BoardV3Deck {
   // `true` is the old in-process API for the v7.9 policy (marker 1).
   // Keep older policies' private streams and draws verbatim.
-  const spatialEnabled=spatialVersion===true || spatialVersion===1 || spatialVersion===2 || spatialVersion===3 || spatialVersion===4;
+  const policy=spatialVersion===true ? 1 : spatialVersion===false ? 0 : spatialVersion;
+  const spatialEnabled=policy>=1 && policy<=5;
   const random = Object.fromEntries(BOARD_SLOT_IDS.map(id=>[id,boardRng(rng)])) as Record<BoardSlotId,()=>number>;
   // This independent stream can change the modern flexible stations without
   // shifting questions, alternatives or rewards in any other slot.
@@ -326,7 +328,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
   const moraLevel=progressLevel(profile.progressSettings,'mora');
   const stationLevel=(kind:BoardStationKind)=>progressLevel(profile.progressSettings,kind) ?? spatialAuto?.[kind] ?? 1;
   const expansion:Partial<Record<FlexibleStation,Question>>={};
-  if((spatialVersion===2 || spatialVersion===3 || spatialVersion===4) && flexible) {
+  if(policy>=2 && flexible) {
     // Two required, non-boss gates always cover the new themes, even when
     // a run skips all detours. The frequent early/later pair gives room
     // between modalities; occasionally leave a different legacy task intact.
@@ -335,7 +337,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
     const seed=(slot:FlexibleStation)=>Math.floor(random[slot]()*0x100000000)>>>0;
     expansion[turntable]=createTurntableQuestion(stationLevel('turntable'),seed(turntable));
     expansion[cargo]=createCargoQuestion(stationLevel('cargo'),seed(cargo));
-    if(spatialVersion===3 || spatialVersion===4) {
+    if(policy>=3) {
       // Share is playable on an existing required gate without requiring a
       // lucky detour. Keep rescue after hands-on bridge work short whenever
       // it is still free, and leave some runs' tracing/dots intact.
@@ -343,13 +345,17 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
       if(spare && flexible()<2/3)
         expansion[spare]=createShareQuestion(stationLevel('share'),random[spare]);
     }
-    if(spatialVersion===4) {
+    if(policy>=4) {
       // Only fill the remaining required gate after preserving Share's draw.
       // Avoid power: without a detour it sits between two short choices.
       // Leave a share of legacy scan/dots questions in the rotation too.
       const spare=(['rescue','outfit'] as const).find(slot=>!expansion[slot]);
       if(spare && flexible()<2/3)
         expansion[spare]=createGridMapQuestion(stationLevel('gridMap'),random[spare]);
+      // Never displace Share, Map, the maze or a 3D station. Story's visual
+      // practice uses the same question even if sound changes mid-journey.
+      else if(spare && policy===5 && flexible()<2/3)
+        expansion[spare]=createStoryQuestion(stationLevel('story'),random[spare]);
     }
   }
   const pickPower=()=>{

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { NeuralVoice, voiceIds } from './voice';
 import { Sound } from './sound';
 
@@ -12,7 +12,7 @@ it('does not start playback when a line has no recording', () => {
 });
 
 function fakeContext() {
-  const started: { at: number; offset: number; duration: number; source: { stopAt?: number } }[] = [];
+  const started: { at: number; offset: number; duration: number; source: { stopAt?: number; onended: null | (() => void) } }[] = [];
   const listeners = new Set<() => void>();
   const param = () => ({ value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime: vi.fn() });
   const node = () => ({ connect: (d: unknown) => d, disconnect: vi.fn(), gain: param() });
@@ -45,7 +45,7 @@ function fakeContext() {
       return { duration: 1, sampleRate: 1000, length: 1000, getChannelData: () => samples, byteLength: data.byteLength } as unknown as AudioBuffer;
     }),
   };
-  return { ctx, started };
+  return { ctx, started, listeners };
 }
 
 it('plays recorded sentences back to back on the voice bus, trimmed, and fades them out on interruption', async () => {
@@ -97,4 +97,110 @@ it('routes app lines through the neural voice and stays silent when a clip canno
   sound.say('ひみつだよ！');
   expect(await play.mock.results[0].value).toBe(false);
   expect(started).toHaveLength(1);
+});
+
+describe('おはなし配達駅：全録音の自然終了だけを聴取として扱う', () => {
+  // Use existing clips so this tests the player independently of new assets.
+  const lines = ['ロケットで しゅつどう！', 'えきを タップ！', 'おと オン！'];
+  const tick = () => vi.advanceTimersByTimeAsync(0);
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  function setup(fetchClip = async () => new ArrayBuffer(8)) {
+    const fake = fakeContext();
+    const sound = new Sound(() => undefined, new NeuralVoice(fetchClip));
+    vi.spyOn(sound, 'prefetch').mockImplementation(() => {});
+    vi.spyOn(sound as unknown as { voiceOutput(): unknown }, 'voiceOutput').mockReturnValue({ ctx: fake.ctx, bus: {} });
+    sound.unlock();
+    return { sound, ...fake };
+  }
+
+  it('予約・途中終了・同一イベントの重複では完了しない', async () => {
+    const { sound, started, listeners } = setup();
+    const done = vi.fn();
+    const result = sound.playStory(lines).then(done);
+    await tick();
+    expect(started).toHaveLength(3);
+    for (const [i, clip] of started.slice(1).entries())
+      expect(clip.at).toBeGreaterThan(started[i].at + started[i].duration);
+    expect(done).not.toHaveBeenCalled();
+    started[0].source.onended!();
+    started[1].source.onended!();
+    started[1].source.onended!();
+    await tick();
+    expect(done).not.toHaveBeenCalled();
+    started[2].source.onended!();
+    await result;
+    expect(done).toHaveBeenCalledExactlyOnceWith(true);
+    expect(listeners.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(['cancel', 'hide', 'mute', 'voiceOff', 'suspend', 'replace', 'stalled'])('%s → 聴取扱いにしない', async action => {
+    const { sound, started, ctx, listeners } = setup();
+    const result = sound.playStory(lines);
+    await tick();
+    started[0].source.onended!();
+    const stale = started.slice(1).map(c => c.source.onended!);
+    if (action === 'cancel') sound.cancelStory();
+    if (action === 'hide') sound.setHidden(true);
+    if (action === 'replace') sound.say(lines[1]);
+    if (action === 'mute' || action === 'voiceOff')
+      sound.configure({ sound: action !== 'mute', voice: action !== 'voiceOff', bgm: 0, se: 0 });
+    if (action === 'suspend') { ctx.state = 'suspended'; listeners.forEach(f => f()); }
+    if (action === 'stalled') await vi.advanceTimersByTimeAsync(12000);
+    stale.forEach(f => f());
+    expect(await result).toBe(false);
+    expect(listeners.size).toBe(0);
+    expect(started[1].source.stopAt).toBeDefined();
+  });
+
+  it('再生し直すと前の完了イベントは無効。新しい録音だけが完了する', async () => {
+    const { sound, started } = setup();
+    const first = sound.playStory([lines[0]]);
+    await tick();
+    const stale = started[0].source.onended!;
+    const second = sound.playStory([lines[0]]);
+    expect(await first).toBe(false);
+    await tick();
+    stale();
+    expect(sound.neural.speaking).toBe(true);
+    started[1].source.onended!();
+    expect(await second).toBe(true);
+  });
+
+  it('未解錠・未収録・デコード失敗・無音のときは一部分も再生しない', async () => {
+    expect(await new Sound(() => undefined).playStory(lines)).toBe(false);
+    const { sound, started, ctx } = setup();
+    expect(await sound.playStory([])).toBe(false);
+    expect(await sound.playStory([lines[0], '未収録'])).toBe(false);
+    ctx.decodeAudioData.mockRejectedValueOnce(new Error('corrupt'));
+    expect(await sound.playStory(lines)).toBe(false);
+    ctx.decodeAudioData.mockResolvedValueOnce({
+      duration: 1, sampleRate: 1000, getChannelData: () => new Float32Array(1000),
+    } as unknown as AudioBuffer);
+    expect(await sound.playStory(lines)).toBe(false);
+    expect(started).toHaveLength(0);
+  });
+
+  it('再生許可が下りない場合はタイムアウトで練習に戻せる', async () => {
+    const { sound, started, ctx, listeners } = setup();
+    ctx.state = 'suspended';
+    const result = sound.playStory(lines);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await result).toBe(false);
+    expect(listeners.size).toBe(0);
+    expect(started).toHaveLength(0);
+  });
+
+  it('読み込み期限を過ぎてから届いた音声は流れない', async () => {
+    let release!: (bytes: ArrayBuffer) => void;
+    const delayed = new Promise<ArrayBuffer>(resolve => { release = resolve; });
+    const { sound, started } = setup(() => delayed);
+    const result = sound.playStory(lines);
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(await result).toBe(false);
+    release(new ArrayBuffer(8));
+    await tick();
+    expect(started).toHaveLength(0);
+  });
 });

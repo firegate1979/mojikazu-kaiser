@@ -76,7 +76,7 @@ describe('Grid Map pilot-specific evidence and transactions',()=>{
 
   it('uses Board manual levels, defers edits without invalidating the active question, and resumes exactly once',()=>{
     const s={...newSave(),progressSettings:setProgressTheme(undefined,'gridMap',3)};
-    const {run,q}=reachGridMap(makeSugorokuRun(s,()=>.01,false));
+    const {run,q}=reachGridMap(makeSugorokuRun(s,()=>.01,false,3,4));
     expect(run.spatialVersion).toBe(4);
     expect(q.level).toBe(3);
     const slot=currentBoardChallenge(run.board)!;

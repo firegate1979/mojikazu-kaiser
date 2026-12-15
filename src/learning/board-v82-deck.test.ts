@@ -93,7 +93,7 @@ describe('しれい マップえき・Board v3',()=>{
 
   it.each([1,2,3,4] as const)('Lv%s の上書きはマップだけ。自動値も全5景の再開時に維持',level=>{
     for(const [seed,slot] of [[.01,'rescue'],[.09,'outfit']] as const) {
-      const fresh=makeSugorokuRun(newSave(),()=>seed,false);
+      const fresh=makeSugorokuRun(newSave(),()=>seed,false,3,4);
       expect(fresh.spatialVersion).toBe(4);
       const index=BOARD_SLOT_IDS.indexOf(slot);
       expect(questionsForSugoroku(fresh)[index]).toMatchObject({kind:'gridMap',level:1});

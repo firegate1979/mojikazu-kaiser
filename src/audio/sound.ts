@@ -11,6 +11,7 @@ const common = ['ロケットで しゅつどう！', 'おと オン！', 'え�
 
 export class Sound extends AudioEngine {
   private voiceOn = true;
+  private cancelReading?: () => void;
   constructor(
     makeContext?: () => AudioContext | undefined,
     readonly neural = new NeuralVoice(),
@@ -46,6 +47,8 @@ export class Sound extends AudioEngine {
   }
   // Listening assessments can wait for real playback, not just scheduling.
   async sayChecked(text: string, enqueue = false, waitForEnd = false): Promise<boolean> {
+    if (enqueue && this.cancelReading) return false;
+    if (!enqueue) this.cancelStory();
     if (!this.active || !this.voiceOn) return false;
     const ids = voiceIds(text);
     const out = this.voiceOutput();
@@ -55,6 +58,50 @@ export class Sound extends AudioEngine {
       return false;
     }
     return this.neural.play(out, ids, enqueue, waitForEnd);
+  }
+  /** Only actual completion of every recorded clip is listening evidence.
+   * Deadlines reject stalled downloads and stalled playback, never pass them.
+   * All sentences are scheduled in order on one clock, without interleaving
+   * a screen announcement or relying on a guessed sentence duration. */
+  async playStory(lines: readonly string[]): Promise<boolean> {
+    this.cancelStory();
+    const out = this.voiceOutput();
+    if (!this.active || !this.voiceOn || !out || !lines.length || out.ctx.state === 'closed') return false;
+    const ids: string[] = [];
+    for (const line of lines) {
+      const part = voiceIds(line);
+      if (!part) return false;
+      ids.push(...part);
+    }
+    const { ctx } = out;
+    return new Promise<boolean>(resolve => {
+      let timer: ReturnType<typeof setTimeout>;
+      const finish = (ended: boolean) => {
+        if (this.cancelReading !== cancel) return;
+        this.cancelReading = undefined;
+        clearTimeout(timer);
+        ctx.removeEventListener('statechange', stateChanged);
+        const heard = ended && this.active && this.voiceOn && ctx.state === 'running';
+        if (!heard) this.neural.stop();
+        resolve(heard);
+      };
+      const cancel = () => finish(false);
+      const stateChanged = () => { if (ctx.state !== 'running') cancel(); };
+      this.cancelReading = cancel;
+      ctx.addEventListener('statechange', stateChanged);
+      timer = setTimeout(cancel, 6000);
+      void this.neural.play(out, ids, false, true, {
+        onScheduled: duration => {
+          if (this.cancelReading !== cancel) return;
+          clearTimeout(timer);
+          timer = setTimeout(cancel, Math.max(0, duration) * 1000 + 4000);
+        },
+      }).then(finish, cancel);
+    });
+  }
+  /** A retired question may not stop another screen's unrelated narration. */
+  cancelStory() {
+    this.cancelReading?.();
   }
   diceLanding(face: number, steps: number, willResume = false) {
     const caption = diceLines.landing(face, steps, willResume);
@@ -73,7 +120,8 @@ export class Sound extends AudioEngine {
     if (call) this.say(call, true); // queue behind the die; never truncate the previous step
   }
   stopVoice() {
-    this.neural.stop();
+    if (this.cancelReading) this.cancelStory();
+    else this.neural.stop();
   }
   core(lit: number) {
     this.effect('coreOn', { stage: lit });

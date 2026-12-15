@@ -269,6 +269,7 @@ const progressNames: Record<ProgressTheme, {label:string; icon:string}> = {
   compose:{label:'かずの くみあわせ',icon:'🚃'},
   share:{label:'わけっこ しゃこ',icon:'🚃'},
   gridMap:{label:'しれい マップえき',icon:'🗺️'},
+  story:{label:'おはなし はいたつえき',icon:'📢'},
   letters:{label:'もじ（よむ・なぞる）',icon:'✏️'},
   mora:{label:'えきめい・しりとり',icon:'🔊'},
   maze:{label:'めいろ',icon:'🌀'},
@@ -371,6 +372,50 @@ function LearningObservations({theme,progress}:{
     <div className="learning-home-tip" data-share-home-tip={map ? undefined : tipLevel} data-grid-map-home-tip={map ? tipLevel : undefined}>
       <h3>{map ? 'おうちで運転手ごっこ' : 'おうちでの一言'}</h3>
       <p>{map && '床や紙に2×3マス（横に3駅）を作り、積み木を電車に見立てます。'}{next?.tip ?? review}</p>
+    </div>
+  </section>;
+}
+
+const storyTopics = {
+  1:{ label:'ひとつの指示', describe:'荷物をひとつ選ぶ', tip:'タオルと絵本を並べ、「タオルを持ってきて」と頼んでみましょう。' },
+  2:{ label:'ふたつの条件', describe:'荷物と届け先を覚える', tip:'椅子と机を駅に見立てます。「絵本を椅子の駅に届けて」と頼んでみましょう。' },
+  3:{ label:'順序', describe:'聞いた順に荷物を積む', tip:'空き箱を貨車に見立て、「最初に絵本、次にタオル」と伝えます。話し終わってから、順に積んでもらいましょう。' },
+  4:{ label:'お話の記憶', describe:'登場した人や行き先を思い出す', tip:'「うさぎが絵本を持って電車に乗りました。海の駅で降りました」。話し終わってから「何を持っていた？」と聞いてみましょう。' },
+} as const;
+
+/** Completed deliveries only. Keep all three counts visible even for mixed records. */
+function StoryObservations({progress}:{progress:Save['storyProgress']}) {
+  const id=useId();
+  const rows=progressLevels.map(level=>{
+    const record=progress?.[level];
+    const {independent=0,supported=0,visual=0}=record?.completed ? record : {};
+    const status=independent ? 'independent' : supported ? 'supported' : visual ? 'visual' : 'unobserved';
+    return {level,status,independent,supported,visual,...storyTopics[level]};
+  });
+  const next=rows.find(row=>row.status==='supported'||row.status==='visual') ?? rows.find(row=>row.status==='unobserved');
+  return <section className="panel parent-proficiency learning-observations" aria-labelledby={id} data-story-observations="">
+    <h2 id={id}><span>学びの観察カード</span>聞き取り・おはなし</h2>
+    <p>「おはなし はいたつえき」で最後まで答えた問題を、遊び方ごとに記録しています。</p>
+    <div className="proficiency-grid">
+      {rows.map(({level,label,describe,status,independent,supported,visual})=>{
+        const topicId=id+'-'+level;
+        return <article key={level} className="proficiency-card" aria-labelledby={topicId}
+          data-story-observation-level={level} data-story-observation-status={status}>
+          <div className="proficiency-tag"><span>{label}</span><b>Lv{level}</b></div>
+          <h3 id={topicId}>{describe}</h3>
+          {status==='unobserved' && <p className="proficiency-status">未観察</p>}
+          <dl className="proficiency-metrics">
+            <div><dt>初回に自力で正解</dt><dd data-story-count="independent">{independent}問</dd></div>
+            <div><dt>聞き直し・やり直し</dt><dd data-story-count="supported">{supported}問</dd></div>
+            <div><dt>絵を見て練習</dt><dd data-story-count="visual">{visual}問</dd></div>
+          </dl>
+        </article>;
+      })}
+    </div>
+    <p className="proficiency-note">聞き直しは何度でもできます。音声を一度だけ聞き、最初の回答で正解したときだけ「初回に自力で正解」に入ります。消音時などに絵を見て練習した問題は、聞き取りの記録に含めません。</p>
+    <div className="learning-home-tip" data-story-home-tip={next?.level ?? 'review'}>
+      <h3>おうちで配達ごっこ</h3>
+      <p>{next?.tip ?? '今度はお子さんが駅長さん。荷物と届け先を決めてもらい、大人が配達してみましょう。'}</p>
     </div>
   </section>;
 }
@@ -546,6 +591,7 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
     <SpatialScoreCards scores={save.spatialScores}/>
     <LearningObservations theme="share" progress={save.shareProgress}/>
     <LearningObservations theme="gridMap" progress={save.gridMapProgress}/>
+    <StoryObservations progress={save.storyProgress}/>
     <div className="panel settings">
       <h2>おなまえヒーロー</h2>
       <IdentityInput key={(pilot?.active ?? 'default')+':'+save.name} kind="kana" value={save.name}

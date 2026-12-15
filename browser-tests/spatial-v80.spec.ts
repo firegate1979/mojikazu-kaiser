@@ -347,7 +347,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
 test('v8.0 ひらめき：縦横の最短画面で4つの立体入口を同時に押せる', async ({ page }, info) => {
   test.skip(!projectPair.test(info.project.name), '最短画面の実タッチ領域を検証');
   const errors = await prepare(page, empty('ao'), true);
-  await expect(home(page).locator('.version')).toHaveText('3D v8.2');
+  await expect(home(page).locator('.version')).toHaveText('3D v8.3');
   await home(page).locator('.brain-link').tap();
   const menu = screen(page, 'brain');
   const actions = menu.locator('[data-spatial-launch]');
@@ -372,7 +372,7 @@ test('v8.0 親：テーマ別の強制レベルと自動復帰はあお・りく
   const errors = await prepare(page, ao, true, rk);
   let settings = await parent(page);
   await expect(settings).toHaveAttribute('data-parent-pilot', 'ao');
-  await expect(settings.locator('[data-progress-theme]')).toHaveCount(17);
+  await expect(settings.locator('[data-progress-theme]')).toHaveCount(18);
   await level(settings, 'turntable', 4);
   await level(settings, 'cargo', 3);
   await level(settings, 'cargo', 'auto');
@@ -464,7 +464,7 @@ async function solveBoard(field: Locator, browserName: string, cpu: boolean) {
   const page = field.page(), prev = await run(page);
   const q = currentSugorokuQuestion(prev);
   if (!q || prev.board.v !== 3) throw Error('Expected a legal v3 question');
-  if (q.kind === 'share' || q.kind === 'gridMap') throw Error('A saved v8.0 deck silently opted into a later lesson');
+  if (q.kind === 'share' || q.kind === 'gridMap' || q.kind === 'story') throw Error('A saved v8.0 deck silently opted into a later lesson');
   const slot = currentBoardChallenge(prev.board)?.slotId;
   if (!slot) throw Error('Missing stable board slot');
   const idx = prev.board.solved;

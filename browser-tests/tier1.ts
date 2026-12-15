@@ -13,6 +13,7 @@ import { bridgeHint, bridgeMatches, editBridge } from '../src/learning/spatial';
 import { strokes } from '../src/learning/strokes';
 import { dotPoints, mazeRoute, solveBrain } from './layout';
 import { tracePaths } from './trace';
+import type { StoryQuestion } from '../src/learning/story';
 import type { GridMapQuestion } from '../src/learning/gridMap';
 
 export const screen = (page: Page, name: string) => page.locator('[data-screen="' + name + '"]');
@@ -167,7 +168,7 @@ export async function tap(target: Locator) {
   await target.page().touchscreen.tap(at.x, at.y);
 }
 
-type Tier1Solver = (question: ShareQuestion | GridMapQuestion) => Promise<void>;
+type Tier1Solver = (question: ShareQuestion | GridMapQuestion | StoryQuestion) => Promise<void>;
 async function solveBoard(field: Locator, browserName: string, solveTier1: Tier1Solver) {
   const page = field.page(), prev = await run(page);
   const q = currentSugorokuQuestion(prev);
@@ -176,7 +177,7 @@ async function solveBoard(field: Locator, browserName: string, solveTier1: Tier1
   if (!slot) throw Error('Missing stable board slot');
   const idx = prev.board.solved;
   const solved = async () => (await run(page)).board.solved === idx + 1;
-  if (q.kind === 'share' || q.kind === 'gridMap') {
+  if (q.kind === 'share' || q.kind === 'gridMap' || q.kind === 'story') {
     await solveTier1(q);
   } else if (q.kind === 'turntable' || q.kind === 'cargo') {
     const mission = field.locator('.spatial-mission[data-spatial-kind="' + q.kind + '"]');
@@ -288,11 +289,11 @@ export async function launchBoard(page: Page, stableDraw?: number) {
 
 /** Exercise an ordinary new patrol. Freeze only its initial draw and each die. */
 export async function allSix(page: Page, browserName: string, save: Save, stableDraw: number,
-  lesson: 'share' | 'gridMap', expectedSlot: BoardSlotId, solveTier1: Tier1Solver) {
+  lesson: 'share' | 'gridMap' | 'story', expectedSlot: BoardSlotId, solveTier1: Tier1Solver) {
   const errors = await prepare(page, save, true);
   const field = await launchBoard(page, stableDraw);
   const fresh = await run(page);
-  expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 4 });
+  expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 5 });
   let pos = 0;
   const themes = new Map<string, BoardSlotId>();
   for (const [i, [slot, target]] of mandatory.entries()) {
@@ -330,6 +331,7 @@ export async function allSix(page: Page, browserName: string, save: Save, stable
   await page.reload({ waitUntil: 'domcontentloaded' });
   const saved = await stored(page);
   expect(saved?.shareProgress).toEqual(scored?.shareProgress);
+  expect(saved?.storyProgress).toEqual(scored?.storyProgress);
   expect(saved?.gridMapProgress).toEqual(scored?.gridMapProgress);
   expect(await stored(page)).toMatchObject({ plays: 1, distance: 1, stamps: 1 });
   expect(errors).toEqual([]);

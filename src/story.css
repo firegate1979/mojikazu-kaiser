@@ -1,0 +1,235 @@
+/* A miniature freight platform. Illustration, response and optional visual
+   support share the same card faces; no extra scene or audio element. */
+.story-mission {
+  container-type:inline-size;
+  display:grid;
+  width:min(100%,680px);
+  min-width:0;
+  justify-self:center;
+  align-self:center;
+  grid-template-columns:minmax(0,1fr);
+  align-content:center;
+  align-items:center;
+  text-align:center;
+  direction:ltr;
+  color:#f4fbff;
+  font-weight:850;
+  --story-gap:clamp(5px,1.2dvh,12px);
+  gap:var(--story-gap);
+}
+.story-mission h1 {
+  margin:0;
+  font-size:clamp(17px,5.4cqw,28px);
+  line-height:1.25;
+  color:#fff3bc;
+  text-wrap:balance;
+}
+.story-mission button,.story-tools > span {
+  display:inline-grid;
+  place-items:center;
+  cursor:pointer;
+  min-width:48px;
+  min-height:48px;
+  margin:0;
+  padding:0;
+  color:#fff;
+  background:linear-gradient(#305d83,#1b395c);
+  border:1px solid #85bedc;
+  border-bottom:3px solid #52789a;
+  border-radius:13px;
+  line-height:1.1;
+  appearance:none;
+  touch-action:manipulation;
+}
+.story-mission button:focus-visible { outline:3px solid white; outline-offset:1px }
+.story-mission button:disabled,.story-tools > span { cursor:default }
+.story-mission button:not(:disabled):active { border-bottom-width:1px }
+.story-scene {
+  --train:clamp(50px,min(14dvh,23cqw),112px);
+  display:grid;
+  gap:var(--story-gap);
+  align-items:center;
+  min-width:0;
+}
+.story-rail {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  padding:calc(var(--train)*.16) 5px;
+  border-radius:16px;
+  background:
+    linear-gradient(transparent 78%,#5eaf96 78%,#2e726d 83%,#14485d 84%),
+    radial-gradient(ellipse at 20% 120%,#55a291 0 38%,transparent 38.4%),
+    radial-gradient(ellipse at 86% 116%,#45898a 0 41%,transparent 41.4%),
+    linear-gradient(#447ca2,#78c0cc);
+  box-shadow:inset 0 0 0 1px #bde7ff52;
+  position:relative;
+  isolation:isolate;
+}
+.story-rail::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  left:0; right:0; bottom:8%;
+  height:7%;
+  background:repeating-linear-gradient(90deg,#173c59 0 5px,#38697d 5px 12px);
+  border-top:2px solid #dff9ff;
+}
+.story-rail button { font-size:29px; border-color:#e1feff; flex:none }
+.story-train,.story-wave,.story-frame,.story-panels,.story-panels > span {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  min-width:0;
+}
+.story-train { height:var(--train); align-items:flex-end }
+.story-engine { display:block; height:100%; flex-shrink:1; min-width:0 }
+.story-wave,.story-slot {
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:#173659;
+  color:#ccedff;
+  width:calc(.95 * var(--train));
+  height:83%;
+  margin-bottom:calc(.12 * var(--train));
+  border:3px solid #eef9ff;
+  border-radius:12px;
+  box-shadow:0 3px #2b455c;
+  font-size:calc(.47 * var(--train));
+  line-height:1;
+}
+.story-slot::after,.story-wave::after {
+  content:"";
+  position:absolute;
+  left:12%; right:12%; bottom:-18%; height:32%;
+  background:radial-gradient(circle at 15% center,#96a9bf 0 8%,#182f4a 9% 17%,transparent 18%),
+    radial-gradient(circle at 85% center,#96a9bf 0 8%,#182f4a 9% 17%,transparent 18%);
+}
+.story-slot[data-active] { color:#ffe278; border-color:currentColor }
+.story-slot:has(.story-icon) { background:#fcf2cd; border-color:#f7c947 }
+.story-wave { width:calc(2.1 * var(--train)); gap:3px }
+.story-wave i { width:4%; height:30%; border-radius:5px; background:#ffe078 }
+.story-wave i:nth-child(even) { height:60%; animation-delay:-.38s }
+.story-wave i:nth-child(3n) { height:77%; animation-delay:-.22s }
+.story-mission[data-story-phase=listening]:not([data-story-still]) .story-wave i {
+  animation-name:story-level;
+  animation-duration:.65s;
+  animation-iteration-count:infinite;
+  animation-direction:alternate;
+}
+@keyframes story-level { from { transform:scaleY(.4) } to { transform:scaleY(1.1) } }
+.story-mission[data-story-phase=reveal]:not([data-story-still]) .story-train {
+  animation:story-depart .6s ease-in-out forwards;
+}
+@keyframes story-depart {
+  0% { transform:translateX(0) }
+  24% { transform:translateX(-2%) }
+  100% { transform:translateX(6%) }
+}
+.story-panels {
+  font-size:clamp(24px,min(10cqw,5dvh),43px);
+  gap:.2em;
+}
+.story-panels b { font-size:.67em; color:#ffda79 }
+.story-frame {
+  padding:.1em .22em;
+  background:#f1f8ff;
+  border:2px solid #87c2dc;
+  border-radius:.36em;
+  line-height:1;
+}
+.story-icon {
+  display:inline-grid;
+  place-items:center;
+  line-height:1;
+  width:1.28em;
+  height:1.28em;
+}
+.story-icon[data-station] {
+  text-shadow:0 1px 2px #142945,0 0 3px #213448;
+  border-radius:45% 45% 20% 20%;
+  box-shadow:inset 0 0 0 2px #25445c, inset 0 0 0 4px #ffffff80;
+}
+.story-choices {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:clamp(5px,2cqw,13px);
+}
+.story-choices button {
+  position:relative;
+  background:linear-gradient(#fffef4,#ffe7a4);
+  color:#1f3853;
+  border-color:#fff5d2;
+  border-bottom-color:#d79c49;
+  gap:3px;
+  padding:clamp(3px,1dvh,12px) 0;
+  font-size:clamp(12px,4cqw,20px);
+  line-height:1.2;
+  font-weight:900;
+  border-radius:16px;
+}
+.story-choices button .story-icon { font-size:clamp(27px,min(14cqw,8dvh),65px) }
+.story-choices button[data-loaded] { background:#a8e8cd; border-color:#6cc9a3 }
+.story-choices button[data-loaded]::after {
+  content:"✓";
+  position:absolute;
+  top:0; right:2px;
+  font-size:16px;
+  color:#15423d;
+}
+.story-feedback {
+  font-size:clamp(13px,4.3cqw,19px);
+  min-height:1.25em;
+  line-height:1.25;
+  color:#ffdc8e;
+}
+.story-tools {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:6px;
+}
+.story-tools > button,.story-tools > span {
+  flex:1;
+  max-width:244px;
+  grid-auto-flow:column;
+  justify-content:center;
+  gap:.26em;
+  font-size:clamp(12px,4.1cqw,18px);
+  font-weight:800;
+}
+.story-tools b { font-size:1.4em }
+.story-tools button:disabled { opacity:.55 }
+.story-tools > span { color:#ffedb2; background:#352f31; border:1px dashed #ffdc8e }
+@media (max-height:625px) {
+  .story-mission { --story-gap:5px }
+  .story-mission h1 { font-size:clamp(15px,4.7cqw,19px) }
+  .story-scene { --train:clamp(48px,10dvh,58px) }
+  .story-choices button { padding:3px 0; font-size:clamp(12px,3.8cqw,16px) }
+  .story-choices button .story-icon { font-size:clamp(26px,6.5dvh,36px) }
+  .story-feedback { font-size:13px }
+}
+@media (orientation:landscape) and (max-height:465px) {
+  .story-mission { --story-gap:4px }
+  .story-mission h1 { font-size:16px; line-height:1.15 }
+  .story-scene { --train:44px; grid-template-columns:minmax(0,1fr) }
+  .story-scene:has(.story-panels) { grid-template-columns:minmax(0,44fr) minmax(0,56fr) }
+  .story-panels { font-size:clamp(14px,4.8cqw,28px); gap:.1em }
+  .story-panels > span,.story-frame { gap:1px }
+  .story-frame { padding:.11em; border-width:1px }
+  .story-rail { padding:5px 3px; gap:3px }
+  .story-rail:has(button) { padding:3px }
+  .story-train { gap:2px }
+  .story-choices button { gap:1px; font-size:13px; padding:2px 0 }
+  .story-choices button .story-icon { font-size:25px }
+  .story-feedback { font-size:12px }
+  .story-tools > button,.story-tools > span { font-size:14px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .story-mission .story-train,.story-mission .story-wave i { animation:none !important }
+}

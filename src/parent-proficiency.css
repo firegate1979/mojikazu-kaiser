@@ -97,6 +97,21 @@
   overflow-wrap:anywhere;
 }
 [data-grid-map-observations] { --observation-accent:#90eaff }
+[data-story-observations] { --observation-accent:#b4f5da }
+[data-story-observations] .proficiency-card {
+  --theme:var(--observation-accent);
+  --theme-wash:#88ffd112;
+  --theme-line:#33665d;
+}
+[data-story-observations] .proficiency-metrics { grid-template-columns:minmax(0,1fr) }
+[data-story-observations] .proficiency-metrics > div {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:0 8px;
+}
+[data-story-observations] .proficiency-metrics dd { margin:0 }
 .learning-observations h2 { line-height:1.4; text-wrap:balance }
 .learning-observations h2 > span {
   display:block;
