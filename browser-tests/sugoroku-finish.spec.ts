@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { newSave, makeSugorokuRun, saveKey } from '../src/game/save';
+import { newSave, makeSugorokuRun } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { newBoard, boardReducer } from '../src/game/sugoroku';
 
 test('10問目の途中から復帰し、3D合体と30秒操縦・カプセルへ一度だけ進む', async ({page}) => {

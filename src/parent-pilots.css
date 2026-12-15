@@ -1,0 +1,21 @@
+.parent .parent-pilots { min-width:0; gap:9px; padding:clamp(10px,2.6vmin,16px); }
+.parent-pilots .pilot-switch { width:min(100%,440px); }
+.parent .parent-pilot-current { color:#c3f1ff; margin:0; overflow-wrap:anywhere; }
+.parent-pilot-field { min-width:0; display:grid; gap:5px; }
+.parent-pilot-field p,.parent-pilot-reset p,.parent-pilots > p { margin:0; line-height:1.55; }
+.parent-pilot-reset { min-width:0; display:grid; gap:8px; }
+.parent-pilot-reset .tap { min-height:48px; padding-inline:6px; }
+.parent-pilot-reset .parent-reset-open { justify-self:start; color:#ffdcd0; background:#352539; border-color:#a47580; border-bottom-color:#614556; }
+.parent-reset-review { display:grid; gap:8px; min-width:0; border:1px solid #b77e78; border-radius:12px; padding:10px; background:#302234; }
+.parent-reset-review h3 { margin:0; color:#ffe4d1; line-height:1.35; overflow-wrap:anywhere; }
+.parent-reset-review h3:focus-visible { outline:2px solid #ffca99; outline-offset:3px; }
+.parent-reset-review p { overflow-wrap:anywhere; }
+.parent .parent-reset-check {
+  display:flex; align-items:center; gap:8px; min-width:0; min-height:48px;
+  padding:5px 7px; border-radius:8px; background:#1f253f; line-height:1.43; cursor:pointer;
+}
+.parent-reset-check input { flex:none; width:21px; height:21px; margin:0; accent-color:#fff0c7; }
+.parent-reset-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.parent-pilot-reset .parent-reset-confirm { color:#fff7f3; background:#7d3040; border-color:#ffa5a3; border-bottom-color:#471c2c; }
+.parent-reset-review [role=alert] { color:#ffd0ca; font-weight:800; }
+.parent-pilot-reset [role=status] { color:#c1f9d3; font-weight:800; }

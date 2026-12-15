@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { newSave, saveKey } from '../src/game/save';
+import { newSave } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { voiceManifest } from '../src/audio/voiceManifest';
 import { splitSpeech } from '../src/audio/voiceText';
 import { brainLines } from '../src/audio/lines';

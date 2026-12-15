@@ -18,6 +18,8 @@ import {
 import type { Lv4 } from '../learning/brainTypes';
 
 export type Save = Profile & {
+  /** Optional label for a parent on this device, separate from the learner's kana name. */
+  parentPilotLabel?: string;
   sugoroku?: SugorokuRun;
   sugorokuReward?: SugorokuReward;
   stagePick?: {id: StageId; day: string};
@@ -103,18 +105,23 @@ export function cleanTangram(value: unknown): Record<string, TangramRecord> {
 export function sanitizeName(name: string) {
   return [...name.normalize('NFC')].filter(char => /^[ぁ-ゖ]$/.test(char)).slice(0, 12).join('');
 }
+export function sanitizePilotLabel(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const line = value.normalize('NFC').replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/ +/g, ' ').trim();
+  return [...line].slice(0, 24).join('').trimEnd();
+}
 export function withToday(save: Save, day = dayKey()): Save {
   return save.day === day ? save : { ...save, day, stagePick: undefined, stamps: 0, todayRuns: 0, tests: 0, cognitiveDaily:0, featured: undefined };
 }
-export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save {
+export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initial = newSave): Save {
   try {
     const current = storage.getItem(saveKey) ?? storage.getItem('mojikazu-kaiser:5') ?? storage.getItem(phase3SaveKey) ?? storage.getItem(phase2SaveKey);
     const value = JSON.parse(current ?? storage.getItem(legacySaveKey) ?? 'null') as (Partial<Omit<Save, 'playSettingsVersion'>> & { playSettingsVersion?: number }) | null;
-    if (!value) return newSave();
-    const defaults = newSave();
+    if (!value) return initial();
+    const defaults = initial();
     const robot = { ...defaults.robot, ...value.robot };
     const name = sanitizeName(typeof value.name === 'string' ? value.name : '');
-    const owned = [...new Set([...initialOwned, ...(Array.isArray(value.owned) ? value.owned.filter(key => validParts.has(key)) : [])])];
+    const owned = [...new Set([...defaults.owned, ...(Array.isArray(value.owned) ? value.owned.filter(key => validParts.has(key)) : [])])];
     for (const category of categories) {
       if (!owned.includes(partKey(category, robot[category]))) robot[category] = 0;
     }
@@ -132,6 +139,7 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save
       oldMix || typeof v !== 'number' || !Number.isFinite(v) ? fallback : Math.max(0, Math.min(1, v));
     return withToday({
       ...defaults, ...value, name, robot, owned,
+      parentPilotLabel: sanitizePilotLabel(value.parentPilotLabel) || undefined,
       sugoroku: readSugorokuRun(value.sugoroku),
       sugorokuReward: readSugorokuReward(value.sugorokuReward),
       cognitiveRun, cognitiveResume, cognitiveProgress:cleanCognitiveProgress(value.cognitiveProgress),
@@ -165,7 +173,7 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage): Save
       dotsProgress: cleanDots(value.dotsProgress), tangramProgress: cleanTangram(value.tangramProgress),
     });
   } catch {
-    return newSave();
+    return initial();
   }
 }
 /** Counts one answered ひらめき question (first = solved without a wrong tap). */

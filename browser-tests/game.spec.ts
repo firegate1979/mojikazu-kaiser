@@ -3,7 +3,8 @@ import { trace, tracePaths } from './trace';
 import { isBrainKind, solveBrain, verifyLayout } from './layout';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { kana, voiced } from '../src/learning/curriculum';
-import { newSave, saveKey } from '../src/game/save';
+import { newSave, readSave } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { setParts, sets } from '../src/game/sets';
 import { categories, loadoutKey, partCatalog } from '../src/game/parts';
 import { strokes } from '../src/learning/strokes';
@@ -265,7 +266,10 @@ async function finishReward(page: Page, browserName: string, screenshots?: (name
     await verifyLayout(page, 'capsule');
     if (i === 0) {
       await screenshots?.('capsule');
-      await tap(page, 'そうび！');
+      // A duplicate can upgrade an already equipped part.
+      const fit = screen(page, 'capsule').locator('.gacha-fit');
+      if (await fit.isEnabled()) await tap(page, 'そうび！');
+      await expect(fit).toContainText('そうびずみ');
     }
     await tap(page, 'つぎへ');
   }
@@ -843,7 +847,11 @@ test('旧セーブの10回から基地・路線マップ・再出動で6回連�
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   const { playSettingsVersion, ...legacy } = newSave();
-  const save = { ...legacy, limit: 5, stamps: 10, todayRuns: 10, sound: false, focus: 'read' };
+  // Only current-format saves belong in a pilot slot. Exercise the legacy
+  // conversion explicitly without importing the old shared key into either slot.
+  const data = { ...legacy, limit: 5, stamps: 10, todayRuns: 10, sound: false, focus: 'read' };
+  const save = readSave({ getItem: () => JSON.stringify(data) });
+  expect(save.limit).toBe(0);
   await page.addInitScript(({ key, save }) => {
     localStorage.setItem(key, JSON.stringify(save));
     Math.random = () => .5;
@@ -866,6 +874,7 @@ test('旧セーブの10回から基地・路線マップ・再出動で6回連�
     const capsule = screen(page, 'capsule');
     await expect(capsule).toBeVisible();
     while (await capsule.count()) {
+      await openGacha(page);
       await tap(page, 'つぎへ');
     }
     const finish = screen(page, 'finish');
@@ -1241,7 +1250,9 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
       if ((event.target as Element).closest('.test-trigger')) seed = 57;
     }, true);
     const raf = requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = fn => raf(() => fn(300000));
+    // Keep the pilot pose fixed for A/B, but let the gacha render its
+    // timed reveal and equipment transition on the real frame clock.
+    window.requestAnimationFrame = fn => raf(t => fn(document.querySelector('.gacha-canvas') ? t : 300000));
     const previous = new Map<string, Uint8Array>();
     const measurements: Record<string, number[]> = {};
     Object.assign(window, {measurements});
@@ -1252,12 +1263,25 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
         const name = el.closest<HTMLElement>('[data-screen]')?.dataset.screen;
         if (!name || (name === 'capsule' && measurements.capsule)) continue;
         if (!['hangar','home','pilot','capsule','finish'].includes(name)) continue;
-        const gl = el.getContext('webgl2')!;
-        const pixels = new Uint8Array(el.width * el.height * 4);
-        gl.readPixels(0, 0, el.width, el.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        // The gacha can lower its pixel ratio during the reveal. Sample the
+        // same CSS area before and after fitting, independent of buffer size.
+        const width = name === 'capsule' ? 256 : el.width;
+        const height = name === 'capsule' ? 256 : el.height;
+        const pixels = new Uint8Array(width * height * 4);
+        if (name === 'capsule') {
+          const sample = document.createElement('canvas');
+          sample.width = width;
+          sample.height = height;
+          const ctx = sample.getContext('2d')!;
+          ctx.drawImage(el, 0, 0, width, height);
+          pixels.set(ctx.getImageData(0, 0, width, height).data);
+        } else {
+          const gl = el.getContext('webgl2')!;
+          gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        }
         const before = previous.get(name);
         if (before) {
-          if (before.length !== pixels.length) throw Error('Different frame sizes');
+          if (before.length !== pixels.length) throw Error('Different frame sizes: ' + name);
           let n = 0;
           for (let i=0; i<pixels.length; i+=4)
             if (Math.abs(pixels[i]-before[i]) + Math.abs(pixels[i+1]-before[i+1]) +
@@ -1322,9 +1346,9 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
   expect(await ready('.pilot-3d')).toEqual(before);
   const data = await page.evaluate(() => (window as any).measurements);
   console.log('changed pixels', data);
+  await verify(1);
   expect(data.hangar.slice(1,6)).toHaveLength(5);
   for (const n of [...data.hangar.slice(1,6),data.capsule[0],data.home[1],data.pilot[2]]) expect(n).toBeGreaterThan(50);
-  await verify(1);
 });
 
 test('視差軽減・浮動小数点描画なしでもタイトルとドックと格納庫の3Dを維持',async ({page}) => {
@@ -1407,7 +1431,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v7.6');
+    await expect(page.locator('.version')).toHaveText('3D v7.7');
     await check('home','.home-hero canvas');
     await tap(page,'ろせん');
     await tap(page,'しゅつどう');

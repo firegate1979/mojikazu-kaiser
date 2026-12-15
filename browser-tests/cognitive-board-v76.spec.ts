@@ -1,5 +1,6 @@
 import { expect,test } from '@playwright/test';
-import { makeSugorokuRun,newSave,questionsForSugoroku,saveKey,type Save } from '../src/game/save';
+import { makeSugorokuRun, newSave, questionsForSugoroku, type Save } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { boardReducer } from '../src/game/sugoroku';
 
 for (const kind of ['compose','mora'] as const) test(`v7.6 ${kind}：盤の短問を一度だけ保存`,async ({page,viewport})=>{

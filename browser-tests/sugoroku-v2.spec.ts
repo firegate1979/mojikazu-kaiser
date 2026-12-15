@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { makeSugorokuRun, newSave, questionsForSugoroku, saveKey, type Save } from '../src/game/save';
+import { makeSugorokuRun, newSave, questionsForSugoroku, type Save } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { boardReducer, type Branch, type QuestionKind } from '../src/game/sugoroku';
 import { isBrain } from '../src/learning/curriculum';
 import { solveBrain } from './layout';

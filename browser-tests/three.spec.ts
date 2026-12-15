@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { newSave, saveKey } from '../src/game/save';
+import { newSave } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { partCatalog, parts, categories } from '../src/game/parts';
 
 test('3D格納庫 全パーツと30往復・コンテキスト喪失', async ({ page }, info) => {

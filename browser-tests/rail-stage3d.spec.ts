@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { makeSugorokuRun, newSave, saveKey } from '../src/game/save';
+import { makeSugorokuRun, newSave } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { newBoard, boardReducer } from '../src/game/sugoroku';
 
 const shared = 'canvas[data-shared-webgl]';

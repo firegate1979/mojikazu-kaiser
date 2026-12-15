@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import { saveKey, newSave, type Save } from '../src/game/save';
+import { newSave, type Save } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { partCatalog, loadoutKey } from '../src/game/parts';
 import { openGacha } from './gacha-flow';
 

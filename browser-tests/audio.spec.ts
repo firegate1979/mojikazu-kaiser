@@ -2,7 +2,8 @@ import { openGacha } from './gacha-flow';
 import { trace } from './trace';
 import { solveBrain } from './layout';
 import { expect, test, type Locator } from '@playwright/test';
-import { newSave, saveKey } from '../src/game/save';
+import { newSave } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { stageIds } from '../src/game/stages';
 
 // Windows Playwright WebKit is built without Web Audio. Run the same flow there
@@ -143,7 +144,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v7.6');
+  await expect(q('.version')).toHaveText('3D v7.7');
   await check('.patrol,.menu-grid .tap,.stage-picker button');
   await press(q('.stage-picker button').nth(layoutIndex + 1));
   await expect(q('.home-3d')).toHaveAttribute('data-arena',stageIds[layoutIndex]);

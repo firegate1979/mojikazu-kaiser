@@ -1,11 +1,14 @@
-import { useId, useState } from 'react';
-import { withToday, type Save, updateName } from '../game/save';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { sanitizePilotLabel, withToday, type Save, updateName } from '../game/save';
 import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
 import { brainKinds, brainLevels, type BrainKind } from '../learning/brain';
 import { dotFigures, dotsGold } from '../learning/dots';
 import { tangramPuzzles } from '../learning/tangram';
 import { cognitiveKinds, progressFor } from '../learning/cognitive';
+import { pilotInfo, type PilotId } from '../game/pilotProfiles';
+import { PilotSwitch } from './PilotSwitch';
 import '../parent-proficiency.css';
+import '../parent-pilots.css';
 
 const focusOptions: Record<Profile['focus'], string> = {
   patrol: 'ぜんぶおまかせパトロール', numbers: 'かず中心', read: 'もじ読み中心', trace: 'もじ書き中心', brain: 'ひらめき中心',
@@ -127,7 +130,130 @@ function ProficiencyCards({ progress }: { progress: Save['cognitiveProgress'] })
   </section>;
 }
 
-export function Parent({ save, update }: { save: Save; update: (fn: (previous: Save) => Save) => void }) {
+type SaveUpdate = (fn: (previous: Save) => Save) => void;
+export type ParentPilotControls = {
+  active: PilotId;
+  onSelect: (id: PilotId) => void;
+  onReset: (id: PilotId) => boolean;
+};
+
+type IdentityProps = {
+  kind:'kana'|'parent'; value:string; label:string; note:string; commit:(raw:string)=>string;
+};
+function IdentityInput({kind,value,label,note,commit}:IdentityProps) {
+  const [draft,setDraft]=useState(value);
+  const noteId=useId();
+  return <div className="parent-pilot-field">
+    <label>{label}<input autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
+      maxLength={24} value={draft} aria-describedby={noteId}
+      data-parent-kana-name={kind==='kana' || undefined} data-parent-pilot-label={kind==='parent' || undefined}
+      onChange={event=>setDraft(event.currentTarget.value)}
+      onBlur={event=>{if (event.currentTarget.value!==value) setDraft(commit(event.currentTarget.value));}}
+      onKeyDown={event=>{if (event.key==='Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();}}/></label>
+    <p id={noteId}>{note}</p>
+  </div>;
+}
+
+/** A scoped disclosure, not a browser alert. The ID is captured and the whole
+ * confirmation unmounts on pilot change, so a review cannot transfer slots. */
+function PilotReset({id,alias,label,onReset}:{id:PilotId;alias:string;label?:string;onReset:ParentPilotControls['onReset']}) {
+  const [phase,setPhase]=useState<'closed'|'review'|'armed'>('closed');
+  const [notice,setNotice]=useState('');
+  const [failed,setFailed]=useState(false);
+  const card=useId(), title=useId();
+  const opener=useRef<HTMLButtonElement>(null), heading=useRef<HTMLHeadingElement>(null);
+  const restore=useRef(false), accepted=useRef(false);
+  const reviewing=phase!=='closed';
+  useLayoutEffect(()=>{
+    if (reviewing) heading.current?.focus();
+    else if (restore.current) {
+      restore.current=false;
+      opener.current?.focus();
+    }
+  },[reviewing]);
+
+  function close() {
+    restore.current=true;
+    setPhase('closed');
+  }
+
+  function reset() {
+    if (phase!=='armed' || accepted.current) return;
+    accepted.current=true;
+    let saved=false;
+    try { saved=onReset(id); } catch { /* Present a local storage failure. */ }
+    if (!saved) {
+      setFailed(true);
+      setPhase('review');
+      return;
+    }
+    close();
+    setNotice(alias+' の記録と設定を初期化しました。');
+  }
+
+  return <div className="parent-pilot-reset">
+    <button type="button" className="tap parent-reset-open" data-parent-reset-open=""
+      aria-expanded={reviewing} aria-controls={reviewing ? card : undefined} disabled={reviewing}
+      ref={opener} onClick={()=>{
+        accepted.current=false;
+        setNotice('');
+        setFailed(false);
+        setPhase('review');
+      }}>このパイロットを初期化…</button>
+    {reviewing && <div role="group" aria-labelledby={title} id={card} className="parent-reset-review" data-parent-reset-for={id}
+      onKeyDown={event=>{
+        if (event.key==='Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        }
+      }}>
+      <h3 id={title} tabIndex={-1} ref={heading}>「{alias}」を初期化しますか？</h3>
+      {label && <p>保護者用の表示名：{label}</p>}
+      <p>このパイロットの学習・飛行の記録、パーツ、おなまえ、遊び設定を消します。
+        もう一人のパイロットには影響しません。消した記録は元に戻せません。</p>
+      <label className="parent-reset-check"><input type="checkbox" checked={phase==='armed'}
+        onChange={event=>{
+          if (event.currentTarget.checked) {
+            accepted.current=false;
+            setFailed(false);
+            setPhase('armed');
+          } else setPhase('review');
+        }}/>
+        「{alias}」だけの記録を消すことを確認しました</label>
+      {failed && <p role="alert">初期化できませんでした。ブラウザの保存設定を確認してください。</p>}
+      <div className="parent-reset-actions">
+        <button type="button" className="tap" data-parent-reset-cancel="" onClick={close}>キャンセル</button>
+        <button type="button" className="tap parent-reset-confirm" data-parent-reset-confirm=""
+          disabled={phase!=='armed'} onClick={reset}>この記録を消す</button>
+      </div>
+    </div>}
+    {notice && <p role="status">{notice}</p>}
+  </div>;
+}
+
+function PilotSettings({pilot,save,update}:{pilot:ParentPilotControls;save:Save;update:SaveUpdate}) {
+  const title=useId();
+  const { active, onSelect }=pilot;
+  const { alias }=pilotInfo[active];
+  const label=save.parentPilotLabel;
+  return <section className="panel settings parent-pilots" data-parent-pilot-panel="" aria-labelledby={title}>
+    <h2 id={title}>パイロットの管理</h2>
+    <PilotSwitch active={active} onSelect={onSelect} placement="parent"/>
+    <p className="parent-pilot-current">表示中：<strong>{alias}</strong>{label && <>（{label}）</>}</p>
+    <p>以下の記録と設定は、選択したパイロット専用です。</p>
+    <IdentityInput key={active+':'+(label ?? '')} kind="parent" value={label ?? ''} label="保護者用の表示名（任意）"
+      note="このブラウザの保護者画面だけに表示します。空欄でも使えます。出題や読み上げには使いません。"
+      commit={raw=>{
+        const normalized=sanitizePilotLabel(raw) || undefined;
+        update(previous=>({...previous,parentPilotLabel:normalized}));
+        return normalized ?? '';
+      }}/>
+    <PilotReset key={active} id={active} alias={alias} label={label} onReset={pilot.onReset}/>
+  </section>;
+}
+
+export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate; pilot?: ParentPilotControls }) {
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState('');
   const [hint, setHint] = useState(false);
@@ -147,8 +273,9 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
       {hint && <p role="status">もう一度お試しください。</p>}
     </form>
   </section>;
-  return <section className="stack parent" data-screen="settings">
+  return <section className="stack parent" data-screen="settings" data-parent-pilot={pilot?.active}>
     <h1>おうちのひと</h1>
+    {pilot && <PilotSettings {...{pilot,save,update}}/>}
     {save.distance < 40 && <button className="utility" aria-pressed={!!save.rival}
       onClick={() => update(prev => ({ ...prev, rival: !prev.rival }))}>
       ⚡ ダークカイザー決戦を解放　{save.rival ? 'ON' : 'OFF'}
@@ -185,13 +312,13 @@ export function Parent({ save, update }: { save: Save; update: (fn: (previous: S
     <ProficiencyCards progress={save.cognitiveProgress}/>
     <div className="panel settings">
       <h2>おなまえヒーロー</h2>
-      <label>おなまえ（ひらがな）<input autoComplete="off" key="name" defaultValue={save.name} maxLength={24}
-        onBlur={event => {
-          update(previous => updateName(previous, event.target.value));
-          event.target.value = updateName(save, event.target.value).name;
-        }}
-        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur(); }}/></label>
-      <p>名前の文字が優先して出題されます。頭文字は格納庫で胸のエンブレムにできます。</p>
+      <IdentityInput key={(pilot?.active ?? 'default')+':'+save.name} kind="kana" value={save.name}
+        label="おなまえ（ひらがな）" note="ひらがなの愛称を使えます。この文字が優先して出題され、頭文字を胸のエンブレムにできます。"
+        commit={raw=>{
+          const name=updateName(save,raw).name;
+          update(previous=>updateName(previous,raw));
+          return name;
+        }}/>
       <label>伸ばしたいモード
         <select value={save.focus} onChange={event => update(previous => ({ ...previous, focus: event.target.value as Profile['focus'] }))}>
           {Object.entries(focusOptions).map(([key, value]) => <option key={key} value={key}>{value}</option>)}

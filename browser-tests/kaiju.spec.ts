@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
-import { newSave, saveKey } from '../src/game/save';
+import { newSave } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { station } from '../src/game/routes';
 import { kaijuFor } from '../src/game/kaiju';
 

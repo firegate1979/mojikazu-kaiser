@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Locator, type TestInfo } from '@playwright/test';
-import { newSave, questionForCognitive, saveKey, startCognitive, type Save } from '../src/game/save';
+import { newSave, questionForCognitive, startCognitive, type Save } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import type { CognitiveKind } from '../src/learning/cognitive';
 import { moraSoundVoice, moraWordVoice } from '../src/learning/mora';
 import { voiceManifest } from '../src/audio/voiceManifest';

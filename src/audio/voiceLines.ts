@@ -1,6 +1,6 @@
 // Enumerates every sentence the app can speak. Used by the voice pack generator
 // and by tests that prove each one has a recorded clip.
-import { brainLines, diceTexts, lines, sugorokuLines } from './lines';
+import { brainLines, diceTexts, lines, pilotTexts, sugorokuLines } from './lines';
 import { splitSpeech } from './voiceText';
 import { createMission, digits, kana, picture, ranks, voiced, vocabulary } from '../learning/curriculum';
 import { strokes } from '../learning/strokes';
@@ -37,7 +37,7 @@ export const fixedLines = [
 ];
 
 export function spokenTexts(): string[] {
-  const out: string[] = [...fixedLines, ...Object.values(sugorokuLines)];
+  const out: string[] = [...fixedLines, ...Object.values(sugorokuLines), ...pilotTexts];
   const add = (...texts: string[]) => out.push(...texts);
   // Both version-one stop announcements and the full v2 throw and step recordings.
   add(...diceTexts, ...composeVoices(), ...moraVoices());

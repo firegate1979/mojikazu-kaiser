@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { newSave, makeSugorokuRun, saveKey } from '../src/game/save';
+import { newSave, makeSugorokuRun } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { newBoard, boardReducer } from '../src/game/sugoroku';
 
 test('すごろくの5景、端末レイアウト、分岐と再開', async ({page}) => {

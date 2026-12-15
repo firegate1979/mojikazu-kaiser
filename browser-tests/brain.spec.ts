@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { newSave, saveKey } from '../src/game/save';
+import { newSave } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { voiceManifest } from '../src/audio/voiceManifest';
 import { splitSpeech } from '../src/audio/voiceText';
 import { isBrainKind, solveBrain, verifyLayout } from './layout';
@@ -69,7 +70,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
     expect(b.height).toBeGreaterThanOrEqual(47);
     expect(b.bottom).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   }
-  await expect(page.locator('.version')).toHaveText('3D v7.6');
+  await expect(page.locator('.version')).toHaveText('3D v7.7');
   await shot('home');
 
   await press(page.locator('.brain-link'));

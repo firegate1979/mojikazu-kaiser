@@ -3,7 +3,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { makeSugorokuRun, newSave, persist, readSave, saveKey } from './game/save';
+import { makeSugorokuRun, newSave, saveKey as legacySingleSaveKey, type Save } from './game/save';
+import { activePilotKey, newPilotSave, persistPilotSave, pilotSaveKey, readActivePilot, readPilotSave } from './game/pilotProfiles';
+const persist=(save:Save) => persistPilotSave('ao',save);
+const readSave=() => readPilotSave('ao');
 import { boardReducer, newBoard } from './game/sugoroku';
 import * as curriculum from './learning/curriculum';
 import { sound } from './audio/sound';
@@ -11,7 +14,7 @@ import { voiceIds } from './audio/voice';
 import { Parent } from './ui/Parent';
 
 vi.mock('./audio/sound', () => ({ sound: {
-  listen: vi.fn(), layer: vi.fn(), prefetch: vi.fn(), configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(),
+  listen: vi.fn(), layer: vi.fn(), prefetch: vi.fn(), configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(), stop:vi.fn(),
   stopLaser: vi.fn(), music: vi.fn(), effect: vi.fn(), chargePower: vi.fn(),
   diceLanding: vi.fn(), diceResult: vi.fn(), diceCount: vi.fn(),
 } }));
@@ -158,8 +161,7 @@ describe('カプセルとフィニッシュ', () => {
   });
 
   it('むせいげんならスタンプが多くてもパトロールを続けられる', () => {
-    const { playSettingsVersion, ...legacy } = newSave();
-    localStorage.setItem(saveKey, JSON.stringify({ ...legacy, limit: 5, stamps: 50, todayRuns: 50 }));
+    persist({ ...newPilotSave('ao'), limit: 0, stamps: 50, todayRuns: 50 });
     reachCapsules('しゅつどう');
     finish();
     click('もういっかい！');
@@ -352,9 +354,10 @@ describe('基地とシアターの描画機能が使えないとき', () => {
   });
 });
 
-it('タイトルは一択、設定は長押しで開き、路線タブは10駅ずつ表示する', () => {
+it('タイトルに出動と2つの切替、設定は長押しで開き、路線タブは10駅ずつ表示する', () => {
   act(() => root.render(<App />));
-  expect(container.querySelectorAll('button:not(.render-retry)')).toHaveLength(1);
+  expect(container.querySelectorAll('.title-screen .launch')).toHaveLength(1);
+  expect(container.querySelectorAll('.title-screen [data-pilot-choice]')).toHaveLength(2);
   click('はっしん！');
   const gear = container.querySelector('.gear')!;
   const press = (type: string) => act(() => { gear.dispatchEvent(new Event(type, { bubbles: true })); });
@@ -379,7 +382,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v7.6');
+    expect(container.textContent).toContain('3D v7.7');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -578,5 +581,51 @@ describe('v7.6の専用練習', () => {
     click('テスト こたえる');
     expect(readSave().cognitiveProgress?.mora).toMatchObject({seen:0,first:0,exposed:true});
     expect(readSave().cognitiveRun).toMatchObject({mode:'answered'});
+  });
+});
+
+
+describe('v7.7のパイロット', () => {
+  it('旧単一セーブは untouched、ふたりはゼロで始まり選択・所持品・音量が独立', () => {
+    const legacy=JSON.stringify({...newSave(),distance:9,plays:12,stamps:7});
+    localStorage.setItem(legacySingleSaveKey,legacy);
+    act(()=>root.render(<App/>));
+    expect(localStorage.getItem(pilotSaveKey('ao'))).toBeNull();
+    expect(localStorage.getItem(pilotSaveKey('riku'))).toBeNull();
+    expect(container.querySelector('main')?.getAttribute('data-pilot')).toBe('ao');
+    const choose=(id:'ao'|'riku')=>act(()=>container.querySelector<HTMLButtonElement>(`[data-pilot-choice="${id}"]`)!.click());
+    const option=container.querySelector<HTMLButtonElement>('[data-pilot-choice="riku"]')!;
+    option.focus();
+    choose('riku');
+    expect(document.activeElement).toBe(option);
+    expect(readActivePilot()).toBe('riku');
+    expect(localStorage.getItem(activePilotKey)).toBe('riku');
+    expect(readPilotSave('riku')).toMatchObject({name:'りく',distance:0,plays:0,robot:{color:2,emblem:'り'}});
+    click('はっしん！');
+    click('おと');
+    expect(readPilotSave('riku').sound).toBe(false);
+    choose('ao');
+    expect(readPilotSave('ao')).toMatchObject({name:'あお',distance:0,plays:0,sound:true,robot:{color:0,emblem:'あ'}});
+    choose('riku');
+    act(()=>root.unmount()); root=createRoot(container);
+    act(()=>root.render(<App/>));
+    expect(container.querySelector('main')?.getAttribute('data-pilot')).toBe('riku');
+    expect(localStorage.getItem(legacySingleSaveKey)).toBe(legacy);
+  });
+  it('途中の盤と学びは交代の前後で混ざらず、同じ続きを開く', () => {
+    const ao={...newPilotSave('ao'),sound:false,reducedFx:true};
+    let run=makeSugorokuRun(ao,()=>.57);
+    run={...run,board:boardReducer(run.board,{type:'roll',value:6})};
+    persist({...ao,sugoroku:run});
+    startApp();
+    click('しゅつどう！');
+    expect(container.querySelector('[data-screen=sugoroku]')?.getAttribute('data-version')).toBe('2');
+    click('きち');
+    const pick=(id:'ao'|'riku')=>act(()=>container.querySelector<HTMLButtonElement>(`[data-pilot-choice="${id}"]`)!.click());
+    pick('riku');
+    expect(readPilotSave('riku').sugoroku).toBeUndefined();
+    pick('ao');
+    click('しゅつどう！');
+    expect(readPilotSave('ao').sugoroku?.board).toMatchObject({phase:'moving',roll:6,remaining:6});
   });
 });

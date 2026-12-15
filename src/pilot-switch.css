@@ -1,0 +1,124 @@
+/* A lighted flight badge, not a photo or a name input. */
+.pilot-switch {
+  --pilot-emblem:clamp(30px,7.8vmin,38px);
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:clamp(6px,2.2vmin,12px);
+  width:100%;
+  min-width:0;
+}
+.pilot-choice {
+  --pilot-edge:#4b7296;
+  --pilot-lit:#aee6ff;
+  --pilot-fore:#0d2e47;
+  --pilot-dark:#132942;
+  --pilot-panel:#264563;
+  display:grid;
+  grid-template-columns:var(--pilot-emblem) minmax(0,auto) 18px;
+  align-items:center;
+  justify-items:center;
+  justify-content:center;
+  gap:clamp(4px,1.8vmin,9px);
+  min-height:clamp(48px,8.5vmin,65px);
+  min-width:0;
+  padding:4px clamp(5px,1.5vmin,10px);
+  border:1px solid var(--pilot-edge);
+  border-bottom-width:3px;
+  border-radius:15px;
+  background:linear-gradient(150deg,var(--pilot-panel),var(--pilot-dark) 78%);
+  color:#eff8ff;
+  cursor:pointer;
+  touch-action:manipulation;
+  text-align:center;
+  box-shadow:0 2px 6px #030b1e6b;
+}
+.pilot-choice[data-pilot-choice="riku"] {
+  --pilot-edge:#9c6059;
+  --pilot-lit:#ffb3a3;
+  --pilot-fore:#4a1e20;
+  --pilot-dark:#361f37;
+  --pilot-panel:#56303c;
+}
+.pilot-choice[aria-pressed="true"] {
+  border-color:var(--pilot-lit);
+  box-shadow:inset 0 0 0 1px var(--pilot-lit),0 3px 10px #030b1e8a;
+}
+.pilot-choice-emblem {
+  width:var(--pilot-emblem);
+  aspect-ratio:1;
+  display:grid;
+  place-items:center;
+  border:1px solid #fffc;
+  border-radius:50%;
+  background:linear-gradient(145deg,#fff,var(--pilot-lit) 80%);
+  color:var(--pilot-fore);
+  font-size:clamp(17px,4.9vmin,23px);
+  font-weight:950;
+  line-height:1;
+  box-shadow:0 2px 3px #0a102677;
+}
+.pilot-choice[data-pilot-choice="riku"] .pilot-choice-emblem { border-radius:11px 4px 11px 4px }
+.pilot-choice-name {
+  font-size:clamp(17px,5vmin,25px);
+  font-weight:950;
+  letter-spacing:.05em;
+  line-height:1.2;
+}
+.pilot-choice-indicator {
+  width:18px;
+  aspect-ratio:1;
+  display:grid;
+  place-items:center;
+  border:1px solid var(--pilot-edge);
+  border-radius:50%;
+  background:var(--pilot-dark);
+  color:var(--pilot-fore);
+}
+.pilot-choice[aria-pressed="true"] .pilot-choice-indicator {
+  border-color:#fff;
+  background:var(--pilot-lit);
+}
+.pilot-choice:focus-visible { outline:2px solid #fff; outline-offset:3px }
+.pilot-choice:active:not([aria-pressed="true"]) { background:var(--pilot-panel) }
+
+.title-screen:has(> .pilot-switch) { grid-template-rows:auto minmax(0,1fr) auto auto }
+/* Japanese glyphs need more than the old outlined logo's .99em box. */
+.title-screen:has(> .pilot-switch) .title-head h1 { line-height:1.17; padding-block:2px 4px }
+.title-screen > .pilot-switch {
+  max-width:440px;
+  justify-self:center;
+}
+.home-actions > .pilot-switch { grid-column:1 / -1 }
+@media (orientation:portrait) {
+  .title-screen:has(> .pilot-switch) .robot-stage canvas.robot {
+    height:min(43dvh,420px);
+  }
+}
+@media (orientation:portrait) and (max-height:600px) {
+  .title-screen:has(> .pilot-switch) .robot-stage canvas.robot {
+    height:min(41dvh,420px);
+  }
+  .home-actions:has(> .pilot-switch) { gap:6px }
+}
+@media (orientation:landscape) {
+  .title-screen:has(> .pilot-switch) { grid-template-rows:repeat(3,auto); row-gap:10px }
+  .title-screen:has(> .pilot-switch) > .robot-stage { grid-area:1 / 1 / 4 }
+  .title-screen:has(> .pilot-switch) > .robot-stage .robot {
+    max-height:min(420px,67dvh);
+  }
+  .title-screen:has(> .pilot-switch) > .robot-stage canvas.robot {
+    height:min(420px,67dvh);
+  }
+  .title-screen:has(> .pilot-switch) > .title-head { grid-area:1 / 2; align-self:end }
+  .title-screen > .pilot-switch { grid-area:2 / 2 }
+  .title-screen:has(> .pilot-switch) > .launch { grid-area:3 / 2 }
+}
+@media (orientation:landscape) and (max-height:430px) {
+  .title-screen:has(> .pilot-switch) { row-gap:6px }
+  .title-screen:has(> .pilot-switch) .title-head h1 {
+    font-size:clamp(29px,12dvh,46px);
+  }
+  .home-actions:has(> .pilot-switch) { gap:6px }
+  .home-actions:has(> .pilot-switch) > .patrol { min-height:58px }
+  .home-actions:has(> .pilot-switch) .menu-grid .tap { min-height:49px }
+}

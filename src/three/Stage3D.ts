@@ -43,6 +43,7 @@ export function useSurface(className: string, robot: Robot, stars: number) {
     const el = canvas.current!;
     el.dataset.stars = String(stars);
     el.dataset.emblem = robot.emblem;
+    el.dataset.color = String(robot.color);
     const series = awakenedSet(robot);
     if (series) el.dataset.awakened = series.id;
     else delete el.dataset.awakened;

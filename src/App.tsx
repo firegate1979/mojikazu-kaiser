@@ -11,8 +11,10 @@ import { awakenedBoss, bossCard, rivalStage, rivalUnlocked, cards, isBoss, roste
 import { RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
 import { Pilot } from './ui/Pilot';
-import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, persist, readSave, recordBrain, tomorrowKey, withToday, type Category, type Save, type SugorokuReward, makeSugorokuRun, questionsForSugoroku, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
+import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, recordBrain, tomorrowKey, withToday, type Category, type Save, type SugorokuReward, makeSugorokuRun, questionsForSugoroku, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
+import { PilotSwitch } from './ui/PilotSwitch';
+import { persistPilotSave, readActivePilot, readPilotSave, resetPilotSave, selectPilot, type PilotId } from './game/pilotProfiles';
 import { BattleMission } from './ui/BattleMission';
 import { CognitivePuzzle } from './ui/CognitivePuzzle';
 import { isCognitive, type CognitiveKind } from './learning/cognitive';
@@ -27,7 +29,7 @@ import { awakenedName, awakenedSet, recommendedSet } from './game/sets';
 import { EyeBreak } from './ui/Daily';
 import { Theater } from './ui/Theater';
 import { Parent } from './ui/Parent';
-import { brainLines, cognitiveLabels, diceTexts, lines, sugorokuLines } from './audio/lines';
+import { brainLines, cognitiveLabels, diceTexts, lines, pilotLines, sugorokuLines } from './audio/lines';
 import { SugorokuBoard } from './ui/SugorokuBoard';
 import { boardReducer, diceOrigin, isGoal, questionBatch, questionKind, type BoardAction } from './game/sugoroku';
 
@@ -61,8 +63,20 @@ function Stage({ save, pose, onPose, reduced, focus }: { focus?: Category; save:
 }
 
 export default function App() {
-  const [save, setSave] = useState(readSave);
+  const [activePilot, setActivePilot] = useState(readActivePilot);
+  const [pilotEpoch, setPilotEpoch] = useState(0);
+  const owner = useRef({ id:activePilot, epoch:0 });
+  const [save, setSave] = useState(() => readPilotSave(activePilot));
   const saveRef = useRef(save);
+  const temporary = useRef<Partial<Record<PilotId, Save>>>({});
+  const [saveNotice, setSaveNotice] = useState('');
+  const [parentView,setParentView] = useState({id:activePilot,save,version:0});
+  const parentRef = useRef(parentView);
+  function refreshParent(id:PilotId, current:Save, rebind:boolean) {
+    const view={id,save:current,version:parentRef.current.version+Number(rebind)};
+    parentRef.current=view;
+    setParentView(view);
+  }
   const [screen, setScreen] = useState<Screen>('title');
   const content = useRef<HTMLElement>(null);
   const [card, setCard] = useState<number>();
@@ -96,16 +110,104 @@ export default function App() {
   const serial = useRef(0);
   const completed = useRef(false);
 
+  const isCurrentPilot = () => owner.current.id === activePilot && owner.current.epoch === pilotEpoch;
   function update(change: (previous: Save) => Save) {
+    // Old timer closures cannot write even after a fast A→B→A change.
+    if (!isCurrentPilot()) return saveRef.current;
     const changed = change(saveRef.current);
+    if (changed === saveRef.current) return changed;
     const current = changed.robot === saveRef.current.robot ? changed : collect(changed);
     saveRef.current = current;
-    persist(current);
+    if (persistPilotSave(activePilot,current)) delete temporary.current[activePilot];
+    else {
+      temporary.current[activePilot]=current;
+      setSaveNotice('きろくを ほぞん できないよ');
+    }
     setSave(current);
     return current;
   }
 
-  useLayoutEffect(() => { if (content.current) content.current.scrollTop = 0; }, [screen, index]);
+  function showPilot(id:PilotId, next:Save, playAnnouncement:boolean) {
+    // Invalidate listeners before stopping shared audio or mounting another
+    // pilot's view. Nothing in one pilot's pending UI is handed to the other.
+    const epoch=owner.current.epoch+1;
+    owner.current={id,epoch};
+    saveRef.current=next;
+    sound.stop();
+    sound.configure(next);
+    if (playAnnouncement && next.sound) {
+      sound.unlock();
+      sound.music('base');
+      sound.say(pilotLines.switch(id));
+    }
+    setActivePilot(id);
+    setPilotEpoch(epoch);
+    setSave(next);
+    setMission(undefined);
+    setResult(undefined);
+    setIndex(0);
+    setPose(0);
+    setCard(undefined);
+    setCategory('head');
+    setMovie(previous => ({gallery:false,run:previous.run+1}));
+    setRewardCursor(0);
+    energy.current=0;
+    completed.current=false;
+    cognitiveBack.current='brain';
+    setGuide('');
+  }
+
+  function changePilot(id:PilotId) {
+    if (!isCurrentPilot() || id===activePilot || (screen!=='title' && screen!=='home')) return;
+    const next=temporary.current[id] ?? readPilotSave(id);
+    const remembered=selectPilot(id);
+    setSaveNotice(remembered && !temporary.current[id] ? '' : 'きろくを ほぞん できないよ');
+    showPilot(id,next,true);
+  }
+
+  function inspectPilot(id:PilotId) {
+    if (!isCurrentPilot() || screen!=='parent' || id===parentRef.current.id) return;
+    refreshParent(id,id===activePilot ? saveRef.current : temporary.current[id] ?? readPilotSave(id),true);
+  }
+
+  function updateInspectedPilot(change:(previous:Save)=>Save) {
+    const view=parentRef.current;
+    if (!isCurrentPilot() || screen!=='parent' || parentView.version!==view.version || parentView.id!==view.id)
+      return view.save;
+    if (view.id===activePilot) {
+      const next=update(change);
+      refreshParent(view.id,next,false);
+      return next;
+    }
+    const changed=change(view.save);
+    if (changed===view.save) return changed;
+    const next=changed.robot===view.save.robot ? changed : collect(changed);
+    if (persistPilotSave(view.id,next)) delete temporary.current[view.id];
+    else {
+      temporary.current[view.id]=next;
+      setSaveNotice('きろくを ほぞん できないよ');
+    }
+    refreshParent(view.id,next,false);
+    return next;
+  }
+
+  function resetOnDevice(id:PilotId):boolean {
+    if (!isCurrentPilot() || screen!=='parent' || id!==parentRef.current.id ||
+        parentView.version!==parentRef.current.version) return false;
+    // No apparent success if the previous slot was not actually replaced.
+    const fresh=resetPilotSave(id);
+    if (!fresh) {
+      setSaveNotice('きろくを ほぞん できないよ');
+      return false;
+    }
+    delete temporary.current[id];
+    setSaveNotice('');
+    if (id===activePilot) showPilot(id,fresh,false);
+    refreshParent(id,fresh,true);
+    return true;
+  }
+
+  useLayoutEffect(() => { if (content.current) content.current.scrollTop = 0; }, [screen, index, pilotEpoch]);
   useEffect(() => {
     sound.configure(save);
   }, [save.sound, save.voice, save.bgm, save.se, save.bgmOn, save.seOn]);
@@ -121,11 +223,13 @@ export default function App() {
   }, []);
 
   function speak(text: string, enqueue = false) {
+    if (!isCurrentPilot()) return;
     setGuide(text);
     sound.say(text, enqueue);
   }
 
   function go(destination: Screen, announcement = '', boss = false, arena = mission?.arena) {
+    if (!isCurrentPilot()) return;
     if (destination !== 'capsule') sound.stopVoice();
     sound.stopLaser();
     // Theater starts its one-shot on mount using the same clock as the 3D cues.
@@ -140,6 +244,7 @@ export default function App() {
     if (destination !== 'mission' && destination !== 'theater') sound.effect('small');
     setPose(0);
     setCard(undefined);
+    if (destination === 'parent') refreshParent(activePilot,saveRef.current,true);
     setScreen(destination);
     if (announcement) speak(announcement);
     else setGuide('');
@@ -211,7 +316,7 @@ export default function App() {
     sound.prefetch([...Object.values(sugorokuLines), ...diceTexts, ...deck.map(q => q.voice),
       ...deck.flatMap(q => isCognitive(q) ? cognitiveVoices[q.kind]()
         : isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
-    go('sugoroku', sugorokuLines.launch, false, stageForSugoroku(run.theme,run.atDistance));
+    go('sugoroku', pilotLines.launch(activePilot) + ' ' + sugorokuLines.launch, false, stageForSugoroku(run.theme,run.atDistance));
   }
 
   function dispatchSugoroku(action: BoardAction) {
@@ -238,6 +343,7 @@ export default function App() {
   }
 
   function finishSugorokuBoard() {
+    if (!isCurrentPilot()) return;
     if (saveRef.current.sugorokuReward) return;
     const next = update(previous => completeSugoroku(previous));
     if (next.sugorokuReward) showSugorokuReward(next.sugorokuReward);
@@ -293,6 +399,7 @@ export default function App() {
   }
 
   function equipReward({ category, index }: CapsuleDrop) {
+    if (!isCurrentPilot()) return;
     const next = update(previous => ({ ...previous, robot: { ...previous.robot, [category]: index } }));
     setCategory(category);
     setPose(n => n + 1);
@@ -334,13 +441,13 @@ export default function App() {
   }
 
   function advance(afterCharge = false) {
-    if (!mission || index >= mission.questions.length - 1) return;
+    if (!isCurrentPilot() || !mission || index >= mission.questions.length - 1) return;
     setIndex(index + 1);
     speak(mission.questions[index + 1].voice, afterCharge);
   }
 
   function finishBattle() {
-    if (!mission || completed.current) return;
+    if (!isCurrentPilot() || !mission || completed.current) return;
     completed.current = true;
     const { save: nextSave, ...reward } = completeMission(saveRef.current, energy.current, Math.random, dayKey(), mission.trip);
     update(() => nextSave);
@@ -357,6 +464,11 @@ export default function App() {
   };
 
   function toggleSound() {
+    if (screen === 'parent') {
+      const next=updateInspectedPilot(previous => ({ ...previous, sound:!previous.sound }));
+      if (parentRef.current.id===activePilot && isCurrentPilot()) sound.configure(next);
+      return;
+    }
     const next = update(previous => ({ ...previous, sound: !previous.sound }));
     sound.configure(next);
     if (next.sound && screen !== 'title') {
@@ -403,7 +515,7 @@ export default function App() {
   const reward = result?.drops[capsuleIndex];
   const canEquip = reward && save.robot[reward.category] !== reward.index;
   const here = station(save.distance);
-  const picker = <StagePicker save={save} pick={id => {
+  const picker = <StagePicker key={pilotEpoch} save={save} pick={id => {
     const next = update(previous => ({ ...withToday(previous), stagePick: id ? {id,day: dayKey()} : undefined }));
     sound.effect('connect');
     speak(lines.place(places[stageFor(next)][1]));
@@ -437,7 +549,8 @@ export default function App() {
       }} onReplay={() => openTheater(true)}/>
   </div>;
 
-  return <div className="app" data-reduced={reduced || undefined}>
+  return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
+    {saveNotice && <div className="pilot-save-notice" role="status">{saveNotice}</div>}
     {screen !== 'title' && screen !== 'finish' && <header className="topbar">
       <div className="top-left">
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
@@ -445,12 +558,14 @@ export default function App() {
       </div>
       {screen === 'home' && <strong>⭐ ×{todayRuns}</strong>}
       {screen === 'hangar' && <Tap className="theater-trigger" onClick={() => openTheater(true)}>🎬 ガッタイ</Tap>}
-      <button className="utility audio" aria-label="おと" aria-pressed={save.sound} onClick={toggleSound}>{save.sound ? '🔊' : '🔇'}</button>
+      <button className="utility audio" aria-label="おと" aria-pressed={screen==='parent' ? parentView.save.sound : save.sound}
+        onClick={toggleSound}>{(screen==='parent' ? parentView.save.sound : save.sound) ? '🔊' : '🔇'}</button>
     </header>}
-    <main ref={content} className={`content content-${screen}`}>
+    <main key={screen === 'title' || screen === 'home' || screen === 'parent' ? screen : pilotEpoch} ref={content} className={`content content-${screen}`} data-pilot={activePilot}>
       {screen === 'title' && <section className="title-screen" data-screen="title">
         <div className="title-head"><h1>モジカズ<span>・</span><br/>カイザー</h1></div>
         <Stage save={save} reduced={reduced}/>
+        <PilotSwitch active={activePilot} onSelect={changePilot} placement="title"/>
         <Tap className="gold launch full" onClick={() => { sound.unlock(); go('home', 'ロケットで しゅつどう！'); }}>🚀 はっしん！</Tap>
       </section>}
       {screen === 'home' && <section className="home-screen" data-screen="home">
@@ -459,6 +574,7 @@ export default function App() {
           {picker}
         </div>
         <div className="home-actions">
+          <PilotSwitch active={activePilot} onSelect={changePilot} placement="home"/>
           <Tap className="gold patrol full" onClick={startSugoroku}><span className="action-icon">🚀</span>しゅつどう！</Tap>
           <div className="menu-grid">
             <Tap className="blue" onClick={openNumbers}><span>🔢</span>かず</Tap>
@@ -469,7 +585,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v7.6</small>
+        <small className="version">3D v7.7</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'numbers' && <section className="stack" data-screen="numbers">
@@ -652,7 +768,8 @@ export default function App() {
         {card !== undefined && <View><Zukan3D card={card} unlocked={save.collected.includes(card)} reduced={reduced}
           close={() => { setCard(undefined); sound.stopVoice(); sound.effect('small'); }}/></View>}
       </section>}
-      {screen === 'parent' && <Parent save={save} update={update}/>}
+      {screen === 'parent' && <Parent save={parentView.save} update={updateInspectedPilot}
+        pilot={{active:parentView.id,onSelect:inspectPilot,onReset:resetOnDevice}}/>}
     </main>
   </div>;
 }

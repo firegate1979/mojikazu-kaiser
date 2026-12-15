@@ -2,7 +2,8 @@ import { openGacha } from './gacha-flow';
 import { trace } from './trace';
 import { solveBrain } from './layout';
 import { expect, test, type Locator } from '@playwright/test';
-import { newSave, saveKey } from '../src/game/save';
+import { newSave } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 
 // Real browser audio: every line must come from the recorded neural voice pack,
 // audibly (RMS on the clip output), and never from the speechSynthesis fallback.
@@ -103,7 +104,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     return;
   }
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v7.6');
+  await expect(q('.version')).toHaveText('3D v7.7');
   await click('.patrol');
   await expect(q('.sg-board')).toBeVisible();
   await hear('すごろく: 鉄道パトロール');

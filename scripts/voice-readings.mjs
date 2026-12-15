@@ -51,6 +51,11 @@ const parts = {
 const name = (s) => parts[s] ?? s;
 
 const exact = {
+  // v7.7: fictional in-game callsigns, not a profile's local display name.
+  'パイロット こうたい！': 'パイロット交代！',
+  'あお！': 'アオ！', 'りく！': 'リク！',
+  'あお、しゅつどう！': 'アオ、出動！',
+  'りく、しゅつどう！': 'リク、出動！',
   // v7.6: bare picture words are heard alone; preserve the underlying
   // morae and never add a politeness prefix (e.g. すし is two, not three).
   'すし。': '寿司。', 'いす。': '椅子。', 'きつね。': 'キツネ。', 'きのこ。': 'きのこ。',

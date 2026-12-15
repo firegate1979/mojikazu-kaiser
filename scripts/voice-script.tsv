@@ -288,6 +288,7 @@ ccb492630409	ja-JP-NanamiNeural	あ、そうび！	「ア」、装備！
 e853a1a59f0d	ja-JP-NanamiNeural	あお、きいろ、きいろ！	青、黄色、黄色！
 00afb2e5cd8a	ja-JP-NanamiNeural	あお、きいろ、むらさき！	青、黄色、紫！
 88599fc33b50	ja-JP-NanamiNeural	あお、きいろ！	青、黄色！
+9dea12185263	ja-JP-NanamiNeural	あお、しゅつどう！	アオ、出動！
 f199267d53ee	ja-JP-NanamiNeural	あお、むらさき、あか！	青、紫、赤！
 af9f55bd5c6c	ja-JP-NanamiNeural	あお、むらさき、きいろ！	青、紫、黄色！
 20d802512ef2	ja-JP-NanamiNeural	あお、むらさき、むらさき！	青、紫、紫！
@@ -295,6 +296,7 @@ f2aafa870708	ja-JP-NanamiNeural	あお、むらさき！	青、紫！
 fb5bf5ebc14d	ja-JP-NanamiNeural	あおと あかを おしてね！	青と、赤を、押してね！
 24269ea3fdd8	ja-JP-NanamiNeural	あおと きいろを おしてね！	青と、黄色を、押してね！
 487aaa1e6681	ja-JP-NanamiNeural	あおと むらさきを おしてね！	青と、紫を、押してね！
+033f845ffba9	ja-JP-NanamiNeural	あお！	アオ！
 2d76a56ca995	ja-JP-NanamiNeural	あか、あお、あお！	赤、青、青！
 27f5ef7a86d6	ja-JP-NanamiNeural	あか、あお、きいろ！	赤、青、黄色！
 5d296dc9fab4	ja-JP-NanamiNeural	あか、あお、むらさき！	赤、青、紫！
@@ -867,6 +869,8 @@ f1ad80b2907c	ja-JP-NanamiNeural	よん！	よん！
 0d31b8cab1d0	ja-JP-NanamiNeural	らいおんの「ら」は どれかな？	ライオンの「ラ」は、どれかな？
 9025c07d1313	ja-JP-NanamiNeural	らくだ。	ラクダ。
 c043bef09b95	ja-JP-NanamiNeural	り、そうび！	「リ」、装備！
+64becd6a722e	ja-JP-NanamiNeural	りく、しゅつどう！	リク、出動！
+255f3ab27a8c	ja-JP-NanamiNeural	りく！	リク！
 c157c3803c4b	ja-JP-NanamiNeural	りす。	リス。
 ad9ac6c1dc3e	ja-JP-NanamiNeural	りんごの「り」は どれかな？	リンゴの「リ」は、どれかな？
 a8fdb8ff0062	ja-JP-NanamiNeural	る、そうび！	「ル」、装備！
@@ -1045,6 +1049,7 @@ c0c04eea4477	ja-JP-KeitaNeural	ノーヒント クリア！	ノーヒント、�
 b21b08c15961	ja-JP-NanamiNeural	バサバサン。	バサバサン。
 430684e0cc70	ja-JP-NanamiNeural	バサバサン！	バサバサン！
 11974c48e6d8	ja-JP-KeitaNeural	バリア かいじょ！	バリア、解除！
+fdd311ca569d	ja-JP-NanamiNeural	パイロット こうたい！	パイロット交代！
 d35ac5c43a50	ja-JP-NanamiNeural	パターン！	パターン！
 6ea063e98fae	ja-JP-NanamiNeural	パンタグラフウイング、そうび！	パンタグラフウイング、装備！
 f792365fc103	ja-JP-NanamiNeural	パンタグラフウイング！	パンタグラフウイング！

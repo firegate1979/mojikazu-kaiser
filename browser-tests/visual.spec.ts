@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { newSave, saveKey } from '../src/game/save';
+import { newSave } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { partCatalog } from '../src/game/parts';
 import { cards } from '../src/game/routes';
 

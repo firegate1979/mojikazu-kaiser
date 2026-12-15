@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { makeSugorokuRun, newSave, saveKey } from '../src/game/save';
+import { makeSugorokuRun, newSave } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { newBoard, boardReducer, type Branch } from '../src/game/sugoroku';
 
 const labels=['まち','うみ','かざん','ゆきやま','うちゅう'] as const;

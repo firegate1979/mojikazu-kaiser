@@ -5,7 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   base: './',
   plugins: [react(), VitePWA({
-    registerType: 'autoUpdate',
+    registerType: 'prompt',
     injectRegister: false,
     includeAssets: ['icons/kaiser.svg', 'icons/apple-touch-icon.png'],
     manifest: {
@@ -22,7 +22,7 @@ export default defineConfig({
     },
     workbox: {
       importScripts: ['./upgrade.js'],
-      skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true,
+      skipWaiting: false, clientsClaim: true, cleanupOutdatedCaches: true,
       maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       navigateFallback: './index.html',
       globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],

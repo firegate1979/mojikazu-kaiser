@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
-import { newSave, saveKey } from '../src/game/save';
+import { newSave } from '../src/game/save';
+import { saveKey } from './pilot-fixture';
 import { solveMaze, solveDots, solveTangram } from './layout';
 
 import { stageIds } from '../src/game/stages';
@@ -109,7 +110,7 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
     await expect(canvas).toHaveAttribute('data-renderer',/webgl|bloom/);
   };
   const stats = () => page.evaluate(() => Reflect.get(window,'stats'));
-  await expect(page.locator('.version')).toHaveText('3D v7.6');
+  await expect(page.locator('.version')).toHaveText('3D v7.7');
   await page.screenshot({path:info.outputPath('home.png'),scale:'css'});
   await layout(page,'.stage-picker,.home-hero canvas,.home-actions .patrol,.home-actions .menu-grid .tap');
   const ids = [...stageIds,'dark-orbit'];
@@ -255,7 +256,7 @@ test('Published bundle and ocean patrol', async ({page},info) => {
   expect(js.status()).toBe(200);
   console.log(info.project.name, js.url(), js.status());
   await press(page.locator('.launch'));
-  await expect(page.locator('.version')).toHaveText('3D v7.6');
+  await expect(page.locator('.version')).toHaveText('3D v7.7');
   await page.locator('.stage-picker button').nth(2).tap();
   await press(page.locator('.map-link'));
   await press(page.locator('.patrol'));

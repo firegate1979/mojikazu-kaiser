@@ -909,3 +909,20 @@ input:not([type="checkbox"], [type="range"]), select {
 .capsule-screen:not([data-open]) svg.mecha-capsule { grid-area: 2 / 1; justify-self: end; max-width: 52%; }
 .capsule-screen:not([data-open]) .express-crate { left: 74%; translate: -50% 0; max-width: 50%; }
 .render-retry { position: relative; z-index: 5; padding: 12px; border-radius: 12px; }
+
+
+.pilot-save-notice {
+  position: fixed;
+  z-index: 100;
+  inset: auto .5rem max(.5rem,env(safe-area-inset-bottom)) .5rem;
+  margin: auto;
+  width: max-content;
+  max-width: calc(100% - 1rem);
+  padding: .35rem .75rem;
+  border: 1px solid #ffca72;
+  border-radius: .6rem;
+  background: #2d243a;
+  color: #fff3dd;
+  font-size: .85rem;
+  pointer-events: none;
+}

@@ -192,3 +192,13 @@ export const cognitiveLabels = {
   compose: 'れんけつ・しゃこ',
   mora: 'えきめい・しりとり',
 } as const;
+
+
+const pilotNames = { ao:'あお', riku:'りく' } as const;
+type VoicePilot = keyof typeof pilotNames;
+export const pilotLines = {
+  switch: (id:VoicePilot) => `パイロット こうたい！ ${pilotNames[id]}！`,
+  launch: (id:VoicePilot) => `${pilotNames[id]}、しゅつどう！`,
+};
+export const pilotTexts = (Object.keys(pilotNames) as VoicePilot[])
+  .flatMap(id => [pilotLines.switch(id),pilotLines.launch(id)]);
