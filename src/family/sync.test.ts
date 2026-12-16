@@ -4,6 +4,7 @@ import { isSnapshot } from '../familyProjection';
 import { newPilotSave, pilotSaveKey, pilotSlotSession, type PilotId } from '../game/pilotProfiles';
 import { recordParentAnalyticsCompletion, recordParentAnalyticsObservation } from '../game/parentAnalyticsV1';
 import { dayKey, type Save } from '../game/save';
+import { recordLearning } from '../learning/learningEngine';
 import { selectParentDashboard } from '../learning/parentDashboardV101';
 import { projectFamily } from './project';
 import { device } from './store';
@@ -86,6 +87,34 @@ describe('family dashboard wire projection',()=>{
     expect(projectFamily({...s,parentAnalyticsLimitedV1:true},'ao',today).views.every(v=>v.status==='partial')).toBe(true);
   });
 
+  it('keeps pre-pair lifetime grades outside the calendar without adding overlapping counters or private data',()=>{
+    const today='2026-04-12';
+    let s:Save={...newPilotSave('ao'),plays:9,learningEngineV1:recordLearning(undefined,{
+      owner:'ao',skill:'read',id:'PRIVATE_ID',session:'PRIVATE_SESSION',fact:'PRIVATE_FACT',level:2,outcome:'independent',
+    })};
+    for (const mode of ['visual','auditory']) {
+      s=recordParentAnalyticsObservation(s,'ao',{kind:'read',level:2,mode,source:'board',lane:'auto',
+        outcome:mode==='visual'?'independent':'supported',day:'2026-01-01',fact:'PRIVATE_FACT',session:'PRIVATE_SESSION'});
+    }
+    s=recordParentAnalyticsObservation(s,'ao',{kind:'read',level:0,mode:'unknown',source:'practice',lane:'focus',
+      outcome:'practiceOnly',day:'2026-01-02',fact:'PRIVATE_FACT',session:'PRIVATE_SESSION'});
+    s=recordParentAnalyticsCompletion(s,'ao',today,'board');
+    const result=projectFamily(s,'ao',today);
+    expect(result.views.every(v=>v.totals.i===0 && v.totals.s===0 && v.totals.p===0)).toBe(true);
+    expect(result.cumulative).toEqual({plays:9,engine:[{kind:'read',i:1,t:0,s:0,u:0,p:0}],
+      history:[{kind:'read',level:2,lane:'auto',i:1,t:0,s:1,u:0,p:0},
+        {kind:'read',level:0,lane:'focus',i:0,t:0,s:0,u:0,p:1}]});
+    expect(JSON.stringify(result)).not.toContain('PRIVATE');
+    const {cumulative:totals,...old}=result;
+    expect(isSnapshot(old)).toBe(true);
+    const row=totals!.history[0];
+    for (const history of [[row,row],[{...row,lane:'other'}],[{...row,level:5}],[{...row,i:-1}],
+      [{...row,fact:'PRIVATE'}],[{...row,kind:'nickname'}],[{...row,i:0.5}]]) {
+      expect(isSnapshot({...old,cumulative:{...totals,history}})).toBe(false);
+    }
+    expect(isSnapshot({...old,cumulative:{...totals,engine:[row]}})).toBe(false);
+  });
+
   it('fails closed for other owners, read-only journeys and future analytics',()=>{
     const s=board();
     expect(()=>projectFamily(s,'riku')).toThrow();
@@ -156,6 +185,55 @@ describe('parent consent, durable outbox and real P-256 signing',()=>{
     await sync.sync('ao');
     expect(snapshots()).toHaveLength(1);
     expect(stored.has(pilotSaveKey('riku'))).toBe(false);
+  });
+
+  it('recovers approval after relaunch, offline and expiry on foreground without Settings or another commit',async()=>{
+    save('ao',board());save('riku',newPilotSave('riku'));
+    await sync.start('ao');
+    await device('ao',row=>({...row!,expiresAt:Date.now()-1}));
+    const win=new EventTarget(), doc=Object.assign(new EventTarget(),{hidden:true});
+    vi.stubGlobal('window',win);vi.stubGlobal('document',doc);
+    vi.stubGlobal('navigator',{onLine:false});
+    active=true; // approved before the code expired while the PWA was suspended
+    const app=new FamilySync(origin),stop=app.listen();
+    try {
+      doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));
+      await vi.waitFor(async()=>expect(await app.status('ao')).toMatchObject({state:'pending',issue:'offline'}));
+      expect(calls.map(c=>c.route)).toEqual(['pair/start']);
+      vi.stubGlobal('navigator',{onLine:true});
+      win.dispatchEvent(new Event('online'));win.dispatchEvent(new Event('pageshow'));
+      doc.dispatchEvent(new Event('visibilitychange'));
+      await vi.waitFor(async()=>expect(await app.status('ao')).toMatchObject({state:'active',pending:false,receivedAt:expect.any(Number)}));
+      expect(calls.map(c=>c.route)).toEqual(['pair/start','pair/status','snapshots']);
+      expect(JSON.parse(snapshots()[0].raw)).toMatchObject({slot:'ao',revision:1,snapshot:{boardToday:1,views:expect.any(Array)}});
+      expect((await app.status('riku')).state).toBe('unlinked');
+    } finally {stop?.();}
+  });
+
+  it('repairs an existing approval with no first receipt and does not send again on resume',async()=>{
+    save('ao',board());
+    await pair();
+    await device('ao',row=>({...row!,receivedAt:undefined}));
+    const restored=new FamilySync(origin);
+    await restored.sync('ao');await restored.sync('ao');
+    expect(snapshots()).toHaveLength(2);
+    expect(JSON.parse(snapshots()[1].raw)).toMatchObject({slot:'ao',revision:2,snapshot:{boardToday:1}});
+    expect((await restored.status('ao')).receivedAt).toBeTruthy();
+  });
+
+  it('ignores an approval arriving after cancellation and never fetches for a different pending origin',async()=>{
+    save('ao',board());await sync.start('ao');
+    await new FamilySync('https://other.test').confirm('ao');
+    expect(calls.map(c=>c.route)).toEqual(['pair/start']);
+    let release!:(result:Response)=>void;
+    vi.mocked(fetch).mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));
+    const old=sync.confirm('ao');
+    await vi.waitFor(()=>expect(release).toBeDefined());
+    await sync.unlink('ao');
+    release(Response.json({state:'active',pairEpoch:1,revision:0,resetEpoch:0}));
+    await old;
+    expect(snapshots()).toHaveLength(0);
+    expect((await sync.status('ao')).state).toBe('unlinked');
   });
 
   it('retains the exact body and mints a fresh nonce on ACK loss and foreground retry',async()=>{

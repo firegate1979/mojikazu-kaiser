@@ -86,13 +86,16 @@ test('parent → settings → pair → signed snapshot → resume → reset → 
   await settings.locator('[data-pilot-choice=riku]').tap();
   await expect(page.locator('[data-family-slot=riku]')).toHaveAttribute('data-family-state','unlinked');
   await expect(page.locator('[data-family-code]')).toHaveCount(0);
-  await settings.locator('[data-pilot-choice=ao]').tap();
-  await expect(card.locator('[data-family-code]')).toBeVisible();
   expect(bodies).toHaveLength(0);
+  // Approve after the original settings card is gone. No additional
+  // question, save, or button on the child device may be required.
   approved=true;
-  await card.locator('[data-family-confirm]').tap();
+  await expect.poll(()=>bodies.length,{timeout:12000}).toBe(1);
+  await expect(page.locator('[data-family-slot=riku]')).toHaveAttribute('data-family-state','unlinked');
+  await settings.locator('[data-pilot-choice=ao]').tap();
   await expect(card.locator('[data-family-receipt]')).toContainText('最終同期');
   expect(JSON.parse(bodies[0]).snapshot.boardToday).toBe(1);
+  expect(JSON.parse(bodies[0]).snapshot.cumulative).toMatchObject({engine:[],history:[]});
   expect(bodies[0]).not.toMatch(/ひみつ|秘密の別名|parentPilotLabel|learningEngineV1|parentAnalyticsV1/);
   const key=await page.evaluate(()=>new Promise(resolve=>{
     const db=indexedDB.open('mojikazu-family-v1');

@@ -20,8 +20,8 @@ const hints:Record<NonNullable<FamilyStatus['issue']>,string>={
 };
 const time=(ms:number)=>new Date(ms).toLocaleString('ja-JP',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 
-/** Mounted only behind the existing parent gate and only for one explicit
- * selection. Switching profiles destroys the code, confirmation and timer. */
+/** Only the parent's selected card can display a code. The foreground
+ * app watches pending approvals independently of this card's lifetime. */
 export function FamilySyncCard({slot}:{slot:PilotId}) {
   const [status,setStatus]=useState<FamilyStatus|undefined>(familySync.origin ? undefined : {state:'disabled'});
   const [busy,setBusy]=useState(false);
@@ -47,15 +47,9 @@ export function FamilySyncCard({slot}:{slot:PilotId}) {
     return ()=>{++token;off();};
   },[slot]);
   useEffect(()=>{
-    if (state!=='pending' || expired) return;
-    let waiting=false;
-    const timer=setInterval(async()=>{
-      setNow(Date.now());
-      if (document.hidden || working.current || waiting || Date.now()>=(status?.expiresAt??0)) return;
-      waiting=true;
-      try { await familySync.confirm(slot); } finally { waiting=false; }
-    },5000);
-    return ()=>clearInterval(timer);
+    if (state!=='pending' || expired || !status?.expiresAt) return;
+    const timer=setTimeout(()=>setNow(Date.now()),Math.max(0,status.expiresAt-Date.now()+50));
+    return ()=>clearTimeout(timer);
   },[slot,state,expired,status?.expiresAt]);
   useEffect(()=>{setReview(false);setCopy('');},[state,code,status?.binding]);
 
@@ -82,13 +76,19 @@ export function FamilySyncCard({slot}:{slot:PilotId}) {
       status && <>
         <p className="pd-note">送信先：<bdi>{familySync.origin}</bdi></p>
         {state==='unlinked' && <>
-          <p>「{alias}」の学びの集計と冒険の進み具合を、保護者ふたりに共有します。おなまえ・解答内容・ゲームのセーブデータは送りません。</p>
-          <p className="pd-note">遊ぶ端末でコードを発行し、保護者の LINE WORKS で承認します。もう一人は別に設定します。</p>
+          <p>「{alias}」のこれまでの学びの集計と冒険の進み具合を、保護者ふたりに共有します。おなまえ・解答内容・セーブデータ本体は送りません。</p>
+          <ol>
+            <li>記録のある端末で「{alias}」のコードを発行します。</li>
+            <li>LINE WORKS で同じ子を選び、QR またはコードで承認します。</li>
+            <li>このアプリに戻ると自動で送信します。「最終同期」が出たら完了です。</li>
+          </ol>
+          <p className="pd-note">もう一人の記録は別に連携します。</p>
           <button type="button" className="pd-button pd-primary" data-family-start="" disabled={busy}
             onClick={()=>run(()=>familySync.start(slot))}>{alias}の連携コードを発行</button>
         </>}
         {state==='pending' && <>
           <p>LINE WORKS の「{alias}」でコードを読み取るか入力して承認してください。承認前は学習記録を送りません。</p>
+          <p className="pd-note">承認後はこのアプリを開いてください。これまでの集計を自動で送ります。新しく遊ぶ必要はありません。</p>
           {code && status.expiresAt ? <div className="pd-family-token">
             <PairingQr code={code}/>
             <div className="pd-stack">
@@ -102,7 +102,8 @@ export function FamilySyncCard({slot}:{slot:PilotId}) {
         </>}
         {state==='active' && <>
           <div className="pd-row">
-            <p data-family-receipt="" role="status">{status.receivedAt?'最終同期：'+time(status.receivedAt):'まだ同期していません'}</p>
+            <p data-family-receipt="" role="status">{status.receivedAt?'最終同期：'+time(status.receivedAt):
+              status.issue?'初回の同期はまだ完了していません':'承認済み。これまでの集計を同期中です…'}</p>
             {status.pending && <span className="pd-tag">送信待ち</span>}
           </div>
           <p className="pd-note">遊んだ記録を保存すると自動で同期します。アプリを閉じたときの送信待ちは、次に開くと再開します。通知が有効な場合は、その日の同期済みの学習を夕方にまとめてお知らせします。</p>

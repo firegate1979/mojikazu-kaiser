@@ -1,5 +1,5 @@
-// LINE WORKS mobile WOFF only. No login fallback, cookies, browser-provided user IDs,
-// access-token storage or child data in this module. All D1 deadlines use Unix seconds.
+// LINE WORKS mobile WOFF only. No external login, browser-provided user IDs, access-token storage,
+// or child data in this module. All D1 deadlines use Unix seconds.
 import type { Env } from './types';
 
 const issuer = 'https://auth.worksmobile.com';
@@ -7,16 +7,25 @@ const userInfo = issuer + '/oauth2/v2.0/userinfo';
 const utf8 = new TextEncoder();
 const opaqueId = /^[A-Za-z0-9_-]{1,128}$/;
 const ticketPattern = /^[A-Za-z0-9_-]{43}$/;
+export const launchCookie = '__Secure-woff-launch';
 const now = () => Math.floor(Date.now() / 1000);
 
-function deny(status = 401): never {
-  throw new Response(null, { status, headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' } });
+// Only these constants may cross the router. Never stringify a thrown value,
+// provider payload/header, subject, or database error for diagnostic purposes.
+type Reason = 'E_CONFIG' | 'E_ORIGIN' | 'E_TOKEN' | 'E_PROVIDER' | 'E_OIDC'
+  | 'E_ISS' | 'E_AUD' | 'E_EXP' | 'E_USERINFO' | 'E_SCOPE' | 'E_SUB'
+  | 'E_ALLOWLIST' | 'E_LAUNCH' | 'E_SESSION' | 'E_DB';
+export class AuthFailure extends Error {
+  constructor(readonly code: Reason, readonly status: number) { super(code); }
+}
+function deny(status = 401, code: Reason = 'E_OIDC'): never {
+  throw new AuthFailure(code, status);
 }
 
 export function allowedParents(env: Pick<Env, 'ALLOWED_PARENT_USER_IDS'>): [string, string] {
   const ids = typeof env.ALLOWED_PARENT_USER_IDS === 'string'
     ? env.ALLOWED_PARENT_USER_IDS.split(',').map(id => id.trim()) : [];
-  if (ids.length !== 2 || ids[0] === ids[1] || !ids.every(id => opaqueId.test(id))) deny(403);
+  if (ids.length !== 2 || ids[0] === ids[1] || !ids.every(id => opaqueId.test(id))) deny(403, 'E_CONFIG');
   return [ids[0], ids[1]];
 }
 
@@ -41,24 +50,29 @@ const randomTicket = () => base64url(crypto.getRandomValues(new Uint8Array(32)))
 // tenant, app, redirect secret or origin invalidates *all* existing grants.
 async function scope(request: Request, env: Env) {
   const url = new URL(request.url);
-  if (url.protocol !== 'https:') deny(403);
+  if (url.protocol !== 'https:') deny(403, 'E_ORIGIN');
   const ids = allowedParents(env).sort();
   if (![env.WOFF_ID, env.WOFF_CLIENT_ID, env.WOFF_TENANT_ID].every(v => typeof v === 'string' && opaqueId.test(v))
     || env.WOFF_CLIENT_ID === env.BOT_CLIENT_ID || env.WOFF_SECRET === env.BOT_CLIENT_SECRET
-    || typeof env.WOFF_SECRET !== 'string' || !/^[!-~]{32,80}$/.test(env.WOFF_SECRET)) deny(503);
+    || typeof env.WOFF_SECRET !== 'string' || !/^[!-~]{32,80}$/.test(env.WOFF_SECRET)) deny(503, 'E_CONFIG');
   const binding = await digest(JSON.stringify([url.origin, env.WOFF_ID, env.WOFF_CLIENT_ID,
     env.WOFF_TENANT_ID, ids, env.WOFF_SECRET]));
   return { url, ids, binding };
 }
 
-async function grantKey(kind: 'launch' | 'session', binding: string, token: string): Promise<[string, string]> {
-  return [kind + ':' + await digest(token), await digest(kind + ':' + binding + ':' + token)];
+// Existing auth_state format: opaque 256-bit session in the WebView only;
+// only hashes of launch proofs and tickets persist in D1.
+// The scheduled sweep removes expired rows; every read checks expiry too.
+async function grantKey(binding: string, token: string): Promise<[string, string]> {
+  return ['session:' + await digest(token), await digest('session:' + binding + ':' + token)];
 }
-async function grant(env: Env, kind: 'launch' | 'session', binding: string, expiry: number) {
+async function grant(env: Env, binding: string, expiry: number) {
   const token = randomTicket();
-  const result = await env.DB.prepare('INSERT INTO auth_state(key, value, expires_at) VALUES (?, ?, ?)')
-    .bind(...await grantKey(kind, binding, token), expiry).run();
-  if (result.meta.changes !== 1) deny(503);
+  try {
+    const result = await env.DB.prepare('INSERT INTO auth_state(key, value, expires_at) VALUES (?, ?, ?)')
+      .bind(...await grantKey(binding, token), expiry).run();
+    if (!result.success || result.meta.changes !== 1) deny(503, 'E_DB');
+  } catch { deny(503, 'E_DB'); }
   return token;
 }
 
@@ -66,28 +80,50 @@ async function grant(env: Env, kind: 'launch' | 'session', binding: string, expi
 // HMAC authenticates ingress, NOT a person. Never forward or echo the URL.
 export async function issueLaunch(request: Request, env: Env): Promise<string> {
   const { url, binding } = await scope(request, env);
-  if (request.method !== 'GET' || url.pathname !== '/parent/') deny();
+  if (request.method !== 'GET' || !['/parent/', '/parent'].includes(url.pathname)) deny(401, 'E_LAUNCH');
   const param = (name: string) => {
     const values = url.searchParams.getAll(name);
-    if (values.length !== 1) deny();
+    if (values.length !== 1) deny(401, 'E_LAUNCH');
     return values[0];
   };
   const stamp = param('timestamp'), nonce = param('nonce'), signature = param('signature');
-  if (!/^\d{10}(?:\d{3})?$/.test(stamp) || !/^[!-~]{1,256}$/.test(nonce) || !ticketPattern.test(signature)) deny();
+  if (!/^\d{10}(?:\d{3})?$/.test(stamp) || !/^[!-~]{1,256}$/.test(nonce) || !ticketPattern.test(signature)) deny(401, 'E_LAUNCH');
   const current = now();
   const seconds = stamp.length === 13 ? Math.floor(Number(stamp) / 1000) : Number(stamp);
-  if (Math.abs(seconds - current) > 90) deny();
+  if (Math.abs(seconds - current) > 90) deny(401, 'E_LAUNCH');
   const key = await crypto.subtle.importKey('raw', utf8.encode(env.WOFF_SECRET),
     { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
-  if (!await crypto.subtle.verify('HMAC', key, decode(signature), utf8.encode(env.WOFF_ID + stamp + nonce))) deny();
+  if (!await crypto.subtle.verify('HMAC', key, decode(signature), utf8.encode(env.WOFF_ID + stamp + nonce))) deny(401, 'E_LAUNCH');
 
   // Single SQL statement: both markers must be new. Cover not only nonce
   // reuse, but alternative timestamp/nonce splits of the very same HMAC.
   await env.DB.prepare('DELETE FROM auth_state WHERE expires_at <= ?').bind(current).run();
   const seen = await env.DB.prepare("INSERT OR IGNORE INTO auth_state(key,value,expires_at) VALUES (?, '', ?), (?, '', ?)")
     .bind('nonce:' + await digest(nonce), current + 181, 'proof:' + await digest(signature), current + 181).run();
-  if (seen.meta.changes !== 2) deny();
-  return grant(env, 'launch', binding, current + 90);
+  if (seen.meta.changes !== 2) deny(401, 'E_LAUNCH');
+  const token = randomTicket();
+  const result = await env.DB.prepare('INSERT INTO auth_state(key, value, expires_at) VALUES (?, ?, ?)')
+    .bind(...await launchKey(binding, token), current + 90).run();
+  if (result.meta.changes !== 1) deny(503, 'E_DB');
+  return token;
+}
+
+async function launchKey(binding: string, token: string): Promise<[string, string]> {
+  return ['launch:' + await digest(token), await digest('launch:' + binding + ':' + token)];
+}
+
+async function consumeLaunch(request: Request, env: Env, binding: string) {
+  const cookies = (request.headers.get('cookie') ?? '').split(';').map(cookie => cookie.trim())
+    .filter(cookie => cookie.startsWith(launchCookie + '='));
+  const token = cookies[0]?.slice(launchCookie.length + 1) ?? '';
+  if (cookies.length !== 1 || !ticketPattern.test(token)) deny(401, 'E_LAUNCH');
+  let changes;
+  try {
+    const used = await env.DB.prepare('DELETE FROM auth_state WHERE key = ? AND value = ? AND expires_at > ?')
+      .bind(...await launchKey(binding, token), now()).run();
+    changes = used.meta.changes;
+  } catch { deny(503, 'E_DB'); }
+  if (changes !== 1) deny(401, 'E_LAUNCH');
 }
 
 type Json = Record<string, unknown>;
@@ -127,23 +163,27 @@ async function provider(url: string, accessToken?: string): Promise<Json> {
       // workerd supports 'manual', not 'error'; the status check denies 3xx.
       redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(5000),
     });
-  } catch { deny(503); }
-  if (accessToken && [401, 403].includes(response.status)) deny(response.status);
-  if (response.status !== 200 || response.redirected) deny(503);
-  try { return await readJson(response, 64 * 1024); } catch { deny(503); }
+  } catch { deny(503, 'E_PROVIDER'); }
+  if (accessToken && [401, 403].includes(response.status)) {
+    const insufficient = response.status === 403 &&
+      /\berror\s*=\s*"insufficient_scope"/i.test(response.headers.get('www-authenticate') ?? '');
+    deny(response.status, insufficient ? 'E_SCOPE' : 'E_USERINFO');
+  }
+  if (response.status !== 200 || response.redirected) deny(503, 'E_PROVIDER');
+  try { return await readJson(response, 64 * 1024); } catch { deny(503, 'E_PROVIDER'); }
 }
 
 // https://developers.worksmobile.com/jp/docs/auth-oidc
 // Two parents, one exchange per open: re-read public keys on every exchange,
 // so key rotation/revocation needs neither stale-key fallback nor a cache.
-async function signingKey(tenant: string, kid: string): Promise<CryptoKey> {
+async function signingKey(tenant: string, kid: string) {
   const discovery = await provider(issuer + '/' + tenant + '/.well-known/openid-configuration');
   const jwks = issuer + '/oauth2/v2.0/certs/' + tenant;
-  if (discovery.issuer !== issuer || discovery.jwks_uri !== jwks || discovery.userinfo_endpoint !== userInfo
+  if ((discovery.issuer !== issuer && discovery.issuer !== issuer + '/' + tenant) || discovery.jwks_uri !== jwks || discovery.userinfo_endpoint !== userInfo
     || !Array.isArray(discovery.id_token_signing_alg_values_supported)
-    || !discovery.id_token_signing_alg_values_supported.includes('RS256')) deny(503);
+    || !discovery.id_token_signing_alg_values_supported.includes('RS256')) deny(503, 'E_PROVIDER');
   const { keys } = await provider(jwks);
-  if (!Array.isArray(keys)) deny(503);
+  if (!Array.isArray(keys)) deny(503, 'E_PROVIDER');
   const matching = keys.filter((k): k is Json => object(k) && k.kid === kid);
   if (matching.length !== 1) deny();
   const raw = matching[0];
@@ -154,63 +194,97 @@ async function signingKey(tenant: string, kid: string): Promise<CryptoKey> {
   if (modulus.length < 256 || modulus.length > 512 || !modulus[0]
     || (modulus.length === 256 && modulus[0] < 128)) deny();
   try {
-    return await crypto.subtle.importKey('jwk', { kty: 'RSA', n: raw.n, e: raw.e, alg: 'RS256' },
+    const key = await crypto.subtle.importKey('jwk', { kty: 'RSA', n: raw.n, e: raw.e, alg: 'RS256' },
       { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
-  } catch { deny(503); }
+    return { key, issuer: discovery.issuer };
+  } catch { deny(503, 'E_PROVIDER'); }
 }
 
 function epoch(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
-async function identity(env: Env, idToken: string, accessToken: string) {
+// Discovery and JWKS are pinned to the configured tenant. Do not accept
+// multiple audiences or a different authorized party even if one aud matches.
+function checkRecipient(env: Env, claims: Json, expectedIssuer?: string) {
+  if (expectedIssuer !== undefined ? claims.iss !== expectedIssuer :
+      'iss' in claims && claims.iss !== issuer && claims.iss !== issuer + '/' + env.WOFF_TENANT_ID)
+    deny(401, 'E_ISS');
+  const aud = Array.isArray(claims.aud) && claims.aud.length === 1 ? claims.aud[0] : claims.aud;
+  if (((expectedIssuer !== undefined || 'aud' in claims) && aud !== env.WOFF_CLIENT_ID && aud !== env.WOFF_ID)
+    || ('azp' in claims && claims.azp !== env.WOFF_CLIENT_ID)
+    || ('client_id' in claims && claims.client_id !== env.WOFF_CLIENT_ID)
+    || ('tenantId' in claims && claims.tenantId !== env.WOFF_TENANT_ID)) deny(401, 'E_AUD');
+  return aud === env.WOFF_ID;
+}
+
+async function verifyId(env: Env, idToken: string, accessToken: string) {
   const parts = idToken.split('.');
   if (parts.length !== 3 || parts.some(p => !p)) deny();
   const [header, payload, signature] = parts;
   const h = parse(decode(header));
   if (h.typ !== 'JWT' || h.alg !== 'RS256' || typeof h.kid !== 'string' || !/^[!-~]{1,256}$/.test(h.kid)
     || ['crit', 'b64', 'jku', 'jwk', 'x5u', 'x5c'].some(name => name in h)) deny();
-  const key = await signingKey(env.WOFF_TENANT_ID, h.kid);
+  const { key, issuer: expectedIssuer } = await signingKey(env.WOFF_TENANT_ID, h.kid);
   if (!await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, decode(signature), utf8.encode(header + '.' + payload))) deny();
   const c = parse(decode(payload));
   const current = now();
-  if (c.iss !== issuer || c.aud !== env.WOFF_CLIENT_ID || ('azp' in c && c.azp !== env.WOFF_CLIENT_ID)
-    || typeof c.sub !== 'string' || !c.sub || !epoch(c.iat) || !epoch(c.exp)
-    || c.iat > current || c.exp <= current
-    || ('nbf' in c && (!epoch(c.nbf) || current < c.nbf))) deny();
-  // The mobile SDK does not take an authorize nonce. The server-generated
-  // WOFF redirect nonce is not an OIDC nonce; no implicit web login here.
+  const woffAudience = checkRecipient(env, c, expectedIssuer);
+  if (typeof c.sub !== 'string' || !c.sub) deny(401, 'E_SUB');
+  if (!epoch(c.iat) || !epoch(c.exp) || c.iat > current || c.exp <= current
+    || ('nbf' in c && (!epoch(c.nbf) || current < c.nbf))) deny(401, 'E_EXP');
+  // WOFF redirect nonces are not OIDC nonces. No separate authorize request.
   if ('at_hash' in c && c.at_hash !== await digest(accessToken, 16)) deny();
-  const profile = await provider(userInfo, accessToken);
-  if (profile.sub !== c.sub || c.exp <= now()) deny();
-  return { user: c.sub, expiry: c.exp };
+  return { user: c.sub, expiry: c.exp, woffAudience };
 }
 
-export async function createSession(request: Request, env: Env): Promise<{ session: string; expiresAt: number }> {
-  const { url, ids, binding } = await scope(request, env);
-  if (request.method !== 'POST' || request.headers.get('origin') !== url.origin) deny(403);
-  if (request.headers.has('content-encoding') ||
-      request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') deny(415);
-  const body = await readJson(request, 24 * 1024);
-  const { launchTicket, idToken, accessToken } = body;
-  if (Object.keys(body).length !== 3 || typeof launchTicket !== 'string' || !ticketPattern.test(launchTicket)
-    || typeof idToken !== 'string' || idToken.length > 16 * 1024
-    || typeof accessToken !== 'string' || !/^[A-Za-z0-9._~+/-]{1,8192}={0,2}$/.test(accessToken)) deny();
+async function identity(env: Env, id: Awaited<ReturnType<typeof verifyId>> | null, accessToken: string) {
+  // Mobile WOFF may supply only an access token. UserInfo authenticates
+  // the bearer and returns the subject, NOT proof of a particular client.
+  // A supplied ID token must still pass all checks; never downgrade on error.
+  const profile = await provider(userInfo, accessToken);
+  checkRecipient(env, profile);
+  // The documented UserInfo field is sub. Only the same trusted endpoint may
+  // supply a userId-only shape; do not mask malformed or conflicting fields.
+  const user = 'sub' in profile ? profile.sub : profile.userId;
+  if (typeof user !== 'string' || !user || (id && id.user !== user)
+    || ('userId' in profile && profile.userId !== user)) deny(401, 'E_SUB');
+  return { user, expiry: id?.expiry };
+}
 
-  // Consume atomically before any OIDC traffic. Failed exchanges require reopening.
-  const used = await env.DB.prepare('DELETE FROM auth_state WHERE key = ? AND value = ? AND expires_at > ?')
-    .bind(...await grantKey('launch', binding, launchTicket), now()).run();
-  if (used.meta.changes !== 1) deny();
-  const { user, expiry } = await identity(env, idToken, accessToken);
-  if (!ids.includes(user)) deny(403);
-  const until = Math.min(now() + 300, expiry);
-  return { session: await grant(env, 'session', binding, until), expiresAt: until * 1000 };
+export async function createSession(request: Request, env: Env) {
+  const { url, ids, binding } = await scope(request, env);
+  if (request.method !== 'POST' || request.headers.get('origin') !== url.origin) deny(403, 'E_ORIGIN');
+  if (request.headers.has('content-encoding') ||
+      request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') deny(415, 'E_TOKEN');
+  let body: Json;
+  try { body = await readJson(request, 24 * 1024); }
+  catch (e) { deny(e instanceof AuthFailure && e.status === 413 ? 413 : 400, 'E_TOKEN'); }
+  const { idToken = null, accessToken } = body;
+  if (Object.keys(body).some(k => k !== 'idToken' && k !== 'accessToken')
+    || (idToken !== null && (typeof idToken !== 'string' || !idToken || idToken.length > 16 * 1024))
+    || typeof accessToken !== 'string' || !/^[A-Za-z0-9._~+/-]{1,8192}={0,2}$/.test(accessToken)) deny(401, 'E_TOKEN');
+  const id = idToken === null ? null : await verifyId(env, idToken, accessToken);
+  // Access-only UserInfo can omit the audience. In that case, or when a
+  // signed token names the WOFF ID, also require a fresh signed WOFF launch.
+  if (!id || id.woffAudience) await consumeLaunch(request, env, binding);
+  const { user, expiry } = await identity(env, id, accessToken);
+  if (!opaqueId.test(user) || !ids.includes(user)) deny(403, 'E_ALLOWLIST');
+  const issuedAt = Date.now();
+  const until = Math.min(Math.floor(issuedAt / 1000) + 300, expiry ?? Infinity);
+  if (until <= now()) deny(401, 'E_EXP');
+  const session = await grant(env, binding, until);
+  if (until <= now()) deny(401, 'E_EXP');
+  return { session, issuedAt, expiresAt: until * 1000 };
 }
 
 export async function requireParent(request: Request, env: Env): Promise<void> {
   const { binding } = await scope(request, env);
   const bearer = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') ?? '');
-  if (!bearer) deny();
-  const valid = await env.DB.prepare('SELECT 1 AS ok FROM auth_state WHERE key = ? AND value = ? AND expires_at > ?')
-    .bind(...await grantKey('session', binding, bearer[1]), now()).first<{ ok: number }>();
-  if (valid?.ok !== 1) deny();
+  if (!bearer) deny(401, 'E_SESSION');
+  let valid;
+  try {
+    valid = await env.DB.prepare('SELECT 1 AS ok FROM auth_state WHERE key = ? AND value = ? AND expires_at > ?')
+      .bind(...await grantKey(binding, bearer[1]), now()).first<{ ok: number }>();
+  } catch { deny(503, 'E_DB'); }
+  if (valid?.ok !== 1) deny(401, 'E_SESSION');
 }

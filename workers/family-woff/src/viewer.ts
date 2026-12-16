@@ -1,4 +1,4 @@
-// Only issue this shell after launch HMAC + freshness + single-use checks.
+// Public bootstrap shell only: all family data requires a verified server session.
 // See https://developers.worksmobile.com/jp/docs/woff-guide and /woff-api.
 // Deliberately independent of React, game storage, PWA routing and its SW.
 const sdkBase='https://static.worksmobile.net/static/wm/woff/edge/3.7.4/';
@@ -18,7 +18,7 @@ function literal(value:unknown) {
   return JSON.stringify(value).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');
 }
 
-export function viewerHtml(woffId:string,launchTicket:string):Response {
+export function viewerHtml(woffId:string):Response {
   const nonce=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))));
   const policy=[
     "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'",
@@ -33,9 +33,9 @@ export function viewerHtml(woffId:string,launchTicket:string):Response {
 <body><main><header><span aria-hidden="true">✦</span><h1>まなびの車窓</h1><small>保護者用</small></header>
 <p id="status" role="status">LINE WORKS で確認しています…</p>
 <div id="app"></div><noscript>JavaScript が必要です。</noscript></main>
-<script nonce="${nonce}">(function(woffId, launchTicket, domains, themes) {
+<script nonce="${nonce}">(function(woffId, domains, themes) {
 ${client}
-})(${literal(woffId)},${literal(launchTicket)},${literal(domainNames)},${literal(themeInfo)});</script>
+})(${literal(woffId)},${literal(domainNames)},${literal(themeInfo)});</script>
 </body></html>`;
   return new Response(html,{headers:{
     'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store, max-age=0',
@@ -121,6 +121,9 @@ small,.note,.legend{font-size:.85rem;color:var(--dim)}
 .period button[aria-pressed=true]{color:var(--ink);background:#fff;box-shadow:0 2px 5px #2b42581a}
 .callout{padding:14px;border-radius:12px;background:var(--tint);color:#134b47}
 .callout h3{margin-bottom:5px}
+.steps{padding-left:1.4rem;margin:0}.steps li+li{margin-top:.55rem}
+.steps li::marker{font-weight:700;color:var(--teal)}
+.lifetime{width:100%;height:14px;border-radius:5px}
 .warn{background:#fff3dc;border-radius:12px;color:#764515;padding:10px 12px}
 .danger{color:#9c363b;border-color:#e7bebe}
 [data-twin=ao]{--paint:#1760a3} [data-twin=riku]{--paint:#89501a}
@@ -181,8 +184,29 @@ const events={
   independent:'初めての自力',transfer:'別の問題で自力',stable:'自力が安定',
   world:'冒険の印を獲得',gate:'新しい扉が開通',guide:'ガイドの変更',recommended:'推奨レベルの変更'
 };
-const expireText='表示を終了しました。もう一度 LINE WORKS アプリから開いてください。';
-let token='', expires=0, timer, closed=false, request, busy=false, generation=0;
+// Only display codes from this fixed dictionary. Never echo provider messages,
+// query strings, response bodies, account identifiers or exceptions.
+const reasons=new Map([
+  ['E_INIT','LINE WORKS を初期化できません。アプリから開き直してください。'],
+  ['E_TIMEOUT','確認に時間がかかっています。通信を確認し、アプリから開き直してください。'],
+  ['E_CLIENT','モバイル版 LINE WORKS アプリから開いてください。'],
+  ['E_LOGIN','LINE WORKS のログイン状態を確認してください。'],
+  ['E_TOKEN','本人確認に必要な情報を取得できません。アプリから開き直してください。'],
+  ['E_CONFIG','管理者に家族連携の設定の確認を依頼してください。'],
+  ['E_SCOPE','管理者に WOFF の openid 権限の確認を依頼してください。'],
+  ['E_ORIGIN','正しいアプリのリンクから開き直してください。'],
+  ['E_ALLOWLIST','このアカウントでは表示できません。'],
+  ['E_SESSION','本人確認が完了しませんでした。LINE WORKS アプリから開き直してください。'],
+  ['E_EXPIRED','閲覧期限が切れました。LINE WORKS アプリから開き直してください。'],
+  ['E_DB','連携サービスに接続できません。しばらくしてから開き直してください。'],
+  ['E_PROVIDER','LINE WORKS に接続できません。しばらくしてから開き直してください。'],
+  ['E_LEFT','表示を終了しました。LINE WORKS アプリから開き直してください。'],
+  ...['E_LAUNCH','E_OIDC','E_ISS','E_AUD','E_EXP','E_USERINFO','E_SUB'].map(code=>
+    [code,'LINE WORKS で本人を確認できません。管理者に診断コードをお知らせください。'])
+]);
+function fail(code){stop(reasons.get(code)+'（'+code+'）')}
+let token='', expires=0, wallLimit=0, timer, closed=false, request, busy=false, generation=0;
+let refresh, pollUntil=0, initializing=true;
 let records=null, owner='both', period=14, lane='auto';
 function node(tag,cls,text) {
   const e=document.createElement(tag);
@@ -263,6 +287,7 @@ function view(row,n,mode){
 function summary(id){
   const row=records[id],v=view(row,14,'auto');
   const a=attrs(add(node('article','card ticket'),box('row',h(names[id]),train(id)),stamp(row)),{'data-twin':id});
+  if(!row.paired)return add(a,button(names[id]+'の連携方法を見る',()=>{owner=id;render()},'primary'));
   if(!v)return add(a,p('下の「端末の連携」で設定を確認できます。'));
   const f=v.strengths[0],latest=v.milestones.slice().reverse().find(m=>m.skill&&['independent','transfer','stable'].includes(m.kind));
   const recent=f?'「'+themes[f.kind][1]+'」で、自分の力で解けることが続いています。':
@@ -279,6 +304,28 @@ function stats(c){
     dl.append(box('',node('dt','',name),node('dd','',n?value:'—')));
   }
   return dl;
+}
+function lifetime(data){
+  const panel=attrs(card(h('これまでの学び'),note('期間や出題方法にかかわらず、端末に残る記録を集計しています。')),{ 'data-cumulative':'' });
+  if(data.plays!=null)panel.append(sub('完走　累計 '+data.plays+' 回'));
+  // The two generations of evidence can overlap. Never combine them, or
+  // use their undated totals as observations in the recent radar/timeline.
+  const bins=[['i','自力初回','#006b62'],['t','別題で自力','#4588b0'],['s','手がかり','#be7819'],['u','未解決','#806386'],['p','練習のみ','#92a4ad']];
+  for(const [key,title] of [['history','見守りの記録（v10.1 以降）'],['engine','学習中の記録（v9 以降）']]){
+    const counts=bins.map(([k])=>data[key].reduce((sum,item)=>sum+item[k],0));
+    const total=counts.reduce((a,b)=>a+b,0);
+    panel.append(sub(title));
+    if(!total){panel.append(note('記録はまだありません。'));continue}
+    const chart=svg('svg',{class:'lifetime',viewBox:'0 0 100 1',preserveAspectRatio:'none','aria-hidden':true});
+    let x=0;
+    bins.forEach(([, ,color],i)=>{
+      const width=100*counts[i]/total;
+      if(width)chart.append(svg('rect',{x,y:0,width,height:1,fill:color}));
+      x+=width;
+    });
+    add(panel,chart,p(bins.map(([,name],i)=>name+' '+counts[i]+'問').join(' ／ ')));
+  }
+  return add(panel,note('同じ問題が両方の記録に含まれるため、足し合わせません。'));
 }
 function inspect(id,v,k,l){
   const c=v.skills.find(s=>s.kind===k).cells[l-1];
@@ -476,6 +523,7 @@ function individual(){
   });
   panel.append(jump);
   app.append(panel,sections[0],sections[1]);
+  if(row.snapshot.cumulative)app.append(lifetime(row.snapshot.cumulative));
   if(lane==='auto')app.append(findings(owner,v));
   add(app,sections[2],sections[3]);
 }
@@ -538,8 +586,12 @@ function pair(slot,revoke){
     return body;
   });
 }
+function needsGuide(){
+  return owner==='both'?!records.ao.paired&&!records.riku.paired:!records[owner].paired;
+}
 function pairing(){
   const panel=add(node('details','card'),node('summary','','端末の連携'));
+  panel.open=needsGuide();
   panel.append(note('お子さんごとに1台ずつ連携できます。端末の共有時も1人ずつ承認します。'));
   for(const [slot,title] of Object.entries(names)){
     const row=records[slot];
@@ -551,15 +603,27 @@ function pairing(){
   }
   return panel;
 }
+function guide(){
+  return attrs(card(h('まだお子様の端末とつながっていません'),
+    add(node('ol','steps'),
+      node('li','','遊ぶ端末で「保護者」からお子様を選び、「設定」→「LINE WORKS 家族グラフ連携」でコードを発行します。'),
+      node('li','','下の「端末の連携」で同じお子様を選び、QRコードを読み取るか、英数字8文字を入力します。'),
+      node('li','','名前とコードの末尾を確認して承認します。遊ぶ端末のアプリを開いたままにすると、これまでの記録が届きます。'))),
+    {'data-onboarding':''});
+}
 function render(){
   if(!live()||!records)return;
   app.replaceChildren(options({both:'ふたり',...names},owner,k=>{
     owner=k;lane='auto';
     if(document.scrollingElement)document.scrollingElement.scrollTop=0;
   },'対象','tools'));
-  if(owner==='both')app.append(box('pair',summary('ao'),summary('riku')));
+  if(needsGuide())app.append(guide());
+  else if(owner==='both')app.append(box('pair',summary('ao'),summary('riku')));
   else individual();
-  const leave=button('表示を終了',()=>{stop(expireText);window.woff.closeWindow?.()});
+  if(Object.values(records).some(waiting))app.append(box('callout',
+    sub('最初の記録を待っています'),
+    p('遊ぶ端末でアプリを開くと、これまでの記録が届きます。届かない場合は学習端末の「設定」で「承認を確認」または「今すぐ同期」を押し、ここで「記録を更新」を押してください。')));
+  const leave=button('表示を終了',()=>{stop('表示を終了しました。');window.woff.closeWindow?.()});
   add(app,pairing(),box('row',button('記録を更新',()=>void update()),leave),
     note('学習端末から届いた時点の集計です。最新の記録がないときは端末側で同期を確認してください。出題設定は学習端末で変更します。'));
 }
@@ -568,7 +632,7 @@ function render(){
 // the original WOFF URL, even if the browser default referrer policy differs.
 function live(){
   if(closed)return false;
-  if(!token||Date.now()>=expires){stop(expireText);return false}
+  if(!token||performance.now()>=expires||Date.now()>=wallLimit){fail('E_EXPIRED');return false}
   return true;
 }
 function clear(){
@@ -579,47 +643,72 @@ function clear(){
 }
 function stop(message){
   if(closed)return;
-  closed=true;generation++;launchTicket=token='';expires=0;
-  clearTimeout(timer);request?.abort();clear();
+  closed=true;generation++;token='';expires=0;
+  clearTimeout(timer);clearTimeout(refresh);request?.abort();clear();
   notice.textContent=message;
 }
 async function api(path,payload){
   if(closed||(path!=='session'&&!live()))throw Error();
   const ctl=new AbortController();
   request=ctl;
-  const timeout=setTimeout(()=>ctl.abort(),15000);
+  // Leave room for the server's bounded discovery + key + userinfo calls.
+  const timeout=setTimeout(()=>ctl.abort(),path==='session'?22000:15000);
   try{
     const headers={Accept:'application/json'};
     if(payload)headers['Content-Type']='application/json';
     if(path!=='session')headers.Authorization='Bearer '+token;
     const response=await fetch('/parent-api/v1/'+path,{
       method:payload?'POST':'GET',headers,body:payload?JSON.stringify(payload):undefined,
-      mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',signal:ctl.signal,
+      mode:'same-origin',credentials:path==='session'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:ctl.signal,
       referrer:location.origin+'/',referrerPolicy:'strict-origin'
     });
-    if(response.status===403)stop('このアカウントでは表示できません。');
-    if(response.status===401)stop(expireText);
-    if(!response.ok)throw response.status;
+    if(!response.ok){
+      if(path==='session'||response.status===403||response.status===401){
+        let code;
+        try{code=(await response.json()).code}catch{}
+        if(!ctl.signal.aborted)fail(reasons.has(code)?code:response.status===403?'E_ALLOWLIST':'E_SESSION');
+      }
+      throw response.status;
+    }
     return await response.json();
   }finally{
     clearTimeout(timeout);
     if(request===ctl)request=null;
   }
 }
-async function update(action,payload){
+// Once a device is approved it still needs to see that approval and
+// upload its first signed projection. Poll reads only, for at most 1 min.
+const waiting=row=>row.paired&&!row.snapshot&&row.receivedAt==null;
+function followFirstUpload(){
+  clearTimeout(refresh);
+  if(closed||document.hidden||!records||!Object.values(records).some(waiting)||performance.now()>=pollUntil)return;
+  refresh=setTimeout(()=>{
+    if(document.hidden||!live()||performance.now()>=pollUntil)return;
+    if(app.querySelector('dialog'))return followFirstUpload();
+    void update(null,null,true);
+  },2000);
+}
+async function update(action,payload,background=false){
   if(busy||!live())return;
   const seq=++generation;
-  busy=true;
-  clear();
-  notice.textContent=action?'連携を確認しています…':'記録を受信しています…';
+  clearTimeout(refresh);
+  if(!background){
+    // A user action always takes priority over an in-flight read.
+    busy=true;request?.abort();clear();
+    notice.textContent=action?'連携を確認しています…':'記録を受信しています…';
+  }
   let message='';
   try{
     if(action)try{
       if((await api(action,payload)).ok!==true)throw Error();
-      message=names[payload.slot]+(action==='pair/revoke'?'の連携を解除しました。':'の連携を承認しました。学習端末で同期を確認してください。');
+      if(action==='pair/approve'){
+        owner=payload.slot;period=14;lane='auto';
+        message=names[owner]+'の連携を承認しました。';
+        if(document.scrollingElement)document.scrollingElement.scrollTop=0;
+      }else message=names[payload.slot]+'の連携を解除しました。';
     }catch(err){
-      message=err===409?'コードの期限や連携状態が変わりました。最新の状態を確認してください。':
-        '連携の変更を確認できません。再操作する前に連携状態を確認してください。';
+      message=err===409?'コードの期限や連携状態が変わりました。最新の状態を確認してください。（E_PAIR）':
+        '連携の変更を確認できません。再操作する前に連携状態を確認してください。（E_PAIR）';
     }
     if(!live()||seq!==generation)return;
     const result=await api('dashboard');
@@ -629,48 +718,86 @@ async function update(action,payload){
       if(typeof row?.paired!=='boolean'||!Number.isSafeInteger(row.pairEpoch)||row.pairEpoch<0)throw Error();
       if(row.paired&&row.snapshot&&row.snapshot.version!==1)throw Error();
     }
+    if(background){
+      // Do not interrupt a QR/manual review or reset controls on unchanged polls.
+      const sameDevices=Object.keys(names).every(id=>records[id].pairEpoch===result[id].pairEpoch&&
+        records[id].paired===result[id].paired);
+      if(sameDevices&&(app.querySelector('dialog')||Object.keys(names).every(id=>
+        records[id].receivedAt===result[id].receivedAt&&!!records[id].snapshot===!!result[id].snapshot)))return;
+    }else pollUntil=performance.now()+60000;
     records=result;
     notice.textContent=message;
     render();
   }catch{
     if(closed||seq!==generation)return;
     clear();
-    notice.textContent=message+'記録を取得できませんでした。通信状態を確認してください。';
+    notice.textContent=message+'記録を取得できませんでした。通信状態を確認してください。（E_DASHBOARD）';
     app.append(button('記録を再取得',()=>void update()));
-  }finally{if(seq===generation)busy=false}
+  }finally{if(seq===generation){busy=false;followFirstUpload()}}
 }
-window.addEventListener('pagehide',()=>stop(expireText),{once:true});
+function armInit(){
+  clearTimeout(timer);
+  if(!closed&&!document.hidden)timer=setTimeout(()=>fail('E_TIMEOUT'),30000);
+}
+// Native authentication can briefly hide, blur or switch the WebView.
+// No session exists yet. A later pagehide with a session must still wipe it.
+window.addEventListener('pagehide',()=>{
+  if(initializing){clearTimeout(timer);return}
+  if(token)fail('E_LEFT');
+});
+window.addEventListener('pageshow',()=>{if(initializing)armInit()});
 document.addEventListener('visibilitychange',()=>{
   document.documentElement.classList.toggle('covered',document.hidden);
+  if(initializing){armInit();return}
   // Mobile native scanner may resolve before OR after the WebView resumes.
   if(document.hidden){scanSuspended=scanning;return}
-  if(token&&live()&&!scanning&&!scanSuspended&&!busy)void update();
+  if(token&&live()&&!busy){
+    if(scanning||scanSuspended)followFirstUpload();
+    // A parent can switch back to the game to read the code. Revalidate
+    // without discarding their input unless the binding has changed.
+    else if(app.querySelector('#code'))void update(null,null,true);
+    else void update();
+  }
   scanSuspended=false;
 });
 async function authorize(){
   const woff=window.woff;
-  const reopen='モバイル版 LINE WORKS アプリから開き直してください。';
+  let stage='E_INIT';
   try{
     // The SDK needs its original first redirect (including fragment) until init settles.
     try{await woff.init({woffId,scope:'openid'})}
     finally{history.replaceState(null,'',location.pathname)}
     if(closed)return;
-    if(!woff.isInClient()||!['ios','android'].includes(woff.getOS())||!woff.isLoggedIn())return stop(reopen);
-    let idToken=woff.getIDToken(),accessToken=woff.getAccessToken();
-    if(!launchTicket||!idToken||!accessToken)return stop(reopen);
-    const result=api('session',{launchTicket,idToken,accessToken});
-    idToken=accessToken=launchTicket='';
+    initializing=false;
+    clearTimeout(timer);
+    stage='E_CLIENT';
+    if(!woff.isInClient()||!['ios','android'].includes(woff.getOS()))return fail(stage);
+    stage='E_LOGIN';
+    if(!woff.isLoggedIn())return fail(stage);
+    stage='E_TOKEN';
+    let idToken=woff.getIDToken?.()??null,accessToken=woff.getAccessToken();
+    if(typeof accessToken!=='string'||!accessToken||idToken!==null&&typeof idToken!=='string')return fail(stage);
+    stage='E_SESSION';
+    const started=performance.now(), wall=Date.now();
+    const result=api('session',{idToken,accessToken});
+    idToken=accessToken='';
     const session=await result;
     if(closed)return;
-    if(typeof session.session!=='string'||!session.session||!Number.isSafeInteger(session.expiresAt))return stop(reopen);
+    const issued=session.issuedAt??wall;
+    if(typeof session.session!=='string'||!session.session||!Number.isSafeInteger(session.expiresAt)||
+       !Number.isSafeInteger(issued))return fail(stage);
     token=session.session;
-    expires=Math.min(session.expiresAt,Date.now()+5*60*1000);
+    // Use the server's TTL, not the user's wall clock. Starting at request
+    // time subtracts network/auth latency. The server rechecks every read.
+    const ttl=Math.min(session.expiresAt-issued,5*60*1000);
+    expires=started+ttl;
+    wallLimit=wall+ttl; // some mobile monotonic clocks pause in deep sleep
     if(!live())return;
-    clearTimeout(timer);
-    timer=setTimeout(()=>stop(expireText),Math.max(0,expires-Date.now()));
+    timer=setTimeout(()=>fail('E_EXPIRED'),Math.max(0,expires-performance.now()));
     await update();
-  }catch{stop(reopen)}
+  }catch{fail(stage)}
 }
-timer=setTimeout(()=>stop('確認がタイムアウトしました。LINE WORKS アプリから開き直してください。'),30000);
-window.addEventListener('load',()=>void authorize(),{once:true});
+document.documentElement.classList.toggle('covered',document.hidden);
+armInit();
+window.addEventListener('load',()=>{if(!closed)void authorize()},{once:true});
 `;

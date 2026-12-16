@@ -1,5 +1,7 @@
-import { FAMILY_SNAPSHOT_MAX_BYTES, isSnapshot, type Counts, type Snapshot, type View, type World } from '../familyProjection';
-import { parentAnalyticsDayLabel, parentAnalyticsDayNumber, readParentAnalytics } from '../game/parentAnalyticsV1';
+import { FAMILY_SKILL_IDS, FAMILY_SNAPSHOT_MAX_BYTES, isSnapshot, type Counts, type Cumulative, type Snapshot, type View, type World } from '../familyProjection';
+import { parentAnalyticsDayLabel, parentAnalyticsDayNumber, parseAnalyticsCellKey, readParentAnalytics,
+  type AnalyticsCounts, type ParentAnalyticsV1 } from '../game/parentAnalyticsV1';
+import { readLearningEngine } from '../learning/learningEngine';
 import type { PilotId } from '../game/pilotProfiles';
 import type { Save } from '../game/save';
 import {
@@ -29,6 +31,33 @@ function view(d:ParentDashboard):View {
   };
 }
 
+/** Only lifetime counts survive old calendar window pruning. Do not
+ * combine the two overlapping series, backfill a date or infer mastery. */
+function cumulative(save:Save,slot:PilotId,analytics?:ParentAnalyticsV1):Cumulative {
+  const tracks=readLearningEngine(save.learningEngineV1,slot);
+  if (save.learningEngineV1 && !tracks) throw Error('Unavailable learning history');
+  const totals=({independent:i,recoveredTransfer:t,supported:s,unresolved:u,practiceOnly:p}:AnalyticsCounts)=>({i,t,s,u,p});
+  const engine=FAMILY_SKILL_IDS.flatMap(kind=>{
+    const track=tracks?.skills[kind];
+    if (!track) return [];
+    const values=totals(track);
+    return Object.values(values).some(Boolean) ? [{kind,...values}] : [];
+  });
+  const rows=new Map<string,Cumulative['history'][number]>();
+  for (const [key,cell] of Object.entries(analytics?.lifetime??{})) {
+    const id=parseAnalyticsCellKey(key);
+    if (!id) continue;
+    const {kind,level,lane}=id;
+    const index=[kind,level,lane].join(':');
+    const prior=rows.get(index);
+    const {i,t,s,u,p}=totals(cell.counts);
+    if (prior) {
+      prior.i+=i;prior.t+=t;prior.s+=s;prior.u+=u;prior.p+=p;
+    } else if (i+t+s+u+p>0) rows.set(index,{kind,level,lane,i,t,s,u,p});
+  }
+  return {plays:save.plays??null,engine,history:[...rows.values()]};
+}
+
 /** Use the child's local calendar, exactly like the built-in dashboard.
  * Null means unknown, including days without a measured board count. */
 export function projectFamily(save:Save,slot:PilotId,today:Date|string=new Date()):Snapshot {
@@ -46,7 +75,8 @@ export function projectFamily(save:Save,slot:PilotId,today:Date|string=new Date(
     }));
     views.push(view(d));
   }
-  const snapshot:Snapshot={version:1,asOf,views,worlds,boardToday:analytics?.days[end]?.board??null};
+  const snapshot:Snapshot={version:1,asOf,views,worlds,boardToday:analytics?.days[end]?.board??null,
+    cumulative:cumulative(save,slot,analytics)};
   if (!isSnapshot(snapshot) || new TextEncoder().encode(JSON.stringify(snapshot)).length>FAMILY_SNAPSHOT_MAX_BYTES)
     throw Error('Unsupported family projection');
   return snapshot;

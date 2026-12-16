@@ -223,6 +223,20 @@ describe('atomic enrollment and delivery',()=>{
     expect((await upload(d,55,first,1)).status).toBe(409);
     expect(await markers()).toMatchObject({reset_epoch:2,revision:1,active_day:null});
   });
+  it('upgrades old projections in place without triggering a digest, losing the last ACK or exposing a private field',async()=>{
+    const d=await active();
+    const snapshot=projection(4);
+    const {cumulative,...legacy}=snapshot;
+    expect((await upload(d,1,legacy)).status).toBe(200);
+    expect((await (await parent('dashboard')).json()).ao.snapshot).toEqual(legacy);
+    expect((await upload(d,2,snapshot)).status).toBe(200);
+    expect(await markers()).toMatchObject({revision:2,observations:4,active_day:null});
+    expect(cumulative?.history).toHaveLength(2);
+    const malformed={...snapshot,cumulative:{...cumulative,history:[{...cumulative!.history[0],fact:'local-only'}]}};
+    expect((await upload(d,3,malformed)).status).toBe(400);
+    expect((await (await parent('dashboard')).json()).ao.snapshot).toEqual(snapshot);
+    expect(await markers()).toMatchObject({revision:2,observations:4,active_day:null});
+  });
   it('marks only fresh same-day learning, not initial data, a settings change, count rebound or a reset',async()=>{
     const d=await active();
     const initial=projection(2);

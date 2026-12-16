@@ -26,30 +26,63 @@ const fixture=()=>{
 const shells:JSDOM[]=[];
 afterEach(()=>{for(const dom of shells.splice(0))dom.window.close()});
 
-type Options={client?:boolean;status?:number;expired?:boolean;missing?:boolean;conflict?:boolean};
+type Options={
+  client?:boolean;status?:number;expired?:boolean;missing?:boolean;conflict?:boolean;
+  noAccess?:boolean;diagnostic?:string;callback?:boolean;initFailure?:boolean;interrupt?:boolean;
+  serverSkew?:number;freshPair?:boolean;legacy?:boolean;
+};
 async function launch(options:Options={}){
-  const html=await viewerHtml('demo','ticket').text();
+  const html=await viewerHtml('demo').text();
   const data=fixture();
+  if(options.legacy)delete data.ao.snapshot.cumulative;
+  let reads=0;
+  const unlinked={pairEpoch:2,paired:false,receivedAt:null,snapshot:null};
   let initUrl='',initState='';
   const scanQR=vi.fn(async()=>({value:'ABCDEFGH'}));
   const fetch=vi.fn(async(path:string,init:RequestInit)=>{
-    if(path===prefix+'session')return Response.json(
-      {session:'ephemeral',expiresAt:Date.now()+(options.expired?-10:120000)},{status:options.status??200});
-    if(path===prefix+'dashboard')return Response.json(data);
+    if(path===prefix+'session'){
+      const issuedAt=Date.now()+(options.serverSkew??0);
+      return Response.json(options.status?{code:options.diagnostic,message:'sensitive-provider-info'}:
+        {session:'ephemeral',issuedAt,expiresAt:issuedAt+(options.expired?-10:120000)},{status:options.status??200});
+    }
+    if(path===prefix+'dashboard'){
+      if(!options.freshPair)return Response.json(data);
+      reads++;
+      return Response.json({riku:unlinked,ao:reads===1?unlinked:reads===2?
+        {...unlinked,paired:true,pairEpoch:3}:data.ao});
+    }
     return Response.json({ok:true},{status:options.conflict?409:200});
   });
   // Execute only the local shell. No resource loader, network, SDK or real secrets.
   const dom=new JSDOM(html,{
-    url:'https://family.invalid/parent/?woff.state=original#access_token=mock',
-    runScripts:'dangerously',
+    url:options.callback?'https://family.invalid/parent/?code=opaque&state=callback':
+      'https://family.invalid/parent/?woff.state=original#access_token=mock',
+    runScripts:'dangerously',pretendToBeVisual:true,
     beforeParse(w:Window){
+      if(options.freshPair){
+        const schedule=w.setTimeout.bind(w);
+        w.setTimeout=((fn,ms,...args)=>schedule(fn,ms===2000?10:ms,...args)) as Window['setTimeout'];
+      }
       Object.assign(w,{fetch,woff:{
         async init(config:unknown){
           initUrl=w.location.href;initState=w.document.readyState;
           expect(config).toEqual({woffId:'demo',scope:'openid'});
+          if(options.interrupt){
+            w.dispatchEvent(new w.Event('blur'));
+            Object.defineProperty(w.document,'hidden',{value:true,configurable:true});
+            w.document.dispatchEvent(new w.Event('visibilitychange'));
+            w.dispatchEvent(new w.Event('pagehide'));
+            await Promise.resolve();
+            expect(w.location.href).toBe(initUrl);
+            expect(fetch).not.toHaveBeenCalled();
+            w.dispatchEvent(new w.Event('pageshow'));
+            Object.defineProperty(w.document,'hidden',{value:false,configurable:true});
+            w.document.dispatchEvent(new w.Event('visibilitychange'));
+          }
+          if(options.initFailure)throw Error('private-sdk-message');
         },
         getOS:()=> 'ios',isInClient:()=>options.client!==false,isLoggedIn:()=>true,
-        getIDToken:()=>options.missing?null:'raw-id',getAccessToken:()=> 'raw-access',scanQR,
+        getIDToken:()=>options.missing?null:'raw-id',getAccessToken:()=>options.noAccess?null:'raw-access',scanQR,
       }});
     },
   });
@@ -64,8 +97,8 @@ async function launch(options:Options={}){
 }
 
 describe('WOFF dashboard shell',()=>{
-  it('pins one SDK, generates new CSP nonces, escapes launch data and keeps the Japanese vocabulary aligned',async()=>{
-    const a=viewerHtml('</script><img>','</script><img>'), b=viewerHtml('unused','value');
+  it('pins one SDK, generates new CSP nonces, escapes public config and keeps the Japanese vocabulary aligned',async()=>{
+    const a=viewerHtml('</script><img>'), b=viewerHtml('unused');
     const html=await a.text(),csp=a.headers.get('Content-Security-Policy')!;
     expect(csp).not.toContain('unsafe-');
     expect(csp.split('; ').find(rule=>rule.startsWith('connect-src'))).toBe([
@@ -81,7 +114,7 @@ describe('WOFF dashboard shell',()=>{
     expect(csp).not.toMatch(/\*|torimochi|frame-src|worksapis\.com/);
     expect(csp).not.toBe(b.headers.get('Content-Security-Policy'));
     expect(html).toContain('https://static.worksmobile.net/static/wm/woff/edge/3.7.4/sdk.js');
-    expect(html).not.toMatch(/<img>|localStorage|sessionStorage|\.login\(|getDecodedIDToken|innerHTML|console\./);
+    expect(html).not.toMatch(/<img>|launchTicket|localStorage|sessionStorage|\.login\(|getDecodedIDToken|innerHTML|console\./);
     expect(html).toContain(JSON.stringify(dashboardDomains));
     expect(html).toContain(JSON.stringify(dashboardThemes));
     expect(a.headers.get('cache-control')).toContain('no-store');
@@ -94,20 +127,63 @@ describe('WOFF dashboard shell',()=>{
     expect(win.location.href).toBe('https://family.invalid/parent/');
     expect(fetch.mock.calls.map(([path])=>path)).toEqual([prefix+'session',prefix+'dashboard']);
     const [,session]=fetch.mock.calls[0], [,read]=fetch.mock.calls[1];
-    expect(JSON.parse(session.body as string)).toEqual({launchTicket:'ticket',idToken:'raw-id',accessToken:'raw-access'});
-    expect(session).toMatchObject({method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'strict-origin'});
+    expect(JSON.parse(session.body as string)).toEqual({idToken:'raw-id',accessToken:'raw-access'});
+    expect(session).toMatchObject({method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',referrerPolicy:'strict-origin'});
     expect(read).toMatchObject({method:'GET',headers:{Authorization:'Bearer ephemeral'}});
     expect(win.localStorage.length+win.sessionStorage.length).toBe(0);
     expect(doc.documentElement.textContent).not.toMatch(/raw-id|raw-access|ephemeral|private-run/);
     win.dispatchEvent(new win.Event('pagehide'));
     expect(doc.querySelector('#app')!.textContent).toBe('');
   });
-  it.each([[{client:false},0],[{missing:true},0],[{status:403},1],[{expired:true},1]] as const)(
-    'requires both raw tokens and server authorization (%#)',async(opts,calls)=>{
-      const {fetch,$}=await launch(opts);
+  it('preserves an unsigned callback through transient init hides, posts AT only, and tolerates device clock skew',async()=>{
+    const {win,fetch,initUrl,$}=await launch({missing:true,callback:true,interrupt:true,serverSkew:-60*60*1000});
+    expect(initUrl).toContain('?code=opaque&state=callback');
+    expect(win.location.href).toBe('https://family.invalid/parent/');
+    expect(JSON.parse(fetch.mock.calls[0][1].body as string)).toEqual({idToken:null,accessToken:'raw-access'});
+    expect(fetch.mock.calls.map(([path])=>path)).toEqual([prefix+'session',prefix+'dashboard']);
+    expect($('[data-twin="ao"]')).toBeTruthy();
+    win.dispatchEvent(new win.Event('pagehide'));
+    expect($('#app').children.length).toBe(0);
+    expect($('#status').textContent).toContain('E_LEFT');
+  });
+  it.each([
+    [{client:false},0,'E_CLIENT'],[{noAccess:true},0,'E_TOKEN'],[{initFailure:true},0,'E_INIT'],
+    [{status:403},1,'E_ALLOWLIST'],[{expired:true},1,'E_EXPIRED'],
+    [{status:401,diagnostic:'E_scope_unsafe_raw-id'},1,'E_SESSION'],
+    [{status:401,diagnostic:'E_SCOPE'},1,'E_SCOPE'],[{status:401,diagnostic:'E_AUD'},1,'E_AUD'],
+  ] as const)(
+    'fails closed with a fixed stage and no echoed private data (%#)',async(opts,calls,code)=>{
+      const {fetch,$,win}=await launch(opts);
       expect(fetch).toHaveBeenCalledTimes(calls);
       expect($('#app').children.length).toBe(0);
+      expect($('#status').textContent).toContain(code);
+      expect($('#status').textContent).not.toMatch(/sensitive-provider-info|raw-id|private-sdk-message|raw-access/);
+      expect(win.location.href).toBe('https://family.invalid/parent/');
     });
+  it('guides first pairing, then displays the real first upload without replaying approval or reloading',async()=>{
+    const {fetch,$,all,click,tap}=await launch({freshPair:true});
+    expect($('[data-onboarding]').textContent).toContain('まだお子様の端末とつながっていません');
+    expect(all('[data-onboarding] li')).toHaveLength(3);
+    expect($('details[open]')).toBeTruthy();
+    expect(all('[data-radar]')).toHaveLength(0);
+    click('[data-pair="ao"]');
+    ($('#code') as HTMLInputElement).value='abcdefgh';
+    tap('連携内容を確認');tap('確認して承認する');
+    await vi.waitFor(()=>expect(all('[data-radar] circle')).toHaveLength(3));
+    expect(fetch.mock.calls.map(([p])=>p)).toEqual(['session','dashboard','pair/approve','dashboard','dashboard'].map(p=>prefix+p));
+    expect($('[data-cumulative]').textContent).toContain('自力初回 12問');
+    expect($('[data-cumulative]').textContent).toContain('別題で自力 3問');
+    expect($('#対象ao').getAttribute('aria-pressed')).toBe('true');
+    tap('りく');
+    expect($('[data-onboarding]')).toBeTruthy();
+    expect(all('[data-cumulative]')).toHaveLength(0);
+  });
+  it('keeps pre-update snapshots readable without fabricating lifetime evidence',async()=>{
+    const {tap,all}=await launch({legacy:true});
+    tap('あお');
+    expect(all('[data-radar] circle')).toHaveLength(3);
+    expect(all('[data-cumulative]')).toHaveLength(0);
+  });
   it('clears rendered records immediately on refresh and stays closed on server-side revocation',async()=>{
     const {fetch,$,tap}=await launch();
     tap('あお');
@@ -215,5 +291,35 @@ describe('WOFF dashboard shell',()=>{
     await vi.waitFor(()=>expect(fetch).toHaveBeenCalledTimes(6));
     expect(fetch.mock.calls[4][0]).toBe(prefix+'pair/revoke');
     expect(JSON.parse(fetch.mock.calls[4][1].body as string)).toEqual({slot:'riku',pairEpoch:3});
+  });
+  it('covers, then revalidates manual code entry on app switch; clears it on server revocation',async()=>{
+    const {fetch,win,doc,$,click}=await launch();
+    const visible=(show:boolean)=>{
+      Object.defineProperty(doc,'hidden',{configurable:true,value:!show});
+      doc.dispatchEvent(new win.Event('visibilitychange'));
+    };
+    click('[data-pair="ao"]');
+    ($('#code') as HTMLInputElement).value='ABC';
+    visible(false);
+    expect(doc.documentElement.classList.contains('covered')).toBe(true);
+    visible(true);
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(($('#code') as HTMLInputElement).value).toBe('ABC');
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe(prefix+'dashboard');
+    fetch.mockResolvedValueOnce(Response.json({code:'E_SESSION'},{status:401}));
+    visible(false);visible(true);
+    await vi.waitFor(()=>expect($('#status').textContent).toContain('E_SESSION'));
+    expect($('#app').children.length).toBe(0);
+    expect(fetch.mock.calls.every(([path])=>!path.includes('pair/'))).toBe(true);
+  });
+  it('never retries an approval when its response is lost',async()=>{
+    const {fetch,$,click,tap}=await launch();
+    click('[data-pair="ao"]');
+    ($('#code') as HTMLInputElement).value='ABCDEFGH';
+    fetch.mockRejectedValueOnce(new Error('private transport detail'));
+    tap('連携内容を確認');tap('確認して承認する');
+    await vi.waitFor(()=>expect($('#status').textContent).toContain('E_PAIR'));
+    expect($('#status').textContent).not.toContain('transport');
+    expect(fetch.mock.calls.slice(2).map(([p])=>p)).toEqual([prefix+'pair/approve',prefix+'dashboard']);
   });
 });

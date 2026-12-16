@@ -30,6 +30,8 @@ export class FamilySync {
   private issues=new Map<PilotId,FamilyStatus['issue']>();
   private dirty=new Map<PilotId,Timer>();
   private retry=new Map<PilotId,Timer>();
+  private polling=new Map<PilotId,Timer>();
+  private checking=new Map<PilotId,{link:Link;work:Promise<void>}>();
   private sending=new Map<PilotId,Promise<void>>();
   private abort=new Map<PilotId,AbortController>();
   private listening=false;
@@ -82,8 +84,9 @@ export class FamilySync {
           typeof code!=='string'||!/^[A-HJ-NP-Z2-9]{8}$/.test(code)||
           !counter(expiresAt)||expiresAt<=Date.now()||expiresAt>Date.now()+10*60*1000)
         throw new SyncError('auth');
-      await db(slot,existing=>existing??{slot,origin,deviceId,code,expiresAt,key:keys.privateKey,
+      const link=await db(slot,existing=>existing??{slot,origin,deviceId,code,expiresAt,key:keys.privateKey,
         state:'pending',pairEpoch:0,revision:0,resetEpoch:0});
+      if (link?.state==='pending') this.watch(link);
     });
   }
 
@@ -99,26 +102,65 @@ export class FamilySync {
   }
   private async dropped(link:Link,error:unknown) {
     if (!(error instanceof SyncError) || error.failure!=='revoked') throw error;
-    await db(link.slot,row=>same(link,row)?undefined:row);
-    this.issues.set(link.slot,'revoked');
+    const retained=await db(link.slot,row=>same(link,row)?undefined:row);
+    if (!retained) this.issues.set(link.slot,'revoked');
   }
 
-  /** Poll only when the parent opens a pending card or expressly checks it.
-   * A server-side approval (not a button click here) must enable uploads. */
+  /** A pending code is already opt-in. Watch in the foreground even after
+   * closing Settings or switching pilots. Stop at the local code deadline;
+   * on return check once even past it (approval may have preceded expiry). */
+  private watch(link:Link,delay=2000) {
+    const {slot,expiresAt}=link;
+    if (!this.listening || document.hidden || link.origin!==this.origin ||
+        !expiresAt || expiresAt<=Date.now() || globalThis.navigator?.onLine===false) return;
+    clearTimeout(this.polling.get(slot));
+    this.polling.set(slot,setTimeout(()=>{
+      this.polling.delete(slot);
+      if (this.listening && !document.hidden) void this.confirm(slot);
+    },Math.min(delay,expiresAt-Date.now()+100)));
+  }
+
   confirm(slot:PilotId) {
     return this.run(slot,async()=>{
       const pending=await db(slot);
-      if (pending?.state!=='pending') return;
-      try {
-        const remote=await this.remote(pending);
-        if (remote.state!=='active') return;
-        if (remote.revision!==0 || remote.resetEpoch!==0) throw new SyncError('conflict');
-        const approved=await db(slot,row=>!same(pending,row)?row:{
-          ...row,state:'active',pairEpoch:remote.pairEpoch,code:undefined,expiresAt:undefined,
-        });
-        if (approved?.state==='active' && approved.deviceId===pending.deviceId && !approved.revision) await this.stage(approved,false);
-      } catch(error) { await this.dropped(pending,error); }
+      if (pending?.state==='pending') await this.check(pending);
     });
+  }
+
+  private async check(link:Link) {
+    const {slot}=link;
+    const checking=this.checking.get(slot);
+    if (checking && same(link,checking.link)) return checking.work;
+    if (link.origin!==this.origin) throw new SyncError('auth');
+    clearTimeout(this.polling.get(slot));this.polling.delete(slot);
+    if (globalThis.navigator?.onLine===false) throw new SyncError('offline');
+    const work=this.approval(link);
+    this.checking.set(slot,{link,work});
+    try { await work; }
+    finally { if (this.checking.get(slot)?.work===work) this.checking.delete(slot); }
+  }
+  private async approval(link:Link) {
+    const {slot}=link;
+    let remote;
+    try { remote=await this.remote(link); }
+    catch (error) {
+      if (!same(link,await db(slot))) return;
+      if (!(error instanceof SyncError) || ['offline','service'].includes(error.failure)) this.watch(link,5000);
+      return this.dropped(link,error);
+    }
+    if (!same(link,await db(slot))) return;
+    if (remote.state!=='active') { this.watch(link);return; }
+    if (remote.revision!==0 || remote.resetEpoch!==0) throw new SyncError('conflict');
+    const approved=await db(slot,row=>!same(link,row)?row:{
+      ...row,state:'active',pairEpoch:remote.pairEpoch,code:undefined,expiresAt:undefined,
+    });
+    if (approved?.state==='active' && approved.deviceId===link.deviceId &&
+        approved.pairEpoch===remote.pairEpoch && !approved.revision) {
+      this.notify(slot);
+      // No further gameplay or save is needed. If the PWA closes between
+      // this durable approval and staging, the next resume repairs it.
+      await this.stage(approved,false);
+    }
   }
 
   /** Stop local delivery first. A failed server unlink remains visibly
@@ -153,8 +195,14 @@ export class FamilySync {
    * the latest confirmed local slot. In-memory games, peeks, failed saves,
    * future schema and broken/missing records never replace prior progress. */
   sync(slot:PilotId,manual=false) {
+    return this.syncSlot(slot,manual?'manual':'resume');
+  }
+  private syncSlot(slot:PilotId,reason:'resume'|'manual'|'commit') {
+    const manual=reason==='manual';
     return this.run(slot,async()=>{
       const link=await db(slot);
+      if (link?.state==='pending' && (manual || (reason==='resume' && this.listening && !document.hidden)))
+        return this.check(link);
       if (!link || link.state!=='active') return;
       if (link.origin!==this.origin) throw new SyncError('auth');
       if (manual) {
@@ -189,7 +237,7 @@ export class FamilySync {
     const row=await db(slot,prior=>{
       if (!same(link,prior) || prior.resetEpoch>resetEpoch ||
           localStorage.getItem(pilotSaveKey(slot))!==raw) return prior;
-      if (prior.digest===digest && resetEpoch===prior.resetEpoch && (!force || !!prior.outbox)) {
+      if (prior.digest===digest && resetEpoch===prior.resetEpoch && (prior.outbox || (!force && prior.receivedAt))) {
         return prior.emptySource && raw!==null ? {...prior,emptySource:false} : prior;
       }
       const revision=prior.revision+1;
@@ -257,12 +305,13 @@ export class FamilySync {
   private cancelTimers(slot:PilotId) {
     clearTimeout(this.dirty.get(slot));this.dirty.delete(slot);
     clearTimeout(this.retry.get(slot));this.retry.delete(slot);
+    clearTimeout(this.polling.get(slot));this.polling.delete(slot);
   }
   committed=(slot:PilotId)=>{
     if (!this.origin || this.dirty.has(slot)) return;
     this.dirty.set(slot,setTimeout(()=>{
       this.dirty.delete(slot);
-      void this.sync(slot);
+      void this.syncSlot(slot,'commit');
     },300));
   };
 
@@ -275,7 +324,7 @@ export class FamilySync {
       } else {
         for (const slot of this.dirty.keys()) {
           this.cancelTimers(slot);
-          void this.sync(slot);
+          void this.syncSlot(slot,'commit');
         }
       }
     };

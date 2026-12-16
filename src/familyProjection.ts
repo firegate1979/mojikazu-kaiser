@@ -33,7 +33,15 @@ export type View = {
   plays:number|null;practice:number|null;focus:SkillKind;domains:Domain[];skills:Skill[];days:Day[];
   strengths:Finding[];support:Finding[];milestones:Milestone[];
 };
-export type Snapshot = {version:1;asOf:string;views:View[];worlds:World[];boardToday:number|null};
+type SkillTotals = {kind:SkillKind;i:number;t:number;s:number;u:number;p:number};
+/** Overlapping counters, never additive. Older devices may have no dated
+ * history at all. These sums cannot provide dates or new mastery evidence. */
+export type Cumulative = {
+  plays:number|null;
+  engine:SkillTotals[];
+  history:(SkillTotals & {level:0|Level;lane:View['lane']})[];
+};
+export type Snapshot = {version:1;asOf:string;views:View[];worlds:World[];boardToday:number|null;cumulative?:Cumulative};
 
 export const FAMILY_SNAPSHOT_MAX_BYTES = 128 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -119,10 +127,33 @@ function world(v:unknown,index:number):v is World {
   return Array.isArray(stops)&&stops.length===11&&Array.from({length:11},(_,j)=>j).every(j=>choice(worldStates,stops[j]));
 }
 
+function cumulative(v:unknown):v is Cumulative {
+  if (!record(v,['plays','engine','history']) ||
+      !(v.plays===null || integer(v.plays,Number.MAX_SAFE_INTEGER))) return false;
+  const fields=['i','t','s','u','p'];
+  for (const key of ['engine','history'] as const) {
+    const rows=v[key], dated=key==='history';
+    const allowed=dated?['kind','level','lane',...fields]:['kind',...fields];
+    const seen=new Set<string>();
+    if (!Array.isArray(rows)||rows.length>FAMILY_SKILL_IDS.length*(dated?lanes.length*5:1)) return false;
+    for (const row of rows) {
+      if (!record(row,allowed)||!choice(FAMILY_SKILL_IDS,row.kind)||
+          (dated&&(!integer(row.level,4)||!choice(lanes,row.lane)))||
+          !fields.every(k=>integer(row[k],dated?999999*16:99999))||!fields.some(k=>row[k]!==0)) return false;
+      const id=dated?[row.kind,row.lane,row.level].join(':'):row.kind;
+      if (seen.has(id)) return false;
+      seen.add(id);
+    }
+  }
+  return true;
+}
+
 /** Validate allowed keys at every level; reject malformed schema without
  * storing or logging the body. Caller also enforces raw byte size before JSON. */
 export function isSnapshot(value:unknown):value is Snapshot {
-  if (!record(value,['version','asOf','views','worlds','boardToday'])||value.version!==1||!nullableInteger(value.boardToday)) return false;
+  if (!record(value,['version','asOf','views','worlds','boardToday'],['cumulative'])||
+      (Object.hasOwn(value,'cumulative')&&!cumulative(value.cumulative))||
+      value.version!==1||!nullableInteger(value.boardToday)) return false;
   const asOf=dayNumber(value.asOf);
   const {views,worlds,boardToday}=value;
   if (asOf===null||!Array.isArray(views)||views.length!==6||

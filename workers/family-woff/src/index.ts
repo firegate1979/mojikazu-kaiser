@@ -1,4 +1,4 @@
-import { allowedParents, createSession, issueLaunch, requireParent } from './auth';
+import { AuthFailure, allowedParents, createSession, issueLaunch, launchCookie, requireParent } from './auth';
 import { runEveningDigest } from './digest';
 import { deviceRequest, parentDashboard, parentPair, sweep, syncPaths } from './sync';
 import type { Env } from './types';
@@ -26,9 +26,23 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
   const url = new URL(request.url), path = url.pathname;
   const method = request.method, origin = request.headers.get('origin');
   if (url.protocol !== 'https:') return empty(403);
-  if (path === '/parent/' && method === 'GET') {
-    const ticket = await issueLaunch(request, env);
-    return viewerHtml(env.WOFF_ID, ticket);
+  // The SDK must see the full, unmodified endpoint URL before init, including
+  // on a second OAuth navigation. This static shell neither authenticates the
+  // visitor nor contains a session, personalized data, or echoed parameters.
+  if ((path === '/parent/' || path === '/parent') && method === 'GET') {
+    if (typeof env.WOFF_ID !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(env.WOFF_ID))
+      throw new AuthFailure('E_CONFIG', 503);
+    const page = viewerHtml(env.WOFF_ID);
+    if (['timestamp', 'nonce', 'signature'].every(name => url.searchParams.has(name))) {
+      try {
+        const launch = await issueLaunch(request, env);
+        page.headers.append('Set-Cookie',
+          launchCookie + '=' + launch + '; Path=/parent-api/v1/session; Max-Age=90; Secure; HttpOnly; SameSite=Lax');
+      } catch (e) {
+        if (!(e instanceof AuthFailure) || e.status !== 401) throw e;
+      }
+    }
+    return page;
   }
   // No snapshots, enrollment codes, sessions, or bearer credentials in URLs.
   if (url.search) return empty(400);
@@ -55,8 +69,14 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
   const expected = parentRoutes.get(path);
   if (!expected) return empty(404);
   if (method !== expected) return empty(405);
-  if ((method !== 'GET' || origin !== null) && origin !== url.origin) return empty(403);
-  if (path === '/parent-api/v1/session') return Response.json(await createSession(request, env));
+  if ((method !== 'GET' || origin !== null) && origin !== url.origin) throw new AuthFailure('E_ORIGIN', 403);
+  if (path === '/parent-api/v1/session') {
+    try { return Response.json(await createSession(request, env)); }
+    catch (e) {
+      if (e instanceof AuthFailure) throw e;
+      throw new AuthFailure('E_SESSION', 503);
+    }
+  }
   await requireParent(request, env);
   if (path === '/parent-api/v1/dashboard') return Response.json(await parentDashboard(env));
   return Response.json(await parentPair(request, env, path === '/parent-api/v1/pair/approve'));
@@ -70,7 +90,9 @@ export default {
     catch (e) {
       // No request/response/error logging. In particular, upstream messages
       // and database exceptions can contain credentials or dashboard data.
-      response = empty(e instanceof Response && e.status >= 400 ? e.status : 503);
+      response = e instanceof AuthFailure
+        ? Response.json({ code: e.code }, { status: e.status })
+        : empty(e instanceof Response && e.status >= 400 ? e.status : 503);
     }
     cors.forEach((value, name) => response.headers.set(name, value));
     response.headers.set('Cache-Control','private, no-store');
