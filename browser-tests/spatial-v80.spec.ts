@@ -49,7 +49,7 @@ async function prepare(page: Page, save: Save, cpu: boolean, riku?: Save) {
       return name === 'webgl2' ? null : Reflect.apply(get, this, [name, ...rest]);
     } as typeof get;
   }, { ao: save, rk: riku, aoId: pilotSaveKey('ao'), rkId: pilotSaveKey('riku'), cpu });
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto(process.env.MK_URL || '/', { waitUntil: 'domcontentloaded' });
   await enter(page);
   return errors;
 }
@@ -218,9 +218,9 @@ function seek(run: SugorokuRun, goal: BoardSlotId) {
   throw Error('could not reach ' + goal);
 }
 
-// Independent check from the displayed evidence only; never use the
-// authored house, answer list, or package's own uniqueness validator.
-function totalsFromShownClues(c: {
+// Legacy deck consistency: projections are still derivable from the
+// rotatable car. Check them independently, not as separate on-screen hints.
+function totalsFromProjections(c: {
   footprint: { cols: number; rows: number; occupied: readonly boolean[] };
   frontHeights: readonly number[]; sideHeights?: readonly number[];
 }) {
@@ -327,13 +327,13 @@ for (const lvl of [1, 2, 3, 4] as const) {
     expect(c.footprint.occupied).toEqual(stacks.map(stack => stack.length > 0));
     expect(c.hidden).toHaveLength(cubes - fronts.reduce((x, y) => x + y, 0));
     expect(c.visible).toHaveLength(fronts.reduce((x, y) => x + y, 0));
-    expect(totalsFromShownClues(c)).toEqual([cubes]);
+    expect(totalsFromProjections(c)).toEqual([cubes]);
     expect(c.choices.filter(choice => choice === cubes)).toEqual([cubes]);
     expect(c.choices[c.answer]).toBe(cubes);
     await expect(cargo).toHaveAttribute('data-spatial-level', String(lvl));
-    await expect(cargo.locator('[data-cargo-footprint] svg')).toBeInViewport({ ratio: .95 });
-    if (c.sideHeights) await expect(cargo.locator('[data-cargo-side] svg')).toBeInViewport({ ratio: .95 });
-    else await expect(cargo.locator('[data-cargo-side]')).toHaveCount(0);
+    await expect(cargo.locator('[data-cargo-footprint],[data-cargo-side],.spatial-cargo-clues')).toHaveCount(0);
+    await expect(cargo.locator('[data-cargo-orbit]')).toBeInViewport({ ratio: .95 });
+    await touchPoint(cargo.locator('[data-cargo-rotate]'));
     for (const [i, count] of c.choices.entries()) {
       await expect(pick(cargo, i)).toHaveAttribute('data-cargo-count', String(count));
       await expect(pick(cargo, i)).toHaveAccessibleName(count + ' こ');
@@ -341,7 +341,8 @@ for (const lvl of [1, 2, 3, 4] as const) {
     const cArt = await actualRenderer(cargo, cpu);
     await expect(cArt.locator('[data-spatial-camera]')).toHaveAttribute('data-spatial-camera', 'front');
     await expect(cArt.locator('[data-spatial-cargo]')).toHaveAttribute('data-spatial-cargo', 'waiting');
-    await expect(cArt.locator('[data-spatial-cubes]')).toHaveAttribute('data-spatial-cubes', String(c.visible.length));
+    await expect(cArt.locator('[data-spatial-cubes],[data-spatial-layers]')).toHaveCount(0);
+    await expect(cargo.locator('[data-cargo-mark]')).toHaveCount(c.visible.length);
     await assertRealReveal(cargo, 'cargo', pick(cargo, c.answer),
       async () => Boolean((await trial(page, 'cargo')).answered),
       cpu, { cubes, layers: Math.max(...stacks.map(stack => stack.length)) }, lvl === 4);
@@ -359,7 +360,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
 test('v8.0 ひらめき：縦横の最短画面で4つの立体入口を同時に押せる', async ({ page }, info) => {
   test.skip(!projectPair.test(info.project.name), '最短画面の実タッチ領域を検証');
   const errors = await prepare(page, empty('ao'), true);
-  await expect(home(page).locator('.version')).toHaveText('3D v9.4');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.4.1');
   await home(page).locator('.brain-link').tap();
   const menu = screen(page, 'brain');
   const actions = menu.locator('[data-spatial-launch]');

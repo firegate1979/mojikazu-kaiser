@@ -10,9 +10,9 @@ import { SpatialMission, type SpatialMissionProgress } from './SpatialMission';
 
 vi.mock('../audio/sound', () => ({sound:{ say:vi.fn(), effect:vi.fn() }}));
 vi.mock('../three/SpatialStage3D', () => ({
-  SpatialPresentation: ({view,inspectPlane,focusCell,solved,onRevealComplete}:{
-    view:string;inspectPlane?:string;focusCell?:number;solved:boolean;onRevealComplete?:()=>void;
-  }) => <div data-art={view} data-inspect={inspectPlane} data-focused-cell={focusCell} data-art-solved={solved}>
+  SpatialPresentation: ({view,inspectPlane,observerPlane,focusCell,solved,onRevealComplete}:{
+    view:string;inspectPlane?:string;observerPlane?:string;focusCell?:number;solved:boolean;onRevealComplete?:()=>void;
+  }) => <div data-art={view} data-inspect={inspectPlane} data-observer-plane={observerPlane} data-focused-cell={focusCell} data-art-solved={solved}>
     <button type="button" data-test-reveal-ready="" onClick={onRevealComplete}/>
   </div>,
   SpatialSvg: () => <svg data-reference-art=""/>,
@@ -150,9 +150,10 @@ describe('えきの カメラ', () => {
     const calls = mount(q,{ reduced:true });
     expect(host.querySelectorAll('[data-spatial-plane]')).toHaveLength(3);
     expect(host.querySelectorAll('[data-spatial-choice]')).toHaveLength(3);
+    expect(find('[data-art]').dataset.observerPlane).toBe(q.plane);
     const other = q.planes.find(p => p !== q.plane)!;
     press(`[data-spatial-plane="${other}"]`);
-    expect(find('[data-art]').dataset).toMatchObject({art:'iso',inspect:other});
+    expect(find('[data-art]').dataset).toMatchObject({art:'iso',inspect:other,observerPlane:q.plane});
     expect(calls.onProgress).toHaveBeenLastCalledWith(expect.objectContaining({id:q.id,plane:other}));
     const wrong = (q.answer+1)%q.choices.length;
     press(`[data-spatial-choice="${wrong}"]`);
@@ -162,6 +163,7 @@ describe('えきの カメラ', () => {
     press(`[data-spatial-choice="${q.answer}"]`);
     expect(getPhase()).toBe('reveal');
     expect(find('[data-art]').dataset.art).toBe(q.plane);
+    expect(find('[data-art]').dataset.observerPlane).toBe(q.plane);
     expect(calls.onCommit).toHaveBeenCalledExactlyOnceWith(false,2,1);
     expect(calls.onSolve).not.toHaveBeenCalled();
     // The old 700ms timer would have discarded this slow renderer.

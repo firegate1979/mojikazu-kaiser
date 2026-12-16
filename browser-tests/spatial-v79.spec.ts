@@ -259,6 +259,8 @@ for(const level of [1,2,3,4] as const) test('v7.9 立体 Lv'+level+'：はしを
   await expect(camera).toHaveAttribute('data-spatial-level',String(level));
   const display=await assertRenderer(camera,cpu);
   await expect(display).toHaveAttribute('data-spatial-view','iso');
+  await expect(display.locator('[data-camera-observer]')).toHaveAttribute('data-camera-observer',photo.plane);
+  await expect(display.locator('[data-camera-base]')).toHaveAttribute('data-camera-base',photo.plane==='top'?'drone':'mat');
   const choices=camera.locator('[data-spatial-choice]');
   await expect(choices).toHaveCount(photo.choices.length);
   const kana={red:'あか',blue:'あお',green:'みどり',yellow:'きいろ'} as const;

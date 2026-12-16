@@ -10,7 +10,7 @@ export type Vec = readonly [number, number, number];
 export type SpatialBox = {
   at:Vec; size:Vec; color:string; part?:'block'|'focus'|'deck'|'train'|'front'|'wagon'|'wheel'|'river';
   profile?:'roundY'|'wheelZ';
-  mark?:BlockColor; frontMark?:true; rotor?:true; cargoLayer?:number;
+  mark?:BlockColor; frontMark?:true; rotor?:true; cargoLayer?:number; cargoId?:string; checked?:boolean;
 };
 export type CargoVisibleCube = Readonly<{cell:number;layer:number}>;
 export const cargoLayerGap=1.02;
@@ -35,9 +35,16 @@ export const spatialTurntableYaw=(quarters:1|2|3,progress=1)=>-quarters*Math.PI/
 export const spatialViewFor=(kind:SpatialKind,view:SpatialView,solved:boolean):SpatialView =>
   kind==='cargo' ? solved?'iso':'front' : view;
 
-export function spatialPose(view:SpatialView, inspect?:SpatialPlane, kind?:SpatialKind) {
+export function spatialPose(view:SpatialView, inspect?:SpatialPlane, kind?:SpatialKind, observer?:SpatialPlane) {
+  // Inspect obliquely, not from the lens. In the roof view the nearest
+  // taller stack must not obscure the symbols on lower roofs.
+  const watching=kind==='camera' && observer;
+  const inspection=inspect??observer;
+  const height=observer==='top'?1.32:.82;
   const positions: Record<SpatialView,Vec> = {
-    iso: kind==='bridge' ? [0,bridgeLayout.pitch,1] : kind==='turntable' ? [.83,1.52,1.28] : kind==='cargo' ? [.82,.85,1.55] : inspect==='top' ? [.65,1.61,.9] : inspect==='front' ? [.38,.82,1.49]
+    iso: kind==='bridge' ? [0,bridgeLayout.pitch,1] : kind==='turntable' ? [.83,1.52,1.28] : kind==='cargo' ? [.82,.85,1.55] : watching
+      ? inspection==='top' ? [.25,1,.25] : inspection==='front' ? [.25,height,1] : [1,height,.25]
+      : inspect==='top' ? [.65,1.61,.9] : inspect==='front' ? [.38,.82,1.49]
       : inspect==='right' ? [1.47,.82,.41] : [1.08,.88,1.46],
     front:[0,0,1], right:[1,0,0], top:[0,1,0],
   };
@@ -61,7 +68,7 @@ export function spatialCargoVisible(house:BlockHouse):CargoVisibleCube[] {
 
 // Real 3D world boxes feed both the shared WebGL renderer and the SVG fallback.
 export function spatialBoxes(house:BlockHouse,kind:SpatialKind,view:SpatialView,solved:boolean,focusCell?:number,
-  cargoVisible?:readonly CargoVisibleCube[], station?:BlockHouse) {
+  cargoMarks?:readonly string[], station?:BlockHouse) {
   const boxes:SpatialBox[]=[];
   const span=Math.max(house.cols,house.rows);
   if(kind==='turntable') {
@@ -81,15 +88,17 @@ export function spatialBoxes(house:BlockHouse,kind:SpatialKind,view:SpatialView,
     boxes.push(box([0,-.065,edge+.035],[.22,.033,.105],'#23344b','front'));
   }
   if(kind==='cargo') {
-    // Mask *geometry*, not just decals, before a guess: an extra block is
-    // not encoded on a hidden DOM element or visible through a hairline gap.
-    const permitted=solved ? null : new Set((cargoVisible??spatialCargoVisible(house)).map(v=>v.cell+':'+v.layer));
+    // Leave every support in the load. Tight opaque cubes prevent a sliver
+    // of a hidden box appearing through a gap between its neighbours.
+    const side=solved?.945:1;
     const bodyW=house.cols+.24, bodyD=house.rows+.12;
     // These are chassis pieces, not cargo. Even the raised lip stays below
     // y=0, so neither the wagon nor its wheels hides a proof square.
     boxes.push(box([0,-.162,0],[bodyW,.27,bodyD],'#785f48','wagon'));
     boxes.push(box([0,-.080,0],[bodyW+.14,.11,bodyD+.13],'#a5774d','wagon'));
     boxes.push(box([0,-.37,0],[bodyW-.12,.16,bodyD-.16],'#304558','wagon'));
+    // The asymmetric gold handle travels with the wagon during orbit.
+    boxes.push(box([0,-.095,bodyD/2+.096],[.46,.114,.129],'#ffd363','wagon'));
     for(const near of [-1,1] as const) {
       const edge=near*(bodyD+.04)/2;
       boxes.push(box([0,-.236,edge],[bodyW-.10,.065,.045],'#e4a866','wagon'));
@@ -105,8 +114,9 @@ export function spatialBoxes(house:BlockHouse,kind:SpatialKind,view:SpatialView,
     for(let cell=0;cell<house.cols*house.rows;cell++) {
       const [x,z]=spatialCell(house,cell);
       for(const [layer,color] of (house.stacks[cell]??[]).entries()) {
-        if(permitted&&!permitted.has(cell+':'+layer)) continue;
-        boxes.push({...box([x,layer+.5,z],[.945,.945,.945],spatialColors[color],'block'),mark:color,cargoLayer:layer});
+        const cargoId=cell+':'+layer;
+        boxes.push({...box([x,layer+.5,z],[side,side,side],spatialColors[color],'block'),
+          cargoLayer:layer,cargoId,checked:!solved && !!cargoMarks?.includes(cargoId)});
       }
     }
     return boxes;

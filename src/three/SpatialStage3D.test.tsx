@@ -118,14 +118,16 @@ describe('v8.0 turntable and cargo spatial presentation',()=>{
     expect(spatialTurntableYaw(1)).toBe(-Math.PI/2);
   });
 
-  it('keeps exact orthographic cargo evidence and never includes an occluded cube before solve',()=>{
+  it('renders the full opaque cargo while including only exposed front faces in the fallback',()=>{
     for(const level of [1,2,3,4] as const) for(let seed=0;seed<24;seed++) {
       const q=makeCargoQuestion(level,seed);
       const key=({cell,layer}:{cell:number;layer:number})=>cell+':'+layer;
       expect(spatialCargoVisible(q.house).map(key).sort()).toEqual(q.visible.map(key).sort());
-      const front=spatialBoxes(q.house,'cargo','front',false,undefined,q.visible);
-      const released=spatialBoxes(q.house,'cargo','iso',true,undefined,q.visible);
-      expect(front.filter(b=>b.part==='block')).toHaveLength(q.visible.length);
+      const front=spatialBoxes(q.house,'cargo','front',false);
+      const released=spatialBoxes(q.house,'cargo','iso',true);
+      expect(front.filter(b=>b.part==='block')).toHaveLength(q.choices[q.answer]);
+      const visible=spatialPolygons(front,spatialPose('front'),'cargo',{house:q.house});
+      expect(visible.filter(p=>p.part==='block')).toHaveLength(q.visible.length);
       expect(released.filter(b=>b.part==='block')).toHaveLength(q.choices[q.answer]);
       expect(spatialViewFor('cargo','iso',false)).toBe('front');
       expect(spatialViewFor('cargo','front',true)).toBe('iso');
@@ -164,7 +166,7 @@ describe('v8.0 turntable and cargo spatial presentation',()=>{
     expect(rig.some(b=>b.profile==='roundY' && b.rotor && b.size[0]>turn.house.cols*Math.SQRT2)).toBe(true);
     expect(rig.some(b=>b.part==='train' && b.rotor)).toBe(true);
     const cargo=makeCargoQuestion(4,3);
-    const wagon=spatialBoxes(cargo.house,'cargo','front',false,undefined,cargo.visible).filter(b=>b.part==='wagon'||b.part==='wheel');
+    const wagon=spatialBoxes(cargo.house,'cargo','front',false).filter(b=>b.part==='wagon'||b.part==='wheel');
     expect(wagon.some(b=>b.profile==='wheelZ')).toBe(true);
     expect(wagon.every(b=>b.at[1]+b.size[1]/2<0)).toBe(true);
     expect(renderToStaticMarkup(<SpatialSvg kind="cargo" house={cargo.house}/>)).toContain('data-spatial-part="wheel"');
@@ -183,11 +185,12 @@ describe('v8.0 turntable and cargo spatial presentation',()=>{
       const before=start.find(p=>p.id===final.id)!;
       expect(final.depth-before.depth).toBeCloseTo((final.layer??0)*cargoLayerGap - (spatialAim('cargo',q.house,1).y-spatialAim('cargo',q.house,0).y));
     }
-    const unsolved=renderToStaticMarkup(<SpatialSvg kind="cargo" house={q.house} cargoVisible={q.visible} reduced/>);
+    const unsolved=renderToStaticMarkup(<SpatialSvg kind="cargo" house={q.house} reduced/>);
     expect(unsolved).toContain('data-spatial-camera="front"');
-    expect(unsolved).toContain(`data-spatial-cubes="${q.visible.length}"`);
+    expect(unsolved).not.toContain('data-spatial-cubes');
+    expect(unsolved).not.toContain('data-spatial-layer');
     expect(unsolved).toContain('data-spatial-cargo="waiting"');
-    const solved=renderToStaticMarkup(<SpatialSvg kind="cargo" house={q.house} cargoVisible={q.visible} reduced solved/>);
+    const solved=renderToStaticMarkup(<SpatialSvg kind="cargo" house={q.house} reduced solved/>);
     expect(solved).toContain('data-spatial-camera="iso"');
     expect(solved).toContain('data-spatial-cargo="separated"');
     expect(solved).toContain(`data-spatial-cubes="${q.choices[q.answer]}"`);

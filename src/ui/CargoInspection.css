@@ -1,0 +1,51 @@
+.spatial-mission[data-spatial-kind=cargo] .spatial-heading h1 { font-size:clamp(15px,4.4vmin,26px) }
+.spatial-mission[data-spatial-kind=cargo] .spatial-visuals { height:clamp(162px,37dvh,380px) }
+[data-spatial-kind=cargo] .spatial-working {
+  grid-template-columns:minmax(0,1fr); border-color:#63cee7; isolation:isolate;
+}
+[data-spatial-kind=cargo] .spatial-working figcaption { background:#123453; color:#b3f5ff; border-radius:13px 13px 0 0 }
+[data-spatial-kind=cargo] .spatial-working :is(.spatial-presentation,.cargo-orbit) {
+  grid-area:2/1; border-radius:0 0 13px 13px; border:0;
+}
+[data-spatial-kind=cargo][data-spatial-phase=reveal] .spatial-working figcaption { background:#175045; color:#dcffbd }
+.cargo-orbit,.cargo-orbit button {
+  touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.cargo-orbit {position:relative; z-index:1; cursor:grab}
+.cargo-orbit[data-dragging] {cursor:grabbing; box-shadow:inset 0 0 0 3px #91f2ff}
+.cargo-faces {position:absolute; inset:0}
+.spatial-mission .cargo-orbit button[data-cargo-mark] {
+  position:absolute; padding:0; border:0; border-radius:5%; min-height:0;
+  background:none; box-shadow:none; outline-offset:-3px; transform:translate(-50%,-50%);
+  touch-action:none;
+}
+.spatial-mission .cargo-orbit [aria-pressed]::after { content:none }
+.spatial-mission .cargo-turn {
+  border:2px solid #8ae5fa; border-bottom-width:4px;
+  background:linear-gradient(#26658b,#163d65); color:#e8ffff;
+  font-size:clamp(16px,4.6vmin,22px); min-height:54px; gap:10px;
+}
+.cargo-turn svg {width:38px; color:#9ff7ff}
+.spatial-mission .spatial-cargo-options button {min-height:54px}
+@media (orientation:portrait) and (max-height:730px) {
+  .sg-board .spatial-mission[data-spatial-kind=cargo] .spatial-visuals {height:clamp(134px,29dvh,209px)}
+}
+@media (orientation:landscape) {
+  .spatial-mission[data-spatial-kind=cargo] {grid-template-columns:minmax(0,1.5fr) minmax(166px,1fr)}
+  .spatial-mission[data-spatial-kind=cargo] .spatial-visuals {height:clamp(117px,40dvh,310px)}
+  .spatial-mission[data-spatial-kind=cargo] .spatial-controls {align-self:center}
+}
+@media (orientation:landscape) and (max-height:430px) {
+  .spatial-mission[data-spatial-kind=cargo] .spatial-controls button {min-height:48px}
+}
+
+/* Use the height beside the controls for the actual cargo, not a second
+   title row above it. The tallest load stays tappable on a short phone. */
+@media (orientation:landscape) and (min-width:640px) {
+  .spatial-mission[data-spatial-kind=cargo] {grid-template-columns:minmax(0,1.35fr) minmax(217px,1fr)}
+  .spatial-mission[data-spatial-kind=cargo] .spatial-workbench {display:contents}
+  .spatial-mission[data-spatial-kind=cargo] .spatial-visuals {grid-area:1/1/3/2; height:clamp(165px,56dvh,380px)}
+  .spatial-mission[data-spatial-kind=cargo] .spatial-heading {grid-area:1/2; align-self:end}
+  .spatial-mission[data-spatial-kind=cargo] .spatial-controls {grid-area:2/2; align-self:start}
+}

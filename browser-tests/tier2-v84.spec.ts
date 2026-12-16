@@ -256,7 +256,7 @@ test('v8.4 保護者：自動と手動・二つの観察カードと実物ヒン
   test.setTimeout(190000);
   // Distinctive test names avoid matching the middle of a word like 量りくらべ.
   const errors = await prepare(page, { ...empty('ao'), name: 'あおいろ' }, true, { ...empty('riku'), name: 'そらいろ' });
-  await expect(home(page).locator('.version')).toHaveText('3D v9.4');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.4.1');
   const settings = await parent(page);
   await expect(settings.locator('[data-progress-theme]')).toHaveCount(20);
   const menu = settings.locator('[data-progress-themes]');

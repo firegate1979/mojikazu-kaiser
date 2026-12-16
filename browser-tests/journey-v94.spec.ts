@@ -148,8 +148,13 @@ test('v9.4 海の最終二問 → 一度だけ精算 → 手配戦の逃走 → 
     expect(progression(save).patrols).toBe(0);
     const q=currentSugorokuQuestion(save.sugoroku!);
     if(q?.kind!==kind) throw Error('unexpected final lesson: '+q?.kind);
-    if(q.kind==='camera') await field.locator('[data-spatial-choice="'+q.answer+'"]').tap();
-    else await field.locator('.mission-complement').getByLabel(String(q.value),{exact:true}).tap();
+    if(q.kind==='camera') {
+      const witness=field.locator('[data-camera-observer]');
+      await expect(witness).toHaveAttribute('data-camera-observer',q.plane);
+      await expect(witness).toHaveAttribute('data-camera-beam','on');
+      await gpu(page,cpu);
+      await field.locator('[data-spatial-choice="'+q.answer+'"]').tap();
+    } else await field.locator('.mission-complement').getByLabel(String(q.value),{exact:true}).tap();
   }
   await expect(field).toHaveAttribute('data-phase','complete',{timeout:35000});
   expect((await stored(page))?.journeyV1?.daySeals).toEqual([]);

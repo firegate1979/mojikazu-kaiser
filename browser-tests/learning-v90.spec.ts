@@ -66,7 +66,7 @@ test('v9.0 観察と分解の二重ロック、同じ難度の別問、再開後
   const ao=empty('ao');
   ao.progressSettings={preset:'auto',perTheme:{balance:3}};
   const errors=await prepare(page,ao,page.context().browser()?.browserType().name()==='webkit',empty('riku'));
-  await expect(home(page).locator('.version')).toHaveText('3D v9.4');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.4.1');
   await open(page,'balance');
   const original=await stored(page),q=balance(original);
   expect(q.level).toBe(3);
@@ -195,7 +195,7 @@ test('v9.0 組立：誤色の完成形も送信可能、編集ではなく送信
   expect(errors).toEqual([]);
 });
 
-test('v9.0 貨物：音声ラベルは手前から見た高さだけ、Autoの足場はあお限定',async({page})=>{
+test('v9.0 貨物：音声ラベルは操作だけ、Autoの足場はあお限定',async({page})=>{
   test.setTimeout(120000);
   const ao=empty('ao');
   // Two prior difficult (different) facts: guided material one rung lower.
@@ -210,7 +210,8 @@ test('v9.0 貨物：音声ラベルは手前から見た高さだけ、Autoの�
   if(q.kind!=='cargo') throw Error('Expected cargo');
   expect(q.level).toBe(3);
   const picture=cargo.locator('[data-spatial-presentation]');
-  await expect(picture).toHaveAttribute('aria-label','かしゃの はこ。まえから みえる たかさ。'+q.frontHeights.map(n=>n+' だん').join('、'));
+  await expect(picture).toHaveAttribute('aria-label','かしゃの はこ。ゆびで まわして はこを おそう');
+  await expect(cargo.locator('[data-spatial-cubes],[data-spatial-layers],[data-cargo-footprint],[data-cargo-side]')).toHaveCount(0);
   for(const guide of [2,2,1,1]) {
     await ready(page);
     await expect(gate(page)).toHaveAttribute('data-guide',String(guide));
