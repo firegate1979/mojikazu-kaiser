@@ -30,6 +30,7 @@ type Options={
   client?:boolean;status?:number;expired?:boolean;missing?:boolean;conflict?:boolean;
   noAccess?:boolean;diagnostic?:string;callback?:boolean;initFailure?:boolean;interrupt?:boolean;
   serverSkew?:number;freshPair?:boolean;legacy?:boolean;
+  os?:string;loggedIn?:boolean;scanDisabled?:boolean;idThrows?:boolean;accessThrows?:boolean;invalidId?:boolean;emptyAccess?:boolean;
 };
 async function launch(options:Options={}){
   const html=await viewerHtml('demo').text();
@@ -66,7 +67,7 @@ async function launch(options:Options={}){
       Object.assign(w,{fetch,woff:{
         async init(config:unknown){
           initUrl=w.location.href;initState=w.document.readyState;
-          expect(config).toEqual({woffId:'demo',scope:'openid'});
+          expect(config).toEqual({woffId:'demo',scope:'openid user.profile.read'});
           if(options.interrupt){
             w.dispatchEvent(new w.Event('blur'));
             Object.defineProperty(w.document,'hidden',{value:true,configurable:true});
@@ -81,8 +82,17 @@ async function launch(options:Options={}){
           }
           if(options.initFailure)throw Error('private-sdk-message');
         },
-        getOS:()=> 'ios',isInClient:()=>options.client!==false,isLoggedIn:()=>true,
-        getIDToken:()=>options.missing?null:'raw-id',getAccessToken:()=>options.noAccess?null:'raw-access',scanQR,
+        getOS:()=>options.os??'ios',isInClient:()=>options.client!==false,
+        isLoggedIn:()=>options.loggedIn??!options.noAccess,
+        getContext:()=>({availability:{scanQR:{permission:!options.scanDisabled}}}),scanQR,
+        getIDToken:()=>{
+          if(options.idThrows)throw Error('private-sdk-message');
+          return options.invalidId?{}:options.missing?null:'raw-id';
+        },
+        getAccessToken:()=>{
+          if(options.accessThrows)throw Error('private-sdk-message');
+          return options.noAccess?null:options.emptyAccess?'':'raw-access';
+        },
       }});
     },
   });
@@ -147,7 +157,40 @@ describe('WOFF dashboard shell',()=>{
     expect($('#status').textContent).toContain('E_LEFT');
   });
   it.each([
-    [{client:false},0,'E_CLIENT'],[{noAccess:true},0,'E_TOKEN'],[{initFailure:true},0,'E_INIT'],
+    [{noAccess:true,client:false,os:'web'},'raw-id',null],
+    [{emptyAccess:true,client:false,os:'web',loggedIn:false},'raw-id',null],
+    [{accessThrows:true,loggedIn:false},'raw-id',null],
+    [{idThrows:true,client:false,os:'web',loggedIn:false},null,'raw-access'],
+    [{os:'web'},'raw-id','raw-access'],
+  ] as const)('sends both fields once, independent of native platform and missing getters (%#)',async(opts,idToken,accessToken)=>{
+    const {fetch,$,win}=await launch(opts);
+    expect(fetch.mock.calls.map(([path])=>path)).toEqual([prefix+'session',prefix+'dashboard']);
+    expect(JSON.parse(fetch.mock.calls[0][1].body as string)).toEqual({idToken,accessToken});
+    expect(fetch.mock.calls[1][1].headers).toMatchObject({Authorization:'Bearer ephemeral'});
+    expect($('[data-twin="ao"]')).toBeTruthy();
+    expect(win.localStorage.length+win.sessionStorage.length).toBe(0);
+  });
+  it.each([
+    [{scanDisabled:true}],[{client:false,os:'web'}],[{noAccess:true}],
+  ] as const)('offers manual code review without suggesting unavailable QR (%#)',async opts=>{
+    const {fetch,scanQR,$,click,tap}=await launch({...opts,freshPair:true});
+    expect($('[data-onboarding]').textContent).not.toContain('QR');
+    click('[data-pair="ao"]');
+    expect($('dialog').textContent).not.toContain('QR');
+    ($('#code') as HTMLInputElement).value='abcdefgh';
+    tap('連携内容を確認');
+    expect($('dialog').textContent).toContain('FGH');
+    expect(scanQR).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    tap('確認して承認する');
+    await vi.waitFor(()=>expect($('[data-cumulative]')).toBeTruthy());
+    expect(fetch.mock.calls.filter(([path])=>path===prefix+'pair/approve')).toHaveLength(1);
+  });
+  it.each([
+    [{missing:true,noAccess:true},0,'E_TOKEN'],[{initFailure:true},0,'E_INIT'],
+    [{idThrows:true,accessThrows:true},0,'E_TOKEN'],[{invalidId:true},0,'E_OIDC'],
+    [{missing:true,emptyAccess:true},0,'E_TOKEN'],
+    [{client:false,noAccess:true,os:'web',status:401,diagnostic:'E_AUD'},1,'E_AUD'],
     [{status:403},1,'E_ALLOWLIST'],[{expired:true},1,'E_EXPIRED'],
     [{status:401,diagnostic:'E_scope_unsafe_raw-id'},1,'E_SESSION'],
     [{status:401,diagnostic:'E_SCOPE'},1,'E_SCOPE'],[{status:401,diagnostic:'E_AUD'},1,'E_AUD'],
@@ -243,10 +286,11 @@ describe('WOFF dashboard shell',()=>{
   it('rejects QR URLs, requires review and explicit replacement consent, submits slot + last displayed epoch once',async()=>{
     const {scanQR,fetch,$,tap,click}=await launch();
     click('[data-pair="ao"]');
+    ($('#code') as HTMLInputElement).value='ABCD';
     scanQR.mockResolvedValueOnce({value:'https://untrusted.invalid/ABCDEFGH'});
     tap('QRコードを読み取る');
     await vi.waitFor(()=>expect($('#check').textContent).toContain('読み取れません'));
-    expect(($('#code') as HTMLInputElement).value).toBe('');
+    expect(($('#code') as HTMLInputElement).value).toBe('ABCD');
     tap('QRコードを読み取る');
     await vi.waitFor(()=>expect(($('#code') as HTMLInputElement).value).toBe('ABCDEFGH'));
     tap('連携内容を確認');

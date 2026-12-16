@@ -136,7 +136,10 @@ describe('WOFF callback and Worker entry points', () => {
     await failure(exchange('x'.repeat(25 * 1024)), 413, 'E_TOKEN');
     for (const value of [{}, { userId: 'first' }, { accessToken, sub: 'first' }, { accessToken, email: 'first' },
       { accessToken, launchTicket: accessToken }, { accessToken, idToken: '' }, { accessToken, idToken: false },
-      { idToken: jwt() }, { accessToken: 'bad\\r\\nvalue' }, { accessToken: 'x'.repeat(9000) }]) {
+      { idToken: null, accessToken: null }, { idToken: null, accessToken: '' }, { idToken: '', accessToken: null },
+      { idToken: jwt(), accessToken: false }, { idToken: jwt(), accessToken: 'bad token' },
+      { idToken: jwt(), sub: 'first' }, { idToken: jwt(), userId: 'first' },
+      { accessToken: 'bad\\r\\nvalue' }, { accessToken: 'x'.repeat(9000) }]) {
       await failure(post(value), 401, 'E_TOKEN');
     }
     expect(network).not.toHaveBeenCalled();
@@ -163,19 +166,26 @@ describe('WOFF callback and Worker entry points', () => {
     await failure(read(session), 503, 'E_DB');
     await failure(exchangeWith(cookie, null), 503, 'E_DB');
   });
-  it('requires a fresh signed launch for access-only and WOFF-audience exchanges', async () => {
+  it('still requires a fresh, single-use signed launch for access-only exchanges', async () => {
     await failure(post({ accessToken }), 401, 'E_LAUNCH');
     expect(network).not.toHaveBeenCalled();
     const cookie = await launchCookie();
     expect((await send('/parent?code=synthetic&state=synthetic')).status).toBe(200);
     await ok(exchangeWith(cookie, null));
     await failure(exchangeWith(cookie, null), 401, 'E_LAUNCH');
-    const mobileId = jwt({ aud: env.WOFF_ID });
-    await failure(exchange(mobileId), 401, 'E_LAUNCH');
-    await ok(exchangeWith(await launchCookie(), mobileId));
     const stale = await launchCookie();
     vi.setSystemTime(clock + 91_000);
     await failure(exchangeWith(stale, null), 401, 'E_LAUNCH');
+  });
+
+  it('never substitutes the WOFF ID for the registered client ID, even with a valid launch', async () => {
+    for (const aud of [env.WOFF_ID, [env.WOFF_ID], [env.WOFF_CLIENT_ID, env.WOFF_ID]]) {
+      const idToken = jwt({ aud });
+      await failure(post({ idToken }), 401, 'E_AUD');
+      await failure(exchangeWith(await launchCookie(), idToken), 401, 'E_AUD');
+    }
+    expect(network.mock.calls.every(([url]) => url !== profile)).toBe(true);
+    expect(db.raw.prepare("SELECT key FROM auth_state WHERE key LIKE 'session:%'").all()).toHaveLength(0);
   });
 
   it('accepts the tenant issuer only when pinned discovery announces it', async () => {
@@ -230,6 +240,68 @@ describe('WOFF callback and Worker entry points', () => {
 });
 
 describe('LINE WORKS identity and authorization', () => {
+  it.each(['first', 'second'])('admits %s by signed ID alone, without launch or UserInfo', async sub => {
+    answers.delete(profile);
+    for (const optional of [{}, { accessToken: null }, { accessToken: '' }]) {
+      network.mockClear();
+      const idToken = jwt({ sub, exp: now + 30, at_hash: 'accessToken' in optional ? at_hash : undefined });
+      const result = await ok(post({ idToken, ...optional }));
+      expect(Object.keys(result).sort()).toEqual(['expiresAt', 'issuedAt', 'session']);
+      expect(result.expiresAt).toBe(clock + 30_000);
+      expect(network.mock.calls.map(([url]) => url)).toEqual([wellKnown, certs]);
+      for (const [, init] of network.mock.calls) {
+        expect(new Headers(init.headers).has('Authorization')).toBe(false);
+        expect(init.body).toBeUndefined();
+      }
+      const dashboard = await read(result.session);
+      expect(dashboard.status).toBe(200);
+      expect(await dashboard.json()).toMatchObject({ ao: { paired: false }, riku: { paired: false } });
+      const stored = JSON.stringify(db.raw.prepare('SELECT * FROM auth_state').all());
+      for (const privateValue of [idToken, sub, at_hash, result.session]) expect(stored).not.toContain(privateValue);
+      vi.setSystemTime(result.expiresAt);
+      await failure(read(result.session), 401, 'E_SESSION');
+      vi.setSystemTime(clock);
+    }
+  });
+
+  it('rejects invalid ID alone or with an independently usable access token and launch', async () => {
+    const cases = [
+      ['broken', 'E_OIDC'], [jwt({}, {}, rotated), 'E_OIDC'], [jwt({}, { kid: 'other' }), 'E_OIDC'],
+      [jwt({}, { alg: 'none' }), 'E_OIDC'], [jwt({ iss: 'untrusted' }), 'E_ISS'], [jwt({ iss: undefined }), 'E_ISS'],
+      [jwt({ aud: 'other' }), 'E_AUD'], [jwt({ aud: undefined }), 'E_AUD'], [jwt({ azp: 'other' }), 'E_AUD'],
+      [jwt({ aud: [env.WOFF_CLIENT_ID, 'other'] }), 'E_AUD'], [jwt({ exp: now }), 'E_EXP'],
+      [jwt({ exp: undefined }), 'E_EXP'], [jwt({ iat: now + 1 }), 'E_EXP'], [jwt({ nbf: now + 1 }), 'E_EXP'],
+      [jwt({ at_hash: null }), 'E_OIDC'], [jwt({ at_hash: 'malformed' }), 'E_OIDC'],
+      [jwt({ sub: '', userId: 'first' }), 'E_SUB'], [jwt({ sub: undefined, email: 'first' }), 'E_SUB'],
+    ];
+    const cookie = await launchCookie();
+    for (const [idToken, code] of cases) {
+      await failure(post({ idToken }), 401, code);
+      await failure(exchangeWith(cookie, idToken), 401, code);
+    }
+    for (const sub of ['third', 'FIRST', 'first@example.invalid']) {
+      const idToken = jwt({ sub });
+      await failure(post({ idToken }), 403, 'E_ALLOWLIST');
+      await failure(exchangeWith(cookie, idToken), 403, 'E_ALLOWLIST');
+    }
+    expect(network.mock.calls.every(([url]) => url !== profile)).toBe(true);
+    expect(db.raw.prepare("SELECT key FROM auth_state WHERE key LIKE 'session:%'").all()).toHaveLength(0);
+    // The access token and launch would have worked had the ID actually been absent.
+    await ok(exchangeWith(cookie, undefined));
+  });
+
+  it('requires both supplied tokens to validate, including hash, profile scope and subject', async () => {
+    await failure(exchange(jwt({ at_hash: randomBytes(16).toString('base64url') })), 401, 'E_OIDC');
+    expect(network.mock.calls.every(([url]) => url !== profile)).toBe(true);
+    answers.set(profile, { sub: 'second' });
+    await failure(exchange(jwt({ at_hash: undefined })), 401, 'E_SUB');
+    answers.set(profile, new Response('private', { status: 403, headers: {
+      'www-authenticate': 'Bearer error="insufficient_scope"',
+    } }));
+    await failure(exchange(), 403, 'E_SCOPE');
+    expect(db.raw.prepare('SELECT key FROM auth_state').all()).toHaveLength(0);
+  });
+
   it.each(['first', 'second'])('admits %s by signed subject and separately authenticated userinfo', async sub => {
     const id = jwt({ sub });
     answers.set(profile, { sub, name: 'unused test name', email: 'unused@example.invalid' });

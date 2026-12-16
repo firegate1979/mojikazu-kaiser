@@ -204,20 +204,19 @@ function epoch(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 // Discovery and JWKS are pinned to the configured tenant. Do not accept
-// multiple audiences or a different authorized party even if one aud matches.
+// multiple audiences, WOFF ID in place of client ID, or a different authorized party.
 function checkRecipient(env: Env, claims: Json, expectedIssuer?: string) {
   if (expectedIssuer !== undefined ? claims.iss !== expectedIssuer :
       'iss' in claims && claims.iss !== issuer && claims.iss !== issuer + '/' + env.WOFF_TENANT_ID)
     deny(401, 'E_ISS');
   const aud = Array.isArray(claims.aud) && claims.aud.length === 1 ? claims.aud[0] : claims.aud;
-  if (((expectedIssuer !== undefined || 'aud' in claims) && aud !== env.WOFF_CLIENT_ID && aud !== env.WOFF_ID)
+  if (((expectedIssuer !== undefined || 'aud' in claims) && aud !== env.WOFF_CLIENT_ID)
     || ('azp' in claims && claims.azp !== env.WOFF_CLIENT_ID)
     || ('client_id' in claims && claims.client_id !== env.WOFF_CLIENT_ID)
     || ('tenantId' in claims && claims.tenantId !== env.WOFF_TENANT_ID)) deny(401, 'E_AUD');
-  return aud === env.WOFF_ID;
 }
 
-async function verifyId(env: Env, idToken: string, accessToken: string) {
+async function verifyId(env: Env, idToken: string, accessToken: string | null) {
   const parts = idToken.split('.');
   if (parts.length !== 3 || parts.some(p => !p)) deny();
   const [header, payload, signature] = parts;
@@ -228,27 +227,28 @@ async function verifyId(env: Env, idToken: string, accessToken: string) {
   if (!await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, decode(signature), utf8.encode(header + '.' + payload))) deny();
   const c = parse(decode(payload));
   const current = now();
-  const woffAudience = checkRecipient(env, c, expectedIssuer);
+  checkRecipient(env, c, expectedIssuer);
   if (typeof c.sub !== 'string' || !c.sub) deny(401, 'E_SUB');
   if (!epoch(c.iat) || !epoch(c.exp) || c.iat > current || c.exp <= current
     || ('nbf' in c && (!epoch(c.nbf) || current < c.nbf))) deny(401, 'E_EXP');
   // WOFF redirect nonces are not OIDC nonces. No separate authorize request.
-  if ('at_hash' in c && c.at_hash !== await digest(accessToken, 16)) deny();
-  return { user: c.sub, expiry: c.exp, woffAudience };
+  // at_hash binds a supplied access token, not a prerequisite for using the
+  // signed identity alone. Do not hash null or invent an empty bearer.
+  if ('at_hash' in c) {
+    if (typeof c.at_hash !== 'string' || c.at_hash.length !== 22 || decode(c.at_hash).length !== 16) deny();
+    if (accessToken !== null && c.at_hash !== await digest(accessToken, 16)) deny();
+  }
+  return { user: c.sub, expiry: c.exp };
 }
 
-async function identity(env: Env, id: Awaited<ReturnType<typeof verifyId>> | null, accessToken: string) {
-  // Mobile WOFF may supply only an access token. UserInfo authenticates
-  // the bearer and returns the subject, NOT proof of a particular client.
-  // A supplied ID token must still pass all checks; never downgrade on error.
+async function userInfoSubject(env: Env, accessToken: string) {
   const profile = await provider(userInfo, accessToken);
   checkRecipient(env, profile);
   // The documented UserInfo field is sub. Only the same trusted endpoint may
   // supply a userId-only shape; do not mask malformed or conflicting fields.
   const user = 'sub' in profile ? profile.sub : profile.userId;
-  if (typeof user !== 'string' || !user || (id && id.user !== user)
-    || ('userId' in profile && profile.userId !== user)) deny(401, 'E_SUB');
-  return { user, expiry: id?.expiry };
+  if (typeof user !== 'string' || !user || ('userId' in profile && profile.userId !== user)) deny(401, 'E_SUB');
+  return user;
 }
 
 export async function createSession(request: Request, env: Env) {
@@ -259,16 +259,31 @@ export async function createSession(request: Request, env: Env) {
   let body: Json;
   try { body = await readJson(request, 24 * 1024); }
   catch (e) { deny(e instanceof AuthFailure && e.status === 413 ? 413 : 400, 'E_TOKEN'); }
-  const { idToken = null, accessToken } = body;
+  const { idToken = null, accessToken: suppliedAccessToken = null } = body;
+  const accessToken = suppliedAccessToken === '' ? null : suppliedAccessToken;
   if (Object.keys(body).some(k => k !== 'idToken' && k !== 'accessToken')
     || (idToken !== null && (typeof idToken !== 'string' || !idToken || idToken.length > 16 * 1024))
-    || typeof accessToken !== 'string' || !/^[A-Za-z0-9._~+/-]{1,8192}={0,2}$/.test(accessToken)) deny(401, 'E_TOKEN');
-  const id = idToken === null ? null : await verifyId(env, idToken, accessToken);
-  // Access-only UserInfo can omit the audience. In that case, or when a
-  // signed token names the WOFF ID, also require a fresh signed WOFF launch.
-  if (!id || id.woffAudience) await consumeLaunch(request, env, binding);
-  const { user, expiry } = await identity(env, id, accessToken);
-  if (!opaqueId.test(user) || !ids.includes(user)) deny(403, 'E_ALLOWLIST');
+    || (accessToken !== null && (typeof accessToken !== 'string'
+      || !/^[A-Za-z0-9._~+/-]{1,8192}={0,2}$/.test(accessToken)))) deny(401, 'E_TOKEN');
+
+  // Only absence (omitted or null) permits the access-only branch. A failed
+  // ID verification must never be retried with weaker evidence.
+  const assertParent = (user: string) => {
+    if (!opaqueId.test(user) || !ids.includes(user)) deny(403, 'E_ALLOWLIST');
+  };
+  let expiry: number | undefined;
+  if (idToken !== null) {
+    const id = await verifyId(env, idToken, accessToken);
+    assertParent(id.user);
+    // With two tokens, retain the independent cross-check; no scope/error bypass.
+    if (accessToken !== null && await userInfoSubject(env, accessToken) !== id.user) deny(401, 'E_SUB');
+    expiry = id.expiry;
+  } else {
+    if (accessToken === null) deny(401, 'E_TOKEN');
+    // UserInfo authenticates the bearer but may not attest to the client.
+    await consumeLaunch(request, env, binding);
+    assertParent(await userInfoSubject(env, accessToken));
+  }
   const issuedAt = Date.now();
   const until = Math.min(Math.floor(issuedAt / 1000) + 300, expiry ?? Infinity);
   if (until <= now()) deny(401, 'E_EXP');

@@ -10,7 +10,7 @@ import worker from '../workers/family-woff/src/index';
 import { createTestDb } from '../workers/family-woff/test/sqlite';
 
 // Real browser, actual Worker router and in-memory SQLite schema. Only the
-// mobile SDK and its identity provider are synthetic. Never contact live hosts.
+// WOFF SDK and its identity provider are synthetic. Never contact live hosts.
 test.use({serviceWorkers:'block', timezoneId:'Asia/Tokyo'});
 test.beforeEach(({}, info) => {
   test.skip(!['chromium-390x844','webkit-844x390'].includes(info.project.name));
@@ -33,9 +33,10 @@ function grades(slot:'ao'|'riku') {
   return save;
 }
 
+type Credentials = 'access'|'both'|'web-id'|'none';
 async function withViewer(page:Page, run:(lab:{
   db:ReturnType<typeof createTestDb>; requests:string[];
-  open:(path:string, sub?:string, id?:boolean)=>Promise<void>;
+  open:(path:string, sub?:string, mode?:Credentials)=>Promise<void>;
   routeWorker:(route:Route)=>Promise<void>;
 })=>Promise<void>) {
   const db = createTestDb();
@@ -48,7 +49,7 @@ async function withViewer(page:Page, run:(lab:{
   const keys = generateKeyPairSync('rsa',{modulusLength:2048});
   const jwks = issuer+'/oauth2/v2.0/certs/test-tenant', userinfo = issuer+'/oauth2/v2.0/userinfo';
   const encode = (x:object)=>Buffer.from(JSON.stringify(x)).toString('base64url');
-  let sub = '', accessToken = '', idToken:string|null = null, session = '';
+  let sub = '', accessToken:string|null = null, idToken:string|null = null, session = '';
   const requests:string[] = [], violations:string[] = [];
   const cleanSurfaces = async () => {
     expect(await page.evaluate(()=>localStorage.length+sessionStorage.length)).toBe(0);
@@ -64,7 +65,7 @@ async function withViewer(page:Page, run:(lab:{
         id_token_signing_alg_values_supported:['RS256'] });
     }
     if (url === jwks) return Response.json({keys:[{...keys.publicKey.export({format:'jwk'}),kid:'key',use:'sig',alg:'RS256'}]});
-    if (url === userinfo && new Headers(init?.headers).get('authorization') === 'Bearer '+accessToken)
+    if (url === userinfo && accessToken && new Headers(init?.headers).get('authorization') === 'Bearer '+accessToken)
       return Response.json(sub===parents[0]?{userId:sub}:{sub});
     violations.push('unexpected provider request');
     throw Error('Unknown provider');
@@ -79,7 +80,7 @@ async function withViewer(page:Page, run:(lab:{
         if (ref) violations.push('SDK referrer');
         const sdk = `window.woff={
           init: async config=>{
-            if(config.woffId!=='test-woff'||config.scope!=='openid')throw Error();
+            if(config.woffId!=='test-woff'||config.scope!=='openid user.profile.read')throw Error();
             if(new URLSearchParams(location.search).get('woff.state')==='start'){
               location.replace(${JSON.stringify(callback)});
               await new Promise(()=>{});
@@ -95,7 +96,7 @@ async function withViewer(page:Page, run:(lab:{
             document.dispatchEvent(new Event('visibilitychange'));
             window.initSawCallback=original===location.href&&original===${JSON.stringify(origin+callback)};
           },
-          getOS:()=> 'ios',isInClient:()=>true,isLoggedIn:()=>true,
+          getOS:()=> ${JSON.stringify(accessToken?'ios':'web')},isInClient:()=>${!!accessToken},isLoggedIn:()=>${!!accessToken},
           getIDToken:()=>${JSON.stringify(idToken)},getAccessToken:()=>${JSON.stringify(accessToken)}};`;
         return route.fulfill({contentType:'application/javascript',body:sdk});
       }
@@ -129,16 +130,17 @@ async function withViewer(page:Page, run:(lab:{
     };
     await page.route('**/*',routeWorker);
     page.on('pageerror',()=>violations.push('uncaught browser exception'));
-    const open = async (path:string, user='first', id=false) => {
-      if (accessToken) await cleanSurfaces();
+    const open = async (path:string, user='first', mode:Credentials='access') => {
+      if (accessToken||idToken) await cleanSurfaces();
       requests.length=0;
       sub=user==='first'?parents[0]:user==='second'?parents[1]:user;
-      accessToken=randomBytes(32).toString('base64url');
-      const at_hash=createHash('sha256').update(accessToken).digest().subarray(0,16).toString('base64url');
+      accessToken=mode==='web-id'||mode==='none'?null:randomBytes(32).toString('base64url');
+      const at_hash=accessToken?createHash('sha256').update(accessToken).digest().subarray(0,16).toString('base64url'):undefined;
       const timestamp=Math.floor(Date.now()/1000);
       const claims=encode({iss:issuer,aud:env.WOFF_CLIENT_ID,sub,iat:timestamp-1,exp:timestamp+900,at_hash});
       const signed=encode({kid:'key',typ:'JWT',alg:'RS256'})+'.'+claims;
-      idToken=id?signed+'.'+sign('RSA-SHA256',Buffer.from(signed),keys.privateKey).toString('base64url'):null;
+      idToken=mode==='both'||mode==='web-id'?
+        signed+'.'+sign('RSA-SHA256',Buffer.from(signed),keys.privateKey).toString('base64url'):null;
       session='';
       const entry = new URL(path, origin);
       const nonce = randomBytes(16).toString('hex');
@@ -166,7 +168,7 @@ test('WOFF preserves OAuth init across a second load, authorizes both parents an
     }
     for(const user of ['first','second','third']) {
       const exchange=page.waitForResponse(r=>r.url()===origin+api+'session');
-      await open(user==='first'?'/parent/?woff.state=start':'/parent/',user,user==='second');
+      await open(user==='first'?'/parent/?woff.state=start':'/parent/',user,user==='second'?'both':'access');
       expect((await exchange).status()).toBe(user==='third'?403:200);
       if(user==='first'){
         expect(await page.evaluate(()=>Reflect.get(window,'initSawCallback'))).toBe(true);
@@ -207,6 +209,24 @@ test('WOFF preserves OAuth init across a second load, authorizes both parents an
         await expect(page.locator('#app')).toBeEmpty();
       }
     }
+  });
+});
+
+test('WOFF web: missing tokens stop locally; ID alone requires server verification and the parent allowlist',async({page})=>{
+  await withViewer(page,async({requests,open})=>{
+    await open('/parent/','first','none');
+    await expect(page.locator('#status')).toContainText('E_TOKEN');
+    expect(requests).toEqual(['/parent/']);
+    await open('/parent/','third','web-id');
+    await expect(page.locator('#status')).toContainText('E_ALLOWLIST');
+    await expect(page.locator('#app')).toBeEmpty();
+    expect(requests).toEqual(['/parent/',api+'session']);
+    await open('/parent/','second','web-id');
+    await expect(page.locator('[data-onboarding]')).toBeVisible();
+    expect(requests).toEqual(['/parent/',api+'session',api+'dashboard']);
+    await page.locator('[data-pair=ao]').click();
+    await expect(page.locator('#code')).toBeVisible();
+    await expect(page.getByRole('button',{name:'QRコードを読み取る'})).toHaveCount(0);
   });
 });
 

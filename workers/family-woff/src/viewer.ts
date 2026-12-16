@@ -189,11 +189,9 @@ const events={
 const reasons=new Map([
   ['E_INIT','LINE WORKS を初期化できません。アプリから開き直してください。'],
   ['E_TIMEOUT','確認に時間がかかっています。通信を確認し、アプリから開き直してください。'],
-  ['E_CLIENT','モバイル版 LINE WORKS アプリから開いてください。'],
-  ['E_LOGIN','LINE WORKS のログイン状態を確認してください。'],
   ['E_TOKEN','本人確認に必要な情報を取得できません。アプリから開き直してください。'],
   ['E_CONFIG','管理者に家族連携の設定の確認を依頼してください。'],
-  ['E_SCOPE','管理者に WOFF の openid 権限の確認を依頼してください。'],
+  ['E_SCOPE','管理者に WOFF の openid と user.profile.read 権限の確認を依頼してください。'],
   ['E_ORIGIN','正しいアプリのリンクから開き直してください。'],
   ['E_ALLOWLIST','このアカウントでは表示できません。'],
   ['E_SESSION','本人確認が完了しませんでした。LINE WORKS アプリから開き直してください。'],
@@ -529,7 +527,15 @@ function individual(){
 }
 
 const validCode=value=>typeof value==='string'&&value.length===8&&/^[A-HJ-NP-Z2-9]{8}$/.test(value);
-let scanning=false,scanSuspended=false;
+let scanning=false,scanSuspended=false,scanEnabled=false;
+// In 3.7.4 the method can exist even with Scan QR disabled.
+// Device hints are for optional native features only, never authentication.
+function canScan(woff){
+  try{
+    return woff.isInClient()===true&&['ios','android'].includes(woff.getOS())&&
+      typeof woff.scanQR==='function'&&woff.getContext()?.availability?.scanQR?.permission===true;
+  }catch{return false}
+}
 function pair(slot,revoke){
   const {paired,pairEpoch}=records[slot];
   popup(names[slot]+'の端末'+(revoke?'を解除':paired?'を入れ替え':'を連携'),close=>{
@@ -562,11 +568,11 @@ function pair(slot,revoke){
       body.querySelector('button').focus();
     },'primary');
     add(body,attrs(node('label','','学習端末の「設定」に表示された連携コード'),{for:'code'}),input,check);
-    if(typeof window.woff?.scanQR==='function'){
+    if(scanEnabled){
       const scan=button('QRコードを読み取る',async()=>{
         if(scanning||!live())return;
         let timeout;
-        scanning=true;scan.disabled=next.disabled=true;input.value='';
+        scanning=true;scan.disabled=next.disabled=true;
         try{
           const result=await Promise.race([window.woff.scanQR(),new Promise((_,reject)=>{
             timeout=setTimeout(reject,20000);
@@ -607,7 +613,7 @@ function guide(){
   return attrs(card(h('まだお子様の端末とつながっていません'),
     add(node('ol','steps'),
       node('li','','遊ぶ端末で「保護者」からお子様を選び、「設定」→「LINE WORKS 家族グラフ連携」でコードを発行します。'),
-      node('li','','下の「端末の連携」で同じお子様を選び、QRコードを読み取るか、英数字8文字を入力します。'),
+      node('li','','下の「端末の連携」で同じお子様を選び、'+(scanEnabled?'QRコードを読み取るか、':'')+'英数字8文字を入力します。'),
       node('li','','名前とコードの末尾を確認して承認します。遊ぶ端末のアプリを開いたままにすると、これまでの記録が届きます。'))),
     {'data-onboarding':''});
 }
@@ -623,7 +629,10 @@ function render(){
   if(Object.values(records).some(waiting))app.append(box('callout',
     sub('最初の記録を待っています'),
     p('遊ぶ端末でアプリを開くと、これまでの記録が届きます。届かない場合は学習端末の「設定」で「承認を確認」または「今すぐ同期」を押し、ここで「記録を更新」を押してください。')));
-  const leave=button('表示を終了',()=>{stop('表示を終了しました。');window.woff.closeWindow?.()});
+  const leave=button('表示を終了',()=>{
+    stop('表示を終了しました。');
+    try{if(window.woff.isInClient())window.woff.closeWindow?.()}catch{}
+  });
   add(app,pairing(),box('row',button('記録を更新',()=>void update()),leave),
     note('学習端末から届いた時点の集計です。最新の記録がないときは端末側で同期を確認してください。出題設定は学習端末で変更します。'));
 }
@@ -760,23 +769,31 @@ document.addEventListener('visibilitychange',()=>{
   }
   scanSuspended=false;
 });
+// Optional SDK getters can fail independently. Never decode, coerce or
+// silently discard a malformed credential in favor of the other one.
+function sdkToken(read){
+  let value;
+  try{value=read()}catch{return null}
+  if(value==null||value==='')return null;
+  if(typeof value!=='string')throw Error();
+  return value;
+}
 async function authorize(){
   const woff=window.woff;
   let stage='E_INIT';
   try{
     // The SDK needs its original first redirect (including fragment) until init settles.
-    try{await woff.init({woffId,scope:'openid'})}
+    // Both scopes must be registered. SDK 3.7.4 uses this list for browser
+    // authorization; the mobile app supplies its own tokens and ignores it.
+    try{await woff.init({woffId,scope:'openid user.profile.read'})}
     finally{history.replaceState(null,'',location.pathname)}
     if(closed)return;
     initializing=false;
     clearTimeout(timer);
-    stage='E_CLIENT';
-    if(!woff.isInClient()||!['ios','android'].includes(woff.getOS()))return fail(stage);
-    stage='E_LOGIN';
-    if(!woff.isLoggedIn())return fail(stage);
-    stage='E_TOKEN';
-    let idToken=woff.getIDToken?.()??null,accessToken=woff.getAccessToken();
-    if(typeof accessToken!=='string'||!accessToken||idToken!==null&&typeof idToken!=='string')return fail(stage);
+    stage='E_OIDC';
+    let idToken=sdkToken(()=>woff.getIDToken()),accessToken=sdkToken(()=>woff.getAccessToken());
+    if(!idToken&&!accessToken)return fail('E_TOKEN');
+    scanEnabled=!!accessToken&&canScan(woff);
     stage='E_SESSION';
     const started=performance.now(), wall=Date.now();
     const result=api('session',{idToken,accessToken});
