@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { sound } from '../audio/sound';
+import type { JourneyTour } from '../game/journeyV1';
 import type { WorldId } from '../game/worlds';
 import { HapticButton as Tap } from './HapticButton';
 import './AdventureMap.css';
@@ -13,6 +14,9 @@ export type JournalStop = {kind:'cloud'} | {
 
 type Props = {
   stops:JournalStop[];
+  tour:JourneyTour;
+  initialChoice?:WorldId;
+  onSwitch?:()=>void;
   resume?:'ride'|'gate'|'reward';
   onResume:()=>void;
   onTravel:(worldId:WorldId)=>void;
@@ -76,6 +80,24 @@ function Souvenir({id}:{id:WorldId}) {
       <path fill="white" d="M20 40 34 18 45 36 36 33 32 39 28 35ZM48 45 59 32 67 48 59 42Z"/>
       <path d="M11 56Q32 63 68 57" fill="none" stroke="#eefefa" strokeWidth="7"/>
     </>;
+    case 'skyrail':return <>
+      <path d="M9 50H71L54 33 40 50 25 33Z" fill="none" stroke="#af4435" strokeWidth="4"/>
+      <path d="M24 54V65M56 54V65" stroke="#904535" strokeWidth="5"/>
+      <path d="M55 20 64 15V29L55 24Z" fill="#be5436"/>
+      <rect x="34" y="22" width="12" height="9" rx="3" fill="#1d5579"/>
+      <ellipse cx="38" cy="20" rx="19" ry="8" fill="#fff1a9"/>
+      <path d="M20 20H56" stroke="#ea7249" strokeWidth="3"/>
+      <path d="M10 60q8-9 15 0T40 60T55 60T70 60" stroke="white" strokeWidth="7" fill="none"/>
+    </>;
+    case 'moon':return <>
+      <circle cx="24" cy="23" r="10" fill="#45c7ff"/>
+      <path d="M15 20 21 17 25 21 23 26 17 25ZM28 25 33 23 29 30" fill="#9ef7bc"/>
+      <path d="M48 19V29M43 24H53M61 34V40M58 37H64" stroke="white" strokeWidth="3"/>
+      <path d="M10 52Q31 42 69 50A32 32 0 0 1 10 52Z" fill="#a4a5c9"/>
+      <path d="M27 54V46A14 14 0 0 1 55 46V54Z" fill="#fff7da" stroke="#6174aa" strokeWidth="2"/>
+      <path d="M32 46H50M37 51H45" stroke="#3771b0" strokeWidth="3"/>
+      <ellipse cx="47" cy="62" rx="9" ry="3" fill="#686787"/>
+    </>;
     case 'space':return <>
       <circle cx="39" cy="41" r="19" fill="#feb063"/>
       <path d="M18 41Q-2 57 27 52T67 29L57 30" fill="none" stroke="#fff2bf" strokeWidth="6"/>
@@ -84,7 +106,7 @@ function Souvenir({id}:{id:WorldId}) {
   }
 }
 
-function Medal({stop}:{stop:Exclude<JournalStop,{kind:'cloud'}>}) {
+function Medal({stop,night}:{night:boolean;stop:Exclude<JournalStop,{kind:'cloud'}>}) {
   return <span className="atlas-medal" aria-hidden="true">
     <svg viewBox="0 0 80 80">
       <circle cx="40" cy="40" r="38" fill="#fffaf0" stroke="currentColor" strokeWidth="3"/>
@@ -92,36 +114,54 @@ function Medal({stop}:{stop:Exclude<JournalStop,{kind:'cloud'}>}) {
       <Souvenir id={stop.worldId}/>
       <circle cx="40" cy="40" r="35" stroke="currentColor" fill="none" strokeDasharray="2 4" strokeWidth="2"/>
     </svg>
-    {stop.stamped && <b data-journey-stamp="">★</b>}
+    {stop.stamped && <b data-journey-stamp="" data-crescent-stamp={night||undefined}>{night?'🌙':'★'}</b>}
     {stop.kind==='frontier' && <i>🚂</i>}
   </span>;
 }
 
-export function AdventureMap({stops,resume,onTravel,onReplay,onResume,onPractice}:Props) {
-  const [choice,setChoice]=useState<WorldId>();
+// Two curves through the same eleven stops; the last free square holds
+// the special ticket, never a twelfth stop. Orientation preserves focus.
+function Track({wide=false}:{wide?:boolean}) {
+  return <svg viewBox={wide?'0 0 400 300':'0 0 300 400'} preserveAspectRatio="none" aria-hidden="true"
+      className={wide?'atlas-track wide':'atlas-track tall'}>
+    {[16,11,8,4].map((w,i)=><path key={w}
+      d={wide?'M50 50H350C406 50 406 150 350 150H50C-6 150-6 250 50 250H250':
+        'M50 50H250C306 50 306 150 250 150H50C-6 150-6 250 50 250H250C306 250 306 350 250 350H150'}
+      fill="none" stroke={['#a78c6b','#ccaa7c','#fff2cc','#aa875c'][i]} strokeWidth={w}
+      strokeDasharray={i===0?'3 6':i===3?'5 5':undefined} strokeLinecap={i===0?'butt':'round'}/>)}
+  </svg>;
+}
+
+export function AdventureMap({stops,tour,initialChoice,onSwitch,resume,onTravel,onReplay,onResume,onPractice}:Props) {
+  const night=tour==='night';
+  // A replay restores the viewed stamp, not the parent's actual reservation.
+  const [choice,setChoice]=useState<WorldId|undefined>(initialChoice);
   const open=stops.filter(stop=>stop.kind!=='cloud');
   const ticket=open.find(stop=>stop.selected);
   const selected=open.find(stop=>stop.worldId===choice) ?? ticket
     ?? open.find(stop=>stop.kind==='frontier') ?? open[0];
-  return <section data-screen="adventure-map" className="atlas">
+  return <section data-screen="adventure-map" data-map-tour={tour} className="atlas">
     <div className="atlas-paper">
-      <h1><span aria-hidden="true">🗺️</span> ぼうけん ちず</h1>
+      <h1><span aria-hidden="true">{night?'🌙':'🗺️'}</span> {night?'ほしぞらごう':'ぼうけん ちず'}</h1>
       <div className="atlas-route">
-        <svg viewBox="0 0 300 300" preserveAspectRatio="none" aria-hidden="true" className="atlas-track">
-          {[16,11,8,4].map((w,i)=><path key={w} d="M50 50H250C306 50 306 150 250 150H50C-6 150-6 250 50 250H250"
-            fill="none" stroke={['#a78c6b','#ccaa7c','#fff2cc','#aa875c'][i]} strokeWidth={w}
-            strokeDasharray={i===0?'3 6':i===3?'5 5':undefined} strokeLinecap={i===0?'butt':'round'}/>)}
-        </svg>
+        <Track/><Track wide/>
         {stops.map((stop,index)=>
           <div className="atlas-slot" key={index}>
             {stop.kind==='cloud'?<Cloud/>:
               <button type="button" className="atlas-button" data-map-world={stop.worldId} data-map-status={stop.kind}
-                aria-label={stop.name+(stop.kind==='frontier'?'、つぎの えき':'、スタンプ')}
+                aria-label={stop.name+(stop.kind==='frontier'?'、つぎの えき':night?'、みかづき':'、スタンプ')}
                 aria-pressed={stop.worldId===selected?.worldId}
                 onClick={()=>{setChoice(stop.worldId);sound.effect('connect');}}>
-                <Medal stop={stop}/>
+                <Medal stop={stop} night={night}/>
               </button>}
           </div>)}
+        {onSwitch && !resume && <div className="atlas-pass">
+          <button type="button" data-tour-switch={night?'day':'night'} onClick={onSwitch}
+            aria-label={night?'ひるの ちずへ':'ほしぞらごうへ'}>
+            <span aria-hidden="true">{night?'☀️':'🌙'}</span>
+            {night?'ひるへ':'ほしぞらごう'}
+          </button>
+        </div>}
       </div>
     </div>
     <div className="atlas-menu">

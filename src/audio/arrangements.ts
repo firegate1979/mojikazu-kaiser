@@ -64,6 +64,12 @@ function stageLayer(I: Instruments, k: Step) {
       if (pos===2 || pos===9 || pos===13) I.bubble(t,tones[pos%tones.length]+12,.41);
       if (pos===0 && bar%2===0) I.bell(t,tones[0]+19,.58,.23,5);
       break;
+    case 'skyrail':
+      if (pos===2 || pos===9 || pos===14) I.bell(t,tones[pos%tones.length]+19,.43,.3,4);
+      break;
+    case 'moon':
+      if (pos===0 || pos===10) I.bell(t,tones[0]+24,.75,.28,5);
+      break;
     case 'toy':
       if (pos===3 || pos===7 || pos===12) I.bell(t,tones[pos%tones.length]+24,.23,.38);
       if (pos===15) I.tom(t,57,.36);

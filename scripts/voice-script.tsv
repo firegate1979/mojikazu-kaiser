@@ -676,6 +676,7 @@ ea6d8b549e20	ja-JP-NanamiNeural	っ、そうび！	小さい「ツ」、装備�
 1893de6922dd	ja-JP-NanamiNeural	っの「っ」は どれかな？	小さい「ツ」は、どれかな？
 9bac377d4064	ja-JP-NanamiNeural	つ、そうび！	「ツ」、装備！
 a22734edeff5	ja-JP-NanamiNeural	つき。	つき。
+7941c878f360	ja-JP-NanamiNeural	つき！	月！
 183c28c0be08	ja-JP-NanamiNeural	つぎに つながる しゃりょうは どれ？	次につながる車両は、どれ？
 f00d2bcbe9fb	ja-JP-NanamiNeural	つぎに、いちごを つもう！	次に、イチゴを積もう！
 97820d56dbdf	ja-JP-NanamiNeural	つぎに、うみの えきに とまりました。	次に、海の駅に停まりました。
@@ -714,9 +715,11 @@ c1672b2f2251	ja-JP-NanamiNeural	つぎは 5 だよ！	次は、ごだよ！
 e23548c2a0b0	ja-JP-NanamiNeural	つぎは、おもちゃこうじょうだ！	次は、おもちゃ工場だ！
 9340a25d373f	ja-JP-NanamiNeural	つぎは、かざんと ダムだ！	次は、火山とダムだ！
 bee6f39b4527	ja-JP-NanamiNeural	つぎは、きょうりゅうの もりだ！	次は、恐竜の森だ！
+c35f1de02c77	ja-JP-NanamiNeural	つぎは、くものうえのてっきょうだ！	次は、雲の上の鉄橋だ！
 6f0ea139eae8	ja-JP-NanamiNeural	つぎは、さくらまちだ！	次は、さくらまちだ！
 2d4d076a7ad2	ja-JP-NanamiNeural	つぎは、さばくのピラミッドだ！	次は、砂漠のピラミッドだ！
 399fea0deea1	ja-JP-NanamiNeural	つぎは、しんかいトンネルだ！	次は、深海トンネルだ！
+6ea34cb04eed	ja-JP-NanamiNeural	つぎは、つきのきちだ！	次は、月の基地だ！
 9925f84e6d61	ja-JP-NanamiNeural	つぎは、ほしの わっかだ！	次は、星の輪っかだ！
 04bb519c6959	ja-JP-NanamiNeural	つぎは、ゆきやまと オーロラだ！	次は、ゆきやまとオーロラだ！
 ab0b1d17c809	ja-JP-NanamiNeural	つぎは「あ」だよ！	次は、「ア」だよ！
@@ -772,6 +775,7 @@ c9af72ba1cdc	ja-JP-NanamiNeural	つるん！	つるん！
 c8efb6a8b6c3	ja-JP-NanamiNeural	づ、そうび！	「ヅ」、装備！
 66ad99014b6b	ja-JP-NanamiNeural	づの「づ」は どれかな？	「ヅ」は、どれかな？
 d19f40ed2261	ja-JP-NanamiNeural	て、そうび！	「テ」、装備！
+df27cd83772e	ja-JP-NanamiNeural	てっきょう！	鉄橋！
 a005113b0e90	ja-JP-NanamiNeural	てっぺんを くらべて みよう！	てっぺんを、比べてみよう！
 4d2939860d44	ja-JP-KeitaNeural	てつどう ぱとろーる！	鉄道パトロール！
 0e5a8e884ae8	ja-JP-NanamiNeural	ての「て」は どれかな？	手の「テ」は、どれかな？
@@ -969,6 +973,9 @@ c88eb1b9169a	ja-JP-NanamiNeural	ほしから みぎ、みぎ、した、どこ�
 11423e6ae45d	ja-JP-NanamiNeural	ほしから みぎ、みぎ、どこに つく？	星から、みぎ、みぎ、どこに着く？
 dd123bcacdb3	ja-JP-NanamiNeural	ほしが いちばんめだよ！	星が、いちばんめだよ！
 5bcb8d97541c	ja-JP-NanamiNeural	ほしが そろったよ！	星が、そろったよ！
+3f5bf32f442d	ja-JP-NanamiNeural	ほしぞらごうの きっぷだよ！	星空号の切符だよ！
+70ee346de8f1	ja-JP-NanamiNeural	ほしぞらごう！	星空号！
+e75d0d9ce906	ja-JP-NanamiNeural	ほしぞらを たびしたよ！	星空を旅したよ！
 10c3bca5fab0	ja-JP-NanamiNeural	ほしぞらキングだ！	星空キングだ！
 402a11bdf105	ja-JP-NanamiNeural	ほしの えきに いきました。	星の駅に行きました。
 43636edefc1b	ja-JP-NanamiNeural	ほしの すぐ そばだよ！	星のすぐそばだよ！

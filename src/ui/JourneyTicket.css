@@ -85,3 +85,7 @@
 @media (max-width:355px) {
   .home-hero .journey-ticket {font-size:12px;padding:.36em .5em}
 }
+
+.journey-ticket[data-ticket-night] {color:#e2efff}
+.journey-ticket[data-ticket-night] .journey-track > span {background:linear-gradient(90deg,#9a8bff,#98efff)}
+.journey-ticket[data-ticket-night] .journey-cloud {color:#b9ddfd}

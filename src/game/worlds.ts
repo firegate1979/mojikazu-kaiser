@@ -6,7 +6,8 @@ import { stageForSugoroku, type Arena } from './stages';
 // a later route can insert stops by migrating earned IDs, after any pinned
 // ride, receipt and gate have finished on their original route version.
 export const legacyWorldOrder = ['ocean', 'dino', 'volcano', 'city', 'snow', 'space'] as const;
-export const worldOrder = ['ocean', 'dino', 'volcano', 'abyss', 'toy', 'city', 'desert', 'snow', 'space'] as const;
+export const v95WorldOrder = ['ocean', 'dino', 'volcano', 'abyss', 'toy', 'city', 'desert', 'snow', 'space'] as const;
+export const worldOrder = ['ocean','dino','volcano','abyss','toy','city','desert','snow','skyrail','space','moon'] as const;
 export type WorldId = typeof worldOrder[number];
 export const isWorld = (id: unknown): id is WorldId => worldOrder.some(world => world === id);
 
@@ -20,6 +21,8 @@ export const worlds = {
   desert: { name:'さばくのピラミッド', icon:'🏜️', theme:2, arena:'desert', enemy:18 },
   city:    { name:'さくらまち',        icon:'🌸', theme:0, arena:'city',    enemy:14 },
   snow:    { name:'ゆきやまと オーロラ', icon:'❄️', theme:3, arena:'glacier', enemy:4 },
+  skyrail: { name:'くものうえのてっきょう', icon:'☁️', theme:3, arena:'skyrail', enemy:6 },
+  moon: { name:'つきのきち', icon:'🌕', theme:4, arena:'moon', enemy:24 },
   space:   { name:'ほしの わっか',     icon:'🪐', theme:4, arena:'galaxy',  enemy:23 },
 } as const satisfies Record<WorldId, World>;
 

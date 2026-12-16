@@ -4,6 +4,7 @@ import type { PendingGate } from '../game/journeyV1';
 import { equippedStars, type Save } from '../game/save';
 import { worlds, type WorldId } from '../game/worlds';
 import { JourneyGate3D, gateDuration } from '../three/JourneyGate3D';
+import { LunarReturn } from './FinalePostcards';
 import { GatePostcard } from './GatePostcard';
 import './JourneyGate.css';
 
@@ -28,6 +29,8 @@ function PanelBadge({world}:{world:WorldId}){
     <path d="M0-41 37 28H4Z" fill="#c58761"/><path d="M-13 28V8H5V28" fill="#50335c"/>
     <path d="M-30 47H30M-22 60H22" stroke="#eec47b" strokeWidth="6"/>
   </g>;
+  if(world==='skyrail')return <path d="M-29 410V260L0 179 29 260V410L0 378Z M-29 354L29 282M-29 280L29 354" fill="none" stroke="#ffc879" strokeWidth="12"/>;
+  if(world==='moon')return <path d="M-30 293Q0 348 29 276L-30 293ZM0 328V385M-27 389H26" fill="none" stroke="#abf4ff" strokeWidth="11"/>;
   return <>{[181,277,373,469].map(y=><circle key={y} cy={y} r="23" fill="#87f7d7"/>)}</>;
 }
 function Frame({gate,closed}:{gate:PendingGate;closed:boolean}){
@@ -79,6 +82,7 @@ const clues:Record<WorldId,string>={
   dino:'おおきな あしあとと ながい くびの かげ',volcano:'あかい ようがんと ゆげ',
   abyss:'まるい まどに おおきな ひれ',toy:'いろとりどりの まるい ボール',
   desert:'すなの おかに おおきな ピラミッド',city:'さくらと とけいだい',snow:'ゆきの やまに みどりの ひかり',
+  skyrail:'くもの うえの はしと ひこうせん',moon:'つきの まるい くぼみと あおい ちきゅう',
   space:'わっかの ついた ほし',ocean:'うみに ひかる とうだい',
 };
 const phaseAt=(age:number)=>age>=gateDuration?'opened':age>=1.57?'reveal':age>=.53?'opening':'closed';
@@ -98,7 +102,11 @@ export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,
   const viewing=Boolean(gate.to && (homeOnly || replay));
   const prefix=gate.to?(viewing?'とびらの さきは、':'つぎは、'):'ぜんぶの せかいを ';
   const name=gate.to?worlds[gate.to].name+'だ！':'たびしたよ！';
-  const line=prefix+name;
+  const lunar=gate.from==='moon' && gate.kind==='finale';
+  const night=gate.tour==='night';
+  const prefixShown=lunar?(night?'ほしぞらを ':'ほしぞらごうの '):prefix;
+  const nameShown=lunar?(night?'たびしたよ！':'きっぷだよ！'):name;
+  const line=prefixShown+nameShown;
   useEffect(()=>{
     if(!still)return;
     clock.current=gateDuration;
@@ -126,7 +134,7 @@ export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,
     setPhase('opened');
   }
   return <main className="gate94" data-screen="journey-gate" data-gate-from={gate.from}
-    data-gate-to={gate.to} data-gate-kind={gate.kind} data-gate-phase={shown} data-gate-replay={replay||undefined}
+    data-gate-tour={night?'night':undefined} data-lunar-finale={lunar||undefined} data-gate-to={gate.to} data-gate-kind={gate.kind} data-gate-phase={shown} data-gate-replay={replay||undefined}
     data-gate-renderer={still?'still':mode} data-gate-owner={gate.owner}>
     <div className="gate94-bar">
       {shown!=='opened' && <button type="button" data-gate-skip="" onClick={skip}>
@@ -136,8 +144,8 @@ export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,
         onClick={onSound}><Icon name={muted?'mute':'sound'}/></button>}
     </div>
     <div className="gate94-stage">
-      <div className="gate94-scene" role="img" aria-label={revealed?clues[gate.to??'ocean']:'ひかる とびら'}>
-        <GatePostcard key={String(still)} from={gate.from} world={gate.to??'ocean'}/>
+      <div className="gate94-scene" role="img" aria-label={revealed?(lunar?'つきから とうだいへ ひかりが とどいて、ほしが つながる':clues[gate.to??'ocean']):'ひかる とびら'}>
+        {lunar ? <LunarReturn night={night}/> : <GatePostcard key={String(still)} from={gate.from} world={gate.to??'ocean'}/>}
         {(still||mode==='loading') && <Frame gate={gate} closed={!revealed}/>}
         {!still && <JourneyGate3D from={gate.from} clock={clock} robot={save.robot}
           stars={equippedStars(save)} onFrame={advance}
@@ -145,12 +153,12 @@ export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,
       </div>
     </div>
     <h1 aria-live="polite" aria-atomic="true" aria-label={revealed?line:undefined}>
-      {revealed?<><span>{prefix}</span>{name}</>:<>とびらが ひらくよ！</>}
+      {revealed?<><span>{prefixShown}</span>{nameShown}</>:<>とびらが ひらくよ！</>}
     </h1>
     <div className="gate94-actions" data-home-only={homeOnly||undefined}>
       {saveError && <p role="alert" data-gate-error="">ほぞん できなかったよ。もういちど おしてね。</p>}
-      <button type="button" data-gate-home="" onClick={onHome}><Icon name="home"/>きちにかえる</button>
-      {!homeOnly && <button type="button" data-gate-next="" onClick={onNext}>{nextLabel??(replay?'ちずに もどる':gate.to?'つぎへ':'もういちど')}<Icon name="next"/></button>}
+      <button type="button" data-gate-home="" disabled={lunar && shown!=='opened'} onClick={onHome}><Icon name="home"/>きちにかえる</button>
+      {!homeOnly && <button type="button" data-gate-next="" disabled={lunar && shown!=='opened'} onClick={onNext}>{nextLabel??(replay?'ちずに もどる':gate.to?'つぎへ':lunar&&!night?'ほしぞらごうへ':'もういちど')}<Icon name="next"/></button>}
     </div>
   </main>;
 }

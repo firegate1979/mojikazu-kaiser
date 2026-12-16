@@ -7,7 +7,7 @@ import type { DotsRecord, TangramRecord } from '../learning/brainTypes';
 import { dayKey, isStage, visit, type StageId } from './stages';
 import type { PilotId } from './pilotProfiles';
 import { arenaFor, worlds, type WorldId } from './worlds';
-import { consistentJourney, depart, migrateIdleJourney, readJourney, readRide, settleJourney, type JourneyRide, type JourneyV1 } from './journeyV1';
+import { consistentJourney, depart, migrateIdleJourney, readJourney, readRide, settleJourney, type JourneyTour, type JourneyRide, type JourneyV1 } from './journeyV1';
 import { brainKey, brainKinds, createBoardV3Deck, createSugorokuDeck, isBrain, kana, starterKana, type BoardSpatialVersion, type BrainKind, type Profile } from '../learning/curriculum';
 import { cards, bossCard, station, type Station } from './routes';
 export { cards } from './routes';
@@ -829,9 +829,9 @@ export function makeSugorokuRun(save: Save, random = Math.random, voiceEligible=
 }
 // Leave makeSugorokuRun and its legacy fixture semantics unchanged. Only a
 // genuinely new departure gets a ticket; resuming a v9.3 board never does.
-export function startJourney(save:Save, owner:PilotId, random=Math.random, requested?:WorldId):Save {
+export function startJourney(save:Save, owner:PilotId, random=Math.random, requested?:WorldId, tour:JourneyTour='day'):Save {
   if (dailyLimitReached(save)) return save;
-  const start=depart(save,owner,requested);
+  const start=depart(save,owner,requested,tour);
   if (!start) return save;
   const { journeyV1, journeyRide }=start;
   return { ...save, journeyV1, sugoroku:{ ...makeSugorokuRun(save,random), board:newEventBoard(), learningVersion:1,

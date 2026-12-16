@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { boot, claim, completeBoard, gate, gpu, ready, receipt, reload, rollSix, shared, shot } from './journey';
-import { worldOrder } from '../src/game/worlds';
+import { v95WorldOrder, worldOrder } from '../src/game/worlds';
 import { acknowledgeGate } from '../src/game/journeyV1';
 import { pilotSaveKey } from '../src/game/pilotProfiles';
 import { progression } from '../src/game/progressionV91';
@@ -352,26 +352,27 @@ for(const wanted of [false,true]) test('v9.4 森の完走 → '+(wanted?'手配�
   expect(errors).toEqual([]);
 });
 
-test('v9.4 すべて開通したら予告はおしまい。もういちどは海で、未実装の行き先も重複精算もない',async({page})=>{
-  let save=gateSave();
-  for(let i=1;i<worldOrder.length;i++) {
-    const ready=acknowledgeGate(save,'ao',save.journeyV1!.pendingGate!);
-    const settled=completeSugoroku(completeBoard(startJourney(ready,'ao',draw)),draw);
-    save={...settled,sugorokuReward:undefined};
-  }
+test('v9.4 旧九景の完走は保存し、星空号は誤解放せず次の本線へ',async({page})=>{
+  const old=empty('ao');
+  const serial=v95WorldOrder.length;
+  const save:Save={...old,journeyV1:{
+    v:1,owner:'ao',routeVersion:2,serial,lastSettledSerial:serial,daySeals:[...v95WorldOrder],
+    pendingGate:{owner:'ao',serial,from:'space',kind:'finale'},
+    ticket:{v:1,owner:'ao',routeVersion:2,serial,worldId:'space',mode:'frontier',eventVersion:1}
+  }};
   const errors=await boot(page,save,true);
   await home(page).locator('.patrol').tap();
   const panel=gate(page);
   await expect(panel).toHaveAttribute('data-gate-kind','finale');
   await expect(panel).toHaveAttribute('data-gate-from','space');
-  expect(await panel.getAttribute('data-gate-to')).toBeNull();
-  await expect(panel.locator('[data-gate-next]')).toHaveText('もういちど');
-  await shot(page,'finale');
-  await panel.locator('[data-gate-next]').tap();
-  await expect(screen(page,'sugoroku')).toHaveAttribute('data-world','ocean');
+  expect(await panel.getAttribute('data-lunar-finale')).toBeNull();
+  await expect(panel.locator('[data-gate-next]')).toHaveCount(0);
+  await shot(page,'legacy-finale');
+  await panel.locator('[data-gate-home]').tap();
+  await expect(home(page).locator('[data-world=skyrail]')).toBeVisible();
   const again=(await stored(page))!;
-  expect(again.sugoroku?.journeyRide).toMatchObject({worldId:'ocean',mode:'revisit',serial:worldOrder.length+1});
-  expect(again.journeyV1?.daySeals).toEqual(worldOrder);
+  expect(again.journeyV1).toMatchObject({routeVersion:3,daySeals:worldOrder.slice(0,8),historicalSeals:['space']});
+  expect(again.journeyV1?.nightUnlocked).toBeUndefined();
   expect(again.journeyV1?.pendingGate).toBeUndefined();
   expect(progression(again)).toEqual(progression(save));
   expect(errors).toEqual([]);

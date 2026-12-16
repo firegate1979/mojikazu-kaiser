@@ -4,6 +4,8 @@ import { dino } from './dino.js';
 import { abyss } from './abyss.js';
 import { toy } from './toy.js';
 import { desert } from './desert.js';
+import { skyrail } from './skyrail.js';
+import { moon } from './moon.js';
 import { city } from './city.js';
 import { volcano } from './volcano.js';
 import { glacier } from './glacier.js';
@@ -46,6 +48,18 @@ export const STAGES = {
     rail:['#ffe79e','#ffb453','#fff3c1'], railArc:.5,
     sky:{top:'#44a9dd',hor:'#ffe8af',bot:'#c28b5d',sun:[-.55,.59,-.68],sunCol:'#fff7cd',sunSize:.006,glow:.33,glowCol:'#ffc272'},
     fog:['#ebbe85',.009],hemi:['#fff2c6','#ad7848',1.08],key:['#fff1c9',2.5],rim:['#7eecf2',1.42],accent:['#ffcc75',10],exposure:.94,bloom:[.22,.35,1.65],env:.52,shadow:true,
+  },
+  skyrail: {
+    alt:0,bob:0,build:skyrail,
+    rail:['#fd9f80','#ffeaaa','#77eaf7','#d7efff'],railArc:.6,
+    sky:{top:'#2989da',hor:'#e3f8ff',bot:'#adcbeb',sun:[-.53,.57,-.64],sunCol:'#fff3cf',sunSize:.002,glow:.22,glowCol:'#fff9de'},
+    fog:['#bbdfef',.003],hemi:['#e4f9ff','#8298be',1.1],key:['#fff1d6',2.35],rim:['#a4efff',1.5],accent:['#fff0a0',8],exposure:.97,bloom:[.28,.35,1.52],env:.6,shadow:true,
+  },
+  moon: {
+    alt:0,bob:0,build:moon,
+    rail:['#bafff7','#75cbff','#e9e6ff','#86feff'],railArc:.7,
+    sky:{top:'#0b1237',hor:'#24386d',bot:'#090c28',sun:[-.48,.47,-.74],sunCol:'#e9f4ff',sunSize:.0011,glow:.13,glowCol:'#6dc5fe',stars:1.15},
+    fog:['#152556',.002],hemi:['#d2e8ff','#667296',1.03],key:['#fff5df',2.34],rim:['#78daff',1.65],accent:['#79edff',10],exposure:.93,bloom:[.32,.36,1.5],env:.57,shadow:true,
   },
   city: {
     alt: 0, bob: 0, build: city,

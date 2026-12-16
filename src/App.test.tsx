@@ -7,6 +7,7 @@ import { completeMission, makeSugorokuRun, newSave, saveKey as legacySingleSaveK
 import { activePilotKey, newPilotSave, persistPilotSave, pilotSaveKey, readActivePilot, readPilotSave } from './game/pilotProfiles';
 const persist=(save:Save) => persistPilotSave('ao',save);
 const readSave=() => readPilotSave('ao');
+import { worldOrder } from './game/worlds';
 import { progression } from './game/progressionV91';
 import { boardReducer, currentBoardChallenge, newBoard, type BoardSlotId } from './game/sugoroku';
 import * as curriculum from './learning/curriculum';
@@ -355,7 +356,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v9.5');
+    expect(container.textContent).toContain('3D v9.6');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -816,7 +817,7 @@ describe('v7.7のパイロット', () => {
   });
 });
 
-describe('v9.5 ぼうけん ちず',()=>{
+describe('v9.6 ぼうけん ちず',()=>{
   const afterCoast=(owner:'ao'|'riku'):Save=>{
     const initial=newPilotSave(owner);
     return {...initial,sound:false,reducedFx:true,journeyV1:{...initial.journeyV1!,
@@ -839,15 +840,166 @@ describe('v9.5 ぼうけん ちず',()=>{
     act(()=>container.querySelector('form')!.requestSubmit());
   }
 
+  function finale(night=false):Save {
+    const initial=newPilotSave('ao'), serial=worldOrder.length*(night?2:1);
+    const tag=night?{tour:'night' as const}:{};
+    return {...initial,reducedFx:true,journeyV1:{...initial.journeyV1!,routeVersion:3,
+      serial,lastSettledSerial:serial,daySeals:[...worldOrder],
+      ...(night?{nightUnlocked:true,nightSeals:[...worldOrder]}:{}),
+      ticket:{v:1,owner:'ao',serial,routeVersion:3,mode:'frontier',worldId:'moon',eventVersion:1,...tag},
+      pendingGate:{owner:'ao',serial,from:'moon',kind:'finale',...tag}}};
+  }
+  function encore(owner:'ao'|'riku',cleared:number):Save {
+    const initial=newPilotSave(owner), serial=worldOrder.length+cleared;
+    return {...initial,reducedFx:true,journeyV1:{...initial.journeyV1!,routeVersion:3,
+      serial,lastSettledSerial:serial,daySeals:[...worldOrder],
+      nightUnlocked:true,nightSeals:worldOrder.slice(0,cleared)}};
+  }
+
+  it('昼の月で特別切符を受け取っても強制発車しない。地図から夜を選び、走行中も再開できる',()=>{
+    expect(persist(finale())).toBe(true);
+    startApp();
+    click('ぼうけん ちず');
+    expect(container.querySelector('[data-tour-switch]')).toBeNull();
+    tap('[data-map-resume]');
+    expect(container.querySelector('[data-lunar-finale] h1')?.textContent).toBe('ほしぞらごうの きっぷだよ！');
+    act(()=>vi.advanceTimersByTime(9000));
+    expect(readSave().journeyV1?.nightUnlocked).toBeUndefined();
+    expect(readSave().sugoroku).toBeUndefined();
+    tap('[data-gate-home]');
+    expect(readSave().journeyV1).toMatchObject({nightUnlocked:true,nightSeals:[],serial:11});
+    expect(readSave().sugoroku).toBeUndefined();
+    tap('[data-adventure-map]');
+    expect(container.querySelectorAll('[data-journey-stamp]')).toHaveLength(11);
+    const writes=vi.spyOn(Storage.prototype,'setItem');
+    tap('[data-tour-switch=night]');
+    expect(container.querySelectorAll('[data-map-cloud]')).toHaveLength(10);
+    expect(container.querySelector('[data-map-tour=night] [data-map-world=ocean]')).toBeTruthy();
+    expect(container.innerHTML).not.toMatch(/dino|きょうりゅう|skyrail|moon|つきのきち/);
+    tap('[data-tour-switch=day]');
+    tap('[data-map-world=moon]');
+    tap('[data-map-replay]');
+    tap('[data-gate-next]');
+    expect(container.querySelector('[data-map-tour=day]')).toBeTruthy();
+    tap('[data-tour-switch=night]');
+    expect(writes).not.toHaveBeenCalled();
+    tap('[data-map-depart]');
+    const ticket=readSave().sugoroku?.journeyRide;
+    expect(ticket).toMatchObject({mode:'frontier',serial:12,worldId:'ocean',tour:'night'});
+    expect(container.querySelector('.sg-board[data-tour=night]')).toBeTruthy();
+    click('きち');
+    expect(container.querySelector('[data-ticket-night]')).toBeTruthy();
+    tap('[data-pilot-choice=riku]');
+    tap('[data-adventure-map]');
+    expect(container.querySelector('[data-tour-switch], [data-map-tour=night]')).toBeNull();
+    click('きち');
+    tap('[data-pilot-choice=ao]');
+    tap('[data-adventure-map]');
+    expect(container.querySelector('[data-tour-switch]')).toBeNull();
+    tap('[data-map-tour=night] [data-map-resume]');
+    expect(readSave().sugoroku?.journeyRide).toEqual(ticket);
+  });
+
+  it('特別切符と初回乗車を同時に保存。保存失敗なら月の扉に戻り、一回だけ再試行',()=>{
+    expect(persist(finale())).toBe(true);
+    startApp(); click('しゅつどう');
+    const writes=vi.spyOn(Storage.prototype,'setItem').mockImplementationOnce(()=>{throw new Error('full');});
+    click('ほしぞらごうへ');
+    expect(container.querySelector('[data-gate-error]')).toBeTruthy();
+    expect(readSave().journeyV1?.nightUnlocked).toBeUndefined();
+    expect(readSave().sugoroku).toBeUndefined();
+    writes.mockClear();
+    tap('[data-gate-next]');
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(readSave().journeyV1).toMatchObject({serial:12,lastSettledSerial:11,nightUnlocked:true,nightSeals:[]});
+    expect(readSave().sugoroku?.journeyRide).toMatchObject({tour:'night',mode:'frontier',worldId:'ocean'});
+  });
+
+  it.each([1,3])('夜行への乗換えでも休憩と上限を守る（きょうのスタンプ %s）',stamps=>{
+    expect(persist({...finale(),limit:3,stamps,eyeBreak:true})).toBe(true);
+    startApp(); click('しゅつどう'); tap('[data-gate-next]');
+    expect(readSave().sugoroku).toBeUndefined();
+    expect(readSave().journeyV1?.nightUnlocked).toBe(true);
+    if (stamps===3) {
+      expect(container.querySelector('[data-screen=dock]')).toBeTruthy();
+      return;
+    }
+    expect(container.querySelector('[data-screen=break]')).toBeTruthy();
+    act(()=>vi.advanceTimersByTime(10000));
+    expect(readSave().sugoroku?.journeyRide).toMatchObject({tour:'night',serial:12});
+  });
+
+  it('夜の別の扉を再上映しても固定切符を上書きせず、乗れる駅を正しく案内する',()=>{
+    const prior=encore('ao',2);
+    expect(persist({...prior,journeyV1:{...prior.journeyV1!,nightOverride:{worldId:'ocean',kind:'fixed'}}})).toBe(true);
+    startApp(); tap('[data-adventure-map]'); tap('[data-tour-switch=night]');
+    tap('[data-map-world=dino]'); tap('[data-map-replay]'); tap('[data-gate-next]');
+    expect(container.querySelector('[data-map-world=dino][aria-pressed=true]')).toBeTruthy();
+    expect(container.querySelector('[data-map-depart]:disabled')).toBeTruthy();
+    expect(container.querySelector('.atlas-menu p')?.textContent).toContain('うみべと おおはし');
+    tap('[data-map-world=ocean]'); tap('[data-map-depart]');
+    expect(readSave().sugoroku?.journeyRide).toMatchObject({tour:'night',worldId:'ocean',source:'fixed',mode:'revisit'});
+  });
+
+  it('夜の完走は昼へ強制遷移しない。三日月と昼の印を保ったまま昼の再訪を選べる',()=>{
+    expect(persist(finale(true))).toBe(true);
+    startApp(); click('しゅつどう');
+    expect(container.querySelector('[data-gate-tour=night] h1')?.textContent).toBe('ほしぞらを たびしたよ！');
+    click('ほしぞらの ちずへ');
+    expect(readSave().sugoroku).toBeUndefined();
+    expect(container.querySelectorAll('[data-crescent-stamp]')).toHaveLength(11);
+    tap('[data-map-world=ocean]'); tap('[data-map-replay]');
+    expect(container.querySelector('[data-gate-replay][data-gate-tour=night]')).toBeTruthy();
+    tap('[data-gate-next]'); tap('[data-tour-switch=day]');
+    tap('[data-map-world=skyrail]'); tap('[data-map-depart]');
+    const save=readSave();
+    expect(save.sugoroku?.journeyRide).toMatchObject({worldId:'skyrail',mode:'revisit',serial:23});
+    expect(save.sugoroku?.journeyRide?.tour).toBeUndefined();
+    expect(save.journeyV1?.nightSeals).toEqual(worldOrder);
+    expect(container.querySelector('.sg-board[data-tour=night]')).toBeNull();
+  });
+
+  it('保護者の夜見学は未開通でも記録なし。指定は開通後に本人・路線ごとに分離',()=>{
+    persist(afterCoast('ao'));
+    expect(persistPilotSave('riku',encore('riku',1))).toBe(true);
+    startApp(); parent();
+    const writes=vi.spyOn(Storage.prototype,'setItem');
+    tap('[data-parent-tour=night]');
+    expect(container.querySelector('[data-journey-mode]:disabled')).toBeTruthy();
+    choose('data-preview-world','moon');
+    tap('[data-journey-preview]');
+    expect(container.querySelector('[data-preview-tour=night][data-world-preview=moon]')).toBeTruthy();
+    tap('[data-close-preview]');
+    expect(writes).not.toHaveBeenCalled();
+    tap('[data-pilot-choice=riku]');
+    choose('data-journey-world','skyrail');
+    choose('data-journey-mode','fixed');
+    tap('[data-parent-tour=night]');
+    expect(container.querySelectorAll('[data-journey-world] option')).toHaveLength(2);
+    choose('data-journey-world','ocean'); choose('data-journey-mode','once');
+    const planned=readPilotSave('riku').journeyV1!;
+    expect(planned.override).toEqual({worldId:'skyrail',kind:'fixed'});
+    expect(planned.nightOverride).toEqual({worldId:'ocean',kind:'once'});
+    click('きち'); tap('[data-pilot-choice=riku]'); tap('[data-adventure-map]'); tap('[data-tour-switch=night]');
+    tap('[data-map-world=dino]');
+    expect(container.querySelector('[data-map-depart]:disabled')).toBeTruthy();
+    tap('[data-map-world=ocean]'); tap('[data-map-depart]');
+    const now=readPilotSave('riku');
+    expect(now.sugoroku?.journeyRide).toMatchObject({owner:'riku',tour:'night',worldId:'ocean',mode:'revisit',source:'once'});
+    expect(now.journeyV1?.override).toEqual(planned.override);
+    expect(now.journeyV1?.nightOverride).toBeUndefined();
+    expect(readSave().journeyV1?.nightUnlocked).toBeUndefined();
+  });
+
   it('雲はすべて同じで、再上映は無記録。再訪中は別の駅から新規乗車できない',()=>{
     persist(afterCoast('ao'));
     startApp();
     click('ぼうけん ちず');
     const clouds=container.querySelectorAll('[data-map-cloud]');
-    expect(clouds).toHaveLength(7);
+    expect(clouds).toHaveLength(9);
     expect(clouds[0].getAttribute('aria-label')).toBe('このさきは おたのしみ');
     expect(new Set([...clouds].map(el=>el.outerHTML)).size).toBe(1);
-    expect(container.innerHTML).not.toMatch(/volcano|かざん|しんかい|abyss|おもちゃ|さばく|ピラミッド|さくらまち|ゆきやま|ほしの わっか/);
+    expect(container.innerHTML).not.toMatch(/volcano|かざん|しんかい|abyss|おもちゃ|さばく|ピラミッド|さくらまち|ゆきやま|ほしの わっか|skyrail|くものうえ|moon|つきのきち|ほしぞらごう/);
     expect(container.querySelector('[data-map-cloud] :is(button,input,a,title,[aria-label],[tabindex])')).toBeNull();
     const writes=vi.spyOn(Storage.prototype,'setItem');
     tap('[data-map-world=ocean]');

@@ -129,3 +129,23 @@
 @keyframes toyClock95 {0%{opacity:0} 18%,50%{opacity:1} 100%{opacity:0}}
 @keyframes toyWind95 {0%{transform:rotate(-22deg)} 28%{transform:rotate(25deg)} 60%,100%{transform:rotate(0deg)}}
 @media(prefers-reduced-motion:reduce) {.gate95-toy-clock,.gate95-clock-key {animation:none!important}}
+
+.gate94[data-gate-from=skyrail] {background:radial-gradient(ellipse at 50% 40%,#b0e7f7,#5183b7 45%,#1f3467 75%,#111941)}
+.gate94[data-gate-from=moon],.gate94[data-gate-tour=night] {background:radial-gradient(ellipse at 50% 41%,#365f90,#293d75 44%,#14204b 72%,#090f30)}
+.gate96-return {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.gate96-signal,.gate96-constellation,.gate96-pass,.gate96-launch {opacity:0}
+.gate94[data-gate-phase=reveal] .gate96-signal {animation:gate96-pulse 1.01s ease-out both}
+.gate94[data-gate-phase=reveal] .gate96-constellation {animation:gate96-route 1.05s ease-out both}
+.gate94[data-gate-phase=reveal] .gate96-pass {animation:gate96-route 1.15s ease-out both}
+.gate94[data-gate-phase=opened] .gate96-signal {opacity:.48;stroke-dashoffset:0}
+.gate94[data-gate-phase=opened] .gate96-constellation,
+.gate94[data-gate-phase=opened] .gate96-pass {opacity:1}
+.gate94[data-gate-phase=reveal] .gate96-launch {animation:gate96-lift 1.05s ease-in both}
+@keyframes gate96-pulse {0%{stroke-dasharray:1;stroke-dashoffset:1;opacity:0} 22%{opacity:1} 68%{stroke-dasharray:1;stroke-dashoffset:0;opacity:1} 100%{opacity:0}}
+@keyframes gate96-route {0%,45%{opacity:0} 100%{opacity:1}}
+@keyframes gate96-lift {0%{opacity:0;transform:translateY(90px)} 20%{opacity:1} 77%{opacity:1} 100%{opacity:0;transform:translateY(-210px)}}
+@media(prefers-reduced-motion:reduce) {
+  .gate96-launch,.gate96-signal,.gate96-constellation,.gate96-pass {animation:none!important}
+}
+
+.gate94[data-lunar-finale] .gate94-actions button:disabled {opacity:.52;cursor:default;transform:none}

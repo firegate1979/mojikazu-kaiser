@@ -66,7 +66,7 @@ type DirectSurface = { camera: THREE.OrthographicCamera; onReady: () => void; on
 };
 
 export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typeof Recovery>, setup: (stage: Stage) => Frame,
-  mode: 'stage' | 'movie' | 'home' | 'duel' | 'rail' | 'gacha' = 'stage', reduced = false, arena?: Arena, direct?: DirectSurface) {
+  mode: 'stage' | 'movie' | 'home' | 'duel' | 'rail' | 'gacha' = 'stage', reduced = false, arena?: Arena, direct?: DirectSurface, night=false) {
   active?.();
   active = dispose;
   dirty.add(canvas);
@@ -257,8 +257,15 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
       rim.position.set(-sun.x*25,9,-sun.z*25+6);
       pink.color.set(theme.accent[0]);
       pink.intensity = Number(theme.accent[1]);
+      if(night){
+        ambient.color.lerp(new THREE.Color('#bbdcff'),.54);
+        ambient.groundColor.lerp(new THREE.Color('#4e60a6'),.68);
+        ambient.intensity*=.89; key.intensity*=.9;
+        rim.color.lerp(new THREE.Color('#74c8ff'),.46); rim.intensity*=1.12;
+      }
       scene.environmentIntensity = theme.env;
       scene.fog = theme.fog[1] ? new THREE.FogExp2(theme.fog[0],Number(theme.fog[1])) : null;
+      if(night && scene.fog)scene.fog.color.lerp(new THREE.Color('#233759'),.66);
       if (renderer) renderer.toneMappingExposure = theme.exposure;
     }
     lighting(false);

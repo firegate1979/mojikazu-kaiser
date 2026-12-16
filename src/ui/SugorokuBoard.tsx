@@ -29,6 +29,7 @@ type Props = {
   tier2Active?:'balance'|'fold';
   state: BoardState;
   worldId: WorldId;
+  night?:boolean;
   opponent?: number;
   dispatch: (action: BoardAction) => boolean | void;
   save: Save;
@@ -41,6 +42,8 @@ const forkNames:Partial<Record<WorldId,Record<Branch,readonly [string,string]>>>
   dino:{reward:['🥚','たまごの す'],thrill:['💧','たきの うら']},
   abyss:{reward:['🪼','クラゲの にわ'],thrill:['🚢','しずんだ ふね']},
   toy:{reward:['🧱','つみきばし'],thrill:['⚙️','おおきな はぐるま']},
+  skyrail:{reward:['🎐','ふうしゃじま'],thrill:['💧','くもの たき']},
+  moon:{reward:['🔭','てんもんだい'],thrill:['🚙','たんさしゃこ']},
   desert:{reward:['🌴','オアシス'],thrill:['☀️','ひどけい']},
 };
 type RollShow = { face:DiceFace; steps:number; mist:boolean; willResume:boolean; read:DiceRead; pips:number; clipMs?:number };
@@ -97,7 +100,7 @@ const call = {
   question: '', event:'', lucky:'', complete: 'だいせいこう！',
 };
 
-export function SugorokuBoard({ state, worldId, opponent, dispatch, save, reduced, children, onFinish, spatialActive=false, shareActive=false, gridMapActive=false, storyActive=false, tier2Active }: Props) {
+export function SugorokuBoard({ state, worldId, night=false, opponent, dispatch, save, reduced, children, onFinish, spatialActive=false, shareActive=false, gridMapActive=false, storyActive=false, tier2Active }: Props) {
   const { phase, pos, solved, energy, shards, remaining } = state;
   const [prelude, setPrelude] = useState<RollShow | null>(null);
   const modern = state.v!==1;
@@ -423,19 +426,19 @@ export function SugorokuBoard({ state, worldId, opponent, dispatch, save, reduce
     data-challenge-slot={challenge?.slotId} data-challenge-kind={challenge?.kind} data-challenge-gate={challenge?.gate} data-challenge-pos={gate?.pos}
     data-segment={segment} data-direction={direction} data-high={events?.high} data-event-bits={events?.used}
     data-small-die={small} data-event-at={eventAt} data-speed={fast?'fast':'normal'}
-    data-phase={phase} data-pos={pos} data-reduced={reduced || undefined}
+    data-tour={night?'night':undefined} data-phase={phase} data-pos={pos} data-reduced={reduced || undefined}
     data-rail-question={railQuestion || undefined} data-rail-wide={wide || undefined}
     data-dice-landed={landed || undefined} data-dice-dock={pos >= 12 ? 'lower' : 'upper'}>
-    {!railQuestion && <JourneyTicket worldId={worldId} mode="rail"
+    {!railQuestion && <JourneyTicket night={night} worldId={worldId} mode="rail"
       progress={Math.min(1,Math.max(events?.high??0,arrived)/goal)} complete={phase==='complete'}/>}
     {!railQuestion && meter}
     <div className="sg-map" ref={map}>
-      {!spatialActive && railMode!=='fallback' && <RailStage3D key={worldId} spec={spec} wide={wide} state={state} robot={save.robot} stars={equippedStars(save)} weaponLevel={battleStats(save).weaponLv}
+      {!spatialActive && railMode!=='fallback' && <RailStage3D key={worldId+(night?'/night':'')} night={night} worldId={worldId} spec={spec} wide={wide} state={state} robot={save.robot} stars={equippedStars(save)} weaponLevel={battleStats(save).weaponLv}
         eventBits={events?.used} eventAt={eventAt} elapsed={extended?elapsed:undefined}
         duration={duration} reduced={reduced} paused={!!prelude} landed={landed} marks={visibleMarks}
         battle={railBattle} onMode={setRenderer} onOrder={setRailOrder}/>}
       {!railQuestion && railMode!=='3d' && <div className="sg-diorama-fallback" data-rail-stage={railMode}>
-        <RailDiorama worldId={worldId} state={state} opponent={opponent} theme={line} color={save.robot.color} duration={duration} reduced={reduced}
+        <RailDiorama worldId={worldId} night={night} state={state} opponent={opponent} theme={line} color={save.robot.color} duration={duration} reduced={reduced}
           eventBits={events?.used} eventAt={eventAt} elapsed={extended?elapsed:undefined}
           pauseTrain={!!prelude} landed={landed} diceMarks={visibleMarks} forkAxis={wide ? 'y' : 'x'}/>
       </div>}

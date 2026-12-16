@@ -3,7 +3,7 @@ import type { Save } from './save';
 
 export const stageIds = ['sky','ocean','city','volcano','glacier','canyon','galaxy'] as const;
 export type StageId = typeof stageIds[number];
-export const journeyArenas = ['dino','abyss','toy','desert'] as const;
+export const journeyArenas = ['dino','abyss','toy','desert','skyrail','moon'] as const;
 export type JourneyArena = typeof journeyArenas[number];
 export const isJourneyArena = (arena: unknown):arena is JourneyArena => journeyArenas.some(id=>id===arena);
 export type Arena = StageId | 'dark-orbit' | JourneyArena;
@@ -39,6 +39,8 @@ export const places = {
   abyss: ['🐠','しんかい','しんかいトンネル','#065673','#66f5e1'],
   toy: ['🎪','おもちゃ','おもちゃこうじょう','#674483','#ffd65d'],
   desert: ['🏜️','さばく','さばくのピラミッド','#824825','#ffe18b'],
+  skyrail:['☁️','てっきょう','くものうえのてっきょう','#36689f','#fff2cd'],
+  moon:['🌕','つき','つきのきち','#223060','#99edff'],
   'dark-orbit': ['🌑','やみ','ダーク・オービット','#13051e','#ed1852'],
 };
 

@@ -17,6 +17,7 @@ const colors:Record<WorldId,[string,string,string]>={
   ocean:['#13427a','#308ccc','#7cfff4'], dino:['#334848','#a09169','#acfa73'],
   volcano:['#622942','#a04633','#ffbc51'],city:['#71335d','#cb657a','#ffe2ba'],
   abyss:['#123b65','#236d88','#a3fff5'],toy:['#773c74','#e0a05c','#ffe892'],desert:['#68544d','#b78b5c','#fff0b0'],
+  skyrail:['#1d5480','#71a7bf','#ffedb3'],moon:['#223568','#5b72a4','#abedff'],
   snow:['#155080','#419abf','#bcffff'],space:['#432e83','#7250cc','#deb7ff'],
 };
 
@@ -102,7 +103,16 @@ function buildGate(scene:T.Scene,from:WorldId){
     }
     for(const dy of [0,101,202,303]){
       const emblem=grp(frame,[x,182+dy,36]);
-      if(from==='city'){
+      if(from==='skyrail'){
+        relief(emblem,base,0,0,0,76,78,13);
+        for(const direction of [-1,1])band(emblem,rim,0,0,12,9,74).rotation.z=direction*.69;
+        for(const y of [-33,33])band(emblem,brass,0,y,9,66,8);
+      } else if(from==='moon'){
+        band(emblem,brass,0,-19,9,11,46);
+        const dish=grp(emblem,[0,14,14]); dish.rotation.z=.37;
+        mesh(ext([[-31,9],[-19,-12],[0,-19],[19,-12],[31,9]],7,3,1),white,dish);
+        band(dish,light,0,-1,9,6,32);
+      } else if(from==='city'){
         for(let i=0;i<5;i++)jewel(emblem,white,22*Math.cos(i*TAU/5),22*Math.sin(i*TAU/5),0,15);
         jewel(emblem,brass,0,0,11,11);
       } else if(from==='space'){

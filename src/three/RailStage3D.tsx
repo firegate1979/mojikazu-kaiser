@@ -1,5 +1,8 @@
 import { createContext, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
+import type { WorldId } from '../game/worlds';
+import { installNight, starlightCar } from './railScenes/NightRail';
+import { nightPalette } from './railScenes/NightPalette';
 import { kaijuFor } from '../game/kaiju';
 import { spawn } from '../game/enemyAI';
 import type { Robot } from '../game/parts';
@@ -28,6 +31,7 @@ export type RailStageMode = 'loading' | '3d' | 'fallback';
 
 type Props = {
   state: BoardState; robot: Robot; stars: number; weaponLevel: number; reduced: boolean; spec: RailScene; wide: boolean;
+  night?:boolean; worldId?:WorldId;
   eventBits?:number; eventAt?:number; elapsed?:()=>number;
   duration: number; paused: boolean; landed: boolean; marks: readonly DiceMark[];
   battle: MutableRefObject<Battle | undefined>;
@@ -94,7 +98,7 @@ function kaiserBoost(bot:THREE.Group, actor:THREE.Group) {
   };
 }
 
-export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props }: Props) {
+export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, night=false, worldId, ...props }: Props) {
   const version=props.state.v, endOfLine=boardEnd(props.state);
   const modern=version!==1, forkStart=forkAt(version), flagAt=forkStart+1.65;
   const rail=useMemo(()=>boardRail(spec,version),[spec,version]);
@@ -113,7 +117,7 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
 
   useLayoutEffect(() => {
     const element = canvas.current!;
-    element.setAttribute('aria-label',spec.title+'の ミニチュアてつどう');
+    element.setAttribute('aria-label',(night?'ほしぞらごう、':'')+spec.title+'の ミニチュアてつどう');
     const framing = oceanCamera();
     const { camera } = framing;
     function publish(mode: RailStageMode) {
@@ -121,12 +125,13 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
       live.current.onMode(mode);
     }
     return mount(element, recovery, ({ scene, cleanup }) => {
-      scene.background = new THREE.Color(spec.background);
+      scene.background = new THREE.Color(night && worldId ? nightPalette[worldId].sky : spec.background);
       const world = new THREE.Group();
       scene.add(world);
       const roof=modern ? new THREE.Group() : undefined;
       if(roof) world.add(roof);
       const tickScenery = spec.scenery(world,roof);
+      const tickNight=night && worldId ? installNight(world,spec,worldId) : undefined;
       buildTrack(world);
 
       const actor = new THREE.Group();
@@ -134,6 +139,7 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
       const motion:RailMotion = { position:actor.position, along:0, branch:null, moving:false, reduced, question:false };
       const rig = Robot3D(robot, stars, weaponLevel);
       const train = buildTrain(rig.loadout);
+      if(night && worldId) starlightCar(train.pieces[0].g);
       rig.M.gold.metalness = .27;
       rig.M.steel.metalness = .32;
       const trainScale = .54;
@@ -327,6 +333,7 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
         motion.question=phase==='question';
         motion.moving=phase==='moving' && !landed && !paused && !reduced;
         tickScenery(reduced ? 0 : time, motion);
+        tickNight?.(time,motion);
 
         const actorHeight=kaiser ? 3.85 : wantsRobot ? 3.0 : 1.4;
         const overlay=hud.current;
@@ -437,9 +444,11 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
     }, 'rail', reduced, undefined, {
       camera, onFallback: () => publish('fallback'), onReady: () => publish('3d'),
     });
-  }, [id, reduced, recovery, stars, weaponLevel, spec, rail, showTiles]);
+  }, [id, reduced, recovery, stars, weaponLevel, spec, rail, showTiles, night, worldId]);
 
-  return <div className="sg-rail-stage" data-rail-stage={mode} data-rail-branch={branch??undefined} data-rail-scene={spec.title} aria-hidden={mode!=='3d' || undefined}>
+  return <div className="sg-rail-stage" data-rail-stage={mode} data-rail-branch={branch??undefined} data-rail-scene={spec.title}
+    data-rail-night={night ? worldId : undefined} data-night-effect={night && worldId ? nightPalette[worldId].effect : undefined}
+    aria-hidden={mode!=='3d' || undefined}>
     <div ref={host} className="sg-rail-surface"/>
     <svg ref={hud} className="sg-rail-hud" aria-hidden="true">
       <RailPlates eventBits={props.eventBits} eventAt={props.eventAt} high={props.state.v===3 ? props.state.events?.high : undefined}

@@ -13,7 +13,7 @@ import { HangarScenery } from './ui/StagePicker';
 import { AdventureMap, type JournalStop } from './ui/AdventureMap';
 import { JourneyGate } from './ui/JourneyGate';
 import { JourneyTicket } from './ui/JourneyTicket';
-import { acknowledgeGate, journeyMap, migrateIdleJourney, nextWorld, replayGate, sameRide, type JourneyRide, type PendingGate } from './game/journeyV1';
+import { acknowledgeGate, isNightUnlocked, journeyMap, migrateIdleJourney, nextWorld, replayGate, sameRide, type JourneyRide, type JourneyTour, type PendingGate } from './game/journeyV1';
 import { arenaFor, worldFor, worlds, type WorldId } from './game/worlds';
 import { stageFor, places, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
@@ -113,6 +113,13 @@ function Stage({ save, arena, pose, onPose, reduced, focus }: { arena?: Arena; f
   </div>;
 }
 
+// A redeemed lunar ticket is the only day → night connection. Legacy
+// finales keep their own ceremony without accidentally entering the encore.
+function connection(gate:PendingGate, ready:Save):JourneyTour | undefined {
+  if (gate.kind==='finale') return gate.from==='moon' && isNightUnlocked(ready) ? 'night' : undefined;
+  return gate.to===nextWorld(ready,gate.tour) ? gate.tour??'day' : undefined;
+}
+
 export default function App() {
   const [activePilot, setActivePilot] = useState(readActivePilot);
   const [pilotEpoch, setPilotEpoch] = useState(0);
@@ -131,6 +138,8 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('title');
   const liveScreen = useRef<Screen>('title');
   const [replayFrom,setReplayFrom]=useState<WorldId>();
+  const [mapTour,setMapTour]=useState<JourneyTour>('day');
+  const [restTour,setRestTour]=useState<JourneyTour>('day');
   // A failed checkpoint never leaves its animation running. Keep the precise
   // next snapshot (including any chosen die), not a callback that rolls again.
   const retryPoint = useRef<{before:Save; next:Save}>(undefined);
@@ -225,6 +234,8 @@ export default function App() {
       sound.say(pilotLines.switch(id));
     }
     setReplayFrom(undefined);
+    setMapTour('day');
+    setRestTour('day');
     setActivePilot(id);
     setPilotEpoch(epoch);
     setSave(next);
@@ -419,20 +430,33 @@ export default function App() {
   }
 
   function openAdventureMap() {
+    const current=saveRef.current;
+    const ticket=(current.sugorokuReward??current.sugoroku)?.journeyRide??current.journeyV1?.pendingGate;
+    setMapTour(ticket?.tour??'day');
     setReplayFrom(undefined);
     go('adventure-map','ぼうけん ちず！');
   }
 
+  function switchTour() {
+    const current=saveRef.current;
+    if (!isCurrentPilot() || liveScreen.current!=='adventure-map' || screen!==liveScreen.current ||
+      current.sugoroku || current.sugorokuReward || current.journeyV1?.pendingGate || !isNightUnlocked(current)) return;
+    const next=mapTour==='day'?'night':'day';
+    setMapTour(next);
+    setReplayFrom(undefined);
+    go('adventure-map',next==='night'?'ほしぞらごう！':'ぼうけん ちず！');
+  }
+
   function openGateReplay(from:WorldId) {
     if (!isCurrentPilot() || liveScreen.current!=='adventure-map' || screen!==liveScreen.current ||
-        saveRef.current.sugoroku || !replayGate(saveRef.current,activePilot,from)) return;
+        saveRef.current.sugoroku || !replayGate(saveRef.current,activePilot,from,mapTour)) return;
     setReplayFrom(from);
     go('gate-replay');
   }
 
   function startSugoroku() { requestRide(); }
 
-  function requestRide(requested?:WorldId) {
+  function requestRide(requested?:WorldId,tour:JourneyTour='day') {
     if (!isCurrentPilot() || liveScreen.current!==screen) return;
     const current = saveRef.current;
     if (current.journeyReadOnly || (current.journeyV1 && current.journeyV1.owner!==activePilot)) {
@@ -445,14 +469,14 @@ export default function App() {
     if (current.journeyV1?.pendingGate) { go('journey-gate'); return; }
     if (dailyLimitReached(current)) { openDock(current); return; }
     if (requested && (screen!=='adventure-map' || current.sugoroku)) return;
-    launchBoard(withToday(current),requested);
+    launchBoard(withToday(current),requested,tour);
   }
 
-  function launchBoard(ready:Save,requested?:WorldId) {
+  function launchBoard(ready:Save,requested?:WorldId,tour:JourneyTour='day') {
     if (ready.sugoroku?.journeyRide && ready.sugoroku.journeyRide.owner!==activePilot) return;
     const next = ready.sugoroku
       ? commitSugorokuAnswer(syncSugorokuProgress(ready))
-      : startJourney(ready,activePilot,Math.random,requested);
+      : startJourney(ready,activePilot,Math.random,requested,tour);
     if (!next.sugoroku) return;
     const before=saveRef.current;
     const resumed=update(() => next, !ready.sugoroku || !!ready.sugoroku.journeyRide?.eventVersion);
@@ -480,16 +504,27 @@ export default function App() {
     const ready = withToday(acknowledged);
     // An old timetable or an adult's fixed ride may disagree with the
     // revealed destination. Never put the child on an unexpected train.
-    if (gate.to && gate.to!==nextWorld(ready)) depart=false;
+    const tour=depart ? connection(gate,ready) : undefined;
+    // The last crescent opens the completed atlas, not another paid run.
+    if (tour && gate.kind==='finale' && gate.tour==='night') {
+      if (update(()=>ready,true)===before) return;
+      setMapTour('night');
+      setReplayFrom(undefined);
+      go('adventure-map','ほしぞらごう！');
+      return;
+    }
     const rest = ready.limit!==0 && ready.eyeBreak;
     const capped = dailyLimitReached(ready);
     // The usual next tap writes both the acknowledgement and the new ride,
     // not an intermediate state that could lose either on a failed write.
-    if (depart && !rest && !capped) { launchBoard(ready); return; }
+    if (tour && !rest && !capped) { launchBoard(ready,undefined,tour); return; }
     if (update(() => ready,true)===before) return;
-    if (!depart) go('home','きちへ おかえり！');
+    if (!tour) go('home','きちへ おかえり！');
     else if (capped) openDock(ready);
-    else go('journey-break','まどの そとの とおくを みて、5 かぞえよう！');
+    else {
+      setRestTour(tour);
+      go('journey-break','まどの そとの とおくを みて、5 かぞえよう！');
+    }
   }
 
   function retryCheckpoint() {
@@ -1115,6 +1150,10 @@ export default function App() {
   const inTransit = save.sugorokuReward ?? boardRun;
   const homeWorld = inTransit ? worldFor(inTransit) : pendingGate?.from ?? nextWorld(save);
   const homeArena = inTransit ? arenaFor(inTransit) : worlds[homeWorld].arena;
+  const onNightRide=(inTransit?.journeyRide??pendingGate)?.tour==='night';
+  const mapWorld=screen==='adventure-map' && !inTransit && !pendingGate && mapTour==='night' ? nextWorld(save,'night') : homeWorld;
+  const mapOverride=mapTour==='night'?save.journeyV1?.nightOverride:save.journeyV1?.override;
+  const canSwitch=!inTransit && !pendingGate && isNightUnlocked(save);
   const picker = <HangarScenery key={pilotEpoch} save={save} pick={id => {
     const next = update(previous => ({ ...withToday(previous), stagePick: id ? {id,day: dayKey()} : undefined }));
     sound.effect('connect');
@@ -1127,14 +1166,15 @@ export default function App() {
       <Tap onClick={()=>{retryPoint.current=undefined;go('home');}}>🏠 きちに かえる</Tap>
     </section></main>
   </div>;
-  const replay=screen==='gate-replay' && replayFrom ? replayGate(save,activePilot,replayFrom) : undefined;
+  const replay=screen==='gate-replay' && replayFrom ? replayGate(save,activePilot,replayFrom,mapTour) : undefined;
   if (replay) return <div className="app" data-active-pilot={activePilot} data-reduced={reduced || undefined}>
     <JourneyGate replay gate={replay} save={save} muted={!save.sound} reduced={reduced}
       onHome={()=>go('home')} onNext={()=>go('adventure-map')}/>
   </div>;
   if (screen==='journey-gate' && pendingGate) return <div className="app" data-active-pilot={activePilot} data-reduced={reduced || undefined}>
     <JourneyGate key={activePilot+':'+pendingGate.serial} gate={pendingGate} save={save} saveError={!!saveNotice}
-      homeOnly={!!pendingGate.to && pendingGate.to!==nextWorld(acknowledgeGate(save,activePilot,pendingGate))}
+      homeOnly={!connection(pendingGate,acknowledgeGate(save,activePilot,pendingGate))}
+      nextLabel={pendingGate.tour==='night' && pendingGate.kind==='finale'?'ほしぞらの ちずへ':undefined}
       muted={!save.sound} reduced={reduced} onSound={toggleSound}
       onHome={()=>closeGate(pendingGate,false)} onNext={()=>closeGate(pendingGate,true)}/>
   </div>;
@@ -1146,6 +1186,7 @@ export default function App() {
       ? boardReward?.boost??{charge:0,weakBonus:false}:undefined;
     return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
       <Pilot key={`${pilotEpoch}:${screen}:${mission?.id??0}`} arena={test||direct ? stageFor(save,here) : mission!.arena}
+        night={!test&&!direct&&boardReward?.journeyRide?.tour==='night'}
         save={save} reduced={reduced} test={test} trip={test||direct ? here : mission!.trip!}
         forceWanted={direct} wantedBossId={!test&&!direct&&boardReward?boardReward.wantedBossId??1:undefined}
         patrolSeconds={mission?.sugoroku && !test && !direct ? 30 : undefined}
@@ -1206,7 +1247,7 @@ export default function App() {
       {screen === 'home' && <section className="home-screen" data-screen="home">
         <div className="home-hero">
           <Stage save={save} arena={homeArena} reduced={reduced} pose={pose} onPose={doPose}/>
-          <JourneyTicket worldId={homeWorld}
+          <JourneyTicket worldId={homeWorld} night={onNightRide}
             mode={save.sugorokuReward?'reward':pendingGate?'gate':boardRun?'resume':'frontier'}/>
         </div>
         <div className="home-actions">
@@ -1216,22 +1257,22 @@ export default function App() {
             <Tap className="blue" onClick={openNumbers}><span>🔢</span>かず</Tap>
             <Tap className="purple" onClick={openLetters}><span>✏️</span>もじ</Tap>
             <Tap className="brain-link" onClick={openBrain}><span>🔷</span>{brainLabel}</Tap>
-            <Tap className="adventure-link" data-adventure-map="" label="ぼうけん ちず" onClick={openAdventureMap}><span>🗺️</span><b>ぼうけん ちず</b></Tap>
+            <Tap className="adventure-link" data-adventure-map="" label="ぼうけん ちず" onClick={openAdventureMap}><span>{canSwitch||onNightRide?'🌙':'🗺️'}</span><b>ぼうけん ちず</b></Tap>
             <Tap onClick={() => go('hangar','パーツを えらぼう！')}><span>🔧</span>ロボ</Tap>
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v9.5</small>
+        <small className="version">3D v9.6</small>
       </section>}
-      {screen==='adventure-map' && <AdventureMap
-        stops={journeyMap(save).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
+      {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
+        stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
           ...stop,name:worlds[stop.worldId].name,stamped:stop.kind==='cleared'||!!stop.historic,
-          canReplay:!!replayGate(save,activePilot,stop.worldId),
-          canRide:!save.journeyV1?.override || save.journeyV1.override.worldId===stop.worldId,
-          selected:(replayFrom ?? homeWorld)===stop.worldId,
+          canReplay:!!replayGate(save,activePilot,stop.worldId,mapTour),
+          canRide:!mapOverride || mapOverride.worldId===stop.worldId,
+          selected:mapWorld===stop.worldId,
         })}
         resume={save.sugorokuReward?'reward':pendingGate?'gate':boardRun?'ride':undefined}
-        onTravel={requestRide} onReplay={openGateReplay} onResume={startSugoroku} onPractice={()=>go('map','えきを タップ！')}/>}
+        onTravel={id=>requestRide(id,mapTour)} onReplay={openGateReplay} onResume={startSugoroku} onPractice={()=>go('map','えきを タップ！')}/>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'numbers' && <section className="stack" data-screen="numbers">
         <h1>🔢 かず</h1>
@@ -1383,7 +1424,7 @@ export default function App() {
         </div>)}
       </section>}
       {screen === 'sugoroku' && boardRun && board &&
-        <SugorokuBoard spatialActive={isSpatial(boardQuestion)} shareActive={isShare(boardQuestion)} gridMapActive={isGridMap(boardQuestion)} storyActive={isStory(boardQuestion)} tier2Active={isTier2(boardQuestion)?boardQuestion.kind:undefined} state={board} worldId={worldFor(boardRun)} save={save} reduced={reduced} opponent={boardOpponent}
+        <SugorokuBoard night={boardRun.journeyRide?.tour==='night'} spatialActive={isSpatial(boardQuestion)} shareActive={isShare(boardQuestion)} gridMapActive={isGridMap(boardQuestion)} storyActive={isStory(boardQuestion)} tier2Active={isTier2(boardQuestion)?boardQuestion.kind:undefined} state={board} worldId={worldFor(boardRun)} save={save} reduced={reduced} opponent={boardOpponent}
           dispatch={action => dispatchSugoroku(boardRun,action)} onFinish={() => finishSugorokuBoard(boardRun)}>
           {boardQuestion && boardLength && <BattleMission weaponLevel={pairProps.weaponLevel} arena={boardArena} key={board.v !== 1 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
             lessonKey={boardGateId?boardGateId+':'+(boardRun.study?.revision??0):undefined}
@@ -1473,7 +1514,7 @@ export default function App() {
           <Tap className="gold finish-replay" onClick={() => {
             const current = saveRef.current;
             if (current.limit !== 0 && current.eyeBreak && !dailyLimitReached(current)) go('break', 'まどの そとの とおくを みて、5 かぞえよう！');
-            else if (mission.sugoroku) startSugoroku();
+            else if (mission.sugoroku) requestRide(undefined,mission.journeyRide?.tour);
             else start(mission.mode, undefined, true, mission.trip?.enemy === 32 ? -1 : undefined);
           }}>
             <span className="finish-icon" aria-hidden="true">🚀</span>もういっかい！
@@ -1488,8 +1529,8 @@ export default function App() {
           </Tap>
         </div>
       </section>}
-      {screen === 'journey-break' && <EyeBreak next={startSugoroku}/>}
-      {screen === 'break' && mission && <EyeBreak next={() => mission.sugoroku ? startSugoroku() : start(mission.mode, undefined, true, mission.trip?.enemy === 32 ? -1 : undefined)}/>}
+      {screen === 'journey-break' && <EyeBreak next={()=>requestRide(undefined,restTour)}/>}
+      {screen === 'break' && mission && <EyeBreak next={() => mission.sugoroku ? requestRide(undefined,mission.journeyRide?.tour) : start(mission.mode, undefined, true, mission.trip?.enemy === 32 ? -1 : undefined)}/>}
       {screen === 'dock' && <section className="stack dock" data-screen="dock">
         <div className="dock-charge">
           <h1>おやすみ</h1>

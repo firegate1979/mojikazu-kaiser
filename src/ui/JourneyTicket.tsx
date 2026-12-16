@@ -4,6 +4,7 @@ import './JourneyTicket.css';
 type TicketProps = {
   worldId: WorldId;
   mode: 'frontier' | 'resume' | 'reward' | 'gate' | 'rail';
+  night?:boolean;
   progress?: number;
   complete?: boolean;
 };
@@ -13,10 +14,10 @@ const labels = {
 
 // Only the visible station enters this component. No next-world title,
 // hidden shortcut or preloaded destination asset can spoil the surprise.
-export function JourneyTicket({worldId,mode,progress=0,complete}:TicketProps) {
+export function JourneyTicket({worldId,mode,night=false,progress=0,complete}:TicketProps) {
   const place=worlds[worldId];
-  return <div className="journey-ticket" data-world={worldId} data-journey={mode}>
-    <span className="journey-origin"><i aria-hidden="true">{place.icon}</i>{place.name}</span>
+  return <div className="journey-ticket" data-world={worldId} data-journey={mode} data-ticket-night={night||undefined}>
+    <span className="journey-origin"><i aria-hidden="true">{night?'🌙':place.icon}</i>{place.name}</span>
     {mode!=='rail' ? <span className="journey-call">{labels[mode]}</span> : <>
       <span className="journey-track" aria-hidden="true">
         <span style={{width:Math.round(progress*100)+'%'}}/>

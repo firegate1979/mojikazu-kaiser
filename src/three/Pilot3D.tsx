@@ -38,10 +38,10 @@ type Snapshot = {
   weaponClass?: WeaponClass;
   weakAge?: number;
 };
-type Props = { arena: Arena; onImpact: (word: string) => void; reduced: boolean; robot: Robot; stars: number; weaponLevel?: number; state: Snapshot; pick: RefObject<PickTarget> };
+type Props = { arena: Arena; night?: boolean; onImpact: (word: string) => void; reduced: boolean; robot: Robot; stars: number; weaponLevel?: number; state: Snapshot; pick: RefObject<PickTarget> };
 const world = (o: THREE.Object3D) => o.getWorldPosition(V());
 
-export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weaponLevel = 1, state, pick }: Props) {
+export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, stars, weaponLevel = 1, state, pick }: Props) {
   const { canvas, host, id, recovery } = useSurface('pilot-3d', robot, stars);
   const latest = useRef(state);
   useLayoutEffect(() => {
@@ -55,7 +55,9 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
         ({ scene, camera, pink, cleanup }) => {
           const screen = canvas.current!;
           const fx = particles(scene);
-          const stage = buildStage(arena,scene,'full',reduced,fx);
+          const stage = buildStage(arena,scene,'full',reduced,fx,night);
+          if(night)screen.dataset.arenaTour='night';
+          else delete screen.dataset.arenaTour;
           let fallen = false;
           function hitStage(at: THREE.Vector3, kind: 'land'|'ram'|'fall') {
             screen.dataset.impact = kind;
@@ -443,9 +445,9 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, stars, weapon
           };
         },
         'stage',
-        reduced, arena,
+        reduced, arena, undefined, night,
       ),
-    [id, stars, weaponLevel, pick, recovery, reduced, arena, onImpact],
+    [id, stars, weaponLevel, pick, recovery, reduced, arena, onImpact, night],
   );
   return <>
     <div ref={host} style={{ display: 'contents' }} />

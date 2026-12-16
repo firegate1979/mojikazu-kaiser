@@ -9,7 +9,7 @@ import { worlds, worldOrder, type WorldId } from '../src/game/worlds';
 import { boot, claim, completeBoard, gate, gpu, ready, receipt, reload, rollSix, shared, shot } from './journey';
 import { choosePilot, empty, genuineTarget, home, launchBoard, parent, run, screen, seek, stored, toHome } from './tier1';
 
-const stops = ['ocean','dino','volcano','abyss','toy','city','desert','snow','space'] as const;
+const stops = ['ocean','dino','volcano','abyss','toy','city','desert','snow','skyrail','space','moon'] as const;
 const middle = ['abyss','toy','desert'] as const;
 type Mid = typeof middle[number];
 const useFallback = (browser:string) => browser==='webkit' && process.env.MK_WEBKIT_GL!=='1';
@@ -81,7 +81,7 @@ test.afterEach(async({page})=>expect(await page.pageErrors()).toEqual([]));
 
 for (const id of middle) test('v9.5 実機の描画方式で表示 '+id,async({page,browserName})=>{
   const errors=await boot(page,{...atFork(id),reducedFx:false},false);
-  await expect(home(page).locator('.version')).toHaveText('3D v9.5');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.6');
   const field=await launchBoard(page);
   await expect(field.locator('[data-rail-stage="3d"],[data-rail-stage=fallback]')).toBeVisible({timeout:25000});
   const svg=browserName==='webkit' && await field.locator('[data-rail-stage=fallback]').isVisible();
@@ -217,10 +217,17 @@ async function fog(map:Locator, visible:readonly WorldId[]) {
     const r=el.getBoundingClientRect();
     return {x:r.left+r.width/2,y:r.top+r.height/2};
   }));
-  expect(points).toHaveLength(9);
-  const [a,b,c,d,e,f,g,h,i]=points;
-  expect(a.x<b.x && b.x<c.x && d.x>e.x && e.x>f.x && g.x<h.x && h.x<i.x).toBe(true);
-  expect(a.y<d.y && d.y<g.y).toBe(true);
+  expect(points).toHaveLength(stops.length);
+  const cols=await map.evaluate(()=>matchMedia('(orientation:landscape) and (min-width:490px)').matches?4:3);
+  for (let i=1;i<points.length;i++) {
+    const prev=points[i-1],here=points[i];
+    if (i%cols===0) {
+      expect(here.y).toBeGreaterThan(prev.y);
+      expect(Math.abs(here.x-prev.x)).toBeLessThan(1);
+    } else {
+      expect((here.x-prev.x)*(Math.floor(i/cols)%2?-1:1)).toBeGreaterThan(0);
+    }
+  }
 }
 
 for (const [from,to] of [['volcano','abyss'],['city','desert']] as const) {
@@ -243,7 +250,7 @@ for (const [from,to] of [['volcano','abyss'],['city','desert']] as const) {
   });
 }
 
-test('v9.5 最初は雲八つ。未開通の音声もなし。従来の全四十駅は練習だけ',async({page,browserName})=>{
+test('v9.5 最初は雲十個。未開通の音声もなし。従来の全四十駅は練習だけ',async({page,browserName})=>{
   const svg=useFallback(browserName);
   const save:Save={...empty('ao'),voice:true,sound:true,progressSettings:{preset:'auto',perTheme:{},route:39}};
   const clips:string[]=[];
@@ -332,7 +339,7 @@ test('v9.5 開いたとびらは見直しのみ。深海の再乗車は通常報
 });
 
 // A v9.4.2 ticket was pinned to City after Volcano. It legitimately lacks
-// journeyV1.ticket. Route v2 must not reinterpret the ordinal as Deep Sea.
+// journeyV1.ticket. The new route must not reinterpret the ordinal as Deep Sea.
 function oldCity():Save {
   const initial=before('abyss');
   return {...initial,
@@ -366,7 +373,7 @@ test('v9.5 旧市街乗車 → 精算後に再読込 → 旧雪ゲートの再�
   await panel.locator('[data-gate-home]').tap();
   await expect(home(page).locator('[data-journey=frontier]')).toHaveAttribute('data-world','abyss');
   const migrated=(await stored(page))!;
-  expect(migrated.journeyV1).toMatchObject({routeVersion:2,lastSettledSerial:4,historicalSeals:['city'],daySeals:['ocean','dino','volcano']});
+  expect(migrated.journeyV1).toMatchObject({routeVersion:3,lastSettledSerial:4,historicalSeals:['city'],daySeals:['ocean','dino','volcano']});
   expect(migrated.journeyV1?.pendingGate).toBeUndefined();
   expect(migrated.sugorokuReward).toBeUndefined();
   expect(progression(migrated)).toEqual(progression(paid));
@@ -378,7 +385,7 @@ test('v9.5 旧市街乗車 → 精算後に再読込 → 旧雪ゲートの再�
   await tile(map,'abyss').tap();
   await map.locator('[data-map-depart]').tap();
   await expect(field).toHaveAttribute('data-world','abyss');
-  expect((await run(page)).journeyRide).toMatchObject({routeVersion:2,owner:'ao',serial:5,mode:'frontier'});
+  expect((await run(page)).journeyRide).toMatchObject({routeVersion:3,owner:'ao',serial:5,mode:'frontier'});
   expect(errors).toEqual([]);
 });
 

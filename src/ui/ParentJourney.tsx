@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { journeyMap, nextWorld, setJourneyOverride, type JourneyOverride } from '../game/journeyV1';
+import { isNightUnlocked, journeyMap, nextWorld, setJourneyOverride, type JourneyOverride, type JourneyTour } from '../game/journeyV1';
 import { pilotInfo, type PilotId } from '../game/pilotProfiles';
 import { battleStats } from '../game/progressionV91';
 import { equippedStars, type Save } from '../game/save';
@@ -20,13 +20,13 @@ const viewpoints=[
 ] as const;
 
 type ExhibitProps={
-  worldId:WorldId; reduced:boolean; robot:Save['robot']; stars:number; weaponLevel:number;
+  worldId:WorldId; tour:JourneyTour; reduced:boolean; robot:Save['robot']; stars:number; weaponLevel:number;
   close:()=>void;
 };
 
 // A detached camera bookmark, not a playable board. No Save, dispatch,
 // progression, speech, battle controller, timer, RNG or checkpoint writer.
-function RailwayExhibit({worldId,reduced,robot,stars,weaponLevel,close}:ExhibitProps){
+function RailwayExhibit({worldId,tour,reduced,robot,stars,weaponLevel,close}:ExhibitProps){
   const dialog=useRef<HTMLDialogElement>(null);
   const frame=useRef<HTMLDivElement>(null);
   const [wide,setWide]=useState(false);
@@ -36,6 +36,7 @@ function RailwayExhibit({worldId,reduced,robot,stars,weaponLevel,close}:ExhibitP
   const {pos,branch}=viewpoints[view];
   const shot:ExpeditionBoard={...newEventBoard(),phase:'idle',batch:null,pos,branch};
   const place=worlds[worldId];
+  const night=tour==='night';
   useLayoutEffect(()=>{
     const modal=dialog.current!, el=frame.current!;
     if(modal.showModal)modal.showModal();
@@ -51,18 +52,18 @@ function RailwayExhibit({worldId,reduced,robot,stars,weaponLevel,close}:ExhibitP
       if(modal.open)modal.close?.();
     };
   },[]);
-  return <dialog className="journey-viewer" data-world-preview={worldId} ref={dialog}
+  return <dialog className="journey-viewer" data-world-preview={worldId} data-preview-tour={tour} ref={dialog}
     aria-label="見学・記録なし" onCancel={close}>
     <header>
-      <h3>{place.name}<small>見学・記録なし</small></h3>
+      <h3>{place.name}<small>{night?'夜・ほしぞらごう':'昼'}／見学・記録なし</small></h3>
       <button type="button" className="tap blue" data-close-preview="" onClick={close}>閉じる</button>
     </header>
     <div className="sg-map" ref={frame}>
-      {mode!=='fallback' && <RailStage3D state={shot} robot={robot} stars={stars} weaponLevel={weaponLevel}
+      {mode!=='fallback' && <RailStage3D worldId={worldId} night={night} state={shot} robot={robot} stars={stars} weaponLevel={weaponLevel}
         eventBits={0} reduced={reduced} spec={railSceneFor(worldId)} wide={wide}
         duration={440} paused={false} landed={false} marks={[]} battle={battle} onMode={setMode} onOrder={()=>{}}/>}
       {mode!=='3d' && <div className="sg-diorama-fallback" data-rail-stage={mode}>
-        <RailDiorama worldId={worldId} state={shot} opponent={place.enemy} theme={place.theme} color={robot.color}
+        <RailDiorama worldId={worldId} night={night} state={shot} opponent={place.enemy} theme={place.theme} color={robot.color}
           duration={440} reduced={reduced} eventBits={0} forkAxis={wide?'y':'x'}/>
       </div>}
     </div>
@@ -81,43 +82,68 @@ type Props={
 export function ParentJourney({save,owner,reduced,update}:Props){
   const id=useId();
   const journey=save.journeyV1;
-  const override=journey?.override;
+  const pinned=save.sugorokuReward ?? save.sugoroku;
+  const pending=journey?.pendingGate;
+  const activeTour=(pinned?.journeyRide??pending)?.tour??'day';
+  const [tour,setTour]=useState<JourneyTour>(activeTour);
+  const night=tour==='night';
+  const unlocked=isNightUnlocked(save);
+  const locked=night && !unlocked;
+  const override=night?journey?.nightOverride:journey?.override;
   const [picked,setPicked]=useState<WorldId>();
-  const [inspect,setInspect]=useState<WorldId>(nextWorld(save));
+  const [inspect,setInspect]=useState<WorldId>(()=>nextWorld(save,tour));
   const [viewing,setViewing]=useState(false);
-  const stops=journeyMap(save).filter(stop=>stop.kind!=='cloud');
+  const dayMap=journeyMap(save);
+  const nightMap=journeyMap(save,'night');
+  const count=(map:typeof dayMap)=>map.filter(stop=>stop.kind==='cleared'||(stop.kind==='frontier' && stop.historic)).length;
+  const stops=(night?nightMap:dayMap).filter(stop=>stop.kind!=='cloud');
   const frontier=stops.find(stop=>stop.kind==='frontier');
   const stamped=stops.filter(stop=>stop.kind==='cleared'||stop.historic);
   const target=override?.worldId ?? stops.find(stop=>stop.worldId===picked)?.worldId ?? frontier?.worldId ?? stops[0]?.worldId;
-  const pinned=save.sugorokuReward ?? save.sugoroku;
-  const pending=journey?.pendingGate;
-  const paused=!!(pending || save.sugorokuReward || journey?.routeVersion===1 || save.journeyReadOnly || !target);
+  const paused=!!(locked || pending || save.sugorokuReward || (journey && journey.routeVersion!==3) || save.journeyReadOnly || !target);
+  const selectTour=(next:JourneyTour)=>{
+    if (next===tour || viewing) return;
+    setTour(next);
+    setPicked(undefined);
+    setInspect(nextWorld(save,next));
+  };
   const change=(setting?:JourneyOverride)=>{
-    if (!paused) update(previous=>setJourneyOverride(previous,owner,setting),true);
+    if (!paused) update(previous=>setJourneyOverride(previous,owner,setting,tour),true);
   };
   return <section data-parent-journey="" className="panel settings parent-progress journey-parent" aria-labelledby={id}>
     <div className="parent-progress-heading">
       <h2 id={id}>冒険の列車</h2>
       <span className="parent-progress-owner">対象：{pilotInfo[owner].alias}</span>
     </div>
+    <div role="group" className="journey-tours" aria-label="路線別の完走状況と設定">
+      <button type="button" className="tap" data-parent-tour="day" aria-pressed={!night} onClick={()=>selectTour('day')}>
+        ☀️ 昼の本線 <small>★ {count(dayMap)} / {worldOrder.length}</small>
+      </button>
+      <button type="button" className="tap" data-parent-tour="night" aria-pressed={night} onClick={()=>selectTour('night')}>
+        🌙 ほしぞらごう <small>{unlocked?'三日月 '+count(nightMap)+' / '+worldOrder.length:'見学のみ'}</small>
+      </button>
+    </div>
+    {(pinned || pending) && tour!==activeTour && <p>現在の乗車は{activeTour==='night'?'夜のほしぞらごう':'昼の本線'}です。</p>}
     <dl className="parent-progress-status">
       <div><dt>今の続き</dt><dd data-journey-current="">
-        {save.journeyReadOnly?'記録を確認してください':pinned?worlds[worldFor(pinned)].name:
-          pending?worlds[pending.from].name:frontier?worlds[frontier.worldId].name:'全区間を完走'}
-        <small>{save.sugorokuReward?'ごほうび受取中':pending?'扉の予告が未視聴':save.sugoroku?'乗車中':frontier?'本線の次の行き先':''}</small>
+        {save.journeyReadOnly?'記録を確認してください':locked?'未開通':
+          tour===activeTour && pinned?worlds[worldFor(pinned)].name:
+          tour===activeTour && pending?worlds[pending.from].name:frontier?worlds[frontier.worldId].name:'全区間を完走'}
+        <small>{tour===activeTour && save.sugorokuReward?'ごほうび受取中':tour===activeTour && pending?'扉の予告が未視聴':
+          tour===activeTour && save.sugoroku?'乗車中':frontier?'本線の次の行き先':''}</small>
       </dd></div>
       <div><dt>次回の指定</dt><dd data-journey-setting={override?.kind??'auto'} aria-live="polite">
-        {override ? worlds[override.worldId].name : '自動でつづき'}
+        {locked?'未開通':override ? worlds[override.worldId].name : '自動でつづき'}
         {override && <small>{override.kind==='fixed'?'固定':'次の一回だけ'}</small>}
       </dd></div>
     </dl>
-    <div className="journey-stamps"><h3>完走した場所</h3>
+    <div className="journey-stamps"><h3>{night?'夜の三日月印':'昼の完走印'}</h3>
       {stamped.length?stamped.map(({worldId})=><span key={worldId} data-earned-stamp={worldId}>
-        <b aria-hidden="true">★</b> {worlds[worldId].name}
+        <b aria-hidden="true">{night?'🌙':'★'}</b> {worlds[worldId].name}
       </span>):<p>まだありません。</p>}
     </div>
     <fieldset className="parent-progress-fieldset" disabled={paused}>
-      <legend>次の新規乗車</legend>
+      <legend>{night?'夜':'昼'}の次の新規乗車</legend>
       <div className="parent-progress-route-selects">
         <label>開通済みの行き先
           <select data-journey-world="" value={target??''} onChange={event=>{
@@ -142,9 +168,11 @@ export function ParentJourney({save,owner,reduced,update}:Props){
         </label>
       </div>
       <p>{paused?save.journeyReadOnly?'記録を上書きせず、アプリを更新して読み直してください。':
+        locked?'昼の全区間を完走し、月の基地で特別切符を受け取ると開通します。':
         '今の乗車・ごほうび・扉の予告が終わると指定できます。':
         override?'乗車中の列車は変わりません。再訪しても本線の進み具合は変わりません。':
         '行き先を選び、「次の一回だけ」か「この場所で固定」を選んでください。'}</p>
+      {night && unlocked && <p>「ぼうけん ちず」から「ほしぞらごう」に乗れます。夜の指定は昼の乗車では消費しません。</p>}
       {override && <button className="tap parent-progress-return" type="button" data-journey-auto=""
         onClick={()=>{setPicked(undefined);change();}}>自動に戻す</button>}
     </fieldset>
@@ -163,7 +191,7 @@ export function ParentJourney({save,owner,reduced,update}:Props){
         <button className="tap blue" type="button" data-journey-preview="" aria-haspopup="dialog"
           onClick={()=>setViewing(true)}>確認して見学する</button>
       </div>
-      {viewing && <RailwayExhibit worldId={inspect} reduced={reduced} robot={save.robot} stars={equippedStars(save)}
+      {viewing && <RailwayExhibit tour={tour} worldId={inspect} reduced={reduced} robot={save.robot} stars={equippedStars(save)}
         weaponLevel={battleStats(save).weaponLv} close={()=>setViewing(false)}/>}
     </fieldset>
   </section>;

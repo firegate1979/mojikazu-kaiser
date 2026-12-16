@@ -28,6 +28,7 @@ const modes = [
 
 type Props = {
   arena: Arena;
+  night?:boolean;
   save: Save;
   trip: Station;
   test: boolean;
@@ -69,7 +70,7 @@ function announceBoss(s:Patrol) {
   sound.say(boss.id === 1 ? 'こうてつアームだ！' : boss.id === 2 ? 'つばさガードだ！' : 'ほしぞらキングだ！');
 }
 
-export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWanted, wantedBossId, register, onWanted, patrolBoost, rideStar, onRideStarSpent, onBoostChange, exit }: Props) {
+export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSeconds, forceWanted, wantedBossId, register, onWanted, patrolBoost, rideStar, onRideStarSpent, onBoostChange, exit }: Props) {
   const {robot} = save;
   const learningReward = !test && !forceWanted;
   const [stats] = useState(() => battleStats(save));
@@ -96,7 +97,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
   const onImpact = useCallback(() => {
     if (clock.current.paused || left.current) return;
     sound.effect(({sky:'sky',ocean:'ocean',city:'city',volcano:'volcano',glacier:'ice',
-      canyon:'canyon',dino:'canyon',abyss:'ocean',toy:'rail',desert:'canyon',galaxy:'space','dark-orbit':'space'} as const)[arena]);
+      canyon:'canyon',dino:'canyon',abyss:'ocean',toy:'rail',desert:'canyon',skyrail:'sky',moon:'space',galaxy:'space','dark-orbit':'space'} as const)[arena]);
   }, [arena]);
 
   function commit(next: Patrol) {
@@ -264,7 +265,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
     && progression(save).vouchers>ticketsAtLaunch;
 
   return (
-    <section className="pilot pilot-v90" data-screen="pilot"
+    <section className="pilot pilot-v90" data-screen="pilot" data-pilot-night={night||undefined}
       data-boss-id={rival?.id} data-part-break-bits={bits} data-break-bit={breaking}
       data-weapon-class={weapon.kind} data-weak-action={fx?.kind} data-hit-stage={fx?.count}
       data-ap={s.power} data-weapon-level={stats.weaponLv} data-shield-ms={s.shieldMs}
@@ -312,7 +313,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
         </Tap>
         {bonusTicket ? <RewardShowV93 ticketOnly tier={0} stampBonus save={save} reduced={reduced}/>
           : <View fallback={rival ? <Enemy variant={enemy} bossId={rival.id} partBreakBits={bits}/> : undefined}>
-          <Pilot3D onImpact={onImpact} arena={arena} reduced={reduced} pick={pick}
+          <Pilot3D night={night} onImpact={onImpact} arena={arena} reduced={reduced} pick={pick}
             robot={robot} stars={equippedStars(save)} weaponLevel={stats.weaponLv} state={{
               bossId:rival?.id, partBreakBits:bits, weaponClass:weapon.kind, weakAge,
               action, move, combo:s.combo, train:s.train, foe, power:ready || (action === 'beam' && (s.special || weakAge !== undefined)) ? 5 : 1,

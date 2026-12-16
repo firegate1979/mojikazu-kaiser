@@ -1,17 +1,23 @@
 import * as THREE from 'three';
 import type { Arena } from '../../game/stages';
+import type { WorldId } from '../../game/worlds';
+import { nightPalette } from '../railScenes/NightPalette';
 import type { particles } from '../particles';
 import { V, grp } from '../geometry';
 import { themes } from './themes.js';
 import { skyUniforms, skyDome, rng, puffs, columns, shards, ribbonRail } from './core.js';
 
-export function buildStage(id: Arena, scene: THREE.Scene, quality: 'lite'|'movie'|'full', reduced: boolean, fx?: ReturnType<typeof particles>) {
+const nightWorld:Partial<Record<Arena,WorldId>>={ocean:'ocean',dino:'dino',volcano:'volcano',abyss:'abyss',toy:'toy',city:'city',desert:'desert',glacier:'snow',skyrail:'skyrail',galaxy:'space',moon:'moon'};
+
+export function buildStage(id: Arena, scene: THREE.Scene, quality: 'lite'|'movie'|'full', reduced: boolean, fx?: ReturnType<typeof particles>, night=false) {
   const def = themes[id];
   const root = grp(scene);
   const lite = quality === 'lite';
   // The quiz and the movie face the hero from the opposite side of the arena.
   if (quality !== 'full') root.rotation.y = Math.PI;
-  const U = skyUniforms(def.sky);
+  const world=nightWorld[id];
+  const colors=night && world ? nightPalette[world] : undefined;
+  const U = skyUniforms(colors ? {...def.sky, top:colors.sky,hor:'#233759',bot:'#0c1434',stars:1.17,sunCol:'#dcecff',glowCol:colors.accent} : def.sky);
   if (quality !== 'full') {
     U.uSunDir.value.x *= -1;
     U.uSunDir.value.z *= -1;
@@ -24,6 +30,7 @@ export function buildStage(id: Arena, scene: THREE.Scene, quality: 'lite'|'movie
   if (debris) {
     if (id === 'glacier') debris.look('ice','#bff4ff','#3ad8ff',.8);
     else if (id === 'dino') debris.look('rock','#ac7843');
+    else if (id === 'moon') debris.look('rock','#afbedb','#8cfaff',.38);
     else if (id === 'desert') debris.look('rock','#b26942','#ffe19a',.45);
     else if (id === 'abyss') debris.look('plate','#9ceee8','#40dffe',.52);
     else if (id === 'toy') debris.look('plate','#ffb674','#ffe36c',.46);

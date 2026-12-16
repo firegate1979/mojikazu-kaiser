@@ -34,7 +34,7 @@
   box-shadow:0 3px #b59864;
 }
 .atlas-route {
-  position:relative; display:grid; grid-template:repeat(3,minmax(0,1fr))/repeat(3,minmax(0,1fr));
+  position:relative; display:grid; grid-template:repeat(4,minmax(0,1fr))/repeat(3,minmax(0,1fr));
   align-items:stretch; min-height:0; margin-top:5px;
 }
 .atlas-track { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
@@ -42,6 +42,9 @@
 .atlas-slot:nth-of-type(4){grid-area:2/3}
 .atlas-slot:nth-of-type(5){grid-area:2/2}
 .atlas-slot:nth-of-type(6){grid-area:2/1}
+.atlas-slot:nth-of-type(10){grid-area:4/3}
+.atlas-slot:nth-of-type(11){grid-area:4/2}
+.atlas-track.wide { display:none }
 .atlas-cloud {
   position:relative; display:grid; width:73%; width:min(84cqw,105cqh,128px); place-items:center;
 }
@@ -63,6 +66,8 @@
 .atlas-button[data-map-world=city]{--wash:#f7acc5;--ink:#984179}
 .atlas-button[data-map-world=desert]{--wash:#fff2b2;--ink:#a74d20}
 .atlas-button[data-map-world=snow]{--wash:#8edfed;--ink:#3357ab}
+.atlas-button[data-map-world=skyrail]{--wash:#81e6fa;--ink:#198398}
+.atlas-button[data-map-world=moon]{--wash:#2c3c73;--ink:#684b8c}
 .atlas-button[data-map-world=space]{--wash:#7776d3;--ink:#5e377d}
 .atlas-button[aria-pressed=true] { box-shadow:0 0 0 4px #ffbd24,0 0 0 6px #9a5220,0 8px 0 3px #83592a59 }
 .atlas-button:focus-visible { outline:3px solid #195981; outline-offset:7px }
@@ -82,11 +87,45 @@
 .atlas-menu .tap.gold { flex:1.25 }
 .atlas-menu .tap.map-link { min-height:46px; color:#c9f5ff; font-size:clamp(13px,3.8vmin,17px) }
 .atlas-menu p { font-size:14px; color:#e8f3ff }
+.atlas-pass { display:grid; place-items:center; container-type:size; grid-area:4/1 }
+.atlas-pass button {
+  display:grid; justify-items:center; align-content:center; width:95%; max-width:135px; padding:0;
+  min-height:48px; height:min(84cqh,94px); color:#fff9be; border:2px solid #ffc555; border-radius:12px;
+  font:inherit; font-size:clamp(10px,14cqw,17px); font-weight:900; line-height:1.2;
+  background:linear-gradient(130deg,#26396d,#432568); box-shadow:0 3px #704535; cursor:pointer;
+}
+.atlas-pass button:focus-visible { outline:3px solid #48d4f7; outline-offset:2px }
+.atlas-pass button span { font-size:clamp(20px,34cqmin,42px) }
+.atlas-pass button[data-tour-switch=day] { background:#ffe6a0; color:#443412; box-shadow:0 3px #a77542 }
+.atlas[data-map-tour=night] .atlas-paper {
+  border-color:#7884c8; color:#fcfcff; box-shadow:0 4px #4a4371, inset 0 0 0 3px #afa8f5;
+  background:linear-gradient(95deg,#4b4a79 0,#7b7fc0 16px,transparent 24px),
+    radial-gradient(#fffdd5 1.2px,transparent 1.5px) 0 0/47px 39px,
+    radial-gradient(#96dfff 1px,transparent 1.5px) 16px 9px/37px 43px,
+    linear-gradient(135deg,#182749,#24396d 54%,#503374);
+}
+.atlas[data-map-tour=night] h1 { background:#1b1b45; color:#ffedab; box-shadow:0 3px #8496e4 }
+.atlas[data-map-tour=night] .atlas-track path:first-child { stroke:#988acc }
+.atlas[data-map-tour=night] .atlas-track path:nth-child(2) { stroke:#a4d7ff }
+.atlas[data-map-tour=night] .atlas-track path:nth-child(4) { stroke:#6180b9 }
+.atlas[data-map-tour=night] .atlas-medal b { background:#2d2768; border-color:#fff4a6; box-shadow:0 0 9px #fff6b5 }
+.atlas[data-map-tour=night] .atlas-button:focus-visible { outline-color:#a3f2ff }
 @media (orientation:landscape) and (min-width:490px) {
   .atlas { grid-template:minmax(220px,1fr) / minmax(0,1fr) minmax(164px,33%) }
+  .atlas-route { grid-template:repeat(3,minmax(0,1fr))/repeat(4,minmax(0,1fr)) }
+  .atlas-track.wide { display:block }
+  .atlas-track.tall { display:none }
+  .atlas-slot:nth-of-type(4){grid-area:1/4}
+  .atlas-slot:nth-of-type(5){grid-area:2/4}
+  .atlas-slot:nth-of-type(6){grid-area:2/3}
+  .atlas-slot:nth-of-type(7){grid-area:2/2}
+  .atlas-slot:nth-of-type(8){grid-area:2/1}
+  .atlas-slot:nth-of-type(10){grid-area:3/2}
+  .atlas-slot:nth-of-type(11){grid-area:3/3}
+  .atlas-pass { grid-area:3/4 }
   .atlas-menu { align-self:center }
   .atlas-actions { flex-direction:column }
-  .atlas-menu .tap { min-height:clamp(46px,11dvh,70px) }
+  .atlas-menu .tap { min-height:clamp(48px,11dvh,70px) }
   .atlas-paper { padding-block:5px }
   .atlas-paper h1 { padding:2px 7px }
 }

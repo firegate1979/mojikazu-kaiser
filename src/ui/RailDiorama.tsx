@@ -6,6 +6,9 @@ import { diceOrigin, type BoardState, type Branch, type DiceMark } from '../game
 import { DinoArch, DinoValley } from './DinoValley';
 import { AbyssReef, AbyssHatch } from './AbyssReef';
 import { DesertValley, DesertArch } from './DesertValley';
+import { SkyrailVista, SkyrailPad } from './SkyrailVista';
+import { MoonBase, MoonDock } from './MoonBase';
+import { NightLights } from './NightLights';
 import { ToyFactory } from './ToyFactory';
 import type { WorldId } from '../game/worlds';
 import { railSceneFor, railScenes } from '../three/railScenes';
@@ -15,6 +18,8 @@ import { RailPlates } from '../three/railScenes/RailPlates';
 const forest={sky:'#a8e6db',haze:'#e5ffd4',soil:'#86c663',light:'#f7dd99',shade:'#6d7357',rock:'#876648',river:'#54cfd3',deep:'#197294',bridge:'#e6bd67',roof:'#9a5e34',tree:'#347348'};
 const painted={
   dino:forest,
+  skyrail:{sky:'#b5e2ff',haze:'#f0fbff',soil:'#7eb795',light:'#faffff',shade:'#6a8abc',rock:'#607f9d',river:'#71c4e1',deep:'#24588f',bridge:'#eaf6ff',roof:'#d35163',tree:'#359d87'},
+  moon:{sky:'#151a43',haze:'#333961',soil:'#a4add2',light:'#e4ebff',shade:'#6e7aa8',rock:'#8992ac',river:'#7ee6ff',deep:'#165e9e',bridge:'#e1f4ff',roof:'#4c8bb8',tree:'#71c4fa'},
   abyss:{sky:'#0e5275',haze:'#408999',soil:'#225b79',light:'#a5ded7',shade:'#113f61',rock:'#416a83',river:'#3daeb6',deep:'#0a2a53',bridge:'#94f4e3',roof:'#4ec0c9',tree:'#63c6a9'},
   toy:{sky:'#b9ebf6',haze:'#fff4c8',soil:'#fed698',light:'#ffefc9',shade:'#b16d4a',rock:'#375682',river:'#73c5cf',deep:'#255582',bridge:'#ed574b',roof:'#ec544d',tree:'#269d90'},
   desert:{sky:'#9edaf2',haze:'#fff3cf',soil:'#edc37d',light:'#fff1be',shade:'#a56d46',rock:'#98623e',river:'#43b9ba',deep:'#168592',bridge:'#f8d783',roof:'#cc994f',tree:'#278774'},
@@ -39,7 +44,7 @@ function layout(theme: number, aspect: number, branch: Branch | null, version:Bo
   const wide = forkAxis ? forkAxis==='y' : aspect >= 1.34;
   const modern=version!==1;
   const dino=worldId==='dino';
-  const custom=worldId==='dino'||worldId==='abyss'||worldId==='toy'||worldId==='desert' ? worldId : undefined;
+  const custom=worldId==='dino'||worldId==='abyss'||worldId==='toy'||worldId==='desert'||worldId==='skyrail'||worldId==='moon' ? worldId : undefined;
   const rail=boardRail(worldId ? railSceneFor(worldId) : railScenes[theme],version);
   const viewH = wide ? clamp(620 / aspect, 212, 374) : clamp(355 / aspect, 368, 550);
   const viewW = viewH * aspect;
@@ -54,7 +59,9 @@ function layout(theme: number, aspect: number, branch: Branch | null, version:Bo
     const bend = dino ? Math.sin((6.5-t)*.42)*.89
       : custom==='abyss' ? .74*Math.sin(a*2.45+1)+.16*Math.cos(a*4)
       : custom==='toy' ? .65*Math.sin(a*3.25)+.21*Math.sin(a*4.15)
-      : custom==='desert' ? .8*Math.sin(a*2.75+.2)+.11*Math.sin(a*5) : [
+      : custom==='desert' ? .8*Math.sin(a*2.75+.2)+.11*Math.sin(a*5)
+      : custom==='skyrail' ? .62*Math.sin(a*2.45+1)+.22*Math.sin(a*4.1)
+      : custom==='moon' ? .78*Math.sin(a*2.68)+.13*Math.cos(a*4.4) : [
       Math.sin(a * 3.1 + .1),
       Math.sin(a * 2.5 + 1.1) * .86 + Math.sin(a * 4) * .13,
       Math.sin(a * 3.5 + 2.2) * .71 + Math.sin(a * 6.4) * .23,
@@ -281,13 +288,15 @@ function Rails({m}: {m: Layout}) {
   </g>;
 }
 
-const Back = memo(function Back({m}: {m: Layout}) {
+const Back = memo(function Back({m,night,worldId}: {m: Layout; night?:boolean; worldId?:WorldId}) {
   const id = useId();
   return <>
     {m.custom==='dino' ? <DinoValley m={m} id={id}/>
       : m.custom==='abyss' ? <AbyssReef m={m} id={id}/>
       : m.custom==='toy' ? <ToyFactory m={m} id={id}/>
-      : m.custom==='desert' ? <DesertValley m={m} id={id}/> : <>
+      : m.custom==='desert' ? <DesertValley m={m} id={id}/>
+      : m.custom==='skyrail' ? <SkyrailVista m={m} id={id}/>
+      : m.custom==='moon' ? <MoonBase m={m} id={id}/> : <>
       <Terrain m={m} id={id}/>
       <Village m={m}/>
     </>}
@@ -295,6 +304,7 @@ const Back = memo(function Back({m}: {m: Layout}) {
       <Station m={m} t={0}/><Station m={m} t={18}/>
       {!m.custom && <Bridge m={m} front={false}/>}
     </g>
+    {night && worldId && <NightLights m={m} worldId={worldId}/>}
     <g data-layer="rails"><Rails m={m}/></g>
     {m.modern && <g data-layer="platform">
       {range(6).map(i=><path key={i}
@@ -308,6 +318,8 @@ const Front = memo(function Front({m,open,dimArch}: {m: Layout; open:boolean; di
   if (m.dino) return <g opacity={dimArch ? .25 : 1}><DinoArch m={m}/></g>;
   if (m.custom==='abyss') return <g opacity={dimArch ? .25 : 1}><AbyssHatch m={m}/></g>;
   if (m.custom==='desert') return <g opacity={dimArch ? .25 : 1}><DesertArch m={m}/></g>;
+  if (m.custom==='skyrail') return <g opacity={dimArch ? .25 : 1}><SkyrailPad m={m}/></g>;
+  if (m.custom==='moon') return <g opacity={dimArch ? .25 : 1}><MoonDock m={m}/></g>;
   if (m.custom==='toy') return null;
   const { xy, theme, c, path } = m;
   const [x,y] = xy(15);
@@ -366,9 +378,9 @@ function EventPins({m,plates,bits,active}:{m:Layout; plates:ReturnType<typeof fa
   </g>;
 }
 
-type Props = { eventBits?:number; eventAt?:number; elapsed?:()=>number; worldId?:WorldId; dino?:boolean; state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
+type Props = { eventBits?:number; eventAt?:number; elapsed?:()=>number; worldId?:WorldId; night?:boolean; dino?:boolean; state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
   pauseTrain?:boolean; landed?:boolean; diceMarks?:readonly DiceMark[]; forkAxis?:'x'|'y' };
-export function RailDiorama({state,dino=false,worldId,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis,eventBits,eventAt,elapsed}: Props) {
+export function RailDiorama({state,dino=false,worldId,night=false,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis,eventBits,eventAt,elapsed}: Props) {
   const svg = useRef<SVGSVGElement>(null), train = useRef<SVGGElement>(null), shadow = useRef<SVGEllipseElement>(null);
   const [aspect,setAspect] = useState(1);
   useLayoutEffect(() => {
@@ -422,15 +434,16 @@ export function RailDiorama({state,dino=false,worldId,theme,color,duration,reduc
     return () => cancelAnimationFrame(frame);
   }, [m,pos,phase,reduced,duration,pauseTrain,hold,open,direction,eventAt,elapsed]);
 
-  return <svg ref={svg} data-rail-branch={branch??undefined} viewBox={m.viewBox(focus,phase)} role="img" aria-label={`れっしゃは ${pos} ますめ`}
+  return <svg ref={svg} data-rail-branch={branch??undefined} viewBox={m.viewBox(focus,phase)} role="img" aria-label={`${night?'ほしぞらごう、':''}れっしゃは ${pos} ますめ`}
     strokeLinecap="round" strokeLinejoin="round">
-    <Back m={m}/>
+    <Back m={m} night={night} worldId={worldId}/>
     <g data-layer="train" data-ride-star={events?.star}>
       <ellipse ref={shadow} rx="23" ry="6" fill="#0e2037"/>
       <g ref={train} data-train="" stroke="#152441" strokeWidth="1.5">
         <path d="M-24 5Q-24 -11 -14 -11H7Q18 -11 24 0L30 6Q26 9 17 9H-23Z" fill={shell}/>
         <path d="M-23 1H23L29 6H-23Z" fill={body}/>
-        <path d="M-15 -7h9v5h-9zm12 0h9v5h-9zm13 0h7l4 5H10z" fill="#274878"/>
+        <path d="M-15 -7h9v5h-9zm12 0h9v5h-9zm13 0h7l4 5H10z" fill={night?'#fff0a9':'#274878'}/>
+        {night && <path d="M-19-7a4 4 0 1 0 2 6 3.6 3.6 0 0 1-2-6Z" fill="#fff5be" stroke="#6d6fa5" strokeWidth=".7"/>}
         <path d="M-21 0H20" stroke={trim} strokeWidth="1.7"/>
         <circle cx="-15" cy="8" r="3" fill="#68758e"/><circle cx="14" cy="8" r="3" fill="#68758e"/>
         {events?.star && <path d="M0-13 2-8 8-7 4-3 5 2 0-1-5 2-4-3-8-7-2-8Z" fill="#ffcd28"/>}
