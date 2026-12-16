@@ -199,7 +199,8 @@ const reasons=new Map([
   ['E_DB','連携サービスに接続できません。しばらくしてから開き直してください。'],
   ['E_PROVIDER','LINE WORKS に接続できません。しばらくしてから開き直してください。'],
   ['E_LEFT','表示を終了しました。LINE WORKS アプリから開き直してください。'],
-  ...['E_LAUNCH','E_OIDC','E_ISS','E_AUD','E_EXP','E_USERINFO','E_SUB'].map(code=>
+  ...['E_JWT_FMT','E_JWT_HDR','E_JWK_KID','E_JWK_KEY','E_JWT_SIG','E_ATHASH',
+      'E_LAUNCH','E_ISS','E_AUD','E_EXP','E_USERINFO','E_SUB'].map(code=>
     [code,'LINE WORKS で本人を確認できません。管理者に診断コードをお知らせください。'])
 ]);
 function fail(code){stop(reasons.get(code)+'（'+code+'）')}
@@ -790,8 +791,10 @@ async function authorize(){
     if(closed)return;
     initializing=false;
     clearTimeout(timer);
-    stage='E_OIDC';
-    let idToken=sdkToken(()=>woff.getIDToken()),accessToken=sdkToken(()=>woff.getAccessToken());
+    stage='E_JWT_FMT';
+    let idToken=sdkToken(()=>woff.getIDToken());
+    stage='E_TOKEN';
+    let accessToken=sdkToken(()=>woff.getAccessToken());
     if(!idToken&&!accessToken)return fail('E_TOKEN');
     scanEnabled=!!accessToken&&canScan(woff);
     stage='E_SESSION';

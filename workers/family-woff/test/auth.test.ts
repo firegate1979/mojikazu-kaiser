@@ -56,6 +56,18 @@ function jwt(claims = {}, header = {}, key = primary) {
     encode({ iss, aud: env.WOFF_CLIENT_ID, sub: 'first', iat: now - 1, exp: now + 900, at_hash, ...claims });
   return data + '.' + sign('RSA-SHA256', Buffer.from(data), key.privateKey).toString('base64url');
 }
+
+const pad = (s: string) => s.padEnd(4 * Math.ceil(s.length / 4), '=');
+// Flip only an unused base64url bit. Never change a signed segment without re-signing.
+function alias(s: string) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  expect([2, 3]).toContain(s.length % 4);
+  return s.slice(0, -1) + alphabet[alphabet.indexOf(s.at(-1)!) ^ 1];
+}
+function signed(header: string, payload: string) {
+  const data = header + '.' + payload;
+  return data + '.' + sign('RSA-SHA256', Buffer.from(data), primary.privateKey).toString('base64url');
+}
 const api = '/parent-api/v1/';
 const headers = { Origin: base, 'Content-Type': 'application/json' };
 const send = (path: string, init?: RequestInit) => worker.fetch(new Request(base + path, init), env);
@@ -96,7 +108,7 @@ async function failure(promise: Promise<Response>, status = 401, code?: string) 
   expect(denied.headers.get('Cache-Control')).toContain('no-store');
   expect(denied.headers.has('Access-Control-Allow-Origin')).toBe(false);
   expect(denied.headers.has('WWW-Authenticate')).toBe(false);
-  expect(await denied.json()).toEqual({ code: code ?? expect.stringMatching(/^E_[A-Z]+$/) });
+  expect(await denied.json()).toEqual({ code: code ?? expect.stringMatching(/^E_[A-Z]+(?:_[A-Z]+)*$/) });
 }
 
 describe('WOFF callback and Worker entry points', () => {
@@ -178,6 +190,17 @@ describe('WOFF callback and Worker entry points', () => {
     await failure(exchangeWith(stale, null), 401, 'E_LAUNCH');
   });
 
+  it('keeps launch HMAC proof spelling canonical independently of JWT compatibility', async () => {
+    const timestamp = String(now), nonce = randomBytes(16).toString('hex');
+    const proof = createHmac('sha256', env.WOFF_SECRET).update(env.WOFF_ID + timestamp + nonce).digest('base64url');
+    const launch = (signature: string) => send('/parent/?' + new URLSearchParams({ timestamp, nonce, signature }));
+    for (const spelling of [alias(proof), pad(proof)]) {
+      expect((await launch(spelling)).headers.has('set-cookie')).toBe(false);
+    }
+    expect((await launch(proof)).headers.has('set-cookie')).toBe(true);
+    expect((await launch(proof)).headers.has('set-cookie')).toBe(false);
+  });
+
   it('never substitutes the WOFF ID for the registered client ID, even with a valid launch', async () => {
     for (const aud of [env.WOFF_ID, [env.WOFF_ID], [env.WOFF_CLIENT_ID, env.WOFF_ID]]) {
       const idToken = jwt({ aud });
@@ -239,6 +262,110 @@ describe('WOFF callback and Worker entry points', () => {
   });
 });
 
+describe('WOFF RS256 wire compatibility and stage diagnostics', () => {
+  const certMeta = { x5c: ['c3ludGhldGlj'], x5t: 'synthetic', 'x5t#S256': 'ignored' };
+  const publicOnly = primary.publicKey.export({ format: 'jwk' });
+  const n = Buffer.from(publicOnly.n!, 'base64url');
+  const signByte = Buffer.concat([Buffer.from([0]), n]).toString('base64url');
+
+  it.each([undefined, 'jwt', 'jWt', 'JWT'])('verifies typ=%s without trusting certificate hints', async typ => {
+    const idToken = jwt({ at_hash: 'unused' }, { typ, ...certMeta });
+    const result = await ok(post({ idToken, accessToken: null }));
+    expect((await read(result.session)).status).toBe(200);
+    expect(network.mock.calls.map(([url]) => url)).toEqual([wellKnown, certs]);
+    await failure(post({ idToken: jwt({}, { typ, ...certMeta }, rotated) }), 401, 'E_JWT_SIG');
+  });
+
+  it('allows omitted alg/use, a single sign byte and ignored JWK certificate metadata', async () => {
+    for (const fields of [{ alg: undefined }, { use: undefined }, { alg: undefined, use: undefined },
+      { ...certMeta, n: signByte, key_ops: ['verify'] }, { n: pad(alias(signByte)) }]) {
+      answers.set(certs, { keys: [{ ...jwk(), ...fields }] });
+      await ok(exchange());
+    }
+  });
+
+  it('supports a lone unnamed verification key and rejects ambiguous or mismatching names', async () => {
+    const unnamed = { ...publicOnly, n: pad(signByte), ...certMeta };
+    const noKid = jwt({ at_hash: null }, { kid: undefined, typ: undefined, ...certMeta });
+    await ok(post({ idToken: noKid }));
+    answers.set(certs, { keys: [unnamed] });
+    await ok(post({ idToken: noKid }));
+    await ok(exchange());
+    answers.set(certs, { keys: [jwk(), { ...jwk(rotated, 'unused'), use: 'enc' }] });
+    await ok(post({ idToken: noKid }));
+    for (const keys of [[jwk(), jwk(rotated, 'two')], [unnamed, unnamed], [jwk(), jwk()]]) {
+      answers.set(certs, { keys });
+      await failure(post({ idToken: noKid }), 401, 'E_JWK_KID');
+    }
+    for (const keys of [[], [jwk(primary, 'other')], [jwk(), jwk()], [unnamed, jwk(rotated, 'two')]]) {
+      answers.set(certs, { keys });
+      await failure(exchange(), 401, 'E_JWK_KID');
+    }
+  });
+
+  it('verifies the original input, not a rewritten header or payload, with optional base64url padding', async () => {
+    // Add valid JSON whitespace to force both segments to require padding.
+    const segment = (s: string) => {
+      const value = Buffer.from(s, 'base64url').toString();
+      return pad(Buffer.from(value + ' '.repeat(4 - Buffer.byteLength(value) % 3)).toString('base64url'));
+    };
+    const [header, payload] = jwt().split('.').map(segment);
+    const token = signed(header, payload);
+    await ok(exchange(token + '=='));
+    const signature = token.split('.')[2];
+    await ok(exchange(header + '.' + payload + '.' + alias(signature)));
+    await failure(exchange(token.replace(/=/g, '')), 401, 'E_JWT_SIG');
+    const alternate = signed(alias(header.replace(/=/g, '')), payload);
+    await ok(exchange(alternate));
+  });
+
+  it('denies malformed encoding, JSON, unsupported algorithms, and untrusted key sources without diagnostics leakage', async () => {
+    const [header, payload] = jwt().split('.');
+    const malformed = Buffer.from('[]').toString('base64url');
+    for (const token of ['x.y.z', 'e30.e30.', 'e30..AA', 'abc.de.f.g', 'a=b.cd.ef', 'abc=.def.gh=',
+      'e30===.e30.YQ', 'e30.e30.+/', 'e30.e30.AA B', 'e30.e30.A', 'e30.e30.AA=', signed(malformed, payload),
+      signed(header, malformed), signed(header, 'wA'), signed(header, 'YQ')]) {
+      await failure(exchange(token), 401, 'E_JWT_FMT');
+    }
+    for (const bad of [{ typ: null }, { typ: 'at+jwt' }, { typ: 1 }, { alg: 'none' }, { alg: 'HS256' },
+      { alg: 'rs256' }, { alg: undefined }, { b64: false }, { crit: ['x5c'] }, { jku: 'ignored' },
+      { x5u: 'ignored' }, { jwk: publicOnly }]) {
+      await failure(exchange(jwt({}, bad)), 401, 'E_JWT_HDR');
+    }
+    for (const kid of [null, 0, '', 'a\nb']) await failure(exchange(jwt({}, { kid })), 401, 'E_JWK_KID');
+    expect(network.mock.calls.every(([url]) => url !== profile)).toBe(true);
+    expect(db.raw.prepare('SELECT key FROM auth_state').all()).toHaveLength(0);
+  });
+
+  it('still rejects incompatible, private, undersized or malformed key material', async () => {
+    const weak = Buffer.from(n);
+    weak[0] = 0x7f;
+    const doubleZero = Buffer.concat([Buffer.from([0, 0]), n]).toString('base64url');
+    for (const bad of [{ kty: 'EC' }, { alg: 'RS512' }, { alg: null }, { use: 'enc' }, { use: null },
+      { key_ops: ['sign'] }, { key_ops: ['verify', 'decrypt'] }, { key_ops: [] }, { d: 'private' },
+      { p: 'private' }, { n: doubleZero }, { n: weak.toString('base64url') }, { n: 'bad=' + signByte },
+      { n: 'AA' }, { e: '' }, { e: 'Ag' }, { n: undefined }, { e: undefined }]) {
+      answers.set(certs, { keys: [{ ...jwk(), ...bad }] });
+      await failure(exchange(), 401, 'E_JWK_KEY');
+    }
+    expect(network.mock.calls.every(([url]) => url !== profile)).toBe(true);
+    expect(db.raw.prepare('SELECT key FROM auth_state').all()).toHaveLength(0);
+  });
+
+  it('ignores at_hash for ID-only and validates its encoding when a bearer is supplied', async () => {
+    for (const hash of [null, '', 0, {}, 'malformed', 'abc%', at_hash + '=', alias(at_hash).slice(1)]) {
+      const idToken = jwt({ at_hash: hash });
+      await ok(post({ idToken, accessToken: null }));
+      await failure(exchange(idToken), 401, 'E_ATHASH');
+    }
+    expect(network.mock.calls.every(([url]) => url !== profile)).toBe(true);
+    for (const hash of [at_hash, pad(at_hash), alias(at_hash), pad(alias(at_hash))]) {
+      await ok(exchange(jwt({ at_hash: hash })));
+    }
+    expect(network.mock.calls.filter(([url]) => url === profile)).toHaveLength(4);
+  });
+});
+
 describe('LINE WORKS identity and authorization', () => {
   it.each(['first', 'second'])('admits %s by signed ID alone, without launch or UserInfo', async sub => {
     answers.delete(profile);
@@ -266,12 +393,11 @@ describe('LINE WORKS identity and authorization', () => {
 
   it('rejects invalid ID alone or with an independently usable access token and launch', async () => {
     const cases = [
-      ['broken', 'E_OIDC'], [jwt({}, {}, rotated), 'E_OIDC'], [jwt({}, { kid: 'other' }), 'E_OIDC'],
-      [jwt({}, { alg: 'none' }), 'E_OIDC'], [jwt({ iss: 'untrusted' }), 'E_ISS'], [jwt({ iss: undefined }), 'E_ISS'],
+      ['broken', 'E_JWT_FMT'], [jwt({}, {}, rotated), 'E_JWT_SIG'], [jwt({}, { kid: 'other' }), 'E_JWK_KID'],
+      [jwt({}, { alg: 'none' }), 'E_JWT_HDR'], [jwt({ iss: 'untrusted' }), 'E_ISS'], [jwt({ iss: undefined }), 'E_ISS'],
       [jwt({ aud: 'other' }), 'E_AUD'], [jwt({ aud: undefined }), 'E_AUD'], [jwt({ azp: 'other' }), 'E_AUD'],
       [jwt({ aud: [env.WOFF_CLIENT_ID, 'other'] }), 'E_AUD'], [jwt({ exp: now }), 'E_EXP'],
       [jwt({ exp: undefined }), 'E_EXP'], [jwt({ iat: now + 1 }), 'E_EXP'], [jwt({ nbf: now + 1 }), 'E_EXP'],
-      [jwt({ at_hash: null }), 'E_OIDC'], [jwt({ at_hash: 'malformed' }), 'E_OIDC'],
       [jwt({ sub: '', userId: 'first' }), 'E_SUB'], [jwt({ sub: undefined, email: 'first' }), 'E_SUB'],
     ];
     const cookie = await launchCookie();
@@ -290,15 +416,38 @@ describe('LINE WORKS identity and authorization', () => {
     await ok(exchangeWith(cookie, undefined));
   });
 
-  it('requires both supplied tokens to validate, including hash, profile scope and subject', async () => {
-    await failure(exchange(jwt({ at_hash: randomBytes(16).toString('base64url') })), 401, 'E_OIDC');
-    expect(network.mock.calls.every(([url]) => url !== profile)).toBe(true);
+  it.each([['first', undefined], ['second', 'jwt']] as const)(
+    'accepts %s with the production JWKS shape, independently of token refresh timing', async (sub, typ) => {
+      const { kty, kid, use, alg, n, e } = jwk();
+      expect(n).toMatch(/^[A-Za-z0-9_-]{342}$/);
+      expect(Buffer.from(n!, 'base64url')[0]).toBeGreaterThanOrEqual(128);
+      expect(e).toBe('AQAB');
+      answers.set(certs, { keys: [{ kty, kid, use, alg, n, e }] });
+      answers.set(profile, { sub });
+      const previousHash = Buffer.from(at_hash, 'base64url');
+      previousHash[0] ^= 1;
+      const idToken = jwt({ sub, at_hash: pad(previousHash.toString('base64url')) }, { typ });
+      const standalone = await ok(post({ idToken, accessToken: null }));
+      expect(network.mock.calls.map(([url]) => url)).toEqual([wellKnown, certs]);
+      network.mockClear();
+      const paired = await ok(exchange(idToken));
+      expect(network.mock.calls.map(([url]) => url)).toEqual([wellKnown, certs, profile]);
+      expect(new Headers(network.mock.calls[2][1].headers).get('Authorization')).toBe('Bearer ' + accessToken);
+      expect((await read(standalone.session)).status).toBe(200);
+      expect((await read(paired.session)).status).toBe(200);
+    },
+  );
+
+  it('requires an authenticated access token and matching subject even with a stale at_hash', async () => {
+    const previousHash = Buffer.from(at_hash, 'base64url');
+    previousHash[0] ^= 1;
+    const idToken = jwt({ at_hash: previousHash.toString('base64url') });
     answers.set(profile, { sub: 'second' });
-    await failure(exchange(jwt({ at_hash: undefined })), 401, 'E_SUB');
+    await failure(exchange(idToken), 401, 'E_SUB');
     answers.set(profile, new Response('private', { status: 403, headers: {
       'www-authenticate': 'Bearer error="insufficient_scope"',
     } }));
-    await failure(exchange(), 403, 'E_SCOPE');
+    await failure(exchange(idToken), 403, 'E_SCOPE');
     expect(db.raw.prepare('SELECT key FROM auth_state').all()).toHaveLength(0);
   });
 
@@ -369,7 +518,7 @@ describe('LINE WORKS identity and authorization', () => {
     await failure(exchange(jwt({ aud: 'another' })), 401, 'E_AUD');
     await failure(exchange(jwt({ iss: 'other' })), 401, 'E_ISS');
     await failure(exchange(jwt({ exp: now })), 401, 'E_EXP');
-    await failure(exchange(jwt({}, {}, rotated)), 401, 'E_OIDC');
+    await failure(exchange(jwt({}, {}, rotated)), 401, 'E_JWT_SIG');
     expect(network.mock.calls.every(([url]) => url !== profile)).toBe(true);
     answers.set(profile, { sub: 'second' });
     await failure(exchange(), 401, 'E_SUB');

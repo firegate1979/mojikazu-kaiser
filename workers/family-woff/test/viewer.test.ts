@@ -188,9 +188,13 @@ describe('WOFF dashboard shell',()=>{
   });
   it.each([
     [{missing:true,noAccess:true},0,'E_TOKEN'],[{initFailure:true},0,'E_INIT'],
-    [{idThrows:true,accessThrows:true},0,'E_TOKEN'],[{invalidId:true},0,'E_OIDC'],
+    [{idThrows:true,accessThrows:true},0,'E_TOKEN'],[{invalidId:true},0,'E_JWT_FMT'],
     [{missing:true,emptyAccess:true},0,'E_TOKEN'],
     [{client:false,noAccess:true,os:'web',status:401,diagnostic:'E_AUD'},1,'E_AUD'],
+    [{status:401,diagnostic:'E_JWT_FMT'},1,'E_JWT_FMT'],[{status:401,diagnostic:'E_JWT_HDR'},1,'E_JWT_HDR'],
+    [{status:401,diagnostic:'E_JWK_KID'},1,'E_JWK_KID'],[{status:401,diagnostic:'E_JWK_KEY'},1,'E_JWK_KEY'],
+    [{status:401,diagnostic:'E_JWT_SIG'},1,'E_JWT_SIG'],[{status:401,diagnostic:'E_ATHASH'},1,'E_ATHASH'],
+    [{status:401,diagnostic:'E_JWK_KEY_raw-id'},1,'E_SESSION'],
     [{status:403},1,'E_ALLOWLIST'],[{expired:true},1,'E_EXPIRED'],
     [{status:401,diagnostic:'E_scope_unsafe_raw-id'},1,'E_SESSION'],
     [{status:401,diagnostic:'E_SCOPE'},1,'E_SCOPE'],[{status:401,diagnostic:'E_AUD'},1,'E_AUD'],

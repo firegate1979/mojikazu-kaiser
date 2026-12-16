@@ -12,13 +12,14 @@ const now = () => Math.floor(Date.now() / 1000);
 
 // Only these constants may cross the router. Never stringify a thrown value,
 // provider payload/header, subject, or database error for diagnostic purposes.
-type Reason = 'E_CONFIG' | 'E_ORIGIN' | 'E_TOKEN' | 'E_PROVIDER' | 'E_OIDC'
+type Reason = 'E_CONFIG' | 'E_ORIGIN' | 'E_TOKEN' | 'E_PROVIDER'
+  | 'E_JWT_FMT' | 'E_JWT_HDR' | 'E_JWK_KID' | 'E_JWK_KEY' | 'E_JWT_SIG' | 'E_ATHASH'
   | 'E_ISS' | 'E_AUD' | 'E_EXP' | 'E_USERINFO' | 'E_SCOPE' | 'E_SUB'
   | 'E_ALLOWLIST' | 'E_LAUNCH' | 'E_SESSION' | 'E_DB';
 export class AuthFailure extends Error {
   constructor(readonly code: Reason, readonly status: number) { super(code); }
 }
-function deny(status = 401, code: Reason = 'E_OIDC'): never {
+function deny(status: number, code: Reason): never {
   throw new AuthFailure(code, status);
 }
 
@@ -32,17 +33,21 @@ export function allowedParents(env: Pick<Env, 'ALLOWED_PARENT_USER_IDS'>): [stri
 export function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-function decode(text: string): Uint8Array<ArrayBuffer> {
-  if (!/^[A-Za-z0-9_-]+$/.test(text)) deny();
-  let raw: string;
-  try { raw = atob(text.replace(/-/g, '+').replace(/_/g, '/')); } catch { deny(); }
-  const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
-  if (base64url(bytes) !== text) deny();
-  return bytes;
+// Some issuers include RFC 4648 padding or nonzero unused pad bits. Accept
+// the decoded octets, not whitespace, a different alphabet or impossible lengths.
+function decode(text: string, code: 'E_JWT_FMT' | 'E_JWK_KEY' | 'E_ATHASH' | 'E_LAUNCH'): Uint8Array<ArrayBuffer> {
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(text)) deny(401, code);
+  const body = text.replace(/=+$/, '');
+  const padding = (4 - body.length % 4) % 4;
+  if (padding === 3 || (body !== text && body.length + padding !== text.length)) deny(401, code);
+  try {
+    const raw = atob(body.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padding));
+    return Uint8Array.from(raw, c => c.charCodeAt(0));
+  } catch { deny(401, code); }
 }
-async function digest(text: string, length = 32) {
+async function digest(text: string) {
   const hash = await crypto.subtle.digest('SHA-256', utf8.encode(text));
-  return base64url(new Uint8Array(hash, 0, length));
+  return base64url(new Uint8Array(hash));
 }
 const randomTicket = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
 
@@ -93,7 +98,11 @@ export async function issueLaunch(request: Request, env: Env): Promise<string> {
   if (Math.abs(seconds - current) > 90) deny(401, 'E_LAUNCH');
   const key = await crypto.subtle.importKey('raw', utf8.encode(env.WOFF_SECRET),
     { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
-  if (!await crypto.subtle.verify('HMAC', key, decode(signature), utf8.encode(env.WOFF_ID + stamp + nonce))) deny(401, 'E_LAUNCH');
+  // The replay marker hashes the exact spelling. Unlike JOSE fields, launch
+  // proofs must have only one canonical representation.
+  const proof = decode(signature, 'E_LAUNCH');
+  if (base64url(proof) !== signature ||
+      !await crypto.subtle.verify('HMAC', key, proof, utf8.encode(env.WOFF_ID + stamp + nonce))) deny(401, 'E_LAUNCH');
 
   // Single SQL statement: both markers must be new. Cover not only nonce
   // reuse, but alternative timestamp/nonce splits of the very same HMAC.
@@ -130,27 +139,27 @@ type Json = Record<string, unknown>;
 function object(value: unknown): value is Json {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
-function parse(data: Uint8Array): Json {
+function parse(data: Uint8Array, code: 'E_PROVIDER' | 'E_JWT_FMT'): Json {
   try {
     const result: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data));
     if (object(result)) return result;
   } catch { /* Never include token bytes in an error. */ }
-  deny();
+  deny(401, code);
 }
 export async function readJson(input: Request | Response, limit: number): Promise<Json> {
-  if (Number(input.headers.get('content-length')) > limit) deny(413);
+  if (Number(input.headers.get('content-length')) > limit) deny(413, 'E_PROVIDER');
   const stream = input.body?.getReader();
-  if (!stream) deny();
+  if (!stream) deny(401, 'E_PROVIDER');
   const buffer = new Uint8Array(limit);
   let offset = 0;
   for (;;) {
     const chunk = await stream.read();
     if (chunk.done) break;
-    if (offset + chunk.value.length > limit) { await stream.cancel(); deny(413); }
+    if (offset + chunk.value.length > limit) { await stream.cancel(); deny(413, 'E_PROVIDER'); }
     buffer.set(chunk.value, offset);
     offset += chunk.value.length;
   }
-  return parse(buffer.subarray(0, offset));
+  return parse(buffer.subarray(0, offset), 'E_PROVIDER');
 }
 
 // Only our own fixed HTTPS URLs. Never follow a redirect or an endpoint
@@ -173,10 +182,32 @@ async function provider(url: string, accessToken?: string): Promise<Json> {
   try { return await readJson(response, 64 * 1024); } catch { deny(503, 'E_PROVIDER'); }
 }
 
+// Treat key IDs as opaque, case-sensitive names, never as URLs or selectors
+// outside this tenant's JWKS. Missing IDs must not turn into a key search.
+function validKid(value: unknown): value is string {
+  return typeof value === 'string' && /^[!-~]{1,256}$/.test(value);
+}
+function verificationKey(k: unknown): k is Json {
+  return object(k) && k.kty === 'RSA' && (!('alg' in k) || k.alg === 'RS256')
+    && (!('use' in k) || k.use === 'sig')
+    && (!('key_ops' in k) || (Array.isArray(k.key_ops) && k.key_ops.length === 1 && k.key_ops[0] === 'verify'));
+}
+function selectKey(keys: unknown[], kid: string | undefined): Json {
+  const only = keys.length === 1 ? keys[0] : undefined;
+  // A sole anonymous key is unambiguous. An explicit conflicting ID or
+  // multiple matches can never fall through to an alternative key.
+  if (object(only) && !('kid' in only)) return only;
+  const matches = kid === undefined
+    ? keys.filter(verificationKey)
+    : keys.filter((k): k is Json => object(k) && k.kid === kid);
+  if (matches.length !== 1 || ('kid' in matches[0] && !validKid(matches[0].kid))) deny(401, 'E_JWK_KID');
+  return matches[0];
+}
+
 // https://developers.worksmobile.com/jp/docs/auth-oidc
 // Two parents, one exchange per open: re-read public keys on every exchange,
 // so key rotation/revocation needs neither stale-key fallback nor a cache.
-async function signingKey(tenant: string, kid: string) {
+async function signingKey(tenant: string, kid: string | undefined) {
   const discovery = await provider(issuer + '/' + tenant + '/.well-known/openid-configuration');
   const jwks = issuer + '/oauth2/v2.0/certs/' + tenant;
   if ((discovery.issuer !== issuer && discovery.issuer !== issuer + '/' + tenant) || discovery.jwks_uri !== jwks || discovery.userinfo_endpoint !== userInfo
@@ -184,20 +215,25 @@ async function signingKey(tenant: string, kid: string) {
     || !discovery.id_token_signing_alg_values_supported.includes('RS256')) deny(503, 'E_PROVIDER');
   const { keys } = await provider(jwks);
   if (!Array.isArray(keys)) deny(503, 'E_PROVIDER');
-  const matching = keys.filter((k): k is Json => object(k) && k.kid === kid);
-  if (matching.length !== 1) deny();
-  const raw = matching[0];
-  if (raw.kty !== 'RSA' || raw.alg !== 'RS256' || raw.use !== 'sig' || 'd' in raw
-    || ('key_ops' in raw && (!Array.isArray(raw.key_ops) || raw.key_ops.length !== 1 || raw.key_ops[0] !== 'verify'))
-    || typeof raw.n !== 'string' || raw.n.length > 700 || raw.e !== 'AQAB') deny();
-  const modulus = decode(raw.n);
+  const raw = selectKey(keys, kid);
+  if (!verificationKey(raw) || ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth'].some(name => name in raw)
+    || typeof raw.n !== 'string' || raw.n.length > 700
+    || typeof raw.e !== 'string' || raw.e.length > 8) deny(401, 'E_JWK_KEY');
+  // RFC 7518 §6.3.1.1: some BigInteger exporters include the sign byte.
+  // Remove exactly one, then enforce the actual RSA size (2048–4096 bits).
+  const bytes = decode(raw.n, 'E_JWK_KEY');
+  const modulus = bytes[0] === 0 && bytes[1] >= 128 ? bytes.subarray(1) : bytes;
   if (modulus.length < 256 || modulus.length > 512 || !modulus[0]
-    || (modulus.length === 256 && modulus[0] < 128)) deny();
+    || (modulus.length === 256 && modulus[0] < 128) || !(modulus[modulus.length - 1] & 1)) deny(401, 'E_JWK_KEY');
+  const e = base64url(decode(raw.e, 'E_JWK_KEY'));
+  if (e !== 'AQAB') deny(401, 'E_JWK_KEY');
   try {
-    const key = await crypto.subtle.importKey('jwk', { kty: 'RSA', n: raw.n, e: raw.e, alg: 'RS256' },
+    // x5c/x5t are hints only. Never import certificates, URLs, or key material
+    // from a token; use only the pinned provider's normalized RSA public integers.
+    const key = await crypto.subtle.importKey('jwk', { kty: 'RSA', n: base64url(modulus), e, alg: 'RS256' },
       { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     return { key, issuer: discovery.issuer };
-  } catch { deny(503, 'E_PROVIDER'); }
+  } catch { deny(401, 'E_JWK_KEY'); }
 }
 
 function epoch(value: unknown): value is number {
@@ -218,25 +254,35 @@ function checkRecipient(env: Env, claims: Json, expectedIssuer?: string) {
 
 async function verifyId(env: Env, idToken: string, accessToken: string | null) {
   const parts = idToken.split('.');
-  if (parts.length !== 3 || parts.some(p => !p)) deny();
+  if (parts.length !== 3 || parts.some(p => !p)) deny(401, 'E_JWT_FMT');
   const [header, payload, signature] = parts;
-  const h = parse(decode(header));
-  if (h.typ !== 'JWT' || h.alg !== 'RS256' || typeof h.kid !== 'string' || !/^[!-~]{1,256}$/.test(h.kid)
-    || ['crit', 'b64', 'jku', 'jwk', 'x5u', 'x5c'].some(name => name in h)) deny();
-  const { key, issuer: expectedIssuer } = await signingKey(env.WOFF_TENANT_ID, h.kid);
-  if (!await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, decode(signature), utf8.encode(header + '.' + payload))) deny();
-  const c = parse(decode(payload));
+  const h = parse(decode(header, 'E_JWT_FMT'), 'E_JWT_FMT');
+  const body = decode(payload, 'E_JWT_FMT');
+  const sig = decode(signature, 'E_JWT_FMT');
+  if (h.alg !== 'RS256' || ('typ' in h && (typeof h.typ !== 'string' || h.typ.toLowerCase() !== 'jwt'))
+    || ['crit', 'b64', 'jku', 'jwk', 'x5u'].some(name => name in h)) deny(401, 'E_JWT_HDR');
+  if ('kid' in h && !validKid(h.kid)) deny(401, 'E_JWK_KID');
+  const { key, issuer: expectedIssuer } = await signingKey(env.WOFF_TENANT_ID, h.kid as string | undefined);
+  // Preserve the exact protected header and payload, including any original
+  // padding. Never retry verification with a normalized signing input.
+  let valid: boolean;
+  try {
+    valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sig, utf8.encode(header + '.' + payload));
+  } catch { deny(401, 'E_JWT_SIG'); }
+  if (!valid) deny(401, 'E_JWT_SIG');
+  const c = parse(body, 'E_JWT_FMT');
   const current = now();
   checkRecipient(env, c, expectedIssuer);
   if (typeof c.sub !== 'string' || !c.sub) deny(401, 'E_SUB');
   if (!epoch(c.iat) || !epoch(c.exp) || c.iat > current || c.exp <= current
     || ('nbf' in c && (!epoch(c.nbf) || current < c.nbf))) deny(401, 'E_EXP');
   // WOFF redirect nonces are not OIDC nonces. No separate authorize request.
-  // at_hash binds a supplied access token, not a prerequisite for using the
-  // signed identity alone. Do not hash null or invent an empty bearer.
-  if ('at_hash' in c) {
-    if (typeof c.at_hash !== 'string' || c.at_hash.length !== 22 || decode(c.at_hash).length !== 16) deny();
-    if (accessToken !== null && c.at_hash !== await digest(accessToken, 16)) deny();
+  // The SDK can pair a cached ID token with a refreshed access token. Validate
+  // the claim's shape when both are present. createSession authenticates the
+  // bearer via UserInfo and requires its subject to equal the signed subject.
+  if (accessToken !== null && 'at_hash' in c) {
+    if (typeof c.at_hash !== 'string' || c.at_hash.length > 24) deny(401, 'E_ATHASH');
+    if (decode(c.at_hash, 'E_ATHASH').length !== 16) deny(401, 'E_ATHASH');
   }
   return { user: c.sub, expiry: c.exp };
 }
