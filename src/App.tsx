@@ -10,10 +10,11 @@ import { patrolProof, type PatrolProof } from './game/patrolQualityV91';
 import { HangarProgressV91 } from './ui/HangarProgressV91';
 import { CoreReceiptV91, PatrolRewardsV91, VoucherPickerV91 } from './ui/PatrolRewardsV91';
 import { HangarScenery } from './ui/StagePicker';
+import { AdventureMap, type JournalStop } from './ui/AdventureMap';
 import { JourneyGate } from './ui/JourneyGate';
 import { JourneyTicket } from './ui/JourneyTicket';
-import { acknowledgeGate, nextWorld, sameRide, type JourneyRide, type PendingGate } from './game/journeyV1';
-import { arenaFor, worldFor, worlds } from './game/worlds';
+import { acknowledgeGate, journeyMap, migrateIdleJourney, nextWorld, replayGate, sameRide, type JourneyRide, type PendingGate } from './game/journeyV1';
+import { arenaFor, worldFor, worlds, type WorldId } from './game/worlds';
 import { stageFor, places, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -80,7 +81,7 @@ import { Tier2Mission } from './ui/Tier2Mission';
 import {isTier2,tier2AttemptId,tier2QuestionFor,tier2Solved,type Tier2Input,type Tier2Kind} from './game/tier2Practice';
 import {advanceTier2Practice,finishTier2Practice,latchTier2Practice,saveTier2PracticeInput,startTier2Practice,storeSugorokuTier2} from './game/save';
 
-type Screen = 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'patrol-rewards' | 'voucher' | 'voucher-capsule' | 'core-receipt' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'patrol-rewards' | 'voucher' | 'voucher-capsule' | 'core-receipt' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'|'journeyRide'>;
 const boardStudySession=(b:BoardRunKey)=>'board:'+b.seed.toString(36)+':'+b.atPlay;
@@ -129,6 +130,7 @@ export default function App() {
   }
   const [screen, setScreen] = useState<Screen>('title');
   const liveScreen = useRef<Screen>('title');
+  const [replayFrom,setReplayFrom]=useState<WorldId>();
   // A failed checkpoint never leaves its animation running. Keep the precise
   // next snapshot (including any chosen die), not a callback that rolls again.
   const retryPoint = useRef<{before:Save; next:Save}>(undefined);
@@ -222,6 +224,7 @@ export default function App() {
       sound.music('base');
       sound.say(pilotLines.switch(id));
     }
+    setReplayFrom(undefined);
     setActivePilot(id);
     setPilotEpoch(epoch);
     setSave(next);
@@ -253,10 +256,26 @@ export default function App() {
     refreshParent(id,id===activePilot ? saveRef.current : temporary.current[id] ?? readPilotSave(id),true);
   }
 
-  function updateInspectedPilot(change:(previous:Save)=>Save) {
+  function updateInspectedPilot(change:(previous:Save)=>Save, journeyOnly=false) {
     const view=parentRef.current;
-    if (!isCurrentPilot() || screen!=='parent' || parentView.version!==view.version || parentView.id!==view.id)
+    if (!isCurrentPilot() || screen!=='parent' || liveScreen.current!==screen || parentView.version!==view.version || parentView.id!==view.id)
       return view.save;
+    // A next-ride choice never changes the board being played. Require a
+    // successful write, even for the sibling not playing on this screen.
+    if (journeyOnly) {
+      const before=view.id===activePilot ? saveRef.current : view.save;
+      const next=change(before);
+      if (next===before) return before;
+      if (!persistPilotSave(view.id,next)) {
+        setSaveNotice('きろくを ほぞん できないよ');
+        return before;
+      }
+      delete temporary.current[view.id];
+      if (view.id===activePilot) { saveRef.current=next; setSave(next); }
+      if (!temporary.current[activePilot]) setSaveNotice('');
+      refreshParent(view.id,next,false);
+      return next;
+    }
     if (view.id===activePilot) {
       const next=update(s=>syncSugorokuProgress(change(s)));
       refreshParent(view.id,next,false);
@@ -399,7 +418,21 @@ export default function App() {
     go(reward.phase,'',true,arena);
   }
 
-  function startSugoroku() {
+  function openAdventureMap() {
+    setReplayFrom(undefined);
+    go('adventure-map','ぼうけん ちず！');
+  }
+
+  function openGateReplay(from:WorldId) {
+    if (!isCurrentPilot() || liveScreen.current!=='adventure-map' || screen!==liveScreen.current ||
+        saveRef.current.sugoroku || !replayGate(saveRef.current,activePilot,from)) return;
+    setReplayFrom(from);
+    go('gate-replay');
+  }
+
+  function startSugoroku() { requestRide(); }
+
+  function requestRide(requested?:WorldId) {
     if (!isCurrentPilot() || liveScreen.current!==screen) return;
     const current = saveRef.current;
     if (current.journeyReadOnly || (current.journeyV1 && current.journeyV1.owner!==activePilot)) {
@@ -411,14 +444,15 @@ export default function App() {
     if (current.sugorokuReward) { showSugorokuReward(current.sugorokuReward); return; }
     if (current.journeyV1?.pendingGate) { go('journey-gate'); return; }
     if (dailyLimitReached(current)) { openDock(current); return; }
-    launchBoard(withToday(current));
+    if (requested && (screen!=='adventure-map' || current.sugoroku)) return;
+    launchBoard(withToday(current),requested);
   }
 
-  function launchBoard(ready:Save) {
+  function launchBoard(ready:Save,requested?:WorldId) {
     if (ready.sugoroku?.journeyRide && ready.sugoroku.journeyRide.owner!==activePilot) return;
     const next = ready.sugoroku
       ? commitSugorokuAnswer(syncSugorokuProgress(ready))
-      : startJourney(ready,activePilot);
+      : startJourney(ready,activePilot,Math.random,requested);
     if (!next.sugoroku) return;
     const before=saveRef.current;
     const resumed=update(() => next, !ready.sugoroku || !!ready.sugoroku.journeyRide?.eventVersion);
@@ -444,6 +478,9 @@ export default function App() {
     const acknowledged = acknowledgeGate(before,activePilot,gate);
     if (acknowledged===before) return;
     const ready = withToday(acknowledged);
+    // An old timetable or an adult's fixed ride may disagree with the
+    // revealed destination. Never put the child on an unexpected train.
+    if (gate.to && gate.to!==nextWorld(ready)) depart=false;
     const rest = ready.limit!==0 && ready.eyeBreak;
     const capped = dailyLimitReached(ready);
     // The usual next tap writes both the acknowledgement and the new ride,
@@ -685,7 +722,7 @@ export default function App() {
   function finishPatrolRewards(){
     const reward=saveRef.current.sugorokuReward;
     if(screen!=='patrol-rewards' || reward?.phase!=='patrol-rewards' || !ownsReceipt(reward)) return;
-    const next=update(previous=>({...previous,sugorokuReward:undefined}),true);
+    const next=update(previous=>migrateIdleJourney({...previous,sugorokuReward:undefined}),true);
     if (next.sugorokuReward) return;
     if (next.journeyV1?.pendingGate) go('journey-gate');
     else go('finish','ミッション クリア！');
@@ -1090,8 +1127,14 @@ export default function App() {
       <Tap onClick={()=>{retryPoint.current=undefined;go('home');}}>🏠 きちに かえる</Tap>
     </section></main>
   </div>;
+  const replay=screen==='gate-replay' && replayFrom ? replayGate(save,activePilot,replayFrom) : undefined;
+  if (replay) return <div className="app" data-active-pilot={activePilot} data-reduced={reduced || undefined}>
+    <JourneyGate replay gate={replay} save={save} muted={!save.sound} reduced={reduced}
+      onHome={()=>go('home')} onNext={()=>go('adventure-map')}/>
+  </div>;
   if (screen==='journey-gate' && pendingGate) return <div className="app" data-active-pilot={activePilot} data-reduced={reduced || undefined}>
     <JourneyGate key={activePilot+':'+pendingGate.serial} gate={pendingGate} save={save} saveError={!!saveNotice}
+      homeOnly={!!pendingGate.to && pendingGate.to!==nextWorld(acknowledgeGate(save,activePilot,pendingGate))}
       muted={!save.sound} reduced={reduced} onSound={toggleSound}
       onHome={()=>closeGate(pendingGate,false)} onNext={()=>closeGate(pendingGate,true)}/>
   </div>;
@@ -1146,6 +1189,7 @@ export default function App() {
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
           : <button className="utility back" aria-label={fromVoucher?'もどる':screen === 'practice' ? 'もじ' : screen==='cognitive'||fromHirameki ? 'あそびを えらぶ' : 'きち'} onClick={() => go(fromVoucher ? voucherReturn.current : screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : fromHirameki ? 'brain' : 'home')} >{fromVoucher||screen === 'practice' ? '↩️' : '🏠'}</button>}
       </div>
+      {screen === 'home' && <Tap className="map-link" onClick={() => go('map','えきを タップ！')}>🚉 えきで れんしゅう</Tap>}
       {screen === 'home' && <strong>⭐ ×{todayRuns}</strong>}
       {screen === 'hangar' && picker}
       {screen === 'hangar' && <Tap className="theater-trigger" onClick={() => openTheater(true)}>🎬 ガッタイ</Tap>}
@@ -1172,13 +1216,22 @@ export default function App() {
             <Tap className="blue" onClick={openNumbers}><span>🔢</span>かず</Tap>
             <Tap className="purple" onClick={openLetters}><span>✏️</span>もじ</Tap>
             <Tap className="brain-link" onClick={openBrain}><span>🔷</span>{brainLabel}</Tap>
-            <Tap className="map-link" onClick={() => go('map', 'えきを タップ！')}><span>🗺️</span>ろせん</Tap>
+            <Tap className="adventure-link" data-adventure-map="" label="ぼうけん ちず" onClick={openAdventureMap}><span>🗺️</span><b>ぼうけん ちず</b></Tap>
             <Tap onClick={() => go('hangar','パーツを えらぼう！')}><span>🔧</span>ロボ</Tap>
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v9.4.2</small>
+        <small className="version">3D v9.5</small>
       </section>}
+      {screen==='adventure-map' && <AdventureMap
+        stops={journeyMap(save).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
+          ...stop,name:worlds[stop.worldId].name,stamped:stop.kind==='cleared'||!!stop.historic,
+          canReplay:!!replayGate(save,activePilot,stop.worldId),
+          canRide:!save.journeyV1?.override || save.journeyV1.override.worldId===stop.worldId,
+          selected:(replayFrom ?? homeWorld)===stop.worldId,
+        })}
+        resume={save.sugorokuReward?'reward':pendingGate?'gate':boardRun?'ride':undefined}
+        onTravel={requestRide} onReplay={openGateReplay} onResume={startSugoroku} onPractice={()=>go('map','えきを タップ！')}/>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'numbers' && <section className="stack" data-screen="numbers">
         <h1>🔢 かず</h1>
@@ -1510,7 +1563,7 @@ export default function App() {
         {card !== undefined && <View><Zukan3D card={card} unlocked={save.collected.includes(card)} reduced={reduced}
           close={() => { setCard(undefined); sound.stopVoice(); sound.effect('small'); }}/></View>}
       </section>}
-      {screen === 'parent' && <Parent save={parentView.save} update={updateInspectedPilot}
+      {screen === 'parent' && <Parent save={parentView.save} update={updateInspectedPilot} reduced={parentView.save.reducedFx||systemReduced}
         pilot={{active:parentView.id,onSelect:inspectPilot,onReset:resetOnDevice}}/>}
     </main>
   </div>;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { acknowledgeGate, nextWorld, sameRide } from './journeyV1';
+import { acknowledgeGate, journeyMap, nextWorld, replayGate, sameRide, setJourneyOverride, type JourneyRide, type JourneyV1 } from './journeyV1';
 import { newPilotSave, persistPilotSave, pilotSaveKey, readPilotSave, resetPilotSave } from './pilotProfiles';
 import { grantPatrol, progression, redeemVoucher, voucherChoices, voucherDrop } from './progressionV91';
 import { station } from './routes';
@@ -7,7 +7,7 @@ import { completeSugoroku, makeSugorokuRun, questionsForSugoroku, readSave, star
   syncSugorokuProgress, visualSugorokuBoss, withToday, type Save, type SugorokuRun } from './save';
 import { boardReducer, currentBoardChallenge, newBoard, type BoardState } from './sugoroku';
 import { readWanted, startPatrol, stepPatrol } from './wanted';
-import { arenaFor, worldFor, worldOrder, worlds } from './worlds';
+import { arenaFor, legacyWorldOrder, worldFor, worldOrder, worlds, type WorldId } from './worlds';
 
 const reload = (s:Save) => readSave({getItem:()=>JSON.stringify(s)});
 const seed = () => .37;
@@ -78,7 +78,7 @@ describe('v9.4 one paid board, one sealed frontier',()=>{
     expect(run.board).toMatchObject({pos:39,solved:10});
     const forged:Save={...end,sugoroku:{...run,board:{...run.board,solved:4}}};
     expect(completeSugoroku(forged)).toBe(forged);
-    for (const patch of [{owner:'riku'},{serial:4},{mode:'revisit'},{worldId:'dino'},{routeVersion:2}] as const) {
+    for (const patch of [{owner:'riku'},{serial:4},{mode:'revisit'},{worldId:'dino'},{routeVersion:3}] as const) {
       const stale={...end,sugoroku:{...run,journeyRide:{...ride,...patch}}} as Save;
       expect(sameRide(ride,stale.sugoroku?.journeyRide)).toBe(false);
       expect(completeSugoroku(stale)).toBe(stale);
@@ -98,16 +98,16 @@ describe('v9.4 one paid board, one sealed frontier',()=>{
     expect(progression(ready)).toEqual(progression(paid));
   });
 
-  it('pins six worlds through reloads, shows one finale, then revisits without new gates or bonuses',()=>{
-    expect(worldOrder).toEqual(['ocean','dino','volcano','city','snow','space']);
+  it('pins nine worlds through reloads, shows one finale, then revisits without new gates or bonuses',()=>{
+    expect(worldOrder).toEqual(['ocean','dino','volcano','abyss','toy','city','desert','snow','space']);
     let s=newPilotSave('ao');
     const random=vi.fn(seed);
     for (let i=0;i<12;i++) {
-      const id=worldOrder[i%6];
+      const id=worldOrder[i%worldOrder.length];
       expect(nextWorld(s)).toBe(id);
       const first=startJourney(s,'ao',random);
       const run=reload(first).sugoroku!;
-      expect(run.journeyRide).toMatchObject({worldId:id,serial:i+1,mode:i<6?'frontier':'revisit'});
+      expect(run.journeyRide).toMatchObject({worldId:id,serial:i+1,mode:i<worldOrder.length?'frontier':'revisit'});
       expect(Object.isFrozen(run.journeyRide)).toBe(true);
       expect(worldFor(run)).toBe(id);
       expect(arenaFor(run)).toBe(worlds[id].arena);
@@ -118,9 +118,9 @@ describe('v9.4 one paid board, one sealed frontier',()=>{
       expect(progression(paid)).toMatchObject({patrols:i+1,xp:4*(i+1),cores:i+1,vouchers:Math.floor((i+1)/3)});
       expect(paid.journeyV1?.daySeals).toEqual(worldOrder.slice(0,i+1));
       const gate=paid.journeyV1?.pendingGate;
-      if (i<5) expect(gate).toMatchObject({kind:'next',from:id,to:worldOrder[i+1]});
-      if (i===5) expect(gate).toEqual({kind:'finale',from:'space',serial:6,owner:'ao'});
-      if (i>=6) expect(gate).toBeUndefined();
+      if (i<worldOrder.length-1) expect(gate).toMatchObject({kind:'next',from:id,to:worldOrder[i+1]});
+      if (i===worldOrder.length-1) expect(gate).toEqual({kind:'finale',from:'space',serial:worldOrder.length,owner:'ao'});
+      if (i>=worldOrder.length) expect(gate).toBeUndefined();
       s=gate ? leaveGate(paid) : closeReceipt(paid);
     }
     expect(random).toHaveBeenCalledTimes(12); // one seed per patrol, no extra draw for a gate
@@ -208,8 +208,8 @@ describe('journey compatibility',()=>{
     const end=drive(first), paid=completeSugoroku(end), gateOnly=closeReceipt(paid), j=paid.journeyV1!;
     const store=disk(),key=pilotSaveKey('ao');
     for (const broken of [
-      ...[null, {...j,routeVersion:2}, {...j,owner:'riku'}, {...j,daySeals:['city']}, {...j,daySeals:['ocean','dino']},
-        {...j,pendingGate:{...j.pendingGate,to:'space'}}, {...j,pendingGate:null}].map(journeyV1=>({...gateOnly,journeyV1})),
+      ...[null, {...j,routeVersion:3}, {...j,owner:'riku'}, {...j,daySeals:['city']}, {...j,daySeals:['ocean','dino']},
+        {...j,pendingGate:{...j.pendingGate,to:'space'}}, {...j,pendingGate:null}, {...j,ticket:undefined}].map(journeyV1=>({...gateOnly,journeyV1})),
       {...first,sugoroku:{...first.sugoroku,journeyRide:null}},
       {...end,sugoroku:{...end.sugoroku,journeyRide:undefined}},
       {...paid,sugorokuReward:{...paid.sugorokuReward,journeyRide:{...paid.sugorokuReward!.journeyRide,worldId:'moon'}}},
@@ -231,9 +231,11 @@ describe('journey compatibility',()=>{
 describe('v9.4.2 event ticket and checkpoint integrity',()=>{
   it('does not retrofit events to a ticket already in flight under the v9.4.1 rules',()=>{
     const fresh=startJourney(newPilotSave('ao'),'ao',seed), run=fresh.sugoroku!;
-    const {eventVersion, ...oldTicket}=run.journeyRide!;
+    const {eventVersion, ...ticket}=run.journeyRide!;
+    const oldTicket={...ticket,routeVersion:1 as const};
     expect(eventVersion).toBe(1);
-    const old=reload({...fresh,sugoroku:{...run,journeyRide:oldTicket,board:newBoard(3)}});
+    const old=reload({...fresh,journeyV1:{...fresh.journeyV1!,routeVersion:1,ticket:undefined},
+      sugoroku:{...run,journeyRide:oldTicket,board:newBoard(3)}});
     const end=drive(old,snapshot=>{
       const b=snapshot.sugoroku!.board;
       expect(b.v===3 && b.events).toBeUndefined();
@@ -299,6 +301,212 @@ describe('v9.4.2 event ticket and checkpoint integrity',()=>{
       expect(read.journeyReadOnly).toBe(true);
       expect(startJourney(read,'ao')).toBe(read);
       expect(persistPilotSave('ao',read,store)).toBe(false);
+      expect(store.getItem(key)).toBe(raw);
+    }
+  });
+});
+
+/** Actual v9.4.2 shape, including active events but no route-2 ticket copy.
+ * The old v1.0 board with no events is covered separately above. */
+function legacySnapshot(settled:number, riding=false):Save {
+  const pilot=newPilotSave('ao');
+  const journeyV1:JourneyV1={
+    v:1,owner:'ao',routeVersion:1,serial:settled+Number(riding),lastSettledSerial:settled,
+    daySeals:legacyWorldOrder.slice(0,settled),
+  };
+  if (!riding) return {...pilot,journeyV1};
+  const worldId=legacyWorldOrder[settled%legacyWorldOrder.length];
+  const journeyRide:JourneyRide={v:1,owner:'ao',routeVersion:1,eventVersion:1,
+    mode:settled<legacyWorldOrder.length?'frontier':'revisit',worldId,serial:settled+1};
+  const run=startJourney(pilot,'ao',seed).sugoroku!;
+  return {...pilot,journeyV1,sugoroku:{...run,theme:worlds[worldId].theme,journeyRide}};
+}
+
+describe('v9.5 verified prefix, fog and one-ride authority',()=>{
+  it('migrates each known prefix without writing, dropping history or unlocking across a new gap',()=>{
+    const store=disk(), key=pilotSaveKey('ao');
+    for (let i=0;i<=10;i++) {
+      const raw=JSON.stringify(legacySnapshot(i));
+      store.setItem(key,raw);
+      const save=readPilotSave('ao',store);
+      const prefix=worldOrder.slice(0,Math.min(i,3)), history=legacyWorldOrder.slice(3,i);
+      expect(save.journeyV1).toMatchObject({routeVersion:2,serial:i,lastSettledSerial:i,daySeals:prefix});
+      expect(save.journeyV1?.historicalSeals??[]).toEqual(history);
+      expect(nextWorld(save)).toBe(worldOrder[prefix.length]);
+      expect(journeyMap(save)).toEqual(worldOrder.map((worldId,k)=>k===prefix.length
+        ? {kind:'frontier',worldId} : [...prefix,...history].includes(worldId)
+          ? {kind:'cleared',worldId} : {kind:'cloud'}));
+      expect(reload(save).journeyV1).toEqual(save.journeyV1);
+      expect(store.getItem(key)).toBe(raw);
+      expect(progression(save).patrols).toBe(0);
+    }
+  });
+
+  it.each([2,3,4,5,6,9])('keeps a v1 ticket, receipt and exact original gate after %i old runs',settled=>{
+    const legacy=legacySnapshot(settled,true), ticket=legacy.sugoroku!.journeyRide!;
+    const restored=reload(legacy);
+    expect(restored.sugoroku?.journeyRide).toEqual(ticket);
+    expect(restored.journeyV1?.routeVersion).toBe(1);
+    const paid=reload(completeSugoroku(drive(restored),seed));
+    expect(paid.sugorokuReward?.journeyRide).toEqual(ticket);
+    expect(paid.journeyV1?.routeVersion).toBe(1);
+    expect(completeSugoroku(paid)).toBe(paid);
+    expect(startJourney(paid,'ao',seed)).toBe(paid);
+    expect(setJourneyOverride(paid,'ao',{kind:'once',worldId:'ocean'})).toBe(paid);
+    expect(journeyMap(paid)[3]).toEqual({kind:'cloud'});
+    const closed=closeReceipt(paid);
+    let ready=closed;
+    if (ticket.mode==='frontier') {
+      const gate=closed.journeyV1!.pendingGate!;
+      expect(gate.from).toBe(ticket.worldId);
+      expect(gate.to).toBe(legacyWorldOrder[settled+1]);
+      expect(gate.kind).toBe(settled===5?'finale':'next');
+      expect(closed.journeyV1?.routeVersion).toBe(1);
+      expect(startJourney(closed,'ao',seed)).toBe(closed);
+      ready=acknowledgeGate(closed,'ao',gate);
+      expect(acknowledgeGate(ready,'ao',gate)).toBe(ready);
+    } else {
+      expect(closed.journeyV1?.pendingGate).toBeUndefined();
+    }
+    expect(ready.journeyV1).toMatchObject({routeVersion:2,serial:settled+1,daySeals:worldOrder.slice(0,3)});
+    expect(ready.journeyV1?.historicalSeals??[]).toEqual(legacyWorldOrder.slice(3,settled+1));
+    expect(progression(ready)).toMatchObject({patrols:1,xp:4});
+    expect(startJourney(ready,'ao',seed).sugoroku?.journeyRide).toMatchObject({
+      routeVersion:2,serial:settled+2,worldId:'abyss',mode:'frontier',eventVersion:1,
+    });
+  });
+
+  it('allows old stamps to be revisited but never jumps over an inserted world',()=>{
+    let s=reload(legacySnapshot(6));
+    expect(replayGate(s,'ao','city')).toMatchObject({from:'city',to:'snow',serial:0});
+    expect(replayGate(reload(legacySnapshot(4)),'ao','city')).toBeUndefined();
+    expect(startJourney(s,'ao',seed,'desert')).toBe(s);
+    const revisit=startJourney(s,'ao',seed,'snow');
+    expect(revisit.sugoroku?.journeyRide?.mode).toBe('revisit');
+    const paid=reload(completeSugoroku(drive(revisit)));
+    expect(paid.journeyV1?.pendingGate).toBeUndefined();
+    expect(paid.journeyV1?.historicalSeals).toEqual(['city','snow','space']);
+    s=closeReceipt(paid);
+    for (const id of worldOrder.slice(3)) {
+      const index=worldOrder.indexOf(id);
+      expect(nextWorld(s)).toBe(id);
+      if (id==='city' || id==='snow' || id==='space') {
+        expect(journeyMap(s)[index]).toEqual({kind:'frontier',worldId:id,historic:true});
+      }
+      const first=startJourney(s,'ao',seed,id);
+      expect(first.sugoroku?.journeyRide?.mode).toBe('frontier');
+      const settled=reload(completeSugoroku(drive(first)));
+      expect(settled.journeyV1?.pendingGate?.from).toBe(id);
+      expect(settled.journeyV1?.daySeals).toEqual(worldOrder.slice(0,index+1));
+      expect(settled.journeyV1?.historicalSeals??[]).not.toContain(id);
+      s=leaveGate(settled);
+    }
+    expect(s.journeyV1?.historicalSeals).toBeUndefined();
+    expect(nextWorld(s)).toBe('ocean');
+    expect(progression(s)).toMatchObject({patrols:7,xp:28});
+  });
+
+  it('sends only opaque clouds to the child, even while the next gate is paid but unseen',()=>{
+    const s=newPilotSave('ao'),random=vi.fn(seed);
+    for (const id of [...worldOrder.slice(1),'moon' as WorldId]) {
+      expect(startJourney(s,'ao',random,id)).toBe(s);
+      expect(setJourneyOverride(s,'ao',{kind:'once',worldId:id})).toBe(s);
+      expect(replayGate(s,'ao',id)).toBeUndefined();
+    }
+    expect(random).not.toHaveBeenCalled();
+    expect(journeyMap(s).slice(1)).toEqual(Array(8).fill({kind:'cloud'}));
+    const paid=completeSugoroku(drive(startJourney(s,'ao',random)));
+    const closed=closeReceipt(paid);
+    for (const save of [paid,closed]) {
+      expect(journeyMap(save)[1]).toEqual({kind:'cloud'});
+      expect(replayGate(save,'ao','ocean')).toBeUndefined();
+      expect(startJourney(save,'ao',random,'ocean')).toBe(save);
+      expect(setJourneyOverride(save,'ao',{kind:'fixed',worldId:'dino'})).toBe(save);
+    }
+    const ready=leaveGate(paid), before=JSON.stringify(ready);
+    expect(journeyMap(ready)[1]).toEqual({kind:'frontier',worldId:'dino'});
+    const gate=replayGate(ready,'ao','ocean')!;
+    expect(gate).toEqual({kind:'next',owner:'ao',serial:0,from:'ocean',to:'dino'});
+    expect(replayGate(ready,'riku','ocean')).toBeUndefined();
+    expect(replayGate(ready,'ao','dino')).toBeUndefined();
+    expect(acknowledgeGate(closed,'ao',gate)).toBe(closed);
+    expect(JSON.stringify(ready)).toBe(before);
+    expect(random).toHaveBeenCalledTimes(1);
+  });
+
+  it('reserves a one-shot override for actual allocation, independent of daily caps, quota and the other pilot',()=>{
+    const store=disk(), base=leaveGate(completeSugoroku(drive(startJourney(newPilotSave('ao'),'ao',seed))));
+    const plan={kind:'once',worldId:'ocean'} as const;
+    expect(setJourneyOverride(base,'riku',plan)).toBe(base);
+    const planned=setJourneyOverride(base,'ao',plan);
+    expect(persistPilotSave('ao',planned,store)).toBe(true);
+    const capped:Save={...planned,limit:3,stamps:3};
+    expect(startJourney(capped,'ao',seed)).toBe(capped);
+    expect(startJourney(planned,'ao',seed,'dino')).toBe(planned);
+    expect(startJourney(planned,'riku',seed)).toBe(planned);
+    expect(nextWorld(planned)).toBe('ocean');
+    const first=startJourney(planned,'ao',seed);
+    expect(persistPilotSave('ao',first,{setItem(){throw Error('quota');}})).toBe(false);
+    expect(readPilotSave('ao',store).journeyV1?.override).toEqual(plan);
+    expect(readPilotSave('riku',store).journeyV1?.override).toBeUndefined();
+    expect(persistPilotSave('ao',first,store)).toBe(true);
+    const riding=readPilotSave('ao',store);
+    expect(riding.journeyV1?.override).toBeUndefined();
+    expect(riding.sugoroku?.journeyRide).toMatchObject({source:'once',mode:'revisit',worldId:'ocean'});
+    expect(startJourney(riding,'ao',seed,'dino')).toBe(riding);
+    const paid=reload(completeSugoroku(drive(riding)));
+    expect(paid.sugorokuReward?.journeyRide).toEqual(riding.sugoroku?.journeyRide);
+    expect(paid.journeyV1?.pendingGate).toBeUndefined();
+    expect(nextWorld(closeReceipt(paid))).toBe('dino');
+    expect(progression(paid)).toMatchObject({patrols:2,xp:8});
+  });
+
+  it('fixed frontier opens once; later fixed rides pay once each, without moving the frontier',()=>{
+    const plan={kind:'fixed',worldId:'ocean'} as const;
+    const fixed=reload(setJourneyOverride(newPilotSave('ao'),'ao',plan));
+    const first=startJourney(fixed,'ao',seed);
+    expect(first.sugoroku?.journeyRide).toMatchObject({mode:'frontier',source:'fixed'});
+    const paid=reload(completeSugoroku(drive(first)));
+    expect(paid.journeyV1?.pendingGate?.to).toBe('dino');
+    let ready=leaveGate(paid);
+    for (let c=0;c<3;c++) {
+      expect(startJourney(ready,'ao',seed,'dino')).toBe(ready);
+      const run=startJourney(ready,'ao',seed);
+      expect(run.sugoroku?.journeyRide).toMatchObject({mode:'revisit',source:'fixed',worldId:'ocean'});
+      const settled=reload(completeSugoroku(drive(run)));
+      expect(settled.journeyV1?.daySeals).toEqual(['ocean']);
+      expect(settled.journeyV1?.pendingGate).toBeUndefined();
+      expect(completeSugoroku(settled)).toBe(settled);
+      ready=closeReceipt(settled);
+    }
+    expect(progression(ready)).toMatchObject({patrols:4,xp:16,vouchers:1});
+    const active=startJourney(ready,'ao',seed);
+    const changed=reload(setJourneyOverride(active,'ao'));
+    expect(changed.sugoroku?.journeyRide).toEqual(active.sugoroku?.journeyRide);
+    expect(nextWorld(closeReceipt(completeSugoroku(drive(changed))))).toBe('dino');
+  });
+
+  it('rejects a re-targeted ticket or paid receipt even to another legitimate stamp',()=>{
+    const s=reload(legacySnapshot(6)), run=drive(startJourney(s,'ao',seed,'ocean'));
+    const ticket=run.sugoroku!.journeyRide!, paid=completeSugoroku(run);
+    const tamper={...ticket,worldId:'dino'} as const;
+    const store=disk(), key=pilotSaveKey('ao');
+    for (const broken of [
+      {...run,sugoroku:{...run.sugoroku!,journeyRide:tamper}},
+      {...paid,sugorokuReward:{...paid.sugorokuReward!,journeyRide:tamper}},
+      {...run,journeyV1:{...run.journeyV1!,ticket:undefined}},
+      {...run,journeyV1:{...run.journeyV1!,ticket:tamper}},
+      {...run,journeyV1:{...run.journeyV1!,override:{kind:'once',worldId:'toy'}}},
+      {...run,journeyV1:{...run.journeyV1!,historicalSeals:['space']}},
+      {...run,journeyV1:{...run.journeyV1!,historicalSeals:['city','city']}},
+      {...run,journeyV1:{...run.journeyV1!,historicalSeals:['city','desert']}},
+      {...run,sugoroku:{...run.sugoroku!,journeyRide:{...ticket,source:'once'}}},
+    ] as Save[]) {
+      const raw=JSON.stringify(broken);
+      store.setItem(key,raw);
+      expect(completeSugoroku(broken)).toBe(broken);
+      expect(persistPilotSave('ao',broken,store)).toBe(false);
+      expect(readPilotSave('ao',store).journeyReadOnly).toBe(true);
       expect(store.getItem(key)).toBe(raw);
     }
   });

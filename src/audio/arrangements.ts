@@ -60,6 +60,18 @@ function stageLayer(I: Instruments, k: Step) {
     case 'ocean':
       if (pos === 2 || pos === 7 || pos === 11) I.bubble(t, tones[pos % tones.length] + 12, 0.6);
       break;
+    case 'abyss':
+      if (pos===2 || pos===9 || pos===13) I.bubble(t,tones[pos%tones.length]+12,.41);
+      if (pos===0 && bar%2===0) I.bell(t,tones[0]+19,.58,.23,5);
+      break;
+    case 'toy':
+      if (pos===3 || pos===7 || pos===12) I.bell(t,tones[pos%tones.length]+24,.23,.38);
+      if (pos===15) I.tom(t,57,.36);
+      break;
+    case 'desert':
+      if (pos===0 || pos===7 || pos===11) I.tom(t,pos===0?43:55,.42);
+      if (pos===4 && bar%2===1) I.bell(t,tones[0]+17,.48,.24);
+      break;
     case 'city':
       if (pos % 2) I.hat(t, false, 0.25);
       if (pos === 12 && bar % 2) I.snare(t, 0.3);

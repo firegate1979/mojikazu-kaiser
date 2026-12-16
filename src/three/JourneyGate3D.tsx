@@ -16,6 +16,7 @@ type Prop={
 const colors:Record<WorldId,[string,string,string]>={
   ocean:['#13427a','#308ccc','#7cfff4'], dino:['#334848','#a09169','#acfa73'],
   volcano:['#622942','#a04633','#ffbc51'],city:['#71335d','#cb657a','#ffe2ba'],
+  abyss:['#123b65','#236d88','#a3fff5'],toy:['#773c74','#e0a05c','#ffe892'],desert:['#68544d','#b78b5c','#fff0b0'],
   snow:['#155080','#419abf','#bcffff'],space:['#432e83','#7250cc','#deb7ff'],
 };
 
@@ -72,6 +73,33 @@ function buildGate(scene:T.Scene,from:WorldId){
       return;
     }
     relief(frame,face,x,336,19,77,427);
+    if(from==='abyss'){
+      for(let y=171;y<517;y+=88){
+        const port=grp(frame,[x,y,36]);
+        mesh(new T.TorusGeometry(30,6,8,24),brass,port);
+        disk(port,ink,4,25);disk(port,light,13,19);
+        jewel(port,white,-6,6,23,6);
+      }
+      return;
+    }
+    if(from==='toy'){
+      for(let y=174;y<530;y+=118){
+        const parcel=grp(frame,[x,y,39]);
+        band(parcel,brass,0,0,0,77,68,19);
+        band(parcel,white,0,0,13,12,68,8);
+        band(parcel,red,0,0,15,77,12,8);
+        for(const s of [-1,1]) mesh(new T.TorusGeometry(13,3,8,16),red,parcel,[s*11,33,15],[0,0,s*.49]);
+      }
+      return;
+    }
+    if(from==='desert'){
+      for(let y=167;y<539;y+=93){
+        relief(frame,base,x,y,34,83,81,6);
+        mesh(ext([[-31,-24],[0,34],[31,-24]],7,1,1),brass,frame,[x,y,42]);
+        band(frame,ink,x,y-20,53,12,22,4);
+      }
+      return;
+    }
     for(const dy of [0,101,202,303]){
       const emblem=grp(frame,[x,182+dy,36]);
       if(from==='city'){
@@ -146,7 +174,18 @@ function buildGate(scene:T.Scene,from:WorldId){
   disk(lock,brass,10,111);disk(lock,rim,18,98);disk(lock,base,27,91);
   for(let i=0;i<12;i++)jewel(lock,hot,80*Math.sin(i*PI/6),80*Math.cos(i*PI/6),34,6);
   if(from==='dino')egg(grp(lock,[0,0,39]),65);
-  else {
+  else if(from==='abyss'){
+    disk(lock,ink,35,65);disk(lock,light,43,56);
+    mesh(new T.TorusGeometry(65,8,10,32),brass,lock,[0,0,48]);
+    jewel(lock,white,-23,21,58,14);
+  } else if(from==='toy'){
+    band(lock,brass,0,-3,45,100,98,13);
+    band(lock,red,0,-3,56,19,98,9);band(lock,red,0,-3,58,100,19,9);
+    for(const s of [-1,1])mesh(new T.TorusGeometry(19,5,8,22),red,lock,[s*13,49,55],[0,0,s*.7]);
+  } else if(from==='desert'){
+    mesh(ext([[-55,-38],[0,64],[55,-38]],10,3,1),rim,lock,[0,0,41]);
+    band(lock,ink,0,-25,56,18,29,7);
+  } else {
     const keyhole=grp(lock,[0,16,36]);
     disk(keyhole,hot,4,32);
     mesh(ext([[-23,-68],[23,-68],[12,-18],[-12,-18]],8),hot,keyhole,[0,0,7]);

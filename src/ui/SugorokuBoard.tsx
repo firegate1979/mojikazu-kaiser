@@ -12,7 +12,7 @@ import {
 } from '../game/sugoroku';
 import { RailBattle, RailStage3D, railFlags, type RailStageMode } from '../three/RailStage3D';
 import type { Battle } from '../three/Encounter';
-import { dino, railScenes } from '../three/railScenes';
+import { railSceneFor } from '../three/railScenes';
 import { worlds, type WorldId } from '../game/worlds';
 import { JourneyTicket } from './JourneyTicket';
 import { inRailBore, railGateById } from '../three/railScenes/RailMap';
@@ -37,7 +37,12 @@ type Props = {
   onFinish: () => void;
 };
 
-const dinoFork = {reward:'たまごの す', thrill:'たきの うら'} as const;
+const forkNames:Partial<Record<WorldId,Record<Branch,readonly [string,string]>>> = {
+  dino:{reward:['🥚','たまごの す'],thrill:['💧','たきの うら']},
+  abyss:{reward:['🪼','クラゲの にわ'],thrill:['🚢','しずんだ ふね']},
+  toy:{reward:['🧱','つみきばし'],thrill:['⚙️','おおきな はぐるま']},
+  desert:{reward:['🌴','オアシス'],thrill:['☀️','ひどけい']},
+};
 type RollShow = { face:DiceFace; steps:number; mist:boolean; willResume:boolean; read:DiceRead; pips:number; clipMs?:number };
 
 // A single committed die drives these presentation-only stages. Nothing
@@ -127,8 +132,8 @@ export function SugorokuBoard({ state, worldId, opponent, dispatch, save, reduce
   // A ride never changes scenes. The published numeric slots remain frozen
   // for old saves, so dino must be selected by its ID, not by its fallback.
   const line = worlds[worldId].theme;
-  const forest = worldId==='dino';
-  const spec = forest ? dino : railScenes[line];
+  const spec = railSceneFor(worldId);
+  const specialFork=forkNames[worldId];
   const [renderer, setRenderer] = useState<RailStageMode>('loading');
   const railMode = spatialActive ? 'fallback' : renderer;
   // Spatial uses the rail header rectangle for its second viewport. The rail
@@ -430,7 +435,7 @@ export function SugorokuBoard({ state, worldId, opponent, dispatch, save, reduce
         duration={duration} reduced={reduced} paused={!!prelude} landed={landed} marks={visibleMarks}
         battle={railBattle} onMode={setRenderer} onOrder={setRailOrder}/>}
       {!railQuestion && railMode!=='3d' && <div className="sg-diorama-fallback" data-rail-stage={railMode}>
-        <RailDiorama dino={forest} state={state} opponent={opponent} theme={line} color={save.robot.color} duration={duration} reduced={reduced}
+        <RailDiorama worldId={worldId} state={state} opponent={opponent} theme={line} color={save.robot.color} duration={duration} reduced={reduced}
           eventBits={events?.used} eventAt={eventAt} elapsed={extended?elapsed:undefined}
           pauseTrain={!!prelude} landed={landed} diceMarks={visibleMarks} forkAxis={wide ? 'y' : 'x'}/>
       </div>}
@@ -447,10 +452,10 @@ export function SugorokuBoard({ state, worldId, opponent, dispatch, save, reduce
       {eventAt!==undefined ? <EventDock at={eventAt} reduced={reduced} onChoose={chooseLucky}/>
       : phase === 'branch' ? <div className="sg-choice">
         {choiceOrder.map(b => <div key={b} data-route-choice={b}>
-          <Tap className={b==='reward' ? 'gold' : 'purple'} label={forest ? dinoFork[b] : b==='reward' ? 'ごほうびせん' : 'どきどきせん'}
+          <Tap className={b==='reward' ? 'gold' : 'purple'} label={specialFork?.[b][1] ?? (b==='reward' ? 'ごほうびせん' : 'どきどきせん')}
             onClick={() => { sound.effect('connect'); dispatch({type:'choose',branch:b}); }}>
             <span className="sg-lane-flag" aria-hidden="true">{railFlags[b].text}</span>
-            {forest ? <span><i aria-hidden="true">{b==='reward'?'🥚':'💧'}</i> {dinoFork[b]}</span> : railFlags[b].caption}
+            {specialFork ? <span><i aria-hidden="true">{specialFork[b][0]}</i> {specialFork[b][1]}</span> : railFlags[b].caption}
           </Tap>
         </div>)}
       </div> : phase === 'complete' ?

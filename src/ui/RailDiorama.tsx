@@ -4,11 +4,21 @@ import { EventGlyph } from './EventDock';
 import { paint } from '../game/parts';
 import { diceOrigin, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
 import { DinoArch, DinoValley } from './DinoValley';
-import { dino as dinoScene, railScenes } from '../three/railScenes';
+import { AbyssReef, AbyssHatch } from './AbyssReef';
+import { DesertValley, DesertArch } from './DesertValley';
+import { ToyFactory } from './ToyFactory';
+import type { WorldId } from '../game/worlds';
+import { railSceneFor, railScenes } from '../three/railScenes';
 import { boardRail, cutaway, forkAt, railEndAt, railPlatformAt } from '../three/railScenes/RailMap';
 import { RailPlates } from '../three/railScenes/RailPlates';
 
 const forest={sky:'#a8e6db',haze:'#e5ffd4',soil:'#86c663',light:'#f7dd99',shade:'#6d7357',rock:'#876648',river:'#54cfd3',deep:'#197294',bridge:'#e6bd67',roof:'#9a5e34',tree:'#347348'};
+const painted={
+  dino:forest,
+  abyss:{sky:'#0e5275',haze:'#408999',soil:'#225b79',light:'#a5ded7',shade:'#113f61',rock:'#416a83',river:'#3daeb6',deep:'#0a2a53',bridge:'#94f4e3',roof:'#4ec0c9',tree:'#63c6a9'},
+  toy:{sky:'#b9ebf6',haze:'#fff4c8',soil:'#fed698',light:'#ffefc9',shade:'#b16d4a',rock:'#375682',river:'#73c5cf',deep:'#255582',bridge:'#ed574b',roof:'#ec544d',tree:'#269d90'},
+  desert:{sky:'#9edaf2',haze:'#fff3cf',soil:'#edc37d',light:'#fff1be',shade:'#a56d46',rock:'#98623e',river:'#43b9ba',deep:'#168592',bridge:'#f8d783',roof:'#cc994f',tree:'#278774'},
+} as const;
 const palette = [
  {sky:'#b7e3f4',haze:'#ecf5c9',soil:'#70a964',light:'#cee597',shade:'#42704e',rock:'#687966',river:'#32a6c2',deep:'#197294',bridge:'#d94947',roof:'#de7055',tree:'#2f754b'},
  {sky:'#a1def5',haze:'#fff2cb',soil:'#99be78',light:'#efd39a',shade:'#567652',rock:'#a39579',river:'#238fc9',deep:'#154f8c',bridge:'#f7f9ff',roof:'#d47758',tree:'#4e8850'},
@@ -25,10 +35,12 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 // The prototype curves, adapted to the measured map (not the window).
 // All scenery, alternate rails, bridge spans, portals and rolling stock share them.
-function layout(theme: number, aspect: number, branch: Branch | null, version:BoardState['v'], dino:boolean, forkAxis?: 'x'|'y') {
+function layout(theme: number, aspect: number, branch: Branch | null, version:BoardState['v'], worldId:WorldId|undefined, forkAxis?: 'x'|'y') {
   const wide = forkAxis ? forkAxis==='y' : aspect >= 1.34;
   const modern=version!==1;
-  const rail=boardRail(dino ? dinoScene : railScenes[theme],version);
+  const dino=worldId==='dino';
+  const custom=worldId==='dino'||worldId==='abyss'||worldId==='toy'||worldId==='desert' ? worldId : undefined;
+  const rail=boardRail(worldId ? railSceneFor(worldId) : railScenes[theme],version);
   const viewH = wide ? clamp(620 / aspect, 212, 374) : clamp(355 / aspect, 368, 550);
   const viewW = viewH * aspect;
   // A longer itinerary must scroll rather than squash two numbered rows
@@ -39,7 +51,10 @@ function layout(theme: number, aspect: number, branch: Branch | null, version:Bo
   const route = branch === 'thrill' ? -1 : 1;
   function xy(t: number, b = route): Point {
     const u = t / 18, a = u * Math.PI;
-    const bend = dino ? Math.sin((6.5-t)*.42)*.89 : [
+    const bend = dino ? Math.sin((6.5-t)*.42)*.89
+      : custom==='abyss' ? .74*Math.sin(a*2.45+1)+.16*Math.cos(a*4)
+      : custom==='toy' ? .65*Math.sin(a*3.25)+.21*Math.sin(a*4.15)
+      : custom==='desert' ? .8*Math.sin(a*2.75+.2)+.11*Math.sin(a*5) : [
       Math.sin(a * 3.1 + .1),
       Math.sin(a * 2.5 + 1.1) * .86 + Math.sin(a * 4) * .13,
       Math.sin(a * 3.5 + 2.2) * .71 + Math.sin(a * 6.4) * .23,
@@ -50,7 +65,7 @@ function layout(theme: number, aspect: number, branch: Branch | null, version:Bo
     if(modern) {
       const station=61+rail.logical(t)*stride;
       return wide
-        ? [station,H*(dino ? .5 : .56)+H*.17*bend+fork*30]
+        ? [station,H*(custom ? .5 : .56)+H*.17*bend+fork*30]
         : [W*.5+W*.218*bend+fork*Math.min(W*.115,38), H-station];
     }
     return wide
@@ -77,7 +92,7 @@ function layout(theme: number, aspect: number, branch: Branch | null, version:Bo
     const x=clamp(center[0]-w/2,0,W-w), y=clamp(center[1]-h/2,0,H-h);
     return `${fmt(x)} ${fmt(y)} ${w} ${h}`;
   }
-  return { W, H, theme, route, branch, xy, side, path, dino, c: dino ? forest : palette[theme], rail, stop, viewBox, modern, wide, version };
+  return { W, H, theme, route, branch, xy, side, path, dino, custom, c: custom ? painted[custom] : palette[theme], rail, stop, viewBox, modern, wide, version };
 }
 type Layout = ReturnType<typeof layout>;
 
@@ -262,20 +277,23 @@ function Rails({m}: {m: Layout}) {
         </g>)}
       </g>;
     })}
-    {!m.dino && m.theme === 1 && <path d={path(5.12,7.86,0,-1)} stroke="#8fe4ff" opacity=".46" strokeWidth="15"/>}
+    {!m.custom && m.theme === 1 && <path d={path(5.12,7.86,0,-1)} stroke="#8fe4ff" opacity=".46" strokeWidth="15"/>}
   </g>;
 }
 
 const Back = memo(function Back({m}: {m: Layout}) {
   const id = useId();
   return <>
-    {m.dino ? <DinoValley m={m} id={id}/> : <>
+    {m.custom==='dino' ? <DinoValley m={m} id={id}/>
+      : m.custom==='abyss' ? <AbyssReef m={m} id={id}/>
+      : m.custom==='toy' ? <ToyFactory m={m} id={id}/>
+      : m.custom==='desert' ? <DesertValley m={m} id={id}/> : <>
       <Terrain m={m} id={id}/>
       <Village m={m}/>
     </>}
     <g data-layer="foundations">
       <Station m={m} t={0}/><Station m={m} t={18}/>
-      {!m.dino && <Bridge m={m} front={false}/>}
+      {!m.custom && <Bridge m={m} front={false}/>}
     </g>
     <g data-layer="rails"><Rails m={m}/></g>
     {m.modern && <g data-layer="platform">
@@ -288,6 +306,9 @@ const Back = memo(function Back({m}: {m: Layout}) {
 
 const Front = memo(function Front({m,open,dimArch}: {m: Layout; open:boolean; dimArch?:boolean}) {
   if (m.dino) return <g opacity={dimArch ? .25 : 1}><DinoArch m={m}/></g>;
+  if (m.custom==='abyss') return <g opacity={dimArch ? .25 : 1}><AbyssHatch m={m}/></g>;
+  if (m.custom==='desert') return <g opacity={dimArch ? .25 : 1}><DesertArch m={m}/></g>;
+  if (m.custom==='toy') return null;
   const { xy, theme, c, path } = m;
   const [x,y] = xy(15);
   return <g data-layer="foreground">
@@ -312,7 +333,7 @@ function fallbackPlates(m:Layout) {
     // Keep both fork labels on the selected outer shoulder. The unchosen
     // flag remains unobstructed even on a narrow, tall fallback surface.
     const start=forkAt(m.version);
-    const fork=m.dino && n>start && n<start+3;
+    const fork=!!m.custom && n>start && n<start+3;
     let offset=(fork ? m.route : n%2 ? -1 : 1)*(m.wide ? 29 : 36);
     if (fork) {
       const [fx,fy]=m.stop(start+1.5);
@@ -345,9 +366,9 @@ function EventPins({m,plates,bits,active}:{m:Layout; plates:ReturnType<typeof fa
   </g>;
 }
 
-type Props = { eventBits?:number; eventAt?:number; elapsed?:()=>number; dino?:boolean; state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
+type Props = { eventBits?:number; eventAt?:number; elapsed?:()=>number; worldId?:WorldId; dino?:boolean; state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
   pauseTrain?:boolean; landed?:boolean; diceMarks?:readonly DiceMark[]; forkAxis?:'x'|'y' };
-export function RailDiorama({state,dino=false,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis,eventBits,eventAt,elapsed}: Props) {
+export function RailDiorama({state,dino=false,worldId,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis,eventBits,eventAt,elapsed}: Props) {
   const svg = useRef<SVGSVGElement>(null), train = useRef<SVGGElement>(null), shadow = useRef<SVGEllipseElement>(null);
   const [aspect,setAspect] = useState(1);
   useLayoutEffect(() => {
@@ -366,10 +387,10 @@ export function RailDiorama({state,dino=false,theme,color,duration,reduced,pause
   }, []);
   const { branch,pos,phase } = state;
   const axis=state.v!==1 && phase==='question' ? undefined : forkAxis;
-  const m = useMemo(() => layout(theme,aspect,branch,state.v,dino,axis), [theme,aspect,branch,state.v,dino,axis]);
+  const m = useMemo(() => layout(theme,aspect,branch,state.v,worldId??(dino?'dino':undefined),axis), [theme,aspect,branch,state.v,dino,worldId,axis]);
   const events=state.v===3 ? state.events : undefined;
   const direction=events?.direction??1;
-  const open=dino || cutaway(state,!!pauseTrain) || (events!==undefined && pos>=31 && pos<38);
+  const open=!!m.custom || cutaway(state,!!pauseTrain) || (events!==undefined && pos>=31 && pos<38);
   const [body,shell,trim] = paint[color] ?? paint[0];
   const hold = phase==='moving' && !!landed;
   const plates=useMemo(()=>fallbackPlates(m),[m]);
@@ -420,7 +441,7 @@ export function RailDiorama({state,dino=false,theme,color,duration,reduced,pause
     {eventBits!==undefined && <EventPins m={m} plates={plates} bits={eventBits} active={eventAt}/>}
     <RailPlates eventBits={eventBits} eventAt={eventAt} high={events?.high} version={state.v} plates={plates} marks={diceMarks}/>
     {phase==='branch' && ([['reward',1,'★','#ffe291'],['thrill',-1,'◆','#e0b0ff']] as const).map(([lane,d,flag,ink]) =>
-      <g key={lane} data-rail-flag={lane} transform={at(m.stop(forkAt(state.v)+(dino?1.5:1.65),d))}>
+      <g key={lane} data-rail-flag={lane} transform={at(m.stop(forkAt(state.v)+(m.custom?1.5:1.65),d))}>
         <circle r="11" fill="#182f48" stroke={ink} strokeWidth="2"/>
         <text fontSize="12" y=".5" dominantBaseline="central" fill={ink}>{flag}</text>
       </g>)}

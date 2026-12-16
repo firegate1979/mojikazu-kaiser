@@ -83,7 +83,7 @@ function startApp() {
 
 function reachMovie(mode = 'かず') {
   startApp();
-  if (mode.includes('しゅつどう')) click('ろせん'); // Legacy patrol remains in the route map.
+  if (mode.includes('しゅつどう')) click('えきで れんしゅう'); // Legacy patrol remains in the route map.
   click(mode);
   if (mode === 'かず') click('おまかせ');
   for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
@@ -302,7 +302,7 @@ describe('基地とシアターの描画機能が使えないとき', () => {
     startApp();
     expect(container.querySelector('.home-hero .render-retry')).toBeTruthy();
     act(() => container.querySelector<HTMLButtonElement>('.pose-trigger')!.click());
-    click('ろせん');
+    click('えきで れんしゅう');
     click('しゅつどう');
     for (let i = 1; i <= 4; i++) click('テスト解答 ' + i);
     expect(container.querySelector('.movie-view .render-retry')).toBeTruthy();
@@ -343,7 +343,7 @@ it('タイトルに出動と2つの切替、設定は長押しで開き、路線
   act(() => vi.advanceTimersByTime(900));
   expect(container.querySelector('.gate')).toBeTruthy();
   click('きち');
-  click('ろせん');
+  click('えきで れんしゅう');
   click('うちゅう');
   expect(container.querySelectorAll('.stops button:disabled')).toHaveLength(10);
   click('ひかり');
@@ -354,8 +354,8 @@ describe('🔷 ひらめき', () => {
   it('ホームは6ボタン、ひらめきのサブ選択から すぐ遊べ、定着は save.brain だけに記録する', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
-    expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v9.4.2');
+    expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
+    expect(container.textContent).toContain('3D v9.5');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -490,7 +490,7 @@ describe('てつどう すごろく', () => {
     const initial=newPilotSave('ao');
     const charge=mode==='starOnlyRetry'?0:2, weakBonus=charge===2;
     persist({...initial,sound:false,reducedFx:true,progressionV91:{...progression(initial),boost:charge},
-      journeyV1:{...initial.journeyV1!,daySeals:['ocean'],serial:1,lastSettledSerial:1,
+      journeyV1:{...initial.journeyV1!,routeVersion:1,daySeals:['ocean'],serial:1,lastSettledSerial:1,
         pendingGate:{owner:'ao',serial:1,from:'ocean',to:'dino',kind:'next'}},
       sugorokuReward:{v:1,phase:'theater',qualityTier:0,drops:[],theme:1,atDistance:0,tripDistance:0,
         fullMovie:false,ownedBefore:[],card:null,capsuleIndex:0,rideStar:true,
@@ -622,7 +622,7 @@ describe('てつどう すごろく', () => {
   it.each([false,true])('再開した予告も休憩を飛ばさず、保存できない時は基地で再試行できる（保存失敗: %s）',failure=>{
     const initial=newPilotSave('ao');
     persist({...initial,limit:3,stamps:1,eyeBreak:true,reducedFx:true,sound:false,journeyV1:{
-      ...initial.journeyV1!,serial:1,lastSettledSerial:1,daySeals:['ocean'],
+      ...initial.journeyV1!,routeVersion:1,serial:1,lastSettledSerial:1,daySeals:['ocean'],
       pendingGate:{owner:'ao',serial:1,kind:'next',from:'ocean',to:'dino'},
     }});
     startApp();
@@ -813,5 +813,117 @@ describe('v7.7のパイロット', () => {
     pick('ao');
     click('しゅつどう！');
     expect(readPilotSave('ao').sugoroku?.board).toMatchObject({phase:'moving',roll:6,remaining:6});
+  });
+});
+
+describe('v9.5 ぼうけん ちず',()=>{
+  const afterCoast=(owner:'ao'|'riku'):Save=>{
+    const initial=newPilotSave(owner);
+    return {...initial,sound:false,reducedFx:true,journeyV1:{...initial.journeyV1!,
+      serial:1,lastSettledSerial:1,daySeals:['ocean']}};
+  };
+  const tap=(selector:string)=>act(()=>container.querySelector<HTMLButtonElement>(selector)!.click());
+  const choose=(attribute:string,value:string)=>act(()=>{
+    const select=container.querySelector<HTMLSelectElement>('['+attribute+']')!;
+    select.value=value;
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  function parent(){
+    click('おうちのひと ながおし');
+    const [left,right]=container.querySelector('label[for=gate-answer]')!.textContent!.match(/\d+/g)!.map(Number);
+    const input=container.querySelector<HTMLInputElement>('#gate-answer')!;
+    act(()=>{
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,String(left*right));
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    act(()=>container.querySelector('form')!.requestSubmit());
+  }
+
+  it('雲はすべて同じで、再上映は無記録。再訪中は別の駅から新規乗車できない',()=>{
+    persist(afterCoast('ao'));
+    startApp();
+    click('ぼうけん ちず');
+    const clouds=container.querySelectorAll('[data-map-cloud]');
+    expect(clouds).toHaveLength(7);
+    expect(clouds[0].getAttribute('aria-label')).toBe('このさきは おたのしみ');
+    expect(new Set([...clouds].map(el=>el.outerHTML)).size).toBe(1);
+    expect(container.innerHTML).not.toMatch(/volcano|かざん|しんかい|abyss|おもちゃ|さばく|ピラミッド|さくらまち|ゆきやま|ほしの わっか/);
+    expect(container.querySelector('[data-map-cloud] :is(button,input,a,title,[aria-label],[tabindex])')).toBeNull();
+    const writes=vi.spyOn(Storage.prototype,'setItem');
+    tap('[data-map-world=ocean]');
+    click('とびらを みる');
+    expect(container.querySelector('[data-gate-replay=true]')).toBeTruthy();
+    click('ちずに もどる');
+    expect(writes).not.toHaveBeenCalled();
+    click('ここへ もういちど');
+    const ticket=readSave().sugoroku?.journeyRide;
+    expect(ticket).toMatchObject({mode:'revisit',owner:'ao',worldId:'ocean',serial:2});
+    click('きち');
+    click('ぼうけん ちず');
+    tap('[data-map-world=dino]');
+    expect(container.querySelector('[data-map-depart],[data-map-replay]')).toBeNull();
+    expect(container.querySelector('[data-map-resume]')?.textContent).toContain('うみべと おおはし');
+    click('つづきから');
+    expect(readSave().sugoroku?.journeyRide).toEqual(ticket);
+  });
+
+  it('旧予告の行き先と新本線が異なる場合は基地に戻す。旧予告は新規乗車にならない',()=>{
+    const save=afterCoast('ao');
+    persist({...save,journeyV1:{...save.journeyV1!,routeVersion:1,daySeals:['ocean','dino','volcano'],
+      serial:3,lastSettledSerial:3,pendingGate:{kind:'next',from:'volcano',to:'city',owner:'ao',serial:3}}});
+    startApp();
+    click('ぼうけん ちず');
+    expect(container.innerHTML).not.toMatch(/さくらまち|しんかい|abyss|data-map-world="city"/);
+    click('とびらへ');
+    expect(container.textContent).toContain('さくらまち');
+    expect(container.querySelector('[data-gate-next]')).toBeNull();
+    click('きちにかえる');
+    expect(container.querySelector('[data-journey=frontier][data-world=abyss]')).toBeTruthy();
+    expect(readSave().sugoroku).toBeUndefined();
+    expect(readSave().journeyV1?.pendingGate).toBeUndefined();
+  });
+
+  it('見学は無記録で、もう一人の次回固定は保存成功時のみ反映。乗車後の解除は走行中の列車を変えない',()=>{
+    persist(afterCoast('ao'));
+    persistPilotSave('riku',afterCoast('riku'));
+    startApp();
+    parent();
+    tap('[data-pilot-choice=riku]');
+    expect([...container.querySelectorAll<HTMLOptionElement>('[data-journey-world] option')].map(o=>o.value))
+      .toEqual(['ocean','dino']);
+    const writes=vi.spyOn(Storage.prototype,'setItem');
+    choose('data-preview-world','desert');
+    click('確認して見学する');
+    expect(container.querySelector('[data-world-preview=desert] [data-rail-stage=fallback]')).toBeTruthy();
+    click('分岐 ◆');
+    expect(container.querySelector('[data-world-preview=desert] [data-rail-branch=thrill]')).toBeTruthy();
+    click('終点');
+    expect(container.querySelector('[data-world-preview=desert] svg[aria-label="れっしゃは 38 ますめ"]')).toBeTruthy();
+    tap('[data-close-preview]');
+    choose('data-journey-world','ocean');
+    expect(writes).not.toHaveBeenCalled();
+    writes.mockImplementationOnce(()=>{throw new Error('storage full');});
+    choose('data-journey-mode','fixed');
+    expect(container.querySelector('[data-journey-setting=auto]')).toBeTruthy();
+    expect(readPilotSave('riku').journeyV1?.override).toBeUndefined();
+    choose('data-journey-mode','fixed');
+    expect(readSave().journeyV1?.override).toBeUndefined();
+    expect(readPilotSave('riku').journeyV1?.override).toEqual({kind:'fixed',worldId:'ocean'});
+    click('きち');
+    tap('[data-pilot-choice=riku]');
+    click('ぼうけん ちず');
+    tap('[data-map-world=dino]');
+    expect(container.querySelector<HTMLButtonElement>('[data-map-depart]')!.disabled).toBe(true);
+    tap('[data-map-world=ocean]');
+    click('ここへ もういちど');
+    const pinned=readPilotSave('riku');
+    expect(pinned.sugoroku?.journeyRide).toMatchObject({mode:'revisit',source:'fixed',worldId:'ocean'});
+    expect(pinned.journeyV1?.override?.kind).toBe('fixed');
+    click('きち');
+    parent();
+    tap('[data-journey-auto]');
+    expect(readPilotSave('riku').journeyV1?.override).toBeUndefined();
+    expect(readPilotSave('riku').sugoroku).toEqual(pinned.sugoroku);
+    expect(readSave().sugoroku).toBeUndefined();
   });
 });

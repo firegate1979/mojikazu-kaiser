@@ -24,6 +24,9 @@ export function buildStage(id: Arena, scene: THREE.Scene, quality: 'lite'|'movie
   if (debris) {
     if (id === 'glacier') debris.look('ice','#bff4ff','#3ad8ff',.8);
     else if (id === 'dino') debris.look('rock','#ac7843');
+    else if (id === 'desert') debris.look('rock','#b26942','#ffe19a',.45);
+    else if (id === 'abyss') debris.look('plate','#9ceee8','#40dffe',.52);
+    else if (id === 'toy') debris.look('plate','#ffb674','#ffe36c',.46);
     else if (id === 'canyon') debris.look('rock','#9a5634');
     else if (id === 'volcano') debris.look('rock','#2a1d1a','#ff5a1f',.8);
     else debris.look('plate','#b8c2d8','#7a5cff',.4);

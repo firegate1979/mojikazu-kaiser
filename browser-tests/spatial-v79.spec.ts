@@ -398,7 +398,7 @@ test('v7.9 親の個別指定：あお・りくの練習／盤・次の出発駅
   expect((await read(page,'riku'))?.progressSettings?.perTheme).toEqual({camera:3});
   expect((await read(page))?.progressSettings?.perTheme).toEqual({bridge:4,camera:2});
   await goHome(page);
-  await base(page).locator('.map-link').tap();
+  await page.locator('.map-link').tap();
   const map=screen(page,'map');
   await expect(map).toHaveAttribute('data-route-limit','15');
   await expect(nativeInput(map.locator('[data-station-index="15"]'))).toBeEnabled();

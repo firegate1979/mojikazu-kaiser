@@ -21,7 +21,7 @@ vi.mock('../three/RailStage3D',async()=>({
   },
   railFlags:{reward:{text:'◆',caption:'ごほうび'},thrill:{text:'⬟',caption:'どきどき'}},
 }));
-vi.mock('../three/railScenes',()=>({railScenes:[{title:'まち'}]}));
+vi.mock('../three/railScenes',()=>({railSceneFor:()=>({title:'まち'})}));
 vi.mock('./RailDiorama',()=>({RailDiorama:({diceMarks=[]}:{diceMarks?:{pos:number;reached:boolean}[]})=>
   <div>{diceMarks.map(m=><i key={m.pos} data-mark={m.pos} data-there={m.reached || undefined}/>)}</div>}));
 

@@ -7,7 +7,7 @@ import { awakenedBoss, cards, type Station } from '../game/routes';
 import { equippedStars, type Save } from '../game/save';
 import { battleStats, progression } from '../game/progressionV91';
 import { actionFrame, weaponAction } from '../game/weaponActionV92';
-import type { Arena } from '../game/stages';
+import { isJourneyArena, type Arena } from '../game/stages';
 import {
   ARMORED_HP, FULL_CHARGE, assist, durations, patrolEnemy, pilotTap, wantedBoss, wantedTarget,
   starReady, startPatrol, stepPatrol, stopped, windowMs,
@@ -96,7 +96,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
   const onImpact = useCallback(() => {
     if (clock.current.paused || left.current) return;
     sound.effect(({sky:'sky',ocean:'ocean',city:'city',volcano:'volcano',glacier:'ice',
-      canyon:'canyon',dino:'canyon',galaxy:'space','dark-orbit':'space'} as const)[arena]);
+      canyon:'canyon',dino:'canyon',abyss:'ocean',toy:'rail',desert:'canyon',galaxy:'space','dark-orbit':'space'} as const)[arena]);
   }, [arena]);
 
   function commit(next: Patrol) {
@@ -257,7 +257,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
   const guided = s.notes.mode === 'together';
   const remaining = Math.max(0, 1 - (s.now - s.since) / windowMs(s));
   const note = s.notes.breached ? '🛡️ → ⭐ できた！' : s.notes.reflected ? '🛡️ の あとに ⭐！' : 'わっかで 🛡️！';
-  const title = rival?.name ?? (arena==='dino' ? cards[enemy][1] : 'かいじゅう');
+  const title = rival?.name ?? (isJourneyArena(arena) ? cards[enemy][1] : 'かいじゅう');
   // A first victory from the Hangar can also issue the second-patrol
   // accelerator. Don't show another receipt in a Board fight or a test.
   const bonusTicket = !test && !patrolSeconds && s.phase==='won' && (reduced || after>=3000)

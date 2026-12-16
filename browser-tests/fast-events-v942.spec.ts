@@ -18,7 +18,8 @@ function checkpoint(dice: number[], at: (b: ExpeditionBoard) => boolean = b => b
   if (legacy) {
     // A ticket issued before events existed uses the original v3 board.
     const { eventVersion: _, ...ticket } = course.journeyRide!;
-    course.journeyRide = ticket;
+    course.journeyRide = { ...ticket, routeVersion: 1 };
+    start.journeyV1 = { v:1, owner, routeVersion:1, serial:1, lastSettledSerial:0, daySeals:[] };
     course.board = newBoard(3);
   }
   let b = course.board;

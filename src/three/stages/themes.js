@@ -1,6 +1,9 @@
 import { sky } from './sky.js';
 import { ocean } from './ocean.js';
 import { dino } from './dino.js';
+import { abyss } from './abyss.js';
+import { toy } from './toy.js';
+import { desert } from './desert.js';
 import { city } from './city.js';
 import { volcano } from './volcano.js';
 import { glacier } from './glacier.js';
@@ -25,6 +28,24 @@ export const STAGES = {
     rail: ['#ffcf56', '#9bff8f', '#befff2', '#9bff8f', '#ffcf56'], railArc: 0.45,
     sky: { top: '#1d93d6', hor: '#cefffa', bot: '#a1d4af', sun: [-0.52, 0.64, -0.57], sunCol: '#fff2bc', sunSize: 0.0014, glow: 0.19, glowCol: '#fcf9cb' },
     fog: ['#bde8d4', 0.012], hemi: ['#e6fffc', '#869859', 1.13], key: ['#fff1bf', 2.55], rim: ['#acfdff', 1.55], accent: ['#fff291', 8], exposure: 0.95, bloom: [0.26, 0.35, 1.5], env: 0.63, shadow: true,
+  },
+  abyss: {
+    alt:0, bob:0, build:abyss,
+    rail:['#aaffff','#35dfea','#eee9ff','#75fff5'], railArc:.58,
+    sky:{top:'#21bac8',hor:'#0b507b',bot:'#062448',sun:[.3,.72,-.65],sunCol:'#bbfff2',sunSize:.0012,glow:.3,glowCol:'#5cedfa'},
+    fog:['#106281',.012],hemi:['#b9fbff','#3672a3',1.2],key:['#edffff',2.25],rim:['#4de5fa',1.75],accent:['#56ecd8',10],exposure:1,bloom:[.26,.35,1.55],env:.51,shadow:true,
+  },
+  toy: {
+    alt:0,bob:0,build:toy,
+    rail:['#f46381','#ffcf4a','#52e1dc','#8093ff'], railArc:.52,
+    sky:{top:'#70c7f5',hor:'#fff4cb',bot:'#f7aebb',sun:[-.43,.62,-.67],sunCol:'#fff4cf',sunSize:.003,glow:.23,glowCol:'#ffedbb'},
+    fog:['#f5d7cb',.009],hemi:['#fff4ce','#7593c1',1.16],key:['#fff0da',2.45],rim:['#9dfaff',1.7],accent:['#ff9c65',11],exposure:.94,bloom:[.23,.35,1.55],env:.61,shadow:true,
+  },
+  desert: {
+    alt:0,bob:0,build:desert,
+    rail:['#ffe79e','#ffb453','#fff3c1'], railArc:.5,
+    sky:{top:'#44a9dd',hor:'#ffe8af',bot:'#c28b5d',sun:[-.55,.59,-.68],sunCol:'#fff7cd',sunSize:.006,glow:.33,glowCol:'#ffc272'},
+    fog:['#ebbe85',.009],hemi:['#fff2c6','#ad7848',1.08],key:['#fff1c9',2.5],rim:['#7eecf2',1.42],accent:['#ffcc75',10],exposure:.94,bloom:[.22,.35,1.65],env:.52,shadow:true,
   },
   city: {
     alt: 0, bob: 0, build: city,

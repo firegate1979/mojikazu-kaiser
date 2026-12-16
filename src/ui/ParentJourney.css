@@ -1,0 +1,26 @@
+.journey-parent .journey-stamps {
+  display:flex; gap:6px; flex-wrap:wrap; font-size:13px;
+}
+.journey-parent .journey-stamps h3 { width:100%; font-size:14px }
+.journey-parent .journey-stamps span {
+  background:#0b2339; border:1px dashed #87c9cc; padding:4px 8px; border-radius:20px;
+}
+.journey-parent .journey-stamps b { color:#ffcf50 }
+.journey-parent .parent-progress-route-selects > .tap { align-self:end }
+.journey-viewer {
+  width:min(94vw,850px); height:min(90dvh,820px);
+  max-width:calc(100vw - var(--safe-left) - var(--safe-right) - 8px);
+  max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 10px);
+  padding:10px; border-radius:20px; border:2px solid #82d7e8;
+  color:#f8fdff; background:#112746; box-shadow:0 12px 70px #03182d70;
+}
+.journey-viewer::backdrop { background:#02132de0 }
+.journey-viewer[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:8px }
+.journey-viewer header { display:flex; align-items:center; justify-content:space-between; gap:6px }
+.journey-viewer h3 { white-space:nowrap; font-size:clamp(14px,3.8vmin,20px); color:#fff1af }
+.journey-viewer h3 small { color:#bcddff; font-size:13px; display:block }
+.journey-viewer .sg-map { grid-area:2/1 }
+.journey-viewer [role=group] { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px }
+.parent .journey-viewer .tap { font-size:clamp(12px,3.2vmin,16px); padding:2px; min-height:46px }
+.parent .journey-viewer header .tap { padding-inline:10px }
+.parent .journey-viewer .tap[aria-pressed=true] { color:#fff6ba; background:#165068 }

@@ -1,9 +1,11 @@
 import type { WorldId } from '../game/worlds';
+import { AbyssPeek, ToyPeek, DesertPeek, SandToSnow, ToyClock } from './MidworldPostcards';
 
 /** An illustrated glimpse, not another rail renderer. The hinged miniature
  * in front and its still replacement use the same 800 × 680 registration. */
 const skies:Record<WorldId,[string,string,string]>={
   dino:['#0c9fa6','#ffe89c','#f88762'],volcano:['#50284f','#fa624f','#ffbc4d'],
+  abyss:['#0c405c','#12698b','#213659'],toy:['#9968aa','#ffaaca','#ffdc8f'],desert:['#438dc4','#f8b27a','#f6cd7b'],
   city:['#60caff','#c7f3ff','#fff5bb'],snow:['#15184d','#5156b3','#ffa5af'],
   space:['#1d175d','#6237a1','#eb8ac8'],ocean:['#111651','#534cab','#ffaf94'],
 };
@@ -151,8 +153,8 @@ function HomeBeacon(){
   </>;
 }
 
-const postcards={dino:Forest,volcano:Volcano,city:Sakura,snow:Aurora,space:Orbit,ocean:HomeBeacon};
-export function GatePostcard({world}:{world:WorldId}){
+const postcards={dino:Forest,volcano:Volcano,abyss:AbyssPeek,toy:ToyPeek,desert:DesertPeek,city:Sakura,snow:Aurora,space:Orbit,ocean:HomeBeacon};
+export function GatePostcard({world,from}:{world:WorldId;from?:WorldId}){
   const [top,middle,bottom]=skies[world], Illustration=postcards[world];
   return <svg className="gate94-postcard" aria-hidden="true" viewBox="0 0 800 680">
     <defs>
@@ -167,6 +169,8 @@ export function GatePostcard({world}:{world:WorldId}){
         transform={`translate(${123+(i*241)%560} ${114+(i*81)%(world==='space'?404:136)}) scale(${i%3===1?.88:.46})`}
         d="M0 -15 Q2 -1 12 0 Q2 1 0 15 Q-2 1 -12 0 Q-2 -1 0 -15"/>)}
       <Illustration/>
+      {from==='toy' && world==='city' && <ToyClock/>}
+      {from==='desert' && world==='snow' && <SandToSnow/>}
     </g>
   </svg>;
 }

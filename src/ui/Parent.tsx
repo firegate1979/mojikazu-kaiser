@@ -10,6 +10,7 @@ import { spatialStations } from '../learning/spatial';
 import { pilotInfo, type PilotId } from '../game/pilotProfiles';
 import type { Tier2Kind, Tier2Mode, Tier2Observations } from '../game/tier2Practice';
 import { PilotSwitch } from './PilotSwitch';
+import { ParentJourney } from './ParentJourney';
 import { ParentBattleV92 } from './ParentBattleV92';
 import { lines as routeLines, station } from '../game/routes';
 import { PROGRESS_THEMES, progressThemeChoice, routeLimit, setProgressPreset, setProgressRoute, setProgressTheme,
@@ -138,7 +139,7 @@ function ProficiencyCards({ progress }: { progress: Save['cognitiveProgress'] })
   </section>;
 }
 
-type SaveUpdate = (fn: (previous: Save) => Save) => void;
+type SaveUpdate = (fn: (previous: Save) => Save,journeyOnly?:boolean) => void;
 export type ParentPilotControls = {
   active: PilotId;
   onSelect: (id: PilotId) => void;
@@ -555,7 +556,7 @@ function ProgressPanel({save,update,alias}:{save:Save;update:SaveUpdate;alias?:s
       </div>
     </fieldset>
     <fieldset className="parent-progress-fieldset" aria-describedby={id+'-route-note'}>
-      <legend>出発駅・遊べる範囲</legend>
+      <legend>学習の出発駅・40駅</legend>
       <p id={id+'-route-note'}>指定した駅が次の出発駅になり、そこまでの駅で遊べます。手前に戻しても、クリア済みの記録やごほうびは消えません。</p>
       <dl className="parent-progress-status">
         <div><dt>プレイの実績</dt><dd data-progress-earned={earned}>{routeLabel(earned)}{earned>=40 ? `（${station(earned).lap}周目）` : ''}</dd></div>
@@ -619,7 +620,7 @@ function ProgressPanel({save,update,alias}:{save:Save;update:SaveUpdate;alias?:s
   </section>;
 }
 
-export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate; pilot?: ParentPilotControls }) {
+export function Parent({ save, update, pilot, reduced=save.reducedFx }: { save: Save; update: SaveUpdate; pilot?: ParentPilotControls; reduced?:boolean }) {
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState('');
   const [hint, setHint] = useState(false);
@@ -646,6 +647,7 @@ export function Parent({ save, update, pilot }: { save: Save; update: SaveUpdate
   return <section className="stack parent" data-screen="settings" data-parent-pilot={pilot?.active}>
     <h1>おうちのひと</h1>
     {pilot && <PilotSettings {...{pilot,save,update}}/>}
+    {pilot && <ParentJourney key={'rail:'+pilot.active} save={save} owner={pilot.active} reduced={reduced} update={update}/>}
     <ParentBattleV92 key={'notes:'+pilot?.active} save={save} pilot={pilot?.active} names={progressNames}/>
     <ProgressPanel key={pilot?.active ?? 'default'} {...{save,update}} alias={pilot && pilotInfo[pilot.active].alias}/>
     <section className="panel settings" data-parent-rewards="">

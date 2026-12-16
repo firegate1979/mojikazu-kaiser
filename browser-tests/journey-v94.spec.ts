@@ -1,26 +1,16 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { boot, claim, completeBoard, gate, gpu, ready, receipt, reload, rollSix, shared, shot } from './journey';
+import { worldOrder } from '../src/game/worlds';
 import { acknowledgeGate } from '../src/game/journeyV1';
 import { pilotSaveKey } from '../src/game/pilotProfiles';
 import { progression } from '../src/game/progressionV91';
 import { completeSugoroku, currentSugorokuQuestion, makeSugorokuRun, startJourney, type Save } from '../src/game/save';
 import { boardReducer } from '../src/game/sugoroku';
 import { readWanted } from '../src/game/wanted';
-import { choosePilot, empty, enter, home, launchBoard, prepare, questionSlot, run, screen, seek, stored, toHome } from './tier1';
+import { choosePilot, empty, home, launchBoard, questionSlot, run, screen, seek, stored, toHome } from './tier1';
 
-const gate = (page:Page) => screen(page,'journey-gate');
-const shared = 'canvas[data-shared-webgl]';
 const oceanGate = {owner:'ao',serial:1,from:'ocean',to:'dino',kind:'next'};
-const die = (field:Locator) => field.getByLabel('さいころを ふる');
 const draw = () => .583;
-
-// Every checkpoint is obtained from the real board reducer. No query string,
-// developer switch, forged pos/roll fields or challenge callbacks.
-function completeBoard(save:Save):Save {
-  const last=seek(save.sugoroku!,'final-charge');
-  const board=boardReducer(last.board,{type:'solve',slotId:'final-charge',index:last.board.solved});
-  expect(board.phase).toBe('complete');
-  return {...save,sugoroku:{...last,board}};
-}
 
 function gateSave():Save {
   const paid=completeSugoroku(completeBoard(startJourney(empty('ao'),'ao',draw)),draw);
@@ -45,77 +35,6 @@ function beforeFork():Save {
   return {...save,sugoroku:{...course,board:idle}};
 }
 
-async function boot(page:Page, save:Save, cpu:boolean) {
-  // Count successful context allocations, including detached canvases.
-  await page.addInitScript(()=>{
-    const get=HTMLCanvasElement.prototype.getContext;
-    const seen=new Set<WebGL2RenderingContext>();
-    HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,kind:string,...args:unknown[]) {
-      const value=Reflect.apply(get,this,[kind,...args]);
-      if(value&&kind==='webgl2')seen.add(value);
-      return value;
-    } as typeof get;
-    Object.defineProperty(window,'__contexts94',{get:()=>seen.size});
-  });
-  const errors=await prepare(page,save,cpu,empty('riku'));
-  await expect(home(page).locator('.stage-picker,.sg-tabs')).toHaveCount(0);
-  return errors;
-}
-async function gpu(page:Page,cpu:boolean) {
-  expect(await page.evaluate(()=>Reflect.get(window,'__contexts94'))).toBe(cpu?0:1);
-  if(!cpu) {
-    const surface=page.locator(shared);
-    await expect(surface).toHaveCount(1);
-    await expect(surface).toHaveAttribute('data-renderer',/^(webgl|bloom)$/);
-    expect(await surface.evaluate((canvas:HTMLCanvasElement)=>{
-      const gl=canvas.getContext('webgl2');
-      return !!gl && !gl.isContextLost() && gl.drawingBufferWidth>0 && gl.drawingBufferHeight>0;
-    })).toBe(true);
-  }
-}
-async function shot(page:Page,label:string) {
-  if(process.env.MK_SHOTS) await page.screenshot({
-    path:process.env.MK_SHOTS+'/'+test.info().project.name+'-v94-'+label+'.png',scale:'css',
-  });
-}
-async function reload(page:Page) {
-  await page.reload({waitUntil:'domcontentloaded'});
-  await enter(page);
-}
-async function ready(field:Locator,slot:string) {
-  await expect(questionSlot(field)).toHaveAttribute('data-question-slot',slot,{timeout:35000});
-  await expect(field.locator('[data-answer-scaffold]')).toHaveAttribute('data-phase','ready',{timeout:20000});
-}
-async function claim(field:Locator) {
-  const page=field.page();
-  await expect(field).toHaveAttribute('data-phase','complete',{timeout:35000});
-  await expect(field.locator('.sg-goal')).toBeInViewport({ratio:.95});
-  // A second activation in the same turn must not pay twice.
-  const skipped=await field.locator('.sg-goal').evaluateHandle(node=>{
-    let seen=false;
-    const observer=new MutationObserver(()=>{
-      const control=document.querySelector<HTMLElement>('[data-screen=theater] [aria-label="スキップ"]');
-      if(control){
-        seen=true; observer.disconnect();
-        (control.querySelector('input')??control).click();
-      }
-    });
-    observer.observe(document.body,{subtree:true,childList:true});
-    const button=node.querySelector('input')??node as HTMLElement;
-    button.click(); button.click();
-    return ()=>{observer.disconnect();return seen;};
-  });
-  const pilot=screen(page,'pilot');
-  await expect(pilot).toBeVisible({timeout:30000});
-  expect(await skipped.evaluate(read=>read())).toBe(true);
-  return pilot;
-}
-async function receipt(page:Page) {
-  const tray=screen(page,'patrol-rewards');
-  await expect(tray.locator('[data-punch=done]')).toBeAttached({timeout:30000});
-  await expect(gate(page)).toHaveCount(0);
-  return tray;
-}
 async function opened(page:Page) {
   const panel=gate(page);
   await expect(panel).toHaveAttribute('data-gate-from','ocean');
@@ -332,35 +251,6 @@ test('v9.4 旧v9.3の宇宙の完走・未受取を維持。過去の駅数は�
   expect(errors).toEqual([]);
 });
 
-async function rollSix(field:Locator,start:number,until:'branch'|'question') {
-  const plate=field.locator('[data-rail-plates]');
-  await expect(plate.locator('[data-rail-number] text')).toHaveText(Array.from({length:38},(_,i)=>String(i+1)));
-  const movement=await field.evaluateHandle((root,start)=>{
-    const layer=root.querySelector('[data-rail-plates]')!;
-    const signs=[...layer.querySelectorAll('[data-rail-number] text')];
-    const reached=new Set<number>();
-    let changes=0;
-    const observer=new MutationObserver(()=>{
-      if(root.getAttribute('data-phase')!=='moving')return;
-      if(!layer.isConnected || !signs.every((node,i)=>node.isConnected && node.textContent===String(i+1)))changes++;
-      const step=Number(root.querySelector('[data-step-reached]')?.getAttribute('data-step-pos'));
-      const train=Number(root.querySelector('canvas[data-rail-at],[data-train]')?.getAttribute('data-rail-at'));
-      if(step>start && train===step) reached.add(step);
-    });
-    observer.observe(root,{attributes:true,subtree:true,childList:true,characterData:true});
-    return ()=>{observer.disconnect();return {changes,reached:[...reached]};};
-  },start);
-  await expect(die(field)).toBeInViewport({ratio:.95});
-  await die(field).evaluate(node=>{
-    const old=Math.random;
-    try {Math.random=()=>.99; (node.querySelector('input')??node as HTMLElement).click();}
-    finally {Math.random=old;}
-  });
-  await expect(field).toHaveAttribute('data-phase',until,{timeout:35000});
-  expect(await movement.evaluate(read=>read())).toEqual({changes:0,reached:Array.from({length:6},(_,i)=>start+i+1)});
-  await expect(field).toHaveAttribute('data-pos',String(start+6));
-}
-
 for(const [branch,caption] of [['reward','たまごの す'],['thrill','たきの うら']] as const) {
   test('v9.4 森・'+caption+'：実走で番号を保ち、分岐選択、再起動、必須迷路',async({page,browserName})=>{
     test.setTimeout(125000);
@@ -464,7 +354,7 @@ for(const wanted of [false,true]) test('v9.4 森の完走 → '+(wanted?'手配�
 
 test('v9.4 すべて開通したら予告はおしまい。もういちどは海で、未実装の行き先も重複精算もない',async({page})=>{
   let save=gateSave();
-  for(let i=1;i<6;i++) {
+  for(let i=1;i<worldOrder.length;i++) {
     const ready=acknowledgeGate(save,'ao',save.journeyV1!.pendingGate!);
     const settled=completeSugoroku(completeBoard(startJourney(ready,'ao',draw)),draw);
     save={...settled,sugorokuReward:undefined};
@@ -480,8 +370,8 @@ test('v9.4 すべて開通したら予告はおしまい。もういちどは海
   await panel.locator('[data-gate-next]').tap();
   await expect(screen(page,'sugoroku')).toHaveAttribute('data-world','ocean');
   const again=(await stored(page))!;
-  expect(again.sugoroku?.journeyRide).toMatchObject({worldId:'ocean',mode:'revisit',serial:7});
-  expect(again.journeyV1?.daySeals).toEqual(['ocean','dino','volcano','city','snow','space']);
+  expect(again.sugoroku?.journeyRide).toMatchObject({worldId:'ocean',mode:'revisit',serial:worldOrder.length+1});
+  expect(again.journeyV1?.daySeals).toEqual(worldOrder);
   expect(again.journeyV1?.pendingGate).toBeUndefined();
   expect(progression(again)).toEqual(progression(save));
   expect(errors).toEqual([]);

@@ -5,7 +5,8 @@ import { stageForSugoroku, type Arena } from './stages';
 // stations, arena names or difficulty levels. Never reorder a published route:
 // a later route can insert stops by migrating earned IDs, after any pinned
 // ride, receipt and gate have finished on their original route version.
-export const worldOrder = ['ocean', 'dino', 'volcano', 'city', 'snow', 'space'] as const;
+export const legacyWorldOrder = ['ocean', 'dino', 'volcano', 'city', 'snow', 'space'] as const;
+export const worldOrder = ['ocean', 'dino', 'volcano', 'abyss', 'toy', 'city', 'desert', 'snow', 'space'] as const;
 export type WorldId = typeof worldOrder[number];
 export const isWorld = (id: unknown): id is WorldId => worldOrder.some(world => world === id);
 
@@ -14,6 +15,9 @@ export const worlds = {
   ocean:   { name:'うみべと おおはし',  icon:'🌊', theme:1, arena:'ocean',   enemy:8 },
   dino:    { name:'きょうりゅうの もり', icon:'🦕', theme:1, arena:'dino',    enemy:9 },
   volcano: { name:'かざんと ダム',     icon:'🌋', theme:2, arena:'volcano', enemy:19 },
+  abyss: { name:'しんかいトンネル', icon:'🐠', theme:1, arena:'abyss', enemy:8 },
+  toy: { name:'おもちゃこうじょう', icon:'🎪', theme:0, arena:'toy', enemy:15 },
+  desert: { name:'さばくのピラミッド', icon:'🏜️', theme:2, arena:'desert', enemy:18 },
   city:    { name:'さくらまち',        icon:'🌸', theme:0, arena:'city',    enemy:14 },
   snow:    { name:'ゆきやまと オーロラ', icon:'❄️', theme:3, arena:'glacier', enemy:4 },
   space:   { name:'ほしの わっか',     icon:'🪐', theme:4, arena:'galaxy',  enemy:23 },

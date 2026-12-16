@@ -3,7 +3,10 @@ import type { Save } from './save';
 
 export const stageIds = ['sky','ocean','city','volcano','glacier','canyon','galaxy'] as const;
 export type StageId = typeof stageIds[number];
-export type Arena = StageId | 'dark-orbit' | 'dino';
+export const journeyArenas = ['dino','abyss','toy','desert'] as const;
+export type JourneyArena = typeof journeyArenas[number];
+export const isJourneyArena = (arena: unknown):arena is JourneyArena => journeyArenas.some(id=>id===arena);
+export type Arena = StageId | 'dark-orbit' | JourneyArena;
 export const isStage = (id: unknown): id is StageId => stageIds.some(stage => stage === id);
 const week: StageId[] = ['sky','city','volcano','ocean','glacier','galaxy','canyon'];
 export const todayStage = (now = new Date()) => week[now.getDay()];
@@ -20,7 +23,7 @@ export function stageFor(save: Pick<Save,'stagePick'>, trip?: Station, now = new
 }
 export function visit(save: Save, arena: Arena): Save {
   // Discovery belongs to this pilot's journey, not the daily stage picker.
-  if (arena === 'dino') return save;
+  if (isJourneyArena(arena)) return save;
   const id = arena === 'dark-orbit' ? 'galaxy' : arena;
   return save.seenStages.includes(id) ? save : {...save, seenStages: [...save.seenStages,id]};
 }
@@ -33,6 +36,9 @@ export const places = {
   canyon: ['🏜️','ゆうやけ','ゆうやけの ダム','#703776','#ffae50'],
   galaxy: ['🌌','うちゅう','ちきゅう きどう','#161040','#9875ff'],
   dino: ['🌿','もり','きょうりゅうの もり','#165541','#f9cf66'],
+  abyss: ['🐠','しんかい','しんかいトンネル','#065673','#66f5e1'],
+  toy: ['🎪','おもちゃ','おもちゃこうじょう','#674483','#ffd65d'],
+  desert: ['🏜️','さばく','さばくのピラミッド','#824825','#ffe18b'],
   'dark-orbit': ['🌑','やみ','ダーク・オービット','#13051e','#ed1852'],
 };
 

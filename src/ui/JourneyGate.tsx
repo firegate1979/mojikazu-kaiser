@@ -8,10 +8,28 @@ import { GatePostcard } from './GatePostcard';
 import './JourneyGate.css';
 
 type Props={
-  gate:PendingGate; save:Save; saveError?:boolean; muted?:boolean; reduced?:boolean;
+  gate:PendingGate; save:Save; saveError?:boolean; muted?:boolean; reduced?:boolean; replay?:boolean; homeOnly?:boolean; nextLabel?:string;
   onHome:()=>void; onNext:()=>void; onSound?:()=>void;
 };
 
+function PanelBadge({world}:{world:WorldId}){
+  if(world==='abyss') return <g transform="translate(0 302)">
+    <circle r="35" fill="#0e4f76" stroke="#ffc965" strokeWidth="10"/>
+    <circle r="23" fill="#76f1e6"/><path d="M-14 7Q-9-10 10-14" stroke="#e9ffea" strokeWidth="6" fill="none" strokeLinecap="round"/>
+    <path d="M-37 43H37M-30 58H30" stroke="#a4edf3" strokeWidth="6"/>
+  </g>;
+  if(world==='toy') return <g transform="translate(0 301)">
+    <rect x="-36" y="-31" width="72" height="72" rx="9" fill="#f1bd62" stroke="#ffe5a3" strokeWidth="5"/>
+    <path d="M0-30V41M-36-2H36" stroke="#fb638e" strokeWidth="12"/>
+    <path d="M0-31Q-38-50-22-62Q-7-68 0-32Q8-68 23-62Q39-49 0-31" fill="none" stroke="#fb638e" strokeWidth="7"/>
+  </g>;
+  if(world==='desert') return <g transform="translate(0 303)">
+    <path d="M-37 28 0-41 37 28Z" fill="#ffe29b" stroke="#a86b3e" strokeWidth="7"/>
+    <path d="M0-41 37 28H4Z" fill="#c58761"/><path d="M-13 28V8H5V28" fill="#50335c"/>
+    <path d="M-30 47H30M-22 60H22" stroke="#eec47b" strokeWidth="6"/>
+  </g>;
+  return <>{[181,277,373,469].map(y=><circle key={y} cy={y} r="23" fill="#87f7d7"/>)}</>;
+}
 function Frame({gate,closed}:{gate:PendingGate;closed:boolean}){
   return <svg viewBox="0 0 800 680" className="gate94-static" aria-hidden="true">
     {closed && <g>
@@ -35,7 +53,7 @@ function Frame({gate,closed}:{gate:PendingGate;closed:boolean}){
         <ellipse rx="37" ry="52" cy="290" fill="#fff7dc"/>
         <circle cy="261" cx="7" r="9" fill="#459668"/><circle cy="283" cx="-17" r="8" fill="#459668"/>
         <circle cy="312" cx="11" r="12" fill="#459668"/>
-      </g>:[181,277,373,469].map(y=><circle key={y} cy={y} r="23" fill="#87f7d7"/>)}
+      </g>:<PanelBadge world={gate.from}/>}
     </g>)}
     <path d="M122 603 H678 M239 623 H561 M209 651 H591" stroke="#15365f" strokeWidth="20"/>
     <path d="M282 670 337 564 M518 670 463 564" stroke="#fff1b8" strokeWidth="18"/>
@@ -59,7 +77,8 @@ function Icon({name}:{name:'home'|'next'|'sound'|'mute'|'skip'}){
 
 const clues:Record<WorldId,string>={
   dino:'おおきな あしあとと ながい くびの かげ',volcano:'あかい ようがんと ゆげ',
-  city:'さくらと とけいだい',snow:'ゆきの やまに みどりの ひかり',
+  abyss:'まるい まどに おおきな ひれ',toy:'いろとりどりの まるい ボール',
+  desert:'すなの おかに おおきな ピラミッド',city:'さくらと とけいだい',snow:'ゆきの やまに みどりの ひかり',
   space:'わっかの ついた ほし',ocean:'うみに ひかる とうだい',
 };
 const phaseAt=(age:number)=>age>=gateDuration?'opened':age>=1.57?'reveal':age>=.53?'opening':'closed';
@@ -67,7 +86,7 @@ const phaseAt=(age:number)=>age>=gateDuration?'opened':age>=1.57?'reveal':age>=.
 /** The App owns the persisted receipt and rechecks its pilot/serial on
  * either exit. Neither a completed scene nor a skip can start a patrol. */
 export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,saveError,
-  onHome,onNext,onSound}:Props){
+  onHome,onNext,onSound,replay=false,homeOnly=false,nextLabel}:Props){
   const [mode,setMode]=useState<'loading'|'gl'|'fallback'>('loading');
   const still=reduced || mode==='fallback' || typeof WebGL2RenderingContext==='undefined' ||
     typeof ResizeObserver==='undefined' || typeof requestAnimationFrame==='undefined';
@@ -76,7 +95,8 @@ export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,
   const [phase,setPhase]=useState(phaseAt(clock.current));
   const shown=still?'opened':phase;
   const revealed=shown==='opened'||shown==='reveal';
-  const prefix=gate.to?'つぎは、':'ぜんぶの せかいを ';
+  const viewing=Boolean(gate.to && (homeOnly || replay));
+  const prefix=gate.to?(viewing?'とびらの さきは、':'つぎは、'):'ぜんぶの せかいを ';
   const name=gate.to?worlds[gate.to].name+'だ！':'たびしたよ！';
   const line=prefix+name;
   useEffect(()=>{
@@ -87,8 +107,8 @@ export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,
   useEffect(()=>{
     if(!revealed || spoken.current)return;
     spoken.current=true;
-    if(!muted && save.voice && !document.hidden)sound.say(line);
-  },[revealed,muted,line,save.voice]);
+    if(!muted && save.voice && !document.hidden)sound.say(viewing?'とびらが ひらいたよ！':line);
+  },[revealed,muted,line,save.voice,viewing]);
   function advance(t:number){
     const prior=previous.current;
     if(!muted && t<gateDuration){
@@ -106,7 +126,7 @@ export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,
     setPhase('opened');
   }
   return <main className="gate94" data-screen="journey-gate" data-gate-from={gate.from}
-    data-gate-to={gate.to} data-gate-kind={gate.kind} data-gate-phase={shown}
+    data-gate-to={gate.to} data-gate-kind={gate.kind} data-gate-phase={shown} data-gate-replay={replay||undefined}
     data-gate-renderer={still?'still':mode} data-gate-owner={gate.owner}>
     <div className="gate94-bar">
       {shown!=='opened' && <button type="button" data-gate-skip="" onClick={skip}>
@@ -117,7 +137,7 @@ export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,
     </div>
     <div className="gate94-stage">
       <div className="gate94-scene" role="img" aria-label={revealed?clues[gate.to??'ocean']:'ひかる とびら'}>
-        <GatePostcard key={String(still)} world={gate.to??'ocean'}/>
+        <GatePostcard key={String(still)} from={gate.from} world={gate.to??'ocean'}/>
         {(still||mode==='loading') && <Frame gate={gate} closed={!revealed}/>}
         {!still && <JourneyGate3D from={gate.from} clock={clock} robot={save.robot}
           stars={equippedStars(save)} onFrame={advance}
@@ -127,10 +147,10 @@ export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,
     <h1 aria-live="polite" aria-atomic="true" aria-label={revealed?line:undefined}>
       {revealed?<><span>{prefix}</span>{name}</>:<>とびらが ひらくよ！</>}
     </h1>
-    <div className="gate94-actions">
+    <div className="gate94-actions" data-home-only={homeOnly||undefined}>
       {saveError && <p role="alert" data-gate-error="">ほぞん できなかったよ。もういちど おしてね。</p>}
       <button type="button" data-gate-home="" onClick={onHome}><Icon name="home"/>きちにかえる</button>
-      <button type="button" data-gate-next="" onClick={onNext}>{gate.to?'つぎへ':'もういちど'}<Icon name="next"/></button>
+      {!homeOnly && <button type="button" data-gate-next="" onClick={onNext}>{nextLabel??(replay?'ちずに もどる':gate.to?'つぎへ':'もういちど')}<Icon name="next"/></button>}
     </div>
   </main>;
 }

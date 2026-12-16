@@ -465,6 +465,7 @@ a2f7c4164d73	ja-JP-NanamiNeural	おなじ むきに まわして、わくに は
 6a55c3d5aa4b	ja-JP-NanamiNeural	おにの「お」は どれかな？	鬼の「オ」は、どれかな？
 dbe07028b72e	ja-JP-NanamiNeural	おもい ほうが さがったね！	重いほうが、下がったね！
 d1a85ee36cbd	ja-JP-NanamiNeural	おもいのは どっち？	重いのは、どっち？
+7e0c6838ede7	ja-JP-NanamiNeural	おもちゃ！	おもちゃ！
 602d3e177014	ja-JP-NanamiNeural	おやすみ〜！	おやすみー！
 48c723d7bb25	ja-JP-NanamiNeural	おりめの むこうにも あなが できるよ！	折り目の向こうにも、穴ができるよ！
 8f2815eede6e	ja-JP-NanamiNeural	か、そうび！	「カ」、装備！
@@ -590,6 +591,7 @@ d1ff7f438711	ja-JP-NanamiNeural	さきに 2 だよ！	先に、にだよ！
 62130c797833	ja-JP-NanamiNeural	さきに 3 だよ！	先に、さんだよ！
 e18ec3e64ca2	ja-JP-NanamiNeural	さきに コアを とってこよう！	先に、コアを取ってこよう！
 2804a6062e80	ja-JP-KeitaNeural	さしすせそ スター かんせい！	さしすせそ、スター、完成！
+79bb5b4f108e	ja-JP-NanamiNeural	さばく！	砂漠！
 2e08357b9c41	ja-JP-NanamiNeural	さん が でた！	さん が でた！
 6248b8e88215	ja-JP-NanamiNeural	さん ます すすむよ！	3マス進むよ！
 3deaff41beeb	ja-JP-NanamiNeural	さん ます！	さん ます！
@@ -612,6 +614,7 @@ af320603b6e1	ja-JP-NanamiNeural	しゃりょうは ぜんぶで いくつ？	車
 4483ce260ded	ja-JP-NanamiNeural	しゃりょうを れんけつ！	車両を、連結！
 1ace74bc2abb	ja-JP-KeitaNeural	しゅっぱつ しんこう！	出発、進行！
 9de20b2ba28e	ja-JP-NanamiNeural	しりとりで みっつの えきを つなごう！	しりとりで三つの駅をつなごう！
+4d822f2bb6a8	ja-JP-NanamiNeural	しんかい！	深海！
 24575682e0ee	ja-JP-KeitaNeural	しんかんせん かんせい！	新幹線、完成！
 c9157d1143a2	ja-JP-NanamiNeural	しんかんせんに ゆびを おいて、みちを なぞってね！	新幹線に指を置いて、道をなぞってね！
 a91c71c806c3	ja-JP-NanamiNeural	じ、そうび！	「ジ」、装備！
@@ -708,9 +711,12 @@ c1672b2f2251	ja-JP-NanamiNeural	つぎは 5 だよ！	次は、ごだよ！
 1f3c1177b3ed	ja-JP-NanamiNeural	つぎは ここから！	次はここから！
 3a4df62581a8	ja-JP-NanamiNeural	つぎは ガイド すくなめで いってみよう！	次は、ガイド少なめで、行ってみよう！
 88e84c5d0ab8	ja-JP-NanamiNeural	つぎは ガイドなしで ちょうせん！	次は、ガイドなしで、挑戦！
+e23548c2a0b0	ja-JP-NanamiNeural	つぎは、おもちゃこうじょうだ！	次は、おもちゃ工場だ！
 9340a25d373f	ja-JP-NanamiNeural	つぎは、かざんと ダムだ！	次は、火山とダムだ！
 bee6f39b4527	ja-JP-NanamiNeural	つぎは、きょうりゅうの もりだ！	次は、恐竜の森だ！
 6f0ea139eae8	ja-JP-NanamiNeural	つぎは、さくらまちだ！	次は、さくらまちだ！
+2d4d076a7ad2	ja-JP-NanamiNeural	つぎは、さばくのピラミッドだ！	次は、砂漠のピラミッドだ！
+399fea0deea1	ja-JP-NanamiNeural	つぎは、しんかいトンネルだ！	次は、深海トンネルだ！
 9925f84e6d61	ja-JP-NanamiNeural	つぎは、ほしの わっかだ！	次は、星の輪っかだ！
 04bb519c6959	ja-JP-NanamiNeural	つぎは、ゆきやまと オーロラだ！	次は、ゆきやまとオーロラだ！
 ab0b1d17c809	ja-JP-NanamiNeural	つぎは「あ」だよ！	次は、「ア」だよ！
@@ -775,6 +781,7 @@ f2503f75ed60	ja-JP-NanamiNeural	で、そうび！	「デ」、装備！
 3be60f3b256c	ja-JP-NanamiNeural	と、そうび！	「ト」、装備！
 ad5fd546ecda	ja-JP-NanamiNeural	とうちゃく！	到着！
 ae15c2faceb2	ja-JP-NanamiNeural	とくべつないろも ゲット！	特別な色も、ゲット！
+19a0e19c4055	ja-JP-NanamiNeural	とびらが ひらいたよ！	扉が開いたよ！
 f399f7e1b6c0	ja-JP-NanamiNeural	とまった じゅんに えきを えらぼう！	停まった順に、駅を選ぼう！
 d92e060a9ab8	ja-JP-NanamiNeural	とりの「と」は どれかな？	鳥の「ト」は、どれかな？
 fec5c81942ae	ja-JP-NanamiNeural	ど、そうび！	「ド」、装備！
@@ -969,6 +976,7 @@ dd123bcacdb3	ja-JP-NanamiNeural	ほしが いちばんめだよ！	星が、い�
 3012d7379e2c	ja-JP-NanamiNeural	ほしの「ほ」は どれかな？	星の「ホ」は、どれかな？
 f4aceca2a7bf	ja-JP-NanamiNeural	ほしを タッチ！	星をタッチ！
 c5863a4a9798	ja-JP-NanamiNeural	ぼ、そうび！	「ボ」、装備！
+c05bf258dc50	ja-JP-NanamiNeural	ぼうけん ちず！	冒険地図！
 7e607936aa9c	ja-JP-NanamiNeural	ぼの「ぼ」は どれかな？	「ボ」は、どれかな？
 5a2d029738d7	ja-JP-NanamiNeural	ぽ、そうび！	「ポ」、装備！
 8e1868341d9b	ja-JP-NanamiNeural	ぽの「ぽ」は どれかな？	「ポ」は、どれかな？

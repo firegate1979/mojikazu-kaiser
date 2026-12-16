@@ -61,7 +61,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
   const { errors, shot, recorded, voice, audio } = await boot(page, info, { reducedFx: true });
   await verifyLayout(page, 'home');
   const menu = page.locator('.home-actions .menu-grid .tap');
-  await expect(menu).toHaveText(['🔢かず', '✏️もじ', '🔷ひらめき', '🗺️ろせん', '🔧ロボ', '📖ずかん']);
+  await expect(menu).toHaveText(['🔢かず', '✏️もじ', '🔷ひらめき', '🗺️ぼうけん ちず', '🔧ロボ', '📖ずかん']);
   const boxes = await menu.evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().toJSON() as DOMRect));
   // Two rows of three, same size, nothing cut off.
   expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(2);
@@ -70,7 +70,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
     expect(b.height).toBeGreaterThanOrEqual(47);
     expect(b.bottom).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   }
-  await expect(page.locator('.version')).toHaveText('3D v9.4.2');
+  await expect(page.locator('.version')).toHaveText('3D v9.5');
   await shot('home');
 
   await press(page.locator('.brain-link'));

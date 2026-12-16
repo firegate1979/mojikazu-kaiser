@@ -43,7 +43,7 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   await applySafeArea(page);
   await tap(page,'はっしん');
   await verifyLayout(page,'home');
-  await tap(page,'ろせん');
+  await tap(page,'えきで れんしゅう');
   await verifyLayout(page,'map',true);
   await expect(page.locator('.stops .tap')).toHaveCount(10);
   await page.locator('.stops .tap').last().scrollIntoViewIfNeeded();
@@ -807,7 +807,7 @@ async function monitorGL(page: Page) {
 }
 
 async function patrol4(page: Page) {
-  if (await screen(page, 'home').count()) await tap(page, 'ろせん');
+  if (await screen(page, 'home').count()) await tap(page, 'えきで れんしゅう');
   await tap(page, 'しゅつどう');
   await solvePatrol4(page);
 }
@@ -855,7 +855,7 @@ test('旧セーブの10回から基地・路線マップ・再出動で6回連�
   await page.goto('/');
   await tap(page, 'はっしん！');
   await expect(page.locator('.topbar strong')).toContainText('×10');
-  await tap(page, 'ろせん');
+  await tap(page, 'えきで れんしゅう');
   await tap(page, 'しゅつどう');
 
   for (let run = 1; run <= 6; run++) {
@@ -873,7 +873,7 @@ test('旧セーブの10回から基地・路線マップ・再出動で6回連�
     if (run <= 2) {
       await tap(page, 'きち');
       await expect(page.locator('.topbar strong')).toContainText(`×${10 + run}`);
-      await tap(page, 'ろせん');
+      await tap(page, 'えきで れんしゅう');
       const map = screen(page, 'map');
       if (run === 1) await map.locator('.gold').tap();
       else await map.locator('.stops .tap:enabled').first().tap();
@@ -1345,7 +1345,7 @@ test('視差軽減・浮動小数点描画なしでもタイトルとドック�
   await ready('title');
   await tap(page,'はっしん');
   await ready('home');
-  await tap(page,'ろせん');
+  await tap(page,'えきで れんしゅう');
   await verifyLayout(page,'map',true);
   await page.locator('.back').tap();
   await tap(page,'しゅつどう');
@@ -1411,9 +1411,9 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v9.4.2');
+    await expect(page.locator('.version')).toHaveText('3D v9.5');
     await check('home','.home-hero canvas');
-    await tap(page,'ろせん');
+    await tap(page,'えきで れんしゅう');
     await tap(page,'しゅつどう');
     await check('battle','.battle-3d');
     await solvePatrol4(page);

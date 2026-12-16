@@ -181,3 +181,18 @@
 .sg-rail-hud [data-rail-plates]:not([transform]),
 .sg-board[data-rail-question] [data-rail-plates],
 .sg-rail-stage:not([data-rail-stage="3d"]) .sg-rail-hud { display:none }
+
+/* Keep the mid-world branch labels readable at short viewport heights.
+   Allow portrait labels to wrap naturally on the narrowest screens. */
+.sg-board:is([data-world=abyss],[data-world=toy],[data-world=desert]) .sg-choice .tap {
+  gap:4px;
+  min-width:0;
+  font-size:clamp(14px,3.7vmin,21px);
+}
+.sg-board:is([data-world=abyss],[data-world=toy],[data-world=desert]) .sg-choice i {font-style:normal}
+@media (orientation: landscape) {
+  .sg-board:is([data-world=abyss],[data-world=toy],[data-world=desert]) .sg-choice .tap {
+    font-size:clamp(14px,4.6vmin,20px);
+    white-space:nowrap;
+  }
+}

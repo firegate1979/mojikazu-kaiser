@@ -66,7 +66,7 @@ test('v9.0 観察と分解の二重ロック、同じ難度の別問、再開後
   const ao=empty('ao');
   ao.progressSettings={preset:'auto',perTheme:{balance:3}};
   const errors=await prepare(page,ao,page.context().browser()?.browserType().name()==='webkit',empty('riku'));
-  await expect(home(page).locator('.version')).toHaveText('3D v9.4.2');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.5');
   await open(page,'balance');
   const original=await stored(page),q=balance(original);
   expect(q.level).toBe(3);

@@ -219,7 +219,7 @@ test('v8.2 位置と移動：保護者の観察・自動と手動・パイロッ
   for (let i = 0; i < 5; i++) ao.gridMapProgress = recordGridMapObservation(ao.gridMapProgress, 1, i !== 0);
   ri.gridMapProgress = recordGridMapObservation(undefined, 3, false);
   const errors = await prepare(page, ao, true, ri);
-  await expect(home(page).locator('.version')).toHaveText('3D v9.4.2');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.5');
   await expect(card(page.locator('main'))).toHaveCount(0);
   const settings = await parent(page);
   const map = card(settings);
