@@ -204,3 +204,25 @@ describe('おはなし配達駅：全録音の自然終了だけを聴取とし�
     expect(started).toHaveLength(0);
   });
 });
+
+it('数唱はデコード済みの一語だけをその場で予約する。通信遅延や休止分は追唱しない', async()=>{
+  const {ctx,started}=fakeContext();
+  const neural=new NeuralVoice(async()=>new ArrayBuffer(8));
+  const out={ctx:ctx as unknown as BaseAudioContext,bus:{} as AudioNode};
+  const id=voiceIds('いち。')![0];
+  neural.prefetch(['いち。'],out.ctx);
+  expect(neural.playBeat(out,id)).toBe(0);
+  await vi.waitFor(()=>expect(ctx.decodeAudioData).toHaveBeenCalledTimes(1));
+  expect(started).toHaveLength(0);
+  expect(neural.playBeat(out,id)).toBeGreaterThanOrEqual(799);
+  expect(neural.playBeat(out,id)).toBe(0);
+  expect(started).toHaveLength(1);
+  ctx.currentTime=2;
+  ctx.state='suspended';
+  expect(neural.playBeat(out,id)).toBe(0);
+  ctx.state='running';
+  expect(started).toHaveLength(1);
+  expect(neural.playBeat(out,id)).toBeGreaterThanOrEqual(799);
+  expect(started).toHaveLength(2);
+  expect(started[1].at).toBeGreaterThan(started[0].at+started[0].duration);
+});

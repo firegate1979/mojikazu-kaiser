@@ -18,6 +18,7 @@ import { stageFor, places, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { sound } from './audio/sound';
+import { diceClipTexts, eventCalls } from './audio/diceClips';
 import { missionVoice } from './learning/missionVoice';
 import { brainKey, createMission, isBrain, numberFeedback, ranks, type Mode, type Question } from './learning/curriculum';
 import { brainLabel, brainMenu, brainMenuIds, brainVoices, isBrainKind, menuOf } from './learning/brain';
@@ -79,7 +80,7 @@ import { Tier2Mission } from './ui/Tier2Mission';
 import {isTier2,tier2AttemptId,tier2QuestionFor,tier2Solved,type Tier2Input,type Tier2Kind} from './game/tier2Practice';
 import {advanceTier2Practice,finishTier2Practice,latchTier2Practice,saveTier2PracticeInput,startTier2Practice,storeSugorokuTier2} from './game/save';
 
-type Screen = 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'patrol-rewards' | 'voucher' | 'voucher-capsule' | 'core-receipt' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'patrol-rewards' | 'voucher' | 'voucher-capsule' | 'core-receipt' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'|'journeyRide'>;
 const boardStudySession=(b:BoardRunKey)=>'board:'+b.seed.toString(36)+':'+b.atPlay;
@@ -128,6 +129,9 @@ export default function App() {
   }
   const [screen, setScreen] = useState<Screen>('title');
   const liveScreen = useRef<Screen>('title');
+  // A failed checkpoint never leaves its animation running. Keep the precise
+  // next snapshot (including any chosen die), not a callback that rolls again.
+  const retryPoint = useRef<{before:Save; next:Save}>(undefined);
   const [spatialKind,setSpatialKind]=useState<SpatialKind>('bridge');
   const content = useRef<HTMLElement>(null);
   const [card, setCard] = useState<number>();
@@ -176,7 +180,7 @@ export default function App() {
   const isCurrentPilot = () => owner.current.id === activePilot && owner.current.epoch === pilotEpoch;
   function update(change: (previous: Save) => Save, durable = false) {
     // Old timer closures cannot write even after a fast A→B→A change.
-    if (!isCurrentPilot()) return saveRef.current;
+    if (!isCurrentPilot() || retryPoint.current) return saveRef.current;
     const changed = prepareBoardStudy(change(saveRef.current));
     if (changed === saveRef.current) return changed;
     const current = changed.robot === saveRef.current.robot ? changed : collect(changed);
@@ -188,6 +192,16 @@ export default function App() {
       // Don't pay, show a new world, or erase the gate until the same slot
       // contains the whole transaction. The existing control remains retryable.
       if (durable) return saveRef.current;
+      const before=saveRef.current;
+      const riding=liveScreen.current==='sugoroku' && before.sugoroku?.journeyRide?.eventVersion===1 &&
+        before.sugoroku!==current.sugoroku;
+      const spentStar=liveScreen.current==='pilot' && before.sugorokuReward?.rideStar &&
+        !current.sugorokuReward?.rideStar;
+      if (riding || spentStar) {
+        retryPoint.current={before,next:current};
+        go('board-retry');
+        return before;
+      }
       temporary.current[activePilot]=current;
     }
     saveRef.current = current;
@@ -406,18 +420,22 @@ export default function App() {
       ? commitSugorokuAnswer(syncSugorokuProgress(ready))
       : startJourney(ready,activePilot);
     if (!next.sugoroku) return;
-    const run = update(() => next, !ready.sugoroku).sugoroku;
-    if (!run) {
+    const before=saveRef.current;
+    const resumed=update(() => next, !ready.sugoroku || !!ready.sugoroku.journeyRide?.eventVersion);
+    const run=resumed.sugoroku;
+    if (!run || (next!==before && resumed===before)) {
       // The eye-break countdown fires only once. Leave the frontier
       // available from home, not behind a frozen zero-second timer.
       if (screen==='journey-break' || screen==='break') go('home');
       return;
     }
     const deck = questionsForSugoroku(run);
-    sound.prefetch([...Object.values(sugorokuLines), ...diceTexts, ...deck.flatMap(q => isStory(q) ? [...q.lines] : [missionVoice(q)]),
+    sound.prefetch([...(run.board.v===3 ? [...diceClipTexts, ...Object.values(eventCalls)] : []), ...Object.values(sugorokuLines), ...diceTexts, ...deck.flatMap(q => isStory(q) ? [...q.lines] : [missionVoice(q)]),
       ...deck.flatMap(q => isCognitive(q) ? cognitiveVoices[q.kind]()
         : isStory(q) ? [] : (isGridMap(q)||isTier2(q)) ? [q.hint,q.win] : isShare(q) ? shareVoices() : isSpatial(q) ? [q.hint,q.win] : isBrain(q) ? brainVoices(q) : typeof q.value === 'number' ? [numberFeedback(q.value)] : [])]);
-    go('sugoroku', pilotLines.launch(activePilot) + ' ' + sugorokuLines.launch, false, arenaFor(run));
+    // On a moving checkpoint the first counted beat owns the voice bus.
+    const counting=run.board.v===3 && run.board.phase==='moving';
+    go('sugoroku', counting ? '' : pilotLines.launch(activePilot) + ' ' + sugorokuLines.launch, false, arenaFor(run));
   }
 
   function closeGate(gate:PendingGate, depart:boolean) {
@@ -437,14 +455,27 @@ export default function App() {
     else go('journey-break','まどの そとの とおくを みて、5 かぞえよう！');
   }
 
-  function dispatchSugoroku(expected:BoardRunKey, action: BoardAction) {
-    update(previous => {
+  function retryCheckpoint() {
+    const point=retryPoint.current;
+    if (!isCurrentPilot() || !point || point.before!==saveRef.current || liveScreen.current!=='board-retry') return;
+    retryPoint.current=undefined;
+    const next=update(()=>commitSugorokuAnswer(point.next),true);
+    if (next===point.before) { retryPoint.current=point; return; }
+    if (next.sugoroku) go('sugoroku','',false,arenaFor(next.sugoroku));
+    else if (next.sugorokuReward) showSugorokuReward(next.sugorokuReward);
+  }
+
+  function dispatchSugoroku(expected:NonNullable<Save['sugoroku']>, action: BoardAction) {
+    if (!isCurrentPilot() || liveScreen.current!=='sugoroku') return false;
+    const before=saveRef.current;
+    const next=update(previous => {
       const run = previous.sugoroku;
-      if (!run || !sameBoard(run,expected) || run.pending) return previous;
+      if (!run || !sameBoard(run,expected) || run.pending || run.board!==expected.board) return previous;
       const board = boardReducer(run.board, action);
       return board === run.board ? previous : { ...previous, sugoroku:{ ...run, board,
         diceOrigin:diceOrigin(action.type === 'roll' ? run.board.pos : run.diceOrigin, board) } };
     });
+    return before.sugoroku?.board!==next.sugoroku?.board;
   }
 
   function boardGateChange(expected:BoardRunKey,ordinal:number,gate:StudyGateState) {
@@ -588,6 +619,7 @@ export default function App() {
       const amount=fresh?progression(previous).boost:0;
       const next=fresh?consumeBoost(previous):previous;
       return {...next,sugorokuReward:{...reward,phase,capsuleIndex:capsuleIndex??reward.capsuleIndex,
+        rideStar:phase==='pilot'?reward.rideStar:undefined,
         boost:fresh?{charge:amount,weakBonus:amount===2}:phase==='pilot'?reward.boost:undefined,
         wantedBossId:fresh?wantedTarget(previous.wanted)?.id??0:reward.wantedBossId}};
     },!!reward.journeyRide);
@@ -608,17 +640,18 @@ export default function App() {
     }
   }
 
-  function updatePatrolBattle(wanted?:WantedProgress,boost?:PatrolBoost) {
+  function updatePatrolBattle(wanted?:WantedProgress,boost?:PatrolBoost,spentStar=false) {
     update(previous=>{
       let next=previous;
       const reward=previous.sugorokuReward;
       if (screen==='pilot' && mission?.sugoroku && (!ownsReceipt(reward) || reward?.phase!=='pilot')) return previous;
+      if (spentStar && (!reward?.rideStar || reward.phase!=='pilot' || !ownsReceipt(reward))) return previous;
       const earned=!!wanted&&wantedMedals(wanted).defeat&&!wantedMedals(previous.wanted).defeat;
       if(wanted)next={...(earned?recordWantedVictory(previous):previous),wanted};
       const extraStamp=earned&&progression(next).vouchers>progression(previous).vouchers;
       if(reward?.qualityTier!==undefined&&reward.phase==='pilot'&&screen==='pilot'&&mission?.sugoroku&&(boost||extraStamp)){
         next={...next,sugorokuReward:{...reward,boost:boost??reward.boost,
-          ...(extraStamp?{stampBonus:true}:{})}};
+          ...(spentStar?{rideStar:undefined}:{}), ...(extraStamp?{stampBonus:true}:{})}};
       }
       return next;
     });
@@ -947,7 +980,9 @@ export default function App() {
     sound.configure(next);
     if (next.sound && screen !== 'title') {
       sound.unlock();
-      sound.say(guide || 'おと オン！');
+      const board=next.sugoroku?.board;
+      if (screen==='sugoroku' && board?.v===3 && board.phase==='moving') sound.prefetch(diceClipTexts);
+      else sound.say(guide || 'おと オン！');
     }
   }
   const spatialTrial=save.spatialExercises?.[spatialKind];
@@ -990,7 +1025,8 @@ export default function App() {
     : board?.v === 1 && boardLength === 2 ? sugorokuLines.lock : '';
   const boardVoice = screen !== 'sugoroku' || !board ? '' : boardQuestion
     ? voiceOwnsPrompt(boardQuestion) ? '' : [stationCall, missionVoice(boardQuestion)].filter(Boolean).join(' ')
-    : (board.phase === 'branch' ? sugorokuLines.branch
+    : (board.phase === 'event' || board.phase === 'lucky' ? eventCalls[board.pos] ?? ''
+      : board.phase === 'branch' ? sugorokuLines.branch
       : board.phase === 'rock' ? sugorokuLines.rock
       : board.phase === 'repair' ? sugorokuLines.repair
       : board.phase === 'mist' ? sugorokuLines.mist
@@ -998,7 +1034,7 @@ export default function App() {
       : board.phase === 'idle' ? sugorokuLines.roll : '');
   const previousBoardPhase = useRef<string | undefined>(undefined);
   useEffect(() => {
-    const afterStep = previousBoardPhase.current === 'moving';
+    const afterStep = previousBoardPhase.current === 'moving' || previousBoardPhase.current === 'event' || previousBoardPhase.current === 'lucky';
     previousBoardPhase.current = screen === 'sugoroku' ? board?.phase : undefined;
     if (boardVoice) sound.say(boardVoice, afterStep || (board?.phase === 'idle' && board.pos === 0));
   }, [boardVoice, board?.solved, board?.phase, board?.pos, screen]);
@@ -1047,6 +1083,13 @@ export default function App() {
     sound.effect('connect');
     speak(lines.place(places[stageFor(next)][1]));
   }}/>;
+  if (screen==='board-retry') return <div className="app" data-active-pilot={activePilot}>
+    <main className="content"><section className="stack panel" data-screen="board-retry">
+      <h2 role="alert">きろくを ほぞん できなかったよ</h2>
+      <Tap data-board-retry="" className="gold" onClick={retryCheckpoint}>↻ もういちど</Tap>
+      <Tap onClick={()=>{retryPoint.current=undefined;go('home');}}>🏠 きちに かえる</Tap>
+    </section></main>
+  </div>;
   if (screen==='journey-gate' && pendingGate) return <div className="app" data-active-pilot={activePilot} data-reduced={reduced || undefined}>
     <JourneyGate key={activePilot+':'+pendingGate.serial} gate={pendingGate} save={save} saveError={!!saveNotice}
       muted={!save.sound} reduced={reduced} onSound={toggleSound}
@@ -1063,7 +1106,8 @@ export default function App() {
         save={save} reduced={reduced} test={test} trip={test||direct ? here : mission!.trip!}
         forceWanted={direct} wantedBossId={!test&&!direct&&boardReward?boardReward.wantedBossId??1:undefined}
         patrolSeconds={mission?.sugoroku && !test && !direct ? 30 : undefined}
-        patrolBoost={boost}
+        patrolBoost={boost} rideStar={!test&&!direct?boardReward?.rideStar:undefined}
+        onRideStarSpent={(nextBoost,wanted)=>{if(!test&&!direct)updatePatrolBattle(wanted,nextBoost,true);}}
         onWanted={(wanted,nextBoost)=>{if(!test)updatePatrolBattle(wanted,nextBoost);}}
         onBoostChange={nextBoost=>{if(!test&&!direct)updatePatrolBattle(undefined,nextBoost);}}
         register={id => { if (!test && !direct && !mission?.sugoroku) update(previous => collect(previous, id)); }}
@@ -1133,7 +1177,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v9.4.1</small>
+        <small className="version">3D v9.4.2</small>
       </section>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
       {screen === 'numbers' && <section className="stack" data-screen="numbers">

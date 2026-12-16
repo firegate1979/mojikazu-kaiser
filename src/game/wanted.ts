@@ -48,6 +48,7 @@ export type Patrol = {
   chargeStep: number;
   charge: number;
   boost: PatrolBoost;
+  rideStar?: true;
   special: boolean;
   bonusHit: boolean;
   armor: boolean; // timing gate per sortie, independent of persistent plate visuals
@@ -69,7 +70,7 @@ function bounded(n:number, min:number, max:number) {
 }
 
 export function startPatrol(wanted: boolean, progress: unknown, stats: BattleLoadout | number = 4,
-  seconds?: number, reward?: PatrolBoost, requested?: BossId): Patrol {
+  seconds?: number, reward?: PatrolBoost, requested?: BossId, rideStar=false): Patrol {
   const gear = typeof stats === 'number' ? {ap:stats, shield:2400, charge:1} : stats;
   const boost:PatrolBoost = {
     charge: reward?.charge === 1 || reward?.charge === 2 ? reward.charge : 0,
@@ -85,7 +86,9 @@ export function startPatrol(wanted: boolean, progress: unknown, stats: BattleLoa
     phase: 'approach', since: 0, cycle: 0, armor: wanted, breakBit:0, breakAt:-10000,
     hp: wanted ? notes.hp : ORDINARY_HP, max: wanted ? wantedBosses[(notes.bossId ?? 1)-1].hp : ORDINARY_HP,
     power: bounded(gear.ap,4,11), shieldMs: bounded(gear.shield,2400,3000),
-    chargeStep: bounded(gear.charge,1,4), charge:boost.charge, boost, special:false, bonusHit:false,
+    // A ticket may carry one extra unspent lamp, independent of quality.
+    chargeStep: bounded(gear.charge,1,4), charge:boost.charge + Number(!!reward && rideStar),
+    ...(reward && rideStar ? {rideStar:true} : {}), boost, special:false, bonusHit:false,
     combo: 0, reflections: 0, action: 'idle', acted: -1000, nextHit: 0, train: false,
     impact: 0, hit: 'high', hitAt: -10000,
   };
@@ -118,7 +121,8 @@ function enter(s: Patrol, phase: Phase): Patrol {
   const notes = phase === 'reflect' && s.wanted && s.notes.scans < 99
     ? { ...s.notes, scans: s.notes.scans + 1 } : s.notes;
   const observedMode = phase==='approach' || phase==='warning' ? notes.mode : s.observedMode;
-  return { ...s, phase, since: s.now, cycle, notes, observedMode };
+  return { ...s, phase, since: s.now, cycle, notes, observedMode,
+    ...(s.rideStar && (phase==='escaped' || phase==='won') ? {rideStar:undefined} : {}) };
 }
 function animate(s: Patrol, delta: number): Patrol {
   const now = s.now + delta;
@@ -204,7 +208,8 @@ export function pilotTap(s: Patrol, input: PilotInput): Patrol {
   const special = action === 'beam' && s.charge === FULL_CHARGE;
   const charge = special ? 0 : Math.min(FULL_CHARGE,s.charge + Number(action !== 'beam'));
   const next = { ...s, combo, action, acted:s.now, train:action === 'ram', nextHit:s.now + durations[action],
-    charge, special, bonusHit:false, boost:special && s.boost.charge ? { ...s.boost, charge:0 as const } : s.boost };
+    charge, special, ...(special && s.rideStar ? {rideStar:undefined} : {}),
+    bonusHit:false, boost:special && s.boost.charge ? { ...s.boost, charge:0 as const } : s.boost };
   return impact(next, kind, special ? s.power * 2 : s.power - (action === 'attack' ? 2 : 1));
 }
 

@@ -23,10 +23,12 @@ function drive(s:Save, visit?:(snapshot:Save)=>void):Save {
   expect(b.phase).toBe('complete');
   return {...s, sugoroku:{...run,board:b}};
 }
-function step(b:BoardState) {
+function step(b:BoardState, value=6, lucky:0|1|2|3=0) {
   switch (b.phase) {
-    case 'idle': return boardReducer(b,{type:'roll',value:b.v===3 ? 6 : 3});
-    case 'moving': return boardReducer(b,{type:'step',turn:b.v===1?undefined:b.turn,pos:b.pos});
+    case 'idle': return boardReducer(b,{type:'roll',value:b.v===3 ? value : 3});
+    case 'moving': return boardReducer(b,{type:'step',turn:b.v===1?undefined:b.turn,pos:b.pos,segment:b.v===3?b.events?.segment:undefined});
+    case 'event': return boardReducer(b,{type:'event',turn:b.v===3?b.turn:-1,pos:b.pos});
+    case 'lucky': return boardReducer(b,{type:'lucky',turn:b.v===3?b.turn:-1,pos:b.pos,value:lucky});
     case 'branch': return boardReducer(b,{type:'choose',branch:'thrill'});
     case 'question': return boardReducer(b,{type:'solve',index:b.solved,slotId:currentBoardChallenge(b)?.slotId});
     default: return boardReducer(b,{type:'resume'});
@@ -73,7 +75,7 @@ describe('v9.4 one paid board, one sealed frontier',()=>{
     expect(seen).toContain('moving');
     expect(seen.slice(-2)).toEqual(['final-scan','final-charge']);
     const run=end.sugoroku!, ride=run.journeyRide!;
-    expect(run.board).toMatchObject({pos:42,solved:10});
+    expect(run.board).toMatchObject({pos:39,solved:10});
     const forged:Save={...end,sugoroku:{...run,board:{...run.board,solved:4}}};
     expect(completeSugoroku(forged)).toBe(forged);
     for (const patch of [{owner:'riku'},{serial:4},{mode:'revisit'},{worldId:'dino'},{routeVersion:2}] as const) {
@@ -221,6 +223,82 @@ describe('journey compatibility',()=>{
       expect(startJourney(loaded,'ao')).toBe(loaded);
       expect(completeSugoroku(loaded)).toBe(loaded);
       expect(persistPilotSave('ao',loaded,store)).toBe(false);
+      expect(store.getItem(key)).toBe(raw);
+    }
+  });
+});
+
+describe('v9.4.2 event ticket and checkpoint integrity',()=>{
+  it('does not retrofit events to a ticket already in flight under the v9.4.1 rules',()=>{
+    const fresh=startJourney(newPilotSave('ao'),'ao',seed), run=fresh.sugoroku!;
+    const {eventVersion, ...oldTicket}=run.journeyRide!;
+    expect(eventVersion).toBe(1);
+    const old=reload({...fresh,sugoroku:{...run,journeyRide:oldTicket,board:newBoard(3)}});
+    const end=drive(old,snapshot=>{
+      const b=snapshot.sugoroku!.board;
+      expect(b.v===3 && b.events).toBeUndefined();
+      if (b.phase==='moving' && b.pos===12) expect(reload(snapshot).sugoroku?.board).toEqual(b);
+    });
+    expect(end.sugoroku?.board).toMatchObject({pos:42,solved:10});
+    const paid=reload(completeSugoroku(end));
+    expect(paid.sugorokuReward?.journeyRide).toEqual(oldTicket);
+    expect(paid.sugorokuReward?.rideStar).toBeUndefined();
+    expect(startJourney(leaveGate(paid),'ao',seed).sugoroku?.board).toMatchObject({events:{v:1,used:0,high:0}});
+  });
+
+  it('round-trips every pip and pending effect in both slots, never crediting the other pilot',()=>{
+    const store=disk();
+    const receipts:Save[]=[];
+    for (const owner of ['ao','riku'] as const) {
+      // Same journey, but the mini die lands on 12 without arming the banana.
+      const star=owner==='ao', rolls=star ? [3,5,2,5,1,6,2,6,2,4] : [3,5,4,1,6,2,6,2,4];
+      let s=startJourney(newPilotSave(owner),owner,seed);
+      for (let i=0;i<100;i++) {
+        const run=s.sugoroku!, b=run.board;
+        if (b.v!==3 || !b.events) throw Error('lost ticket');
+        expect(persistPilotSave(owner,s,store)).toBe(true);
+        const loaded=readPilotSave(owner,store);
+        expect(loaded.sugoroku?.board).toEqual(b);
+        if (b.phase==='complete') {
+          expect(b.events).toMatchObject({star,high:38,used:star?127:123,mini:star?0:2});
+          expect(b.rolls).toEqual(rolls);
+          s=loaded;
+          break;
+        }
+        expect(completeSugoroku(loaded)).toBe(loaded);
+        s={...loaded,sugoroku:{...loaded.sugoroku!,board:step(b,rolls[b.turn],star?0:2)}};
+      }
+      const paid=completeSugoroku(s,seed);
+      expect(persistPilotSave(owner,paid,store)).toBe(true);
+      const receipt=readPilotSave(owner,store);
+      expect(receipt.sugorokuReward?.rideStar).toBe(star?true:undefined);
+      expect(receipt.journeyV1?.pendingGate).toMatchObject({owner,serial:1});
+      expect(completeSugoroku(receipt)).toBe(receipt);
+      expect(persistPilotSave(star?'riku':'ao',receipt,store)).toBe(false);
+      receipts.push(receipt);
+    }
+    expect(progression(receipts[0])).toEqual(progression(receipts[1]));
+    expect(readPilotSave('ao',store).sugorokuReward?.rideStar).toBe(true);
+    expect(readPilotSave('riku',store).sugorokuReward?.rideStar).toBeUndefined();
+  });
+
+  it('rejects a stripped or altered rule tag, forged effect, stale latch or out-of-phase star without erasing the slot',()=>{
+    const source=startJourney(newPilotSave('ao'),'ao',seed), run=source.sugoroku!, board=run.board;
+    if (board.v!==3) throw Error('expected v3');
+    const paid=completeSugoroku(drive(source));
+    for (const broken of [
+      ...[{board:newBoard(3)}, {journeyRide:{...run.journeyRide,eventVersion:undefined}},
+        {journeyRide:{...run.journeyRide,eventVersion:2}}, {pending:{index:1,slotId:'power',charge:2,first:true}},
+        {board:{...board,phase:'event'}}, {board:{...board,events:{...board.events,star:true}}}]
+        .map(patch=>({...source,sugoroku:{...run,...patch}})),
+      {...paid,sugorokuReward:{...paid.sugorokuReward,phase:'patrol-rewards',rideStar:true}},
+    ]) {
+      const raw=JSON.stringify(broken), store=disk(), key=pilotSaveKey('ao');
+      store.setItem(key,raw);
+      const read=readPilotSave('ao',store);
+      expect(read.journeyReadOnly).toBe(true);
+      expect(startJourney(read,'ao')).toBe(read);
+      expect(persistPilotSave('ao',read,store)).toBe(false);
       expect(store.getItem(key)).toBe(raw);
     }
   });

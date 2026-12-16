@@ -2,6 +2,7 @@ import { readLearningEngine } from '../learning/learningEngine';
 import { partKey } from './parts';
 import { consistentJourney, newJourney, readJourney } from './journeyV1';
 import { newSave, readSave, saveKey, type Save } from './save';
+import { readBoard } from './sugoroku';
 
 export const pilotIds = ['ao', 'riku'] as const;
 export type PilotId = typeof pilotIds[number];
@@ -99,7 +100,8 @@ export function readPilotSave(id: PilotId, storage?: ReadStorage): Save {
 
 export function persistPilotSave(id: PilotId, save: Save, storage?: WriteStorage): boolean {
   if (!isPilotId(id) || !record(save) || save.journeyReadOnly ||
-      (save.journeyV1!==undefined && !readJourney(save.journeyV1,id)) || !consistentJourney(save)) return false;
+      (save.journeyV1!==undefined && !readJourney(save.journeyV1,id)) || !consistentJourney(save) ||
+      (save.sugoroku?.journeyRide?.eventVersion===1 && !readBoard(save.sugoroku.board))) return false;
   try {
     (storage ?? globalThis.localStorage).setItem(pilotSaveKey(id), JSON.stringify(save));
     return true;

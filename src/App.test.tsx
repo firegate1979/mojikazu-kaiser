@@ -355,7 +355,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ろせん','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v9.4.1');
+    expect(container.textContent).toContain('3D v9.4.2');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -457,6 +457,85 @@ describe('🔷 ひらめき', () => {
 
 
 describe('てつどう すごろく', () => {
+  it('保存を拒否したら止まり、再試行でも目を引き直さず同じ列車を動かす',()=>{
+    const random=vi.spyOn(Math,'random').mockReturnValue(.99);
+    persist({...newPilotSave('ao'),sound:false,reducedFx:true});
+    startApp();
+    click('しゅつどう');
+    click('テスト解答');
+    const fail=()=>{throw new DOMException('test','QuotaExceededError');};
+    const writes=vi.spyOn(Storage.prototype,'setItem').mockImplementationOnce(fail);
+    click('さいころを ふる');
+    expect(container.querySelector('[data-board-retry]')).toBeTruthy();
+    act(()=>vi.advanceTimersByTime(5000));
+    expect(readSave().sugoroku?.board).toMatchObject({phase:'idle',turn:0});
+    random.mockReturnValue(.01);
+    writes.mockImplementationOnce(fail);
+    click('もういちど');
+    expect(readSave().sugoroku?.board).toMatchObject({phase:'idle',turn:0});
+    click('もういちど');
+    expect(readSave().sugoroku?.board).toMatchObject({phase:'moving',rolls:[6],remaining:6});
+    expect(readPilotSave('riku').sugoroku).toBeUndefined();
+    act(()=>root.unmount());
+    root=createRoot(container);
+    startApp();
+    const calls=vi.mocked(sound.say).mock.calls.length;
+    click('しゅつどう');
+    click('おと');
+    expect(sound.say).toHaveBeenCalledTimes(calls); // no launch chatter over the remaining counts
+    expect(readSave().sugoroku?.board).toMatchObject({phase:'moving',rolls:[6],remaining:6});
+  });
+
+  it.each(['beam','starOnlyRetry','exit','escape'])('乗車スターは品質と別の一灯。同一戦の未使用分だけ再開し、%s 後に残らない',mode=>{
+    const initial=newPilotSave('ao');
+    const charge=mode==='starOnlyRetry'?0:2, weakBonus=charge===2;
+    persist({...initial,sound:false,reducedFx:true,progressionV91:{...progression(initial),boost:charge},
+      journeyV1:{...initial.journeyV1!,daySeals:['ocean'],serial:1,lastSettledSerial:1,
+        pendingGate:{owner:'ao',serial:1,from:'ocean',to:'dino',kind:'next'}},
+      sugorokuReward:{v:1,phase:'theater',qualityTier:0,drops:[],theme:1,atDistance:0,tripDistance:0,
+        fullMovie:false,ownedBefore:[],card:null,capsuleIndex:0,rideStar:true,
+        journeyRide:{v:1,routeVersion:1,eventVersion:1,mode:'frontier',worldId:'ocean',owner:'ao',serial:1}}});
+    const hud=()=>container.querySelector<HTMLElement>('[data-screen=pilot]')!.dataset;
+    function reloadPilot() {
+      act(()=>root.unmount());
+      root=createRoot(container);
+      startApp();
+      click('しゅつどう');
+    }
+    startApp();
+    click('しゅつどう');
+    click('スキップ');
+    expect(readSave().sugorokuReward).toMatchObject({phase:'pilot',rideStar:true,boost:{charge,weakBonus}});
+    const ledger=progression(readSave());
+    expect(hud()).toMatchObject({charge:String(charge+1),rideStar:'true'});
+    reloadPilot();
+    expect(hud()).toMatchObject({charge:String(charge+1),rideStar:'true'});
+    if(mode==='beam'||mode==='starOnlyRetry') {
+      for(let i=0;i<4-charge;i++) {click('アタック');act(()=>vi.advanceTimersByTime(820));}
+      expect(hud().charge).toBe('5');
+      const writes=vi.spyOn(Storage.prototype,'setItem');
+      if(!charge)writes.mockImplementationOnce(()=>{throw Error('quota')});
+      click('フルビーム');
+      if (!charge) {
+        expect(readSave().sugorokuReward?.rideStar).toBe(true);
+        expect(container.querySelector('[data-board-retry]')).toBeTruthy();
+        writes.mockClear();
+        click('もういちど');
+      }
+      expect(writes).toHaveBeenCalledTimes(1);
+      expect(readSave().sugorokuReward?.boost).toEqual({charge:0,weakBonus});
+      const hp=hud().hp;
+      reloadPilot();
+      expect(hud()).toMatchObject({charge:'0',weakBonus:String(weakBonus),hp});
+    } else if(mode==='escape') {
+      act(()=>vi.advanceTimersByTime(31000));
+      expect(hud().v90Phase).toBe('escaped');
+    } else click('ごほうびへ');
+    expect(readSave().sugorokuReward?.rideStar).toBeUndefined();
+    expect(progression(readSave())).toEqual(ledger);
+    expect(readPilotSave('riku').sugorokuReward).toBeUndefined();
+  });
+
   it('v3の6連発で駅を飛ばさず、到着してから新しい問いを出す', () => {
     vi.spyOn(Math,'random').mockReturnValue(.99);
     const initial=newPilotSave('ao');
@@ -478,9 +557,9 @@ describe('てつどう すごろく', () => {
       else if (state.phase==='idle') { recorded.push(state.pos); click('さいころを ふる'); }
       else act(()=>vi.advanceTimersByTime(2000));
     }
-    expect(recorded).toEqual([0,6,12,18,24,30,36]);
+    expect(recorded).toEqual([0,6,11,17,21,27,33]);
     expect(slots).toEqual(['departure','power','switch','maze','middle-scan','middle-link','rescue','outfit','final-scan','final-charge']);
-    expect(readSave().sugoroku?.board).toMatchObject({phase:'complete',pos:42,solved:10});
+    expect(readSave().sugoroku?.board).toMatchObject({phase:'complete',pos:39,solved:10});
     expect(readSave().journeyV1).toMatchObject({serial:1,lastSettledSerial:0,daySeals:[]});
     // Settlement must be a single durable write, not a provisional gate
     // that can be left through the top bar before the actual save works.

@@ -549,6 +549,8 @@ Object.assign(exact, {
 });
 
 export function reading(sentence) {
+  if (['ビューン！','ラッキー！','つるん！','ぷくぷく！','くるくる！','ゴーゴー！','ぺこり！'].includes(sentence))
+    return { ...navigator, rate: '+25%', text: sentence };
   if (exact[sentence] !== undefined)
     return { ...(heroLines.has(sentence) ? hero : navigator), text: exact[sentence] };
   // '10、そうび！' must not be caught by the single-character rule.

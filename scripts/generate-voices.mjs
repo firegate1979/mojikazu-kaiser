@@ -7,11 +7,12 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { reading } from './voice-readings.mjs';
+import { compactDice, renderCount } from './compact-dice.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const outDir = join(root, 'public', 'voices');
@@ -21,9 +22,12 @@ try {
   await build({ entryPoints: [join(root, 'src/audio/voiceLines.ts')], bundle: true, format: 'esm', platform: 'node', outfile: bundle, logLevel: 'error' });
   const { voiceSentences } = await import(pathToFileURL(bundle).href);
   const jobs = voiceSentences().map(sentence => {
-    const r = reading(sentence);
-    const id = createHash('sha1').update([r.voice, r.rate, r.pitch, r.text].join('|')).digest('hex').slice(0, 12);
-    return { sentence, ...r, id, file: join(outDir, id + '.mp3') };
+    const compact = compactDice(sentence);
+    const r = reading(compact?.source ?? sentence);
+    const key = [r.voice, r.rate, r.pitch, r.text];
+    if (compact) key.push('dice-beat-v2', ...compact.recipe);
+    const id = createHash('sha1').update(key.join('|')).digest('hex').slice(0, 12);
+    return { sentence, ...r, id, compact, file: join(outDir, id + '.mp3') };
   });
   const pending = process.argv.includes('--pending');
   if (pending || process.argv.includes('--list')) {
@@ -43,11 +47,17 @@ function missingClips(jobs) {
 function generate(jobs) {
   mkdirSync(outDir, { recursive: true });
   const todo = missingClips(jobs);
-  if (todo.length) {
+  const originals = todo.map(j => ({ ...j, file: join(temp, j.id + '.mp3') }));
+  if (originals.length) {
     const python = process.env.VOICE_PYTHON ?? join(tmpdir(), 'mojikazu-tts-venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
     const list = join(temp, 'jobs.json');
-    writeFileSync(list, JSON.stringify(todo.map(({ text, voice, rate, pitch, file }) => ({ text, voice, rate, pitch, file }))));
+    writeFileSync(list, JSON.stringify(originals.map(({ text, voice, rate, pitch, file }) => ({ text, voice, rate, pitch, file }))));
     execFileSync(python, ['-I', join(root, 'scripts', 'tts_batch.py'), list], { stdio: 'inherit', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+  }
+  for (const [i, { file, compact }] of todo.entries()) {
+    const source = originals[i].file;
+    if (compact) renderCount(source, file, compact.recipe);
+    else copyFileSync(source, file);
   }
   const keep = new Set(jobs.map(j => j.id + '.mp3'));
   for (const name of readdirSync(outDir)) if (!keep.has(name)) rmSync(join(outDir, name));

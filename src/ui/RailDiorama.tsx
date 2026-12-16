@@ -1,4 +1,6 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BOARD_EVENTS } from '../game/sugoroku-events';
+import { EventGlyph } from './EventDock';
 import { paint } from '../game/parts';
 import { diceOrigin, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
 import { DinoArch, DinoValley } from './DinoValley';
@@ -284,8 +286,8 @@ const Back = memo(function Back({m}: {m: Layout}) {
   </>;
 });
 
-const Front = memo(function Front({m,open}: {m: Layout; open:boolean}) {
-  if (m.dino) return <DinoArch m={m}/>;
+const Front = memo(function Front({m,open,dimArch}: {m: Layout; open:boolean; dimArch?:boolean}) {
+  if (m.dino) return <g opacity={dimArch ? .25 : 1}><DinoArch m={m}/></g>;
   const { xy, theme, c, path } = m;
   const [x,y] = xy(15);
   return <g data-layer="foreground">
@@ -323,9 +325,29 @@ function fallbackPlates(m:Layout) {
   });
 }
 
-type Props = { dino?:boolean; state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
+function EventPins({m,plates,bits,active}:{m:Layout; plates:ReturnType<typeof fallbackPlates>; bits:number; active?:number}) {
+  return <g data-layer="event-pins">
+    {BOARD_EVENTS.map(({pos,kind,bit})=>{
+      const p=plates[pos], nx=plates[pos+1];
+      // The fallback track is monotone: put the toy on the other shoulder.
+      const x=clamp(p.x-Math.sign(p.dx)*46,17,m.W-17), y=clamp(p.y-Math.sign(p.dy)*38,17,m.H-17);
+      const angle=kind==='turbo' ? Math.atan2(nx.y-p.y,nx.x-p.x)*180/Math.PI : 0;
+      const used=!!(bits&bit) && pos!==active;
+      const rim=used ? '#536076' : pos===active ? 'white' : '#ffc844';
+      return <g key={pos} data-svg-event={pos} data-dim={used}>
+        <path d={`M${p.x} ${p.y}L${x} ${y}`} stroke={rim} strokeWidth="2.4"/>
+        <g transform={at([x,y],pos===active ? .54 : .47)}>
+          <circle r="32" stroke={rim} strokeWidth="4" fill="#102346"/>
+          <g opacity={used ? .32 : 1} transform={`rotate(${angle})`}><EventGlyph at={pos}/></g>
+        </g>
+      </g>;
+    })}
+  </g>;
+}
+
+type Props = { eventBits?:number; eventAt?:number; elapsed?:()=>number; dino?:boolean; state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
   pauseTrain?:boolean; landed?:boolean; diceMarks?:readonly DiceMark[]; forkAxis?:'x'|'y' };
-export function RailDiorama({state,dino=false,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis}: Props) {
+export function RailDiorama({state,dino=false,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis,eventBits,eventAt,elapsed}: Props) {
   const svg = useRef<SVGSVGElement>(null), train = useRef<SVGGElement>(null), shadow = useRef<SVGEllipseElement>(null);
   const [aspect,setAspect] = useState(1);
   useLayoutEffect(() => {
@@ -345,18 +367,22 @@ export function RailDiorama({state,dino=false,theme,color,duration,reduced,pause
   const { branch,pos,phase } = state;
   const axis=state.v!==1 && phase==='question' ? undefined : forkAxis;
   const m = useMemo(() => layout(theme,aspect,branch,state.v,dino,axis), [theme,aspect,branch,state.v,dino,axis]);
-  const open=dino || cutaway(state,!!pauseTrain);
+  const events=state.v===3 ? state.events : undefined;
+  const direction=events?.direction??1;
+  const open=dino || cutaway(state,!!pauseTrain) || (events!==undefined && pos>=31 && pos<38);
   const [body,shell,trim] = paint[color] ?? paint[0];
   const hold = phase==='moving' && !!landed;
   const plates=useMemo(()=>fallbackPlates(m),[m]);
-  const focus=phase==='moving' ? diceOrigin(undefined,state)??pos : pos;
+  const focus=phase==='moving' && direction===-1 ? pos-state.remaining :
+    phase==='moving' ? diceOrigin(undefined,state)??pos : pos;
   useLayoutEffect(() => {
-    const delta = pauseTrain ? 0 : phase === 'moving' || phase === 'repair' ? 1 : phase === 'rock' ? -1 : 0;
+    const delta = pauseTrain ? 0 : phase === 'moving' ? direction : phase === 'repair' ? 1 : phase === 'rock' ? -1 : 0;
     const car = train.current!, shade = shadow.current!, start = performance.now();
     let frame = 0;
     function draw(now: number) {
       // A slow RAF cannot leave the train short of its highlighted stop.
-      const u = hold ? 1 : reduced || !delta ? 0 : clamp((now-start)/duration,0,1);
+      const ms=phase==='moving' && delta && elapsed ? elapsed() : now-start;
+      const u = hold ? 1 : reduced || !delta ? 0 : clamp(ms/Math.max(1,duration),0,1);
       const ratio = phase === 'moving' ? u : clamp((u-.47)*2.1,0,1);
       const along=pos+delta*ratio, t=m.rail.native(along), [x,y] = m.xy(t);
       car.setAttribute('data-rail-at',along.toFixed(3));
@@ -364,7 +390,8 @@ export function RailDiorama({state,dino=false,theme,color,duration,reduced,pause
       const high = t > 8.85 && t < 11.15;
       // A small glow at the tunnel's midpoint keeps the current stop legible.
       const opacity = open ? 1 : clamp((Math.abs(t-15)-.60)/.32,.05,1);
-      car.setAttribute('transform',at([x,y-2],high ? 1.1:1));
+      const hop=!reduced && direction===-1 ? Math.sin(Math.PI*u) : 0;
+      car.setAttribute('transform',at([x,y-2-hop*(eventAt===23 ? 11 : 6)],high ? 1.1:1)+` rotate(${-8*hop})`);
       car.setAttribute('opacity',String(opacity));
       shade.setAttribute('transform',at([x+(high?6:2),y+(high?15:7)],high ? 1.2:1));
       shade.setAttribute('opacity',String(opacity*.41));
@@ -372,12 +399,12 @@ export function RailDiorama({state,dino=false,theme,color,duration,reduced,pause
     }
     draw(start);
     return () => cancelAnimationFrame(frame);
-  }, [m,pos,phase,reduced,duration,pauseTrain,hold,open]);
+  }, [m,pos,phase,reduced,duration,pauseTrain,hold,open,direction,eventAt,elapsed]);
 
   return <svg ref={svg} data-rail-branch={branch??undefined} viewBox={m.viewBox(focus,phase)} role="img" aria-label={`れっしゃは ${pos} ますめ`}
     strokeLinecap="round" strokeLinejoin="round">
     <Back m={m}/>
-    <g data-layer="train">
+    <g data-layer="train" data-ride-star={events?.star}>
       <ellipse ref={shadow} rx="23" ry="6" fill="#0e2037"/>
       <g ref={train} data-train="" stroke="#152441" strokeWidth="1.5">
         <path d="M-24 5Q-24 -11 -14 -11H7Q18 -11 24 0L30 6Q26 9 17 9H-23Z" fill={shell}/>
@@ -385,11 +412,13 @@ export function RailDiorama({state,dino=false,theme,color,duration,reduced,pause
         <path d="M-15 -7h9v5h-9zm12 0h9v5h-9zm13 0h7l4 5H10z" fill="#274878"/>
         <path d="M-21 0H20" stroke={trim} strokeWidth="1.7"/>
         <circle cx="-15" cy="8" r="3" fill="#68758e"/><circle cx="14" cy="8" r="3" fill="#68758e"/>
+        {events?.star && <path d="M0-13 2-8 8-7 4-3 5 2 0-1-5 2-4-3-8-7-2-8Z" fill="#ffcd28"/>}
         <path d="M22 2h3" stroke="#ffe66f" strokeWidth="2.6"/>
       </g>
     </g>
-    <Front m={m} open={open}/>
-    <RailPlates version={state.v} plates={plates} marks={diceMarks}/>
+    <Front m={m} open={open} dimArch={events!==undefined && pos>=31 && pos<38}/>
+    {eventBits!==undefined && <EventPins m={m} plates={plates} bits={eventBits} active={eventAt}/>}
+    <RailPlates eventBits={eventBits} eventAt={eventAt} high={events?.high} version={state.v} plates={plates} marks={diceMarks}/>
     {phase==='branch' && ([['reward',1,'★','#ffe291'],['thrill',-1,'◆','#e0b0ff']] as const).map(([lane,d,flag,ink]) =>
       <g key={lane} data-rail-flag={lane} transform={at(m.stop(forkAt(state.v)+(dino?1.5:1.65),d))}>
         <circle r="11" fill="#182f48" stroke={ink} strokeWidth="2"/>

@@ -15,7 +15,7 @@ import { drawCapsule, type CapsuleDrop, type PartStars, type SetPity } from './g
 import { categories, partCatalog, partKey, type Category, type Robot } from './parts';
 import { awakenedSet, recommendedSet, sets, type Series } from './sets';
 export { parts, type Category, type Robot } from './parts';
-import { BOARD_SLOT_IDS, boardReducer, currentBoardChallenge, diceOrigin, newBoard, readBoard, type BoardSlotId, type BoardState } from './sugoroku';
+import { BOARD_SLOT_IDS, boardReducer, currentBoardChallenge, diceOrigin, newBoard, newEventBoard, readBoard, type BoardSlotId, type BoardState } from './sugoroku';
 import {
   cleanCognitiveProgress, cognitiveGames, isCognitive, isCognitiveKind, progressFor,
   readCognitiveDeck, recordCognitive, type CognitiveAnswer, type CognitiveDeck,
@@ -136,6 +136,8 @@ export type SugorokuReward = BoardRewardResult & {
   // picker, or re-opening a receipt after using one of several tickets.
   receipt?:'seen'|'used';
   qualityTier?: 0|1|2; stampBonus?:boolean; boost?:PatrolBoost; wantedBossId?:BossId|0;
+  /** One unspent rainbow light, never a quality tier or a workshop credit. */
+  rideStar?:true;
 };
 export const saveKey = 'mojikazu-kaiser:4';
 const focuses: Profile['focus'][] = ['patrol', 'numbers', 'read', 'trace', 'brain'];
@@ -269,6 +271,8 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
     // in-flight ticket is inconsistent or from a newer app. Preserve disk
     // verbatim and let the UI offer a reload rather than mint a legacy payout.
     if ((value.journeyV1!==undefined && !journeyV1) ||
+        (value.sugoroku?.board?.v===3 && value.sugoroku.board.events!==undefined && !sanitized.sugoroku?.journeyRide) ||
+        (value.sugorokuReward?.rideStar!==undefined && !sanitized.sugorokuReward?.rideStar) ||
         (value.sugoroku?.journeyRide!==undefined && !sanitized.sugoroku?.journeyRide) ||
         (value.sugorokuReward?.journeyRide!==undefined && !sanitized.sugorokuReward?.journeyRide) ||
         !consistentJourney(sanitized)) {
@@ -761,9 +765,12 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
   if (s.journeyRide!==undefined) {
     const ride=readRide(s.journeyRide);
     if (!ride || board.v!==3 || run.learningVersion!==1 || !run.patrolQuality) return;
+    if (board.events?.v!==ride.eventVersion) return;
+    if (ride.eventVersion && s.pending!==undefined && !run.pending) return;
     run.journeyRide=ride;
     run.theme=worlds[ride.worldId].theme;
   }
+  if (board.v===3 && board.events && !run.journeyRide) return;
   return run;
 }
 function readCapsuleDrop(raw:Partial<CapsuleDrop>|undefined):CapsuleDrop|undefined {
@@ -789,8 +796,10 @@ function readSugorokuReward(value: unknown): SugorokuReward | undefined {
     ? {charge,weakBonus:r.boost?.weakBonus===true} : undefined;
   const ride=readRide(r.journeyRide);
   if (r.journeyRide!==undefined && (!ride || !modern)) return;
+  if (r.rideStar!==undefined && (ride?.eventVersion!==1 || r.rideStar!==true ||
+      (r.phase!=='theater' && r.phase!=='pilot'))) return;
   return { v:1, theme:ride?worlds[ride.worldId].theme:boardTheme(r.theme), atDistance:nonnegativeInt(r.atDistance), tripDistance:nonnegativeInt(r.tripDistance),
-    ...(ride ? {journeyRide:ride} : {}),
+    ...(ride ? {journeyRide:ride} : {}), ...(r.rideStar?{rideStar:true}:{}),
     phase:r.phase, capsuleIndex:modern?0:Math.min(drops.length-1,nonnegativeInt(r.capsuleIndex)), fullMovie:r.fullMovie === true, drops,
     ownedBefore:Array.isArray(r.ownedBefore) ? r.ownedBefore.filter(key => validParts.has(key)) : [],
     card:typeof r.card === 'string' && cards.some(c => c[1] === r.card) ? r.card : null,
@@ -825,7 +834,7 @@ export function startJourney(save:Save, owner:PilotId, random=Math.random):Save 
   const start=depart(save,owner);
   if (!start) return save;
   const { journeyV1, journeyRide }=start;
-  return { ...save, journeyV1, sugoroku:{ ...makeSugorokuRun(save,random), learningVersion:1,
+  return { ...save, journeyV1, sugoroku:{ ...makeSugorokuRun(save,random), board:newEventBoard(), learningVersion:1,
     theme:worlds[journeyRide.worldId].theme, journeyRide } };
 }
 type GeneratedDeck = ReturnType<typeof createBoardV3Deck>;
@@ -1008,7 +1017,7 @@ export function completeSugoroku(save: Save, random = Math.random, day = dayKey(
   if (!run || run.board.phase !== 'complete' || save.sugorokuReward || dailyLimitReached(save, day)) return save;
   // Only a reachable post-boss state is eligible, including the variable
   // question count and the five platform extensions. Never reward a crossing.
-  if (!readBoard(run.board) || save.journeyReadOnly) return save;
+  if (!readBoard(run.board) || save.journeyReadOnly || !consistentJourney(save)) return save;
   const ride=run.journeyRide;
   const settled=ride && settleJourney(save,ride);
   if (!settled && (ride!==undefined || save.journeyV1?.serial)) return save;
@@ -1029,6 +1038,7 @@ export function completeSugoroku(save: Save, random = Math.random, day = dayKey(
   return { ...next, ...(settled ? {journeyV1:settled} : {}), sugoroku:undefined,
     sugorokuReward:{ ...reward, v:1, theme:run.theme, ...(ride ? {journeyRide:ride} : {}),
     atDistance:run.atDistance, tripDistance:trip.distance, phase:'theater', capsuleIndex:0,
+    ...(ride?.eventVersion===1 && run.board.v===3 && run.board.events?.star ? {rideStar:true} : {}),
     ...(tier===undefined?{}:{qualityTier:tier,...(stampBonus?{stampBonus:true}:{})}) } };
 }
 export function visualSugorokuBoss(reward: SugorokuReward): Station {

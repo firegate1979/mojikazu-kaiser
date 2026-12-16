@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { DiceFace } from '../game/sugoroku';
 import '../sugoroku-dice.css';
 
@@ -13,6 +14,8 @@ type DiceProps = {
   steps: number;
   mist: boolean;
   reduced: boolean;
+  compact?: 'bubble'|'bonus';
+  rollMs?: number;
 };
 
 // Physical side and pip value are separate: opposite sides of the normal die
@@ -26,7 +29,7 @@ const faces = {
 const firstGroup = {1:1,2:2,3:3,4:2,5:4,6:3};
 
 // The parent owns the roll, timing and audio. Nothing here fires a game event.
-export function SugorokuDice({ version, face, phase, read, counted, revealed, willResume, steps, mist, reduced }:DiceProps) {
+export function SugorokuDice({ version, face, phase, read, counted, revealed, willResume, steps, mist, reduced, compact, rollMs }:DiceProps) {
   const modern = version===2;
   const rolling = phase === 'rolling';
   const reading = phase === 'counting';
@@ -35,8 +38,9 @@ export function SugorokuDice({ version, face, phase, read, counted, revealed, wi
     : read==='first' ? firstGroup[face] : read==='spots' ? 0 : face;
   const distance = steps === 0 ? 'ここで とまるよ'
     : steps < face ? `${willResume ? 'まず' : 'ここは'} ${steps} ます` : `${steps} ます`;
-  const sides = modern && mist ? cloudy : ordinary;
-  return <div className="sg-dice" data-version={version} data-dice-phase={phase} data-face={face}
+  const sides = modern && (mist||compact) ? cloudy : ordinary;
+  return <div className="sg-dice" data-compact={compact}
+    style={rollMs ? {'--roll-ms':rollMs+'ms'} as CSSProperties : undefined} data-version={version} data-dice-phase={phase} data-face={face}
     data-read={read} data-counted={lit} data-revealed={shown} data-steps={steps} data-reduced={reduced || undefined}
     data-mist={mist || undefined} aria-hidden="true">
     <div className="sg-dice-floor">

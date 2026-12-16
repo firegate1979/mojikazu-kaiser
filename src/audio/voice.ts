@@ -59,6 +59,7 @@ function running(ctx: BaseAudioContext, timeout = 1500) {
 export class NeuralVoice {
   private files = new Map<string, Promise<ArrayBuffer>>();
   private clips = new Map<string, Promise<Clip>>();
+  private decoded = new Map<string, Clip>();
   private context?: BaseAudioContext;
   private playing = new Set<Playing>();
   private generation = 0;
@@ -91,12 +92,17 @@ export class NeuralVoice {
     if (this.context !== ctx) {
       this.context = ctx;
       this.clips.clear();
+      this.decoded.clear();
     }
     let clip = this.clips.get(id);
     if (!clip) {
       clip = this.file(id).then((data) => decode(ctx, data)).then(trim);
       this.clips.set(id, clip);
-      clip.catch(() => this.clips.delete(id));
+      clip.then(value=>{
+        if (this.clips.get(id)===clip) this.decoded.set(id,value);
+      },()=>{
+        if (this.clips.get(id)===clip) this.clips.delete(id);
+      });
     }
     return clip;
   }
@@ -109,6 +115,45 @@ export class NeuralVoice {
       }
   }
 
+  /** A visible pip is not an assessment. Start its predecoded cue now or
+   * skip it: neither a slow fetch nor a suspended context can queue stale
+   * numbers on top of a later count or a listening question. */
+  playBeat(out: VoiceOutput, id: string): number {
+    const clip=this.context===out.ctx ? this.decoded.get(id) : undefined;
+    if(!clip || clip.silent || !(clip.duration>0) || out.ctx.state!=='running') return 0;
+    if(this.queueEnd-out.ctx.currentTime>.02) return 0;
+    this.schedule(out,[clip],true);
+    this.onSpeaking?.(true);
+    return Math.ceil(Math.max(clip.duration,this.queueEnd-out.ctx.currentTime-.005)*1000);
+  }
+
+  private schedule(out: VoiceOutput, clips: Clip[], enqueue:boolean, finish?:(ok:boolean)=>void) {
+    let remaining=clips.length;
+    const { ctx } = out;
+    let at = Math.max(ctx.currentTime + 0.005, enqueue ? this.queueEnd : 0);
+    for (const clip of clips) {
+      const gain = ctx.createGain();
+      const source = ctx.createBufferSource();
+      source.buffer = clip.buffer;
+      source.connect(gain).connect(out.bus);
+      const entry:Playing = { source, gain, interrupted:finish ? ()=>finish(false) : undefined };
+      this.playing.add(entry);
+      source.onended = () => {
+        // stop() also triggers ended in Web Audio. Ignore a stale event or
+        // a duplicate callback, even if a platform already queued it.
+        if (!this.playing.delete(entry)) return;
+        source.disconnect();
+        gain.disconnect();
+        if (!this.playing.size) this.onSpeaking?.(false);
+        if (--remaining===0) finish?.(true);
+      };
+      source.start(at, clip.offset, clip.duration);
+      this.started++;
+      at += clip.duration + sentenceGap;
+    }
+    this.queueEnd = at - sentenceGap;
+  }
+
   /** Resolve on scheduling by default, or after natural playback when requested. */
   play(out: VoiceOutput, ids: readonly string[], enqueue = false, waitForEnd = false,
        assessment?: { onScheduled:(durationSeconds:number)=>void }): Promise<boolean> {
@@ -116,7 +161,6 @@ export class NeuralVoice {
     const generation = this.generation;
     const prior = enqueue ? this.pending : Promise.resolve();
     let finish:(ok:boolean)=>void = () => {};
-    let remaining=ids.length;
     const finished=waitForEnd ? new Promise<boolean>(resolve=>{ finish=resolve; }) : undefined;
     const task = (async () => {
       let clips: Clip[];
@@ -131,30 +175,8 @@ export class NeuralVoice {
       await prior;
       if (generation !== this.generation) return false;
       if (!(await running(out.ctx)) || generation !== this.generation) return false;
-      const { ctx } = out;
-      let at = Math.max(ctx.currentTime + 0.005, enqueue ? this.queueEnd : 0);
-      for (const clip of clips) {
-        const gain = ctx.createGain();
-        const source = ctx.createBufferSource();
-        source.buffer = clip.buffer;
-        source.connect(gain).connect(out.bus);
-        const entry:Playing = { source, gain, interrupted:waitForEnd ? ()=>finish(false) : undefined };
-        this.playing.add(entry);
-        source.onended = () => {
-          // stop() also triggers ended in Web Audio. Ignore a stale event or
-          // a duplicate callback, even if a platform already queued it.
-          if (!this.playing.delete(entry)) return;
-          source.disconnect();
-          gain.disconnect();
-          if (!this.playing.size) this.onSpeaking?.(false);
-          if (--remaining===0) finish(true);
-        };
-        source.start(at, clip.offset, clip.duration);
-        this.started++;
-        at += clip.duration + sentenceGap;
-      }
-      this.queueEnd = at - sentenceGap;
-      assessment?.onScheduled(this.queueEnd - ctx.currentTime);
+      this.schedule(out,clips,enqueue,waitForEnd ? finish : undefined);
+      assessment?.onScheduled(this.queueEnd - out.ctx.currentTime);
       if (clips.length) this.onSpeaking?.(true);
       return clips.length>0;
     })();

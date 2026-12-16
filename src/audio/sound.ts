@@ -1,5 +1,6 @@
 import { NeuralVoice, voiceIds } from './voice';
 import { diceLines } from './lines';
+import { diceClip } from './diceClips';
 import { AudioEngine, type Settings } from './engine';
 export type { Music } from './engine';
 
@@ -109,13 +110,26 @@ export class Sound extends AudioEngine {
     this.effect('capTap', { stage: face || 1 });
     this.say(caption);
   }
-  diceResult(face: number) {
+  private beat(n:number) {
+    const out=this.voiceOutput();
+    const id=voiceIds(diceClip(n))?.[0];
+    if(!out || !this.voiceOn || !id || this.cancelReading) return 0;
+    const length=this.neural.playBeat(out,id);
+    if(!length) this.effect('railTick');
+    return length;
+  }
+  diceResult(face: number, compact=false) {
+    if(compact) {
+      this.effect('capTap',{stage:face});
+      return this.beat(face);
+    }
     const caption = diceLines.result(face);
     if (!caption) return;
     this.effect('capTap', { stage: face });
     this.say(caption);
   }
-  diceCount(step: number) {
+  diceCount(step: number, compact=false) {
+    if(compact) return this.beat(step);
     const call = diceLines.count(step);
     if (call) this.say(call, true); // queue behind the die; never truncate the previous step
   }

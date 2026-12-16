@@ -37,6 +37,8 @@ type Props = {
   wantedBossId?: BossId | 0;
   register: (id: number) => void;
   patrolBoost?: PatrolBoost;
+  rideStar?: true;
+  onRideStarSpent?: (boost: PatrolBoost, wanted?: WantedProgress) => void;
   onWanted?: (progress: WantedProgress, nextBoost?: PatrolBoost) => void;
   onBoostChange?: (nextBoost: PatrolBoost) => void;
   exit: () => void;
@@ -67,7 +69,7 @@ function announceBoss(s:Patrol) {
   sound.say(boss.id === 1 ? 'こうてつアームだ！' : boss.id === 2 ? 'つばさガードだ！' : 'ほしぞらキングだ！');
 }
 
-export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWanted, wantedBossId, register, onWanted, patrolBoost, onBoostChange, exit }: Props) {
+export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWanted, wantedBossId, register, onWanted, patrolBoost, rideStar, onRideStarSpent, onBoostChange, exit }: Props) {
   const {robot} = save;
   const learningReward = !test && !forceWanted;
   const [stats] = useState(() => battleStats(save));
@@ -77,13 +79,13 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
     // pin never advances the same reward into another wanted battle.
     const wanted = wantedBossId !== 0 && (!!forceWanted || trip.boss || !!patrolSeconds);
     return startPatrol(wanted, save.wanted, stats, patrolSeconds,
-      learningReward ? patrolBoost : undefined, wantedBossId || undefined);
+      learningReward ? patrolBoost : undefined, wantedBossId || undefined, learningReward && !!patrolSeconds && !!rideStar);
   });
   // The ref, not an interval closure or an animation callback, is authoritative.
   // Profile updates immediately rerender App; never restart the fight on them.
   const current = useRef(s);
-  const callbacks = useRef({ register, onWanted, onBoostChange, exit });
-  callbacks.current = { register, onWanted, onBoostChange, exit };
+  const callbacks = useRef({ register, onWanted, onBoostChange, onRideStarSpent, exit });
+  callbacks.current = { register, onWanted, onBoostChange, onRideStarSpent, exit };
   const left = useRef(false);
   const clock = useRef({ last:0, paused:false, after:0 });
   const [after, setAfter] = useState(0);
@@ -106,7 +108,9 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
     // cannot grant a second weak bonus or restore a spent starting charge.
     const spent = learningReward && (prev.boost.charge !== next.boost.charge ||
       prev.boost.weakBonus !== next.boost.weakBonus);
-    if (!test && next.notes !== prev.notes && callbacks.current.onWanted) {
+    if (prev.rideStar && !next.rideStar && callbacks.current.onRideStarSpent) {
+      callbacks.current.onRideStarSpent(next.boost, next.notes!==prev.notes ? next.notes : undefined);
+    } else if (!test && next.notes !== prev.notes && callbacks.current.onWanted) {
       callbacks.current.onWanted(next.notes, spent ? next.boost : undefined);
     } else if (spent) callbacks.current.onBoostChange?.(next.boost);
     // Don't interrupt a shield or star cue with the charge announcement.
@@ -264,7 +268,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
       data-boss-id={rival?.id} data-part-break-bits={bits} data-break-bit={breaking}
       data-weapon-class={weapon.kind} data-weak-action={fx?.kind} data-hit-stage={fx?.count}
       data-ap={s.power} data-weapon-level={stats.weaponLv} data-shield-ms={s.shieldMs}
-      data-charge={s.charge} data-charge-step={s.chargeStep} data-special-ready={full}
+      data-charge={s.charge} data-ride-star={s.rideStar} data-charge-step={s.chargeStep} data-special-ready={full}
       data-weak-bonus={s.boost.weakBonus} data-bonus-hit={s.bonusHit} data-special-hit={s.special}
       data-v90-phase={s.phase} data-mode={s.notes.mode} data-wanted={s.wanted} data-armor={s.armor}
       data-paused={paused} data-card={enemy} data-rig={spec.rig} data-cue={cue} data-enemy={foe.act}
@@ -345,7 +349,7 @@ export function Pilot({ arena, save, trip, test, reduced, patrolSeconds, forceWa
             const prev = current.current;
             if (prev.impact || prev.cycle || stopped(prev) || prev.wanted || clock.current.paused) return;
             // Change the target before the first hit, never reset a running timer.
-            const boss = startPatrol(true, prev.notes, stats, patrolSeconds, prev.boost, challenge.id);
+            const boss = startPatrol(true, prev.notes, stats, patrolSeconds, prev.boost, challenge.id, prev.rideStar);
             if (!boss.wanted) return;
             commit(stepPatrol(boss, prev.now));
             announceBoss(boss);

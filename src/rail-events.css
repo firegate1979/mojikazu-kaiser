@@ -1,0 +1,41 @@
+.sg-event-dock {
+  display:flex; align-items:stretch; justify-content:center; min-width:0;
+  width:100%; max-width:360px; min-height:clamp(64px,10.8dvh,110px); gap:clamp(6px,1.5vw,14px);
+}
+.sg-event-dock .tap[data-lucky] {
+  display:grid; place-items:center; position:relative; padding:0; min-width:0;
+  flex:1; border:3px solid #c8fdec; border-bottom:5px solid #46c4c6;
+  border-radius:22px; background:radial-gradient(ellipse at top,#139bd9,#154f91);
+}
+.sg-event-dock .tap[data-lucky=star] {
+  border-color:#ffeeb8; border-bottom-color:#f3ae27;
+  background:radial-gradient(ellipse at top,#b664c9,#562991);
+}
+.sg-event-dock .tap[data-lucky] svg,.sg-event-punch {
+  display:block; height:clamp(54px,9dvh,98px); max-width:100%; width:auto;
+  pointer-events:none; align-self:center;
+}
+.sg-event-dock .tap[data-lucky] svg { position:absolute; inset:0; margin:auto; max-height:96% }
+@media (orientation:landscape) {
+  .sg-event-dock { min-height:clamp(54px,21dvh,126px) }
+  .sg-event-dock .tap[data-lucky] svg,.sg-event-punch { height:clamp(44px,18dvh,98px) }
+}
+/* No motion still means the gate has opened. These transforms also keep
+   the consumed fallback square in its final pose. */
+.sg-event-dock .sg-crossing-arm,.sg-map [data-dim="true"] .sg-crossing-arm {
+  transform-box:fill-box; transform-origin:left bottom; transform:rotate(-53deg);
+}
+.sg-event-dock .sg-crossing-hat,.sg-map [data-dim="true"] .sg-crossing-hat {
+  transform-box:fill-box; transform-origin:center; transform:translate(28px,17px) rotate(22deg);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .sg-event-dock:not([data-static]) .sg-event-punch { animation:sg-punch .24s ease-out both }
+  .sg-event-dock:not([data-static]) .sg-crossing-hat { animation:sg-hat .24s ease-out both }
+  .sg-event-dock:not([data-static]) .sg-crossing-arm { animation:sg-lift .24s ease-out both }
+}
+@keyframes sg-punch { from{ transform:scale(.72) } 65%{ transform:scale(1.07) } }
+@keyframes sg-hat { from{ transform:none } 60%,100%{ transform:translate(28px,17px) rotate(22deg) } }
+@keyframes sg-lift { from{ transform:none } to{ transform:rotate(-53deg) } }
+.sg-map [data-high-reached]:not([data-step-pos]) [data-origin] { fill:#81ffcf; stroke:#12433c }
+.sg-map [data-event-kind][data-event-used=false]:not([data-step-pos]) [data-origin] { fill:#ffdf69; stroke:#67342b }
+.sg-map [data-event-active] [data-origin] { fill:white; stroke:#ff8907 }

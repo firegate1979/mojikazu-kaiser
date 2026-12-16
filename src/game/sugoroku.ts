@@ -1,16 +1,20 @@
+import type { MovementSegment, LuckyValue } from './sugoroku-events';
+export {
+  BOARD_EVENTS, boardEventAt, type BoardEvent, type BoardEventKind, type MovementSegment, type LuckyValue,
+} from './sugoroku-events';
 import {
   BOARD_V3_END, BOARD_V3_GOAL, expeditionChallenge, expeditionReducer, newExpeditionBoard,
   readExpeditionBoard, type BoardSlotId, type ExpeditionBoard, type ExpeditionQuestionKind,
 } from './sugoroku-v3';
 export {
   BOARD_SLOT_IDS, BOARD_V3_DETOURS, BOARD_V3_END, BOARD_V3_GATES, BOARD_V3_GOAL,
-  type BoardGateId, type BoardSlotId, type ExpeditionBoard, type ExpeditionChallenge,
+  newEventBoard, type BoardGateId, type BoardSlotId, type ExpeditionBoard, type ExpeditionChallenge, type BoardEvents,
 } from './sugoroku-v3';
 
-// 盤面は出目だけを入力にする。時刻、乱数、問題デッキ、永続化は画面側で扱う。
+// 盤面は確定した出目と操作を入力にする。時刻、乱数、問題デッキ、永続化は画面側で扱う。
 export type Branch = 'reward' | 'thrill';
 export type BoardPhase = 'idle' | 'moving' | 'branch' | 'rock' | 'repair' | 'mist'
-  | 'express' | 'charge' | 'gift' | 'question' | 'complete';
+  | 'express' | 'charge' | 'gift' | 'question' | 'complete' | 'event' | 'lucky';
 
 type CommonBoard = {
   pos: number;
@@ -34,7 +38,9 @@ type DistanceBoard = CommonBoard & {
 export type BoardState = LegacyBoard | DistanceBoard | ExpeditionBoard;
 export type BoardAction =
   | { type: 'roll'; value: number }
-  | { type: 'step'; turn?: number; pos?: number }
+  | { type: 'step'; turn?: number; pos?: number; segment?: MovementSegment }
+  | { type: 'event'; turn: number; pos: number }
+  | { type: 'lucky'; turn: number; pos: number; value: LuckyValue }
   | { type: 'choose'; branch: Branch }
   | { type: 'resume' }
   | { type: 'solve'; index: number; slotId?: BoardSlotId };
@@ -76,8 +82,16 @@ export function rollDie(rng:()=>number=Math.random, faces:2|3|6=6):DiceFace {
 }
 export const inDiceMist = (s:BoardState) => s.v===1 ? s.pos===9
   : s.v===2 && s.mistNext && (s.phase==='idle' || s.phase==='moving');
-export const diceFaceLimit = (s:BoardState):2|3|6 =>
-  s.v===1 ? (inDiceMist(s)?2:3) : (inDiceMist(s)?3:6);
+export function diceFaceLimit(s:BoardState):2|3|6 {
+  if (s.v===1) return inDiceMist(s) ? 2 : 3;
+  if (s.v===2) return inDiceMist(s) ? 3 : 6;
+  // The saved face consumes the bubble; the animation still shows three sides.
+  if (s.phase==='idle') return s.events?.bubble ? 3 : 6;
+  return s.phase==='lucky' || s.events?.smallDie ? 3 : 6;
+}
+
+/** Regular die history stays intact during a turbo, slip or separate mini roll. */
+export const movementLength = (s:BoardState) => s.v===3 && s.events ? s.events.distance : s.roll;
 
 export type QuestionKind = ExpeditionQuestionKind | 'supplement';
 export const currentBoardChallenge=(s:BoardState) => s.v===3 ? expeditionChallenge(s) : undefined;
@@ -112,11 +126,12 @@ export function questionBatch(s:BoardState):{index:number;length:1|2} {
 export type DiceMark = { pos: number; count: number; kind: 'die' | 'bonus'; reached: boolean };
 
 export function diceOrigin(value: unknown, s: BoardState): number | undefined {
-  // Every modern step is part of the same immutable roll, even on the extended
+  // Every modern step belongs to one immutable segment, even on the extended
   // platform. Missing presentation metadata can be reconstructed exactly.
   if (s.v!==1) {
     if (s.phase==='idle' || s.phase==='complete' || !isDiceFace(s.roll)) return;
-    return s.pos + s.remaining - s.roll;
+    const sign=s.v===3 && s.events ? s.events.direction : 1;
+    return s.pos + sign*(s.remaining-movementLength(s));
   }
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 ||
       value >= GOAL || !isDiceFace(s.roll) || s.phase === 'idle' || s.phase === 'complete') return;
@@ -131,16 +146,19 @@ export function diceOrigin(value: unknown, s: BoardState): number | undefined {
 // v2 and v3 show all pips throughout the leg. Only v1 can interrupt a roll and
 // resume it later; its express steps are not numbered as extra dice pips.
 export function diceLeg(s: BoardState, origin: number, includeReached = true): DiceMark[] {
-  if (!isDiceFace(s.roll) || s.phase !== 'moving' || origin > s.pos) return [];
+  if (!isDiceFace(s.roll) || s.phase !== 'moving') return [];
   if (s.v!==1) {
     if (origin!==diceOrigin(origin,s)) return [];
     const marks:DiceMark[]=[];
-    for (let count=1;count<=s.roll;count++) {
-      const pos=origin+count, reached=pos<=s.pos;
-      if (!reached || includeReached) marks.push({pos,count,kind:'die',reached});
+    const events=s.v===3 ? s.events : undefined;
+    const length=movementLength(s), sign=events?.direction ?? 1;
+    for (let count=1;count<=length;count++) {
+      const pos=origin+sign*count, reached=count<=length-s.remaining;
+      if (!reached || includeReached) marks.push({pos,count,kind:events?.segment==='forced'?'bonus':'die',reached});
     }
     return marks;
   }
+  if (origin > s.pos) return [];
   const finish = Math.min(GOAL, origin + s.roll);
   const mark = (pos: number, reached: boolean): DiceMark => pos <= finish
     ? { pos, count:pos-origin, kind:'die', reached }
@@ -311,6 +329,7 @@ function startsFor(turn:number) {
 export function readBoard(value:unknown):BoardState|undefined {
   if (!value || typeof value!=='object' || Array.isArray(value)) return;
   const raw=value as Record<string,unknown>;
+  if (raw.v!==3 && 'events' in raw) return;
   const matches=(s:BoardState)=>Object.entries(s).every(([k,v])=>raw[k]===v);
   if (raw.v===1) {
     reachable ??= reachableBoards();

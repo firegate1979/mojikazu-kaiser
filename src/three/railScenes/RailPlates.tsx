@@ -1,6 +1,7 @@
 import { memo, type RefObject } from 'react';
 import { Vector3, type OrthographicCamera } from 'three';
 import type { BoardState, Branch, DiceMark } from '../../game/sugoroku';
+import { boardEventAt } from '../../game/sugoroku-events';
 import { railPlane } from '../RailOceanCamera';
 import { type boardRail, gateInk, railEndAt, railGateAt, railPlatformAt } from './RailMap';
 
@@ -46,7 +47,7 @@ export function placePlates(rail:Rail, version:Version, branch:Branch|null, wide
       }
       used.push({x:x+dx,y:y+dy});
     }
-    return {x,y,dx,dy,anchor,sign:anchor.clone().addScaledVector(right,dx).addScaledVector(down,dy)};
+    return {x,y,dx,dy,anchor,quarters:centerline.slice(n*4,n*4+4),sign:anchor.clone().addScaledVector(right,dx).addScaledVector(down,dy)};
   });
   return plates;
 }
@@ -98,14 +99,16 @@ export function placeTitle(title:HTMLElement, plates:TrackPlates, camera:Orthogr
   title.style.inset=['7px auto auto 8px','7px 8px auto auto','auto auto 7px 8px','auto 8px 7px auto'][costs.indexOf(best)];
 }
 
-const Sign = memo(function Sign({n,version,p,mark,reached,kind,gl}:{
-  n:number; version:Version; p:Plate; mark?:number; reached?:boolean; kind?:DiceMark['kind']; gl:boolean;
+const Sign = memo(function Sign({n,version,p,mark,reached,kind,gl,used,active,high}:{
+  n:number; version:Version; p:Plate; mark?:number; reached?:boolean; kind?:DiceMark['kind']; gl:boolean; used?:boolean; active?:boolean; high?:boolean;
 }) {
   const goal=railPlatformAt(version);
   const numbered=n>0 && n<=goal;
   const gate=railGateAt(version,n);
   const ink=n>=goal?'#ffcf58':gate?gateInk(gate):'#f0faff';
   return <g data-rail-mark={n} data-rail-number={numbered?n:undefined}
+    data-event-kind={used===undefined ? undefined : boardEventAt(n)?.kind} data-event-used={used}
+    data-event-active={active} data-high-reached={high}
     data-rail-gate={gate?.pos} data-rail-gate-id={gate?.id} data-terminal={n>=goal||undefined}
     data-step={mark} data-step-pos={mark?n:undefined} data-step-kind={kind} data-step-reached={reached||undefined}
     data-rail-ring={gl&&mark?'':undefined} visibility="visible" transform={`translate(${p.x} ${p.y})`}>
@@ -125,12 +128,14 @@ const Sign = memo(function Sign({n,version,p,mark,reached,kind,gl}:{
   </g>;
 });
 
-export function RailPlates({plates,version,marks,plane}:{plates:readonly Plate[];version:Version;marks?:readonly DiceMark[];
+export function RailPlates({plates,version,marks,plane,eventBits,eventAt,high}:{eventBits?:number;eventAt?:number;high?:number;plates:readonly Plate[];version:Version;marks?:readonly DiceMark[];
   plane?:RefObject<SVGGElement|null>}) {
   return <g ref={plane} data-rail-plates="" aria-hidden="true">
     {plates.map((p,n)=>{
       const m=marks?.find(a=>a.pos===n);
-      return <Sign key={n} n={n} version={version} p={p} gl={!!plane} mark={m?.count} kind={m?.kind} reached={m?.reached}/>;
+      const tile=eventBits===undefined ? undefined : boardEventAt(n);
+      return <Sign used={tile ? !!(tile.bit & eventBits!) : undefined} active={tile && eventAt===n || undefined}
+        high={high!==undefined && n<=high || undefined} key={n} n={n} version={version} p={p} gl={!!plane} mark={m?.count} kind={m?.kind} reached={m?.reached}/>;
     })}
   </g>;
 }

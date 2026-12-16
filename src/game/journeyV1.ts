@@ -4,6 +4,8 @@ import { isWorld, worldOrder, type WorldId } from './worlds';
 
 export type JourneyRide = Readonly<{
   v:1; owner:PilotId; serial:number; routeVersion:1; worldId:WorldId; mode:'frontier'|'revisit';
+  /** Absent on already-issued v9.4 tickets: finish those under the original rules. */
+  eventVersion?:1;
 }>;
 export type PendingGate = Readonly<{
   owner:PilotId; serial:number; from:WorldId; to?:WorldId; kind:'next'|'finale';
@@ -22,14 +24,15 @@ export function readRide(raw:unknown):JourneyRide|undefined {
   if (!raw || typeof raw!=='object') return;
   const r = raw as Partial<JourneyRide>;
   if (r.v!==1 || r.routeVersion!==1 || !pilot(r.owner) || !isWorld(r.worldId) ||
-      !counter(r.serial) || !r.serial || (r.mode!=='frontier' && r.mode!=='revisit')) return;
-  return Object.freeze({ v:1, routeVersion:1, owner:r.owner, serial:r.serial, worldId:r.worldId, mode:r.mode });
+      (r.eventVersion!==undefined && r.eventVersion!==1) || !counter(r.serial) || !r.serial || (r.mode!=='frontier' && r.mode!=='revisit')) return;
+  return Object.freeze({ v:1, routeVersion:1, owner:r.owner, serial:r.serial, worldId:r.worldId, mode:r.mode,
+    ...(r.eventVersion===1?{eventVersion:1 as const}:{}) });
 }
 
 export function sameRide(a?:JourneyRide, b?:JourneyRide):boolean {
   if (!a || !b) return a===b;
   return a.owner===b.owner && a.serial===b.serial && a.worldId===b.worldId &&
-    a.mode===b.mode && a.v===b.v && a.routeVersion===b.routeVersion;
+    a.mode===b.mode && a.v===b.v && a.routeVersion===b.routeVersion && a.eventVersion===b.eventVersion;
 }
 
 function gateFor(j:JourneyV1):PendingGate {
@@ -69,8 +72,8 @@ function destination(j:JourneyV1):WorldId {
 export function nextWorld(save:Pick<Save,'journeyV1'>):WorldId {
   return save.journeyV1 ? destination(save.journeyV1) : worldOrder[0];
 }
-function ticket(j:JourneyV1):JourneyRide {
-  return Object.freeze({v:1, routeVersion:1, owner:j.owner, serial:j.serial, worldId:destination(j),
+function ticket(j:JourneyV1,eventVersion?:1):JourneyRide {
+  return Object.freeze({v:1, routeVersion:1, owner:j.owner, serial:j.serial, worldId:destination(j), ...(eventVersion?{eventVersion}:{}),
     mode:j.daySeals.length<worldOrder.length ? 'frontier' : 'revisit'});
 }
 export function depart(save:Save, owner:PilotId) {
@@ -80,10 +83,10 @@ export function depart(save:Save, owner:PilotId) {
   if (!current || current.pendingGate || current.serial!==current.lastSettledSerial ||
       current.serial>=Number.MAX_SAFE_INTEGER) return;
   const journeyV1 = { ...current, serial:current.serial+1 };
-  return { journeyV1, journeyRide:ticket(journeyV1) };
+  return { journeyV1, journeyRide:ticket(journeyV1,1) };
 }
 function currentRide(j:JourneyV1,ride:JourneyRide) {
-  return !j.pendingGate && j.serial===j.lastSettledSerial+1 && sameRide(ticket(j),ride);
+  return !j.pendingGate && j.serial===j.lastSettledSerial+1 && sameRide(ticket(j,ride.eventVersion),ride);
 }
 
 /** Called only by completeSugoroku, after the board history checks. This
@@ -111,6 +114,14 @@ export function acknowledgeGate(save:Save,owner:PilotId,gate:PendingGate):Save {
  * not be reinterpreted as pre-journey tickets and paid a second time. */
 export function consistentJourney(save:Save):boolean {
   const j = save.journeyV1, run=save.sugoroku, reward=save.sugorokuReward;
+  if (run) {
+    if (!run.board) return false;
+    const events=run.board.v===3 ? run.board.events : undefined;
+    if (events!==undefined && events?.v!==1) return false;
+    if (events?.v!==run.journeyRide?.eventVersion) return false;
+  }
+  if (reward?.rideStar!==undefined && (reward.rideStar!==true || reward.journeyRide?.eventVersion!==1 ||
+      (reward.phase!=='theater' && reward.phase!=='pilot'))) return false;
   if (!j || !j.serial) return run?.journeyRide===undefined && reward?.journeyRide===undefined;
   if (run) return !reward && !!run.journeyRide && currentRide(j,run.journeyRide);
   if (j.serial!==j.lastSettledSerial) return false;

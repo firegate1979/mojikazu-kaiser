@@ -4,6 +4,8 @@ import { kaijuFor } from '../game/kaiju';
 import { spawn } from '../game/enemyAI';
 import type { Robot } from '../game/parts';
 import { boardEnd, currentBoardChallenge, diceOrigin, isGoal, questionKind, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
+import { BOARD_EVENTS, boardEventAt } from '../game/sugoroku-events';
+import { buildRailEvents, toyAnchors } from './railScenes/RailEvents';
 import { combat } from './Combat';
 import { hero } from './Hero';
 import type { Battle } from './Encounter';
@@ -26,6 +28,7 @@ export type RailStageMode = 'loading' | '3d' | 'fallback';
 
 type Props = {
   state: BoardState; robot: Robot; stars: number; weaponLevel: number; reduced: boolean; spec: RailScene; wide: boolean;
+  eventBits?:number; eventAt?:number; elapsed?:()=>number;
   duration: number; paused: boolean; landed: boolean; marks: readonly DiceMark[];
   battle: MutableRefObject<Battle | undefined>;
   onMode: (mode: RailStageMode) => void; onOrder: (first: Branch) => void;
@@ -102,8 +105,10 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
   const title = useRef<HTMLDivElement>(null);
   const { branch,phase } = props.state;
   const plates=useMemo(()=>placePlates(rail,version,branch,props.wide),[rail,version,branch,props.wide]);
-  const live = useRef({...props,plates});
-  useLayoutEffect(() => { live.current = {...props,plates}; });
+  const showTiles=version===3 && props.eventBits!==undefined;
+  const anchors=useMemo(()=>showTiles ? toyAnchors(plates,props.wide) : [],[plates,props.wide,showTiles]);
+  const live = useRef({...props,plates,anchors});
+  useLayoutEffect(() => { live.current = {...props,plates,anchors}; });
   const [mode, setMode] = useState<RailStageMode>('loading');
 
   useLayoutEffect(() => {
@@ -143,6 +148,7 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
       bot.scale.setScalar(.83);
       bot.add(rig.root);
       actor.add(carrier, bot);
+      const stageEvents=showTiles ? buildRailEvents(world,carrier) : undefined;
       const power = version===3 ? kaiserBoost(bot,actor) : undefined;
       const revealPose = { ...hero(robot.weapon), wingR:[0,.62,.24], wingL:[0,-.62,-.24] };
       const poweredPose = { ...P.idle, shR:[.28,0,.31], shL:[.15,0,-.32], wingR:[0,.52,.19], wingL:[0,-.52,-.19] };
@@ -188,6 +194,9 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
       cleanup(() => {
         // The shared Stage3D owns attached scene objects and GPU disposal.
         if (hud.current) hud.current.removeAttribute('viewBox');
+        delete element.dataset.railEvents;
+        delete element.dataset.eventBits;
+        delete element.dataset.rideStar;
       });
 
       function project(point: THREE.Vector3, w:number, h:number): ScreenPoint {
@@ -196,18 +205,21 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
       }
 
       return (time, dt) => {
-        const { state, paused, landed, duration, battle, plates, wide } = live.current;
+        const { state, paused, landed, duration, battle, plates, wide, anchors, eventBits, eventAt, elapsed } = live.current;
         const { pos, phase, branch } = state;
+        const events=state.v===3 ? state.events : undefined;
+        const direction=events?.direction??1;
         const w = element.clientWidth, h = element.clientHeight;
         const key = `${pos}|${phase}|${branch}|${paused}`;
         if (lastStep !== key) { lastStep = key; since = time; }
         const age = Math.max(0, time-since);
-        const ageFrac = limit(age * 1000 / duration);
-        const travel = !paused && phase==='moving' ? (landed ? 1 : reduced ? 0 : smooth(ageFrac))
+        const ms=elapsed && phase==='moving' && !paused ? elapsed() : age*1000;
+        const ageFrac = limit(ms/Math.max(1,duration));
+        const travel = !paused && phase==='moving' ? direction*(landed ? 1 : reduced ? 0 : smooth(ageFrac))
           : phase==='rock' ? reduced ? -1 : -smooth((ageFrac-.26)/.56)
           : phase==='repair' ? reduced ? (ageFrac>.63 ? 1 : 0) : smooth((ageFrac-.66)/.34) : 0;
         const along = Math.min(endOfLine, Math.max(0,pos+travel));
-        if (roof) roof.visible=!cutaway(state,paused);
+        if (roof) roof.visible=!cutaway(state,paused) && !(showTiles && along>=32 && along<38);
         const at = railPose(along,branch,4.2*trainScale);
         const wantsRobot = phase==='question' || phase==='complete' || (phase==='repair' && ageFrac<.63)
           || (phase==='rock' && (reduced || ageFrac<.28));
@@ -238,6 +250,13 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
         // the very same track reference, not in a second, floating scene.
         carrier.position.copy(at.front).add(at.back).multiplyScalar(.5).sub(at.position).multiplyScalar(smooth(transform));
         carrier.quaternion.copy(at.quaternion).multiply(opposite);
+        const eventFrac=phase==='moving' ? landed ? 1 : ageFrac : limit(age/.24);
+        stageEvents?.(plates,wide,eventBits,eventAt,!!events?.star,!wantsRobot,eventFrac,reduced,anchors);
+        if(!reduced && (eventAt===12 || eventAt===23)) {
+          const hop=Math.sin(Math.PI*eventFrac);
+          carrier.position.y+=hop*(eventAt===12 ? .33 : .61);
+          carrier.rotateZ(hop*(eventAt===12 ? -.19 : .13));
+        }
         bodyForward.copy(at.forward).setY(0).normalize();
         bot.rotation.set(0,Math.atan2(-bodyForward.x,-bodyForward.z),0);
         bot.position.y = -.04 + (kaiser && !reduced ? .36*Math.sin(Math.PI*sequence)**2 : 0);
@@ -315,14 +334,23 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
         // Lock the shot for the ENTIRE leg, including each landing hold.
         // The camera neither follows the train nor fits shrinking pip lists.
         // Rotation, a new roll or dismissal of the large die opens a new shot.
-        const shot=phase==='moving'||phase==='idle' ? `${phase}/${pos+state.remaining}/${branch}/${paused}/${wide}/${w}/${h}` : '';
+        const eventShot=eventAt!==undefined && !wantsRobot;
+        const leg=phase==='moving'||phase==='idle'||eventShot;
+        const stop=pos+direction*state.remaining;
+        const shot=leg ? `${phase}/${stop}/${eventAt}/${branch}/${paused}/${wide}/${w}/${h}` : '';
         if(!shot || shot!==lockedShot) {
           lockedShot=shot;
-          if(phase==='moving' || phase==='idle') {
-            const start=diceOrigin(undefined,state) ?? pos;
-            const end=Math.min(endOfLine,Math.max(start+(modern?6:3),pos+state.remaining));
+          if(leg) {
+            const origin=eventShot ? eventAt : diceOrigin(undefined,state) ?? pos;
+            const start=eventShot ? Math.min(origin,origin+(boardEventAt(origin)?.delta??0),stop) : origin;
+            const end=Math.min(endOfLine,Math.max(start+(eventShot ? 3 : modern ? 6 : 3),stop));
             const inset=Number(modern && paused);
-            frameRail(framing,rollFrame(rail,plates,start,end,branch),w,h,wide,true,dt,inset,false);
+            const points=rollFrame(rail,plates,start,end,branch);
+            anchors.forEach(({center},i)=>{
+              const n=BOARD_EVENTS[i].pos;
+              if(n>=start && n<=end) points.push(center);
+            });
+            frameRail(framing,points,w,h,wide,true,dt,inset,false);
           } else {
             const points=[at.position.clone(),at.position.clone().add(new THREE.Vector3(0,actorHeight,0))];
             if(kaiser) {
@@ -397,6 +425,11 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
           delete element.dataset.railForm;
           delete element.dataset.railTransform;
         }
+        if(showTiles) {
+          write(element,'data-rail-events',String(BOARD_EVENTS.length));
+          write(element,'data-event-bits',String(eventBits));
+          write(element,'data-ride-star',String(!!events?.star));
+        }
         write(element,'data-rail-at',along.toFixed(3));
         write(element,'data-rail-knot',rail.native(along).toFixed(3));
         if(roof) write(element,'data-rail-cutaway',String(!roof.visible));
@@ -404,12 +437,13 @@ export function RailStage3D({ robot, stars, weaponLevel, reduced, spec, ...props
     }, 'rail', reduced, undefined, {
       camera, onFallback: () => publish('fallback'), onReady: () => publish('3d'),
     });
-  }, [id, reduced, recovery, stars, weaponLevel, spec, rail]);
+  }, [id, reduced, recovery, stars, weaponLevel, spec, rail, showTiles]);
 
   return <div className="sg-rail-stage" data-rail-stage={mode} data-rail-branch={branch??undefined} data-rail-scene={spec.title} aria-hidden={mode!=='3d' || undefined}>
     <div ref={host} className="sg-rail-surface"/>
     <svg ref={hud} className="sg-rail-hud" aria-hidden="true">
-      <RailPlates version={version} plates={plates} marks={props.marks} plane={plane}/>
+      <RailPlates eventBits={props.eventBits} eventAt={props.eventAt} high={props.state.v===3 ? props.state.events?.high : undefined}
+        version={version} plates={plates} marks={props.marks} plane={plane}/>
       {phase==='branch' && (['reward','thrill'] as const).map(b=><RouteFlag key={b} branch={b}/>)}
     </svg>
     {phase==='idle' && props.state.pos===0 && <div className="sg-rail-plate" ref={title}>

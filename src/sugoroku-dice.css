@@ -163,7 +163,7 @@
   box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 4px #9275d8;
 }
 .sg-dice[data-version="2"][data-dice-phase=rolling] :is(.sg-dice-slide,.sg-dice-spin,.sg-dice-hop,.sg-dice-shadow) {
-  animation-duration:760ms;
+  animation-duration:var(--roll-ms,760ms);
 }
 .sg-board:is([data-version="2"],[data-version="3"]) .sg-dice:not([data-dice-phase=moving]) .sg-dice-floor {
   right:calc(7px + var(--edge)*.13); top:calc(5px + var(--edge)*.18);
@@ -242,3 +242,66 @@
 @media (orientation:landscape) and (max-height:360px) {
   .sg-dice-dock { padding:3px 6px 6px; gap:2px }
 }
+
+/* The compact tumble lands on the exact same 46/72/94% beats as the sound. */
+@media (prefers-reduced-motion:no-preference) {
+  .sg-board[data-version="3"] .sg-dice[data-read=rolling]:not([data-reduced]) .sg-dice-spin {
+    animation-name:sgd-quick-spin;
+  }
+  .sg-board[data-version="3"] .sg-dice[data-read=rolling]:not([data-reduced]) .sg-dice-slide {
+    animation-name:sgd-quick-slide;
+  }
+}
+@keyframes sgd-quick-spin {
+  from { transform:rotateX(-182deg) rotateY(116deg) rotateZ(-85deg) }
+  90%,100% { transform:rotateX(0deg) rotateY(0deg) rotateZ(0deg) }
+}
+@keyframes sgd-quick-slide {
+  from { transform:translateX(-12cqw) }
+  46% { transform:translateX(-4cqw) }
+  72% { transform:translateX(-1cqw) }
+  to { transform:translateX(0) }
+}
+.sg-board[data-version="3"] .sg-roll-place { position:relative; min-width:0 }
+.sg-board[data-version="3"] .sg-dice-dock {
+  grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+  padding:4px 68px 6px 7px; gap:5px;
+}
+.sg-hasten {
+  position:absolute; z-index:2; inset:auto 6px 50% auto; transform:translateY(50%);
+  width:clamp(48px,7dvh,56px); height:clamp(48px,7dvh,56px); padding:5px;
+  display:grid; place-items:center;
+  border-radius:36%; border:2px solid #bafcff; background:linear-gradient(#46dbf0,#0279d6);
+  box-shadow:0 3px 0 #083158, inset 0 -3px 0 #075bbb; color:white;
+  cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+.sg-hasten svg { width:100%; height:100%; filter:drop-shadow(0 2px 0 #1c679e) }
+.sg-hasten:focus-visible { outline:3px solid #fff697; outline-offset:1px }
+.sg-hasten:disabled { cursor:default; opacity:1 }
+.sg-hasten[aria-pressed=true] {
+  color:#1a5274; background:linear-gradient(#f5ffaf,#51f9d0);
+  box-shadow:0 0 9px #5df8cf; border-color:white;
+}
+.sg-hasten[aria-pressed=true] svg { filter:none }
+.sg-board:is([data-event-at],[data-small-die=true]) .sg-controls strong:empty { min-height:1.3em }
+.sg-dice[data-compact] .sg-dice-face[data-top] {
+  background:radial-gradient(ellipse at 35% 20%,#fff 20%,#cdfff9);
+  box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 4px #2ac6c5;
+}
+.sg-dice[data-compact]:not([data-read=moving]) .sg-dice-floor::before {
+  content:""; position:absolute; inset:-35%; border-radius:50%; border:2px solid #bbfaff;
+  background:radial-gradient(circle at 27% 14%,#fff 0 4%,transparent 6%),
+    radial-gradient(circle,#85fff32a 55%,#34d3eab8);
+}
+@media (orientation:landscape) {
+  .sg-board[data-version="3"] .sg-dice-dock {
+    padding:3px 64px 6px 6px; grid-template-columns:minmax(0,1fr);
+  }
+  .sg-board[data-version="3"] .sg-dice-dock .sg-dice-result { font-size:clamp(11px,2.8dvh,16px) }
+  .sg-board[data-version="3"] .sg-dice-dock .sg-dice-roll { font-size:0 }
+  .sg-board[data-version="3"] .sg-dice-dock .sg-dice-roll b { font-size:clamp(17px,5dvh,28px) }
+  .sg-board[data-version="3"] .sg-dice-dock .sg-dock-hint { font-size:clamp(11px,3.3dvh,18px) }
+  .sg-board[data-version="3"] .sg-dice-dock .sg-dice[data-read=moving] { gap:3px }
+}
+
+.sg-board[data-rail-sleep] :is(.sg-dice,.sg-roll-place,.sg-event-dock) * { animation-play-state:paused !important }

@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sound } from '../audio/sound';
 import { newSave } from '../game/save';
-import { boardReducer, newBoard, type BoardState, type DiceFace } from '../game/sugoroku';
+import { boardReducer, newBoard, newEventBoard, currentBoardChallenge, type BoardState, type DiceFace } from '../game/sugoroku';
 import { SugorokuBoard } from './SugorokuBoard';
 
 vi.mock('../audio/sound',()=>({sound:{
@@ -211,4 +211,168 @@ it('可視の3Dが着地を描けない時は、同じ歩数のSVGへ退避し�
   tick(250);
   expect(data().pos).toBe('1');
   expect(sound.diceCount).toHaveBeenCalledTimes(1);
+});
+
+function departure() {
+  return boardReducer(newEventBoard(),{type:'solve',index:0,slotId:'departure'});
+}
+
+// Reach the fixture through the actual game rules. Never fabricate a gate,
+// watermark, roll history or an already-consumed tile.
+function atTile(...values:DiceFace[]) {
+  let board=departure();
+  for(const value of values) {
+    board=boardReducer(board,{type:'roll',value});
+    for(let n=0;n<12 && board.v===3;n++) {
+      const {phase,turn,pos,events}=board;
+      if(phase==='moving') board=boardReducer(board,{type:'step',turn,pos,segment:events?.segment});
+      else if(phase==='branch') board=boardReducer(board,{type:'choose',branch:'thrill'});
+      else if(phase==='question') board=boardReducer(board,{type:'solve',slotId:currentBoardChallenge(board)!.slotId,index:board.solved});
+      else break;
+    }
+  }
+  return board;
+}
+
+it.each([false,true])('v3: 6の点と声をすべて残し、再抽選なしの最短予算を守る（早送り %s）',fast=>{
+  show(departure(),true);
+  const start=performance.now();
+  roll(6);
+  const speed=find('.sg-hasten') as HTMLButtonElement;
+  expect(speed.disabled).toBe(true);
+  tick(120);
+  if(fast) {
+    act(()=>{speed.click();speed.click();});
+    expect(data().speed).toBe('fast');
+    expect(speed.disabled).toBe(true);
+  }
+  tick((fast?200:320)-120);
+  expect(find('.sg-dice').dataset.read).toBe('spots');
+  for(const [ms,phase] of [[fast?145:160,'first'],[fast?150:170,'second'],[fast?150:170,'number']] as const) {
+    tick(ms-1);
+    expect(find('.sg-dice').dataset.read).not.toBe(phase);
+    tick(1);
+    expect(find('.sg-dice').dataset.read).toBe(phase);
+  }
+  expect(sound.diceResult).toHaveBeenCalledExactlyOnceWith(6,true);
+  tick(fast?200:250);
+  for(let n=1;n<=6;n++) {
+    tick(fast ? n===1?210:230 : 250);
+    expect(find('.sg-dice-dock').dataset.counted).toBe(String(n));
+    expect(sound.diceCount).toHaveBeenCalledTimes(n);
+    expect(sound.diceCount).toHaveBeenLastCalledWith(n,true);
+    tick(n===6 ? fast?310:330 : 80);
+  }
+  expect(performance.now()-start).toBe(fast?2915:3300);
+  expect(data()).toMatchObject({pos:'6',phase:'question',challengeGate:'power',high:'6'});
+  expect(find('.sg-hasten')).toBeNull();
+});
+
+it('v3: 非表示の時間は足さない。途中で早めても同じ点・同じ移動を続ける',()=>{
+  const hidden=vi.spyOn(document,'hidden','get').mockReturnValue(false);
+  const hide=(value:boolean)=>act(()=>{
+    hidden.mockReturnValue(value);
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  show(departure(),true);
+  roll(2);
+  tick(320);
+  tick(80); hide(true); tick(60000);
+  expect(data().railSleep).toBe('');
+  expect(find('.sg-dice').dataset.read).toBe('spots');
+  hide(false); tick(79);
+  expect(data().railSleep).toBeUndefined();
+  expect(find('.sg-dice').dataset.read).toBe('spots');
+  tick(1); tick(170); tick(250); tick(105);
+  hide(true); tick(60000); hide(false);
+  act(()=>find('.sg-hasten').click());
+  tick(104);
+  expect(sound.diceCount).not.toHaveBeenCalled();
+  tick(1); tick(80); tick(230); tick(310);
+  expect(sound.diceCount).toHaveBeenCalledTimes(2);
+  expect(data()).toMatchObject({pos:'2',phase:'question',challengeGate:'power'});
+});
+
+it('v3: 端末のデコードが長くても次の数唱と発問は末尾を待つ',()=>{
+  vi.mocked(sound.diceResult).mockReturnValueOnce(550);
+  vi.mocked(sound.diceCount).mockReturnValueOnce(425).mockReturnValueOnce(480);
+  show(departure(),true);
+  roll(2);
+  [320,160,170,320,250].forEach(tick);
+  expect(sound.diceCount).toHaveBeenCalledTimes(1);
+  tick(195); tick(249);
+  expect(sound.diceCount).toHaveBeenCalledTimes(1);
+  tick(1); tick(499);
+  expect(data().phase).toBe('moving');
+  tick(1);
+  expect(data().phase).toBe('question');
+});
+
+it('v3: バナナは見た目も後退。12の最高到達地点を保ち、余分な数唱なし',()=>{
+  show(atTile(6,6),true);
+  expect(data()).toMatchObject({pos:'12',phase:'event',eventAt:'12'});
+  tick(240);
+  expect(data()).toMatchObject({segment:'forced',direction:'-1'});
+  expect(find('.sg-hasten,.sg-die')).toBeNull();
+  tick(150);
+  expect(find('[data-there]').dataset.mark).toBe('11');
+  expect(find('.sg-meter').textContent).toContain('11 / 38');
+  tick(1);
+  expect(data()).toMatchObject({phase:'idle',pos:'11',high:'12',eventBits:'4'});
+  expect(sound.diceCount).not.toHaveBeenCalled();
+});
+
+it('v3: 虹を連打しても追加の一投だけ。ミニさいころの12着でバナナを起動しない',()=>{
+  show(atTile(6,4),true);
+  expect(data().phase).toBe('lucky');
+  tick(60000);
+  const random=vi.spyOn(Math,'random').mockReturnValue(.5);
+  const mini=find('[data-lucky=roll]'),star=find('[data-lucky=star]');
+  act(()=>{mini.click();star.click();mini.click();});
+  expect(random).toHaveBeenCalledTimes(1);
+  expect(data()).toMatchObject({segment:'bonus',smallDie:'bonus',diceLimit:'3'});
+  expect(find('.sg-dice').dataset.face).toBe('2');
+  expect(many('.sg-dice-face').map(el=>el.dataset.value)).toEqual(['1','2','3','3','2','1']);
+  [320,160,170,250,250,80,250,330].forEach(tick);
+  expect(data()).toMatchObject({phase:'idle',pos:'12',eventBits:'2',diceLimit:'6'});
+  expect(sound.diceCount).toHaveBeenCalledTimes(2);
+});
+
+it('v3: 早送りの指は新しい単独タップのみ。移動・中止・複数の指・合成クリックは棄却',()=>{
+  show(departure(),true);
+  roll(5);
+  const speed=find('.sg-hasten');
+  const pointer=(type:string,x=10,id=1)=>act(()=>{
+    const e=new MouseEvent(type,{bubbles:true,clientX:x,detail:1});
+    Object.defineProperties(e,{isPrimary:{value:id===1},pointerId:{value:id}});
+    speed.dispatchEvent(e);
+  });
+  act(()=>speed.click());
+  tick(121);
+  pointer('pointerdown'); pointer('pointermove',40); pointer('pointerup');
+  pointer('pointerdown'); pointer('pointercancel'); pointer('pointerup');
+  pointer('pointerdown'); pointer('pointerdown',10,2); pointer('pointerup');
+  pointer('click');
+  expect(data().speed).toBe('normal');
+  pointer('pointerdown'); pointer('pointerup'); pointer('click');
+  expect(data().speed).toBe('fast');
+  expect(find('.sg-dice').dataset.face).toBe('5');
+  expect(data()).toMatchObject({phase:'moving',pos:'0'});
+});
+
+it('v3: 長い数唱の途中で短縮しても次の発声までの余白を削らない',()=>{
+  vi.mocked(sound.diceResult).mockReturnValueOnce(540);
+  vi.mocked(sound.diceCount).mockReturnValueOnce(424);
+  show(departure(),true);
+  roll(2);
+  [320,160,170,150].forEach(tick);
+  act(()=>find('.sg-hasten').click());
+  tick(160); tick(249);
+  expect(sound.diceCount).not.toHaveBeenCalled();
+  tick(1);
+  expect(sound.diceCount).toHaveBeenCalledTimes(1);
+  tick(214); tick(229);
+  expect(sound.diceCount).toHaveBeenCalledTimes(1);
+  tick(1);
+  expect(sound.diceCount).toHaveBeenCalledTimes(2);
 });

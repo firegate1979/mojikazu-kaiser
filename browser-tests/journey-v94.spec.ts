@@ -138,7 +138,7 @@ test('v9.4 海の最終二問 → 一度だけ精算 → 手配戦の逃走 → 
   const errors=await boot(page,{...initial,sugoroku:seek(initial.sugoroku!,'final-scan')},cpu);
   const field=await launchBoard(page);
   await expect(field).toHaveAttribute('data-world','ocean');
-  await expect(field).toHaveAttribute('data-pos','42');
+  await expect(field).toHaveAttribute('data-pos','39');
   for(const [slot,kind] of [['final-scan','camera'],['final-charge','complement']] as const) {
     await ready(field,slot);
     const save=(await stored(page))!;
@@ -405,9 +405,9 @@ for(const [branch,caption] of [['reward','たまごの す'],['thrill','たき�
     await launchBoard(page);
     await expect(stage).toBeVisible({timeout:25000});
     await expect(cpu?stage.locator('svg[data-rail-branch]'):stage).toHaveAttribute('data-rail-branch',branch);
-    expect((await run(page)).board).toMatchObject({pos:12,phase:'idle',branch,solved:3});
+    expect((await run(page)).board).toMatchObject({pos:11,phase:'idle',branch,solved:3,events:{high:12,used:4}});
     await shot(page,branch+'-resume');
-    await rollSix(field,12,'question');
+    await rollSix(field,11,'question');
     await expect(questionSlot(field)).toHaveAttribute('data-question-slot','maze');
     await gpu(page,cpu);
     expect(errors).toEqual([]);

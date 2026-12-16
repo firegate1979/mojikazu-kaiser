@@ -93,7 +93,8 @@ export function seek(run: SugorokuRun, goal: BoardSlotId) {
     if (here?.slotId === goal) return { ...run, board };
     let action: BoardAction;
     if (board.phase === 'idle') action = { type: 'roll', value: 6 };
-    else if (board.phase === 'moving') action = { type: 'step', pos: board.pos, turn: board.turn };
+    else if (board.phase === 'moving') action = { type: 'step', pos: board.pos, turn: board.turn, segment: board.events?.segment };
+    else if (board.phase === 'event') action = { type: 'event', pos: board.pos, turn: board.turn };
     else if (board.phase === 'branch') action = { type: 'choose', branch: 'reward' };
     else if (here) action = { type: 'solve', index: board.solved, slotId: here.slotId };
     else throw Error('board could not reach ' + goal);
@@ -104,15 +105,19 @@ export function seek(run: SugorokuRun, goal: BoardSlotId) {
   throw Error('could not reach ' + goal);
 }
 
+// A fresh departure follows the event path. The squares below are question
+// positions: the banana (12→11) and wind (23→21) run *after* these gates.
 const mandatory = [
-  ['departure', 0], ['power', 6], ['switch', 12], ['maze', 18],
-  ['middle-scan', 24], ['middle-link', 24], ['rescue', 30], ['outfit', 36],
-  ['final-scan', 42], ['final-charge', 42],
+  ['departure', 0], ['power', 6], ['switch', 12], ['maze', 17],
+  ['middle-scan', 23], ['middle-link', 23], ['rescue', 27], ['outfit', 33],
+  ['final-scan', 39], ['final-charge', 39],
 ] as const satisfies readonly (readonly [BoardSlotId, number])[];
 export const questionSlot = (field: Locator) => field.locator('.battle-mission[data-question-slot]');
 const firstSide = ['power', 'rescue', 'outfit'] as const;
 
 async function rollSix(field: Locator, target: number) {
+  await expect(field).toHaveAttribute('data-phase', 'idle', { timeout: 30000 });
+  await expect(field).toHaveAttribute('data-pos', String(target - 6));
   const dice = field.getByLabel('さいころを ふる');
   await expect(dice).toBeInViewport({ ratio: .95 });
   await expect(field).toHaveAttribute('data-dice-limit', '6');
@@ -173,7 +178,7 @@ export async function tap(target: Locator) {
 
 type Lesson = ShareQuestion | GridMapQuestion | StoryQuestion | BalanceQuestion | FoldQuestion;
 type LessonSolver = (question: Lesson) => Promise<void>;
-async function solveBoard(field: Locator, browserName: string, solveLesson: LessonSolver) {
+export async function solveBoard(field: Locator, browserName: string, solveLesson: LessonSolver) {
   const page = field.page(), prev = await run(page);
   const q = currentSugorokuQuestion(prev);
   if (!q || prev.board.v !== 3) throw Error('Expected a legal v3 question');
@@ -301,6 +306,7 @@ export async function allSix(page: Page, browserName: string, save: Save, stable
   const field = await launchBoard(page, stableDraw);
   const fresh = await run(page);
   expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 6, learningVersion: 1 });
+  expect(fresh.journeyRide?.eventVersion).toBe(1);
   let pos = 0;
   const themes = new Map<string, BoardSlotId>();
   for (const [i, [slot, target]] of mandatory.entries()) {
@@ -326,7 +332,7 @@ export async function allSix(page: Page, browserName: string, save: Save, stable
   expect([...themes.keys()].sort()).toEqual(['bridge', 'camera', 'cargo', 'maze', lesson, 'turntable'].sort());
   expect(themes.get(lesson)).toBe(expectedSlot);
   await expect(field).toHaveAttribute('data-phase', 'complete');
-  expect((await run(page)).board).toMatchObject({ v: 3, solved: 10, remaining: 0,
+  expect((await run(page)).board).toMatchObject({ v: 3, solved: 10, remaining: 0, events: { high: 39, used: 20 },
     rolls: [6, 6, 6, 6, 6, 6, 6], completedSlots: mandatory.map(([slot]) => slot) });
   await field.locator('.sg-goal').tap();
   await expect(screen(page, 'theater')).toBeVisible();

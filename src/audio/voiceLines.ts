@@ -2,6 +2,7 @@
 // and by tests that prove each one has a recorded clip.
 import { brainLines, diceTexts, lines, pilotTexts, sugorokuLines } from './lines';
 import { splitSpeech } from './voiceText';
+import { diceClipTexts, eventCalls } from './diceClips';
 import { createMission, digits, kana, picture, ranks, voiced, vocabulary } from '../learning/curriculum';
 import { strokes } from '../learning/strokes';
 import { cards, isBoss, lineTabs } from '../game/routes';
@@ -71,8 +72,8 @@ export function spokenTexts(): string[] {
   const add = (...texts: string[]) => out.push(...texts);
   // The same prompts, hints and confirmations in free play and Board v3.
   add(...storyVoices(), ...balanceVoices(), ...foldVoices());
-  // Both version-one stop announcements and the full v2 throw and step recordings.
-  add(...diceTexts, ...composeVoices(), ...moraVoices(), ...spatialVoices(), ...shareVoices(), ...gridMapVoices());
+  // Short board beats, plus the legacy stop, throw, and full-length step recordings.
+  add(...Object.values(eventCalls), ...diceClipTexts, ...diceTexts, ...composeVoices(), ...moraVoices(), ...spatialVoices(), ...shareVoices(), ...gridMapVoices());
   const awakened = sets.map(awakenedName);
   for (const series of sets) add(lines.dock(series.name));
   for (const name of awakened) add(lines.awaken(name), lines.awakenTitle(name));
