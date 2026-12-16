@@ -24,7 +24,7 @@ let db: ReturnType<typeof createTestDb>;
 let env: Env;
 const clock = Date.parse('2026-05-11T09:00:00Z');
 const now = clock / 1000;
-const accessToken = randomBytes(32).toString('base64url');
+const accessToken = randomBytes(16).toString('base64') + '.' + randomBytes(16).toString('base64');
 const at_hash = createHash('sha256').update(accessToken).digest().subarray(0, 16).toString('base64url');
 let answers: Map<string, unknown>;
 const network = vi.fn(async (url: string, _init: RequestInit) => {
@@ -151,7 +151,8 @@ describe('WOFF callback and Worker entry points', () => {
       { idToken: null, accessToken: null }, { idToken: null, accessToken: '' }, { idToken: '', accessToken: null },
       { idToken: jwt(), accessToken: false }, { idToken: jwt(), accessToken: 'bad token' },
       { idToken: jwt(), sub: 'first' }, { idToken: jwt(), userId: 'first' },
-      { accessToken: 'bad\\r\\nvalue' }, { accessToken: 'x'.repeat(9000) }]) {
+      { accessToken: 'bad\\r\\nvalue' }, { accessToken: 'trailing\n' }, { accessToken: 'a,another' },
+      { accessToken: 'x'.repeat(9000) }]) {
       await failure(post(value), 401, 'E_TOKEN');
     }
     expect(network).not.toHaveBeenCalled();

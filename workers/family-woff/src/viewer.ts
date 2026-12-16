@@ -781,12 +781,18 @@ function sdkToken(read){
 }
 async function authorize(){
   const woff=window.woff;
+  const launch=new URLSearchParams(location.search);
+  // Start OAuth only on a fresh WOFF entry. A callback or clean page must
+  // never start another navigation when its credentials are missing.
+  const canLogin=['timestamp','nonce','signature'].every(key=>launch.has(key))&&
+    !['code','state','error'].some(key=>launch.has(key))&&!location.hash;
+  const scope='openid user.profile.read',redirectUri=location.origin+'/parent/';
   let stage='E_INIT';
   try{
     // The SDK needs its original first redirect (including fragment) until init settles.
     // Both scopes must be registered. SDK 3.7.4 uses this list for browser
     // authorization; the mobile app supplies its own tokens and ignores it.
-    try{await woff.init({woffId,scope:'openid user.profile.read'})}
+    try{await woff.init({woffId,scope,redirectUri})}
     finally{history.replaceState(null,'',location.pathname)}
     if(closed)return;
     initializing=false;
@@ -795,7 +801,15 @@ async function authorize(){
     let idToken=sdkToken(()=>woff.getIDToken());
     stage='E_TOKEN';
     let accessToken=sdkToken(()=>woff.getAccessToken());
-    if(!idToken&&!accessToken)return fail('E_TOKEN');
+    if(!idToken&&!accessToken){
+      if(!canLogin||woff.isInClient()!==false||typeof woff.login!=='function')return fail('E_TOKEN');
+      stage='E_INIT';
+      initializing=true;
+      notice.textContent='LINE WORKS のログイン画面を開いています。';
+      armInit();
+      woff.login({scope,redirectUri});
+      return;
+    }
     scanEnabled=!!accessToken&&canScan(woff);
     stage='E_SESSION';
     const started=performance.now(), wall=Date.now();

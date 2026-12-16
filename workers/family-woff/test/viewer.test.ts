@@ -28,7 +28,7 @@ afterEach(()=>{for(const dom of shells.splice(0))dom.window.close()});
 
 type Options={
   client?:boolean;status?:number;expired?:boolean;missing?:boolean;conflict?:boolean;
-  noAccess?:boolean;diagnostic?:string;callback?:boolean;initFailure?:boolean;interrupt?:boolean;
+  noAccess?:boolean;diagnostic?:string;callback?:boolean;signedLaunch?:boolean;initFailure?:boolean;interrupt?:boolean;
   serverSkew?:number;freshPair?:boolean;legacy?:boolean;
   os?:string;loggedIn?:boolean;scanDisabled?:boolean;idThrows?:boolean;accessThrows?:boolean;invalidId?:boolean;emptyAccess?:boolean;
 };
@@ -40,6 +40,7 @@ async function launch(options:Options={}){
   const unlinked={pairEpoch:2,paired:false,receivedAt:null,snapshot:null};
   let initUrl='',initState='';
   const scanQR=vi.fn(async()=>({value:'ABCDEFGH'}));
+  const login=vi.fn();
   const fetch=vi.fn(async(path:string,init:RequestInit)=>{
     if(path===prefix+'session'){
       const issuedAt=Date.now()+(options.serverSkew??0);
@@ -57,6 +58,7 @@ async function launch(options:Options={}){
   // Execute only the local shell. No resource loader, network, SDK or real secrets.
   const dom=new JSDOM(html,{
     url:options.callback?'https://family.invalid/parent/?code=opaque&state=callback':
+      options.signedLaunch?'https://family.invalid/parent/?timestamp=test&nonce=test&signature=test':
       'https://family.invalid/parent/?woff.state=original#access_token=mock',
     runScripts:'dangerously',pretendToBeVisual:true,
     beforeParse(w:Window){
@@ -67,7 +69,7 @@ async function launch(options:Options={}){
       Object.assign(w,{fetch,woff:{
         async init(config:unknown){
           initUrl=w.location.href;initState=w.document.readyState;
-          expect(config).toEqual({woffId:'demo',scope:'openid user.profile.read'});
+          expect(config).toEqual({woffId:'demo',scope:'openid user.profile.read',redirectUri:'https://family.invalid/parent/'});
           if(options.interrupt){
             w.dispatchEvent(new w.Event('blur'));
             Object.defineProperty(w.document,'hidden',{value:true,configurable:true});
@@ -82,7 +84,7 @@ async function launch(options:Options={}){
           }
           if(options.initFailure)throw Error('private-sdk-message');
         },
-        getOS:()=>options.os??'ios',isInClient:()=>options.client!==false,
+        getOS:()=>options.os??'ios',isInClient:()=>options.client!==false,login,
         isLoggedIn:()=>options.loggedIn??!options.noAccess,
         getContext:()=>({availability:{scanQR:{permission:!options.scanDisabled}}}),scanQR,
         getIDToken:()=>{
@@ -103,10 +105,24 @@ async function launch(options:Options={}){
   const all=(s:string)=>[...doc.querySelectorAll<HTMLElement>(s)];
   const click=(s:string)=>$(s).click();
   const tap=(name:string)=>all('button').find(b=>b.textContent===name)!.click();
-  return {fetch,scanQR,win,doc,$,all,click,tap,initUrl,initState};
+  return {fetch,scanQR,login,win,doc,$,all,click,tap,initUrl,initState};
 }
 
 describe('WOFF dashboard shell',()=>{
+  it('starts external login only on a fresh WOFF entry without either token',async()=>{
+    const entry=await launch({client:false,missing:true,noAccess:true,signedLaunch:true});
+    expect(entry.login).toHaveBeenCalledExactlyOnceWith({
+      scope:'openid user.profile.read',redirectUri:'https://family.invalid/parent/',
+    });
+    expect(entry.win.location.search).toBe('');
+    expect(entry.fetch).not.toHaveBeenCalled();
+    for(const opening of [{client:false,callback:true},{client:true,signedLaunch:true}]){
+      const result=await launch({...opening,missing:true,noAccess:true});
+      expect(result.login).not.toHaveBeenCalled();
+      expect(result.fetch).not.toHaveBeenCalled();
+      expect(result.$('#status').textContent).toContain('E_TOKEN');
+    }
+  });
   it('pins one SDK, generates new CSP nonces, escapes public config and keeps the Japanese vocabulary aligned',async()=>{
     const a=viewerHtml('</script><img>'), b=viewerHtml('unused');
     const html=await a.text(),csp=a.headers.get('Content-Security-Policy')!;
@@ -124,7 +140,7 @@ describe('WOFF dashboard shell',()=>{
     expect(csp).not.toMatch(/\*|torimochi|frame-src|worksapis\.com/);
     expect(csp).not.toBe(b.headers.get('Content-Security-Policy'));
     expect(html).toContain('https://static.worksmobile.net/static/wm/woff/edge/3.7.4/sdk.js');
-    expect(html).not.toMatch(/<img>|launchTicket|localStorage|sessionStorage|\.login\(|getDecodedIDToken|innerHTML|console\./);
+    expect(html).not.toMatch(/<img>|launchTicket|localStorage|sessionStorage|getDecodedIDToken|innerHTML|console\./);
     expect(html).toContain(JSON.stringify(dashboardDomains));
     expect(html).toContain(JSON.stringify(dashboardThemes));
     expect(a.headers.get('cache-control')).toContain('no-store');

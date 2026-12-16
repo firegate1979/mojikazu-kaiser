@@ -33,7 +33,7 @@ function grades(slot:'ao'|'riku') {
   return save;
 }
 
-type Credentials = 'access'|'both'|'web-id'|'none';
+type Credentials = 'access'|'both'|'web-id'|'web-oauth'|'none';
 async function withViewer(page:Page, run:(lab:{
   db:ReturnType<typeof createTestDb>; requests:string[];
   open:(path:string, sub?:string, mode?:Credentials)=>Promise<void>;
@@ -50,6 +50,7 @@ async function withViewer(page:Page, run:(lab:{
   const jwks = issuer+'/oauth2/v2.0/certs/test-tenant', userinfo = issuer+'/oauth2/v2.0/userinfo';
   const encode = (x:object)=>Buffer.from(JSON.stringify(x)).toString('base64url');
   let sub = '', accessToken:string|null = null, idToken:string|null = null, session = '';
+  let webOAuth = false;
   const requests:string[] = [], violations:string[] = [];
   const cleanSurfaces = async () => {
     expect(await page.evaluate(()=>localStorage.length+sessionStorage.length)).toBe(0);
@@ -80,7 +81,8 @@ async function withViewer(page:Page, run:(lab:{
         if (ref) violations.push('SDK referrer');
         const sdk = `window.woff={
           init: async config=>{
-            if(config.woffId!=='test-woff'||config.scope!=='openid user.profile.read')throw Error();
+            if(config.woffId!=='test-woff'||config.scope!=='openid user.profile.read'||
+                config.redirectUri!==${JSON.stringify(origin+'/parent/')})throw Error();
             if(new URLSearchParams(location.search).get('woff.state')==='start'){
               location.replace(${JSON.stringify(callback)});
               await new Promise(()=>{});
@@ -96,8 +98,15 @@ async function withViewer(page:Page, run:(lab:{
             document.dispatchEvent(new Event('visibilitychange'));
             window.initSawCallback=original===location.href&&original===${JSON.stringify(origin+callback)};
           },
-          getOS:()=> ${JSON.stringify(accessToken?'ios':'web')},isInClient:()=>${!!accessToken},isLoggedIn:()=>${!!accessToken},
-          getIDToken:()=>${JSON.stringify(idToken)},getAccessToken:()=>${JSON.stringify(accessToken)}};`;
+          getOS:()=> ${JSON.stringify(accessToken&&!webOAuth?'ios':'web')},isInClient:()=>${!!accessToken&&!webOAuth},
+          isLoggedIn:()=>${!!accessToken}&&(!${webOAuth}||window.initSawCallback),
+          login:${webOAuth?`config=>{
+            if(config.scope!=='openid user.profile.read'||config.redirectUri!==${JSON.stringify(origin+'/parent/')}||
+              location.search||location.hash)throw Error();
+            location.replace(${JSON.stringify(origin+callback)});
+          }`:'undefined'},
+          getIDToken:()=>!${webOAuth}||window.initSawCallback?${JSON.stringify(idToken)}:null,
+          getAccessToken:()=>!${webOAuth}||window.initSawCallback?${JSON.stringify(accessToken)}:null};`;
         return route.fulfill({contentType:'application/javascript',body:sdk});
       }
       if (url.origin!==origin) {violations.push('unexpected destination'); return route.abort();}
@@ -134,12 +143,14 @@ async function withViewer(page:Page, run:(lab:{
       if (accessToken||idToken) await cleanSurfaces();
       requests.length=0;
       sub=user==='first'?parents[0]:user==='second'?parents[1]:user;
-      accessToken=mode==='web-id'||mode==='none'?null:randomBytes(32).toString('base64url');
+      webOAuth=mode==='web-oauth';
+      accessToken=mode==='web-id'||mode==='none'?null:
+        randomBytes(16).toString('base64')+'.'+randomBytes(16).toString('base64');
       const at_hash=accessToken?createHash('sha256').update(accessToken).digest().subarray(0,16).toString('base64url'):undefined;
       const timestamp=Math.floor(Date.now()/1000);
       const claims=encode({iss:issuer,aud:env.WOFF_CLIENT_ID,sub,iat:timestamp-1,exp:timestamp+900,at_hash});
       const signed=encode({kid:'key',typ:'JWT',alg:'RS256'})+'.'+claims;
-      idToken=mode==='both'||mode==='web-id'?
+      idToken=mode==='both'||mode==='web-id'||webOAuth?
         signed+'.'+sign('RSA-SHA256',Buffer.from(signed),keys.privateKey).toString('base64url'):null;
       session='';
       const entry = new URL(path, origin);
@@ -227,6 +238,15 @@ test('WOFF web: missing tokens stop locally; ID alone requires server verificati
     await page.locator('[data-pair=ao]').click();
     await expect(page.locator('#code')).toBeVisible();
     await expect(page.getByRole('button',{name:'QRコードを読み取る'})).toHaveCount(0);
+  });
+});
+
+test('WOFF web signs in once, exchanges the callback and accepts an opaque bearer',async({page})=>{
+  await withViewer(page,async({requests,open})=>{
+    await open('/parent/','first','web-oauth');
+    await expect(page.locator('[data-onboarding]')).toBeVisible();
+    expect(requests).toEqual(['/parent/','/parent',api+'session',api+'dashboard']);
+    expect(page.url()).toBe(origin+'/parent');
   });
 });
 

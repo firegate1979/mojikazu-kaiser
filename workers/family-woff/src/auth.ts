@@ -307,10 +307,13 @@ export async function createSession(request: Request, env: Env) {
   catch (e) { deny(e instanceof AuthFailure && e.status === 413 ? 413 : 400, 'E_TOKEN'); }
   const { idToken = null, accessToken: suppliedAccessToken = null } = body;
   const accessToken = suppliedAccessToken === '' ? null : suppliedAccessToken;
+  // WOFF can return opaque tokens with '=' inside the value. Preserve all
+  // bytes for UserInfo while excluding whitespace, delimiters and controls.
   if (Object.keys(body).some(k => k !== 'idToken' && k !== 'accessToken')
     || (idToken !== null && (typeof idToken !== 'string' || !idToken || idToken.length > 16 * 1024))
     || (accessToken !== null && (typeof accessToken !== 'string'
-      || !/^[A-Za-z0-9._~+/-]{1,8192}={0,2}$/.test(accessToken)))) deny(401, 'E_TOKEN');
+      || accessToken.length > 8194 || !/^[A-Za-z0-9._~+/-]/.test(accessToken)
+      || /[^A-Za-z0-9._~+/=-]/.test(accessToken)))) deny(401, 'E_TOKEN');
 
   // Only absence (omitted or null) permits the access-only branch. A failed
   // ID verification must never be retried with weaker evidence.
