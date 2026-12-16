@@ -1,7 +1,7 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BOARD_EVENTS } from '../game/sugoroku-events';
 import { EventGlyph } from './EventDock';
-import { paint } from '../game/parts';
+import { paint, liveryPaint, visualKey, luster, type Robot } from '../game/parts';
 import { diceOrigin, type BoardState, type Branch, type DiceMark } from '../game/sugoroku';
 import { DinoArch, DinoValley } from './DinoValley';
 import { AbyssReef, AbyssHatch } from './AbyssReef';
@@ -378,9 +378,17 @@ function EventPins({m,plates,bits,active}:{m:Layout; plates:ReturnType<typeof fa
   </g>;
 }
 
-type Props = { eventBits?:number; eventAt?:number; elapsed?:()=>number; worldId?:WorldId; night?:boolean; dino?:boolean; state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
+// The no-WebGL route follows the exact same loadout and id ordering.
+const cabProfiles = [
+  'Q18 -11 24 0L30 6', 'Q30 -11 30 6', 'L31 5', 'H16V-8H26V6',
+  'L22 -7L21 -4L31 6', 'L17 -10L21 -5H25L31 6',
+];
+const bodyMotifs = ['', 'M-3-1h2v2h-2zm3 1h2v2H0z', 'M-4 1L-1 -2L1 0L4-1L1 2Z',
+  'M-2-2L0 0L2-2L3 0L1 2H-1L-3 0Z', 'M-4 2L1-2L0 0L4-1L1 2Z', 'M0-2L1-1L3 0L1 1L0 2L-1 1L-3 0L-1-1Z'];
+
+type Props = { robot?:Robot; eventBits?:number; eventAt?:number; elapsed?:()=>number; worldId?:WorldId; night?:boolean; dino?:boolean; state: BoardState; theme: number; color: number; duration: number; reduced: boolean; opponent?:number;
   pauseTrain?:boolean; landed?:boolean; diceMarks?:readonly DiceMark[]; forkAxis?:'x'|'y' };
-export function RailDiorama({state,dino=false,worldId,night=false,theme,color,duration,reduced,pauseTrain,landed,diceMarks,forkAxis,eventBits,eventAt,elapsed}: Props) {
+export function RailDiorama({state,dino=false,worldId,night=false,theme,color,robot,duration,reduced,pauseTrain,landed,diceMarks,forkAxis,eventBits,eventAt,elapsed}: Props) {
   const svg = useRef<SVGSVGElement>(null), train = useRef<SVGGElement>(null), shadow = useRef<SVGEllipseElement>(null);
   const [aspect,setAspect] = useState(1);
   useLayoutEffect(() => {
@@ -404,6 +412,9 @@ export function RailDiorama({state,dino=false,worldId,night=false,theme,color,du
   const direction=events?.direction??1;
   const open=!!m.custom || cutaway(state,!!pauseTrain) || (events!==undefined && pos>=31 && pos<38);
   const [body,shell,trim] = paint[color] ?? paint[0];
+  const nose=robot?.nose??0, livery=robot?.livery??0;
+  const [band,accent]=livery?liveryPaint[livery]:[body,trim];
+  const gleam=robot?Math.max(luster(robot,'livery'),luster(robot,'nose')):1;
   const hold = phase==='moving' && !!landed;
   const plates=useMemo(()=>fallbackPlates(m),[m]);
   const focus=phase==='moving' && direction===-1 ? pos-state.remaining :
@@ -439,12 +450,18 @@ export function RailDiorama({state,dino=false,worldId,night=false,theme,color,du
     <Back m={m} night={night} worldId={worldId}/>
     <g data-layer="train" data-ride-star={events?.star}>
       <ellipse ref={shadow} rx="23" ry="6" fill="#0e2037"/>
-      <g ref={train} data-train="" stroke="#152441" strokeWidth="1.5">
-        <path d="M-24 5Q-24 -11 -14 -11H7Q18 -11 24 0L30 6Q26 9 17 9H-23Z" fill={shell}/>
-        <path d="M-23 1H23L29 6H-23Z" fill={body}/>
+      <g ref={train} data-train="" data-visual-key={robot && visualKey(robot)} data-nose={nose} data-livery={livery} stroke="#152441" strokeWidth="1.5">
+        <path d={`M-24 5Q-24 -11 -14 -11H7${cabProfiles[nose]}Q26 9 17 9H-23Z`} fill={shell}/>
+        {nose===3 && <path d="M19-8V-14H18V-16H24V-14H23V-8Z" fill={body}/>}
+        {nose===5 && <path d="M-20-9L-15-16L-10-9Z" fill={body}/>}
+        <path d={nose===3?'M-23 1H25V6H-23Z':'M-23 1H23L29 6H-23Z'} fill={band}/>
+        {!!livery && [-16,-7,2,11].map(x=><path key={x} transform={`translate(${x},3.5)`}
+          d={bodyMotifs[livery]} stroke="none" fill={accent}/>)}
+        {gleam>1 && Array.from({length:gleam-1},(_,i)=><circle key={i} r="1.35" cx={4-i*5} cy="-11"
+          stroke="#382f51" strokeWidth=".6" fill={gleam===4?'#ff99e5':gleam===3?'#ffdd47':'#83ffff'}/>)}
         <path d="M-15 -7h9v5h-9zm12 0h9v5h-9zm13 0h7l4 5H10z" fill={night?'#fff0a9':'#274878'}/>
         {night && <path d="M-19-7a4 4 0 1 0 2 6 3.6 3.6 0 0 1-2-6Z" fill="#fff5be" stroke="#6d6fa5" strokeWidth=".7"/>}
-        <path d="M-21 0H20" stroke={trim} strokeWidth="1.7"/>
+        <path d="M-21 0H20" stroke={accent} strokeWidth="1.7"/>
         <circle cx="-15" cy="8" r="3" fill="#68758e"/><circle cx="14" cy="8" r="3" fill="#68758e"/>
         {events?.star && <path d="M0-13 2-8 8-7 4-3 5 2 0-1-5 2-4-3-8-7-2-8Z" fill="#ffcd28"/>}
         <path d="M22 2h3" stroke="#ffe66f" strokeWidth="2.6"/>

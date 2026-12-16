@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { loadoutKey, paint as PAINT } from '../game/parts';
+import { loadoutKey, visualKey, luster, paint as PAINT } from '../game/parts';
+import { garment, glints, guard, helmet, shoulders, toyTool, wings } from './V100Parts';
+import { noseDetails, noseProfile, roofLights, tones, trainLivery } from './V100Train';
 import type { Robot } from '../game/parts';
 import { awakenedSet } from '../game/sets';
 import {
@@ -23,7 +25,7 @@ import {
   type XYZ,
 } from './geometry';
 
-const kinds = ['saber', 'lance', 'drill', 'cannon', 'cannon', 'saber', 'cannon', 'cross'] as const;
+const kinds = ['saber', 'lance', 'drill', 'cannon', 'cannon', 'saber', 'cannon', 'cross', 'saber', 'lance', 'drill', 'cannon'] as const;
 type Loadout = Robot & { stars: number; light: string; awake: boolean };
 type Materials = ReturnType<typeof makeMats>;
 type Joints = Record<string, THREE.Group>;
@@ -33,6 +35,7 @@ class Effects {
   funnels: THREE.Group[] = [];
   spin?: THREE.Group;
   core!: THREE.Group;
+  garment!: ReturnType<typeof garment>;
   coreMat!: THREE.MeshStandardMaterial;
   tip!: THREE.Group;
   bladeBase!: THREE.Group;
@@ -74,6 +77,19 @@ function makeMats(L: Loadout) {
     }),
     nozzleGlow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 2.6, 4), side: THREE.DoubleSide }),
   };
+  const depth = luster(L,'color') - 1;
+  // Body paint evolves independently of the global star particles.
+  if (depth || L.color >= 7) {
+    for (const mat of [mats.main,mats.shell,mats.accent]) {
+      mat.roughness -= depth*.054;
+      mat.clearcoatRoughness = .08-.017*depth;
+      mat.emissive.copy(mat.color).multiplyScalar(.038+.054*depth);
+      if (L.color >= 7) {
+        mat.iridescence = [.38,.21,.16,.57][L.color-7];
+        mat.iridescenceIOR = 1.3;
+      }
+    }
+  }
   return mats;
 }
 function nozzle(M: Materials, fx: { flames: Flames }, parent: THREE.Group, p: XYZ, r: XYZ, rad = 0.12, len = 0.24, flameLen = 1) {
@@ -175,6 +191,7 @@ function buildRobot(L: Loadout) {
   const root = new THREE.Group();
   root.name = 'robot';
   root.userData.loadout = loadoutKey(L);
+  root.userData.visualKey = visualKey(L);
   const hover = grp(root, [0, 1.7, 0]);
   const pelvis = (J.pelvis = grp(hover, [0, 0.02, 0]));
   // --- 骨盤・フロント/サイドスカート
@@ -441,12 +458,14 @@ function buildRobot(L: Loadout) {
   mesh(new THREE.CircleGeometry(0.185, 6), emMat, core, [0, 0, -0.012], [0, PI, 0], null, false);
   fx.core = core;
   fx.coreMat = emMat;
+  fx.garment = garment(chest,M,L);
   // --- 首・頭
   const neck = (J.neck = grp(chest, [0, 0.64, -0.02]));
   mesh(cyl(0.1, 0.13, 0.16), M.frame, neck, [0, 0.05, 0]);
   const head = (J.head = grp(neck, [0, 0.1, 0]));
   head.scale.setScalar(1.15);
-  buildHead(L, decorated(M, L.head), head, J);
+  buildHead(L, decorated(M, L.head, luster(L,'head')), head, J);
+  glints(J.antenna,L,'head',[0,.065,-.101],.026);
   // --- 肩・腕（左右独立）
   for (const s of [1, -1]) {
     const k = s > 0 ? 'R' : 'L';
@@ -509,6 +528,8 @@ function buildRobot(L: Loadout) {
       arm,
       [0, 0, -0.28],
     );
+    shoulders(arm,decorated(M,L.shoulder??0,luster(L,'shoulder')),L.shoulder??0,s);
+    glints(arm,L,'shoulder',[s*.117,-.157,-.432]);
     nozzle(M, fx, arm, [s * 0.1, -0.1, 0.27], [-PI / 2 + 0.4, 0, 0], 0.07, 0.12, 0.7);
     mesh(cyl(0.13, 0.12, 0.4), M.frame, sh, [0, -0.24, 0]);
     mesh(
@@ -584,10 +605,12 @@ function buildRobot(L: Loadout) {
     mesh(new THREE.BoxGeometry(0.2, 0.05, 0.06), M.steel, wr, [0, -0.18, -0.08]);
     if (s > 0) {
       J.weapon = grp(wr, [0, -0.14, -0.02]);
-      buildWeapon(L, decorated(M, L.weapon), J.weapon, fx);
+      buildWeapon(L, decorated(M, L.weapon, luster(L,'weapon')), J.weapon, fx);
+      glints(fx.tip,L,'weapon',[0,-.074,0],.042);
     } else {
       J.shieldMt = grp(el, [-0.2, -0.28, 0], [0, -PI / 2, 0]);
-      buildShield(L, decorated(M, L.shield), J.shieldMt);
+      buildShield(L, decorated(M, L.shield, luster(L,'shield')), J.shieldMt);
+      glints(J.shieldMt,L,'shield',[0,.134,.13]);
     }
   }
   // --- バックパック・ウイング・メインスラスター
@@ -645,7 +668,8 @@ function buildRobot(L: Loadout) {
   }
   for (const s of [1, -1]) {
     const w = (J['wing' + (s > 0 ? 'R' : 'L')] = grp(back, [s * 0.26, 0.14, 0.16]));
-    buildWing(L, decorated(M, L.wing), w, s, fx);
+    buildWing(L, decorated(M, L.wing, luster(L,'wing')), w, s, fx);
+    glints(w,L,'wing',[s*.82,.254,-.154],.051);
   }
   // --- 脚（股関節→ふともも→ひざ→すね→足首→足）
   for (const s of [1, -1]) {
@@ -802,16 +826,16 @@ function buildRobot(L: Loadout) {
   return { root, hover, J, joints, fx, M, kind: kinds[L.weapon] };
 }
 // A slot-specific lacquer keeps similar silhouettes legible in the small battle HUD.
-const trim = ['#fbb635', '#00e9bb', '#57cfff', '#ff5d79', '#ffe068', '#67ff9f', '#ff873d', '#c187ff', '#f44ea7'];
-function decorated(M: Materials, index: number): Materials {
-  if (!index) return M;
-  const color = trim[index];
+function decorated(M: Materials, index: number, stars=1): Materials {
+  if (!index && stars===1) return M;
+  const color = tones[index];
   const main = M.main.clone();
-  main.color.lerp(new THREE.Color(color), .62);
-  main.emissive.set(color).multiplyScalar(.13);
+  if (index) main.color.lerp(new THREE.Color(color), .62);
+  main.roughness -= .061*(stars-1);
+  main.emissive.set(color).multiplyScalar(.13+.075*(stars-1));
   const gold = M.gold.clone();
   gold.color.set(color);
-  gold.emissive.set(color).multiplyScalar(.28);
+  gold.emissive.set(color).multiplyScalar(.28+.1*(stars-1));
   const gem = M.gem.clone();
   gem.emissive.set(color);
   return { ...M, main, gold, gem };
@@ -926,6 +950,7 @@ function buildHead(L: Loadout, M: Materials, head: THREE.Group, J: Joints) {
   );
   const ant = (J.antenna = grp(head, [0, 0.3, -0.2]));
   mesh(new THREE.OctahedronGeometry(0.035), M.gem, ant, [0, 0.03, -0.03]);
+  if (L.head>=9) return helmet(ant,M,L.head);
   if (L.head === 0) {
     // V字ブレードアンテナ
     for (const s of [-1, 1])
@@ -1199,6 +1224,10 @@ function buildHead(L: Loadout, M: Materials, head: THREE.Group, J: Joints) {
 function buildWeapon(L: Loadout, M: Materials, g: THREE.Group, fx: Effects) {
   const kind = kinds[L.weapon];
   const holder = grp(g, [0, 0, 0], kind === 'saber' ? [-PI / 2, 0, 0] : [PI, 0, 0]);
+  if (L.weapon>=8) {
+    Object.assign(fx,toyTool(holder,M,L.weapon));
+    return;
+  }
 
   if (kind === 'saber') {
     mesh(cyl(0.045, 0.05, 0.34), M.steel, holder, [0, 0, 0]);
@@ -1428,6 +1457,7 @@ function buildWeapon(L: Loadout, M: Materials, g: THREE.Group, fx: Effects) {
 }
 function buildShield(L: Loadout, M: Materials, g: THREE.Group) {
   const sg = grp(g);
+  if (L.shield>=9) return guard(sg,M,L.shield);
   if (L.shield === 0) {
     mesh(
       ext(
@@ -1632,6 +1662,7 @@ function buildShield(L: Loadout, M: Materials, g: THREE.Group) {
 }
 function buildWing(L: Loadout, M: Materials, w: THREE.Group, s: number, fx: Effects) {
   w.rotation.y = -s * 0.55;
+  if (L.wing>=9) return wings(w,M,L.wing,s);
   if (L.wing === 0) {
     mesh(
       ext(
@@ -1944,6 +1975,8 @@ export function buildTrain(L: Loadout) {
   const M = makeMats(L);
   const g = new THREE.Group();
   g.name = 'train';
+  g.userData.loadout = loadoutKey(L);
+  g.userData.visualKey = visualKey(L);
   const pieces: { g: THREE.Group; scatter: THREE.Vector3; delay: number }[] = [];
   const piece = (scatter: XYZ, delay: number) => {
     const p = grp(g);
@@ -1964,13 +1997,15 @@ export function buildTrain(L: Loadout) {
   };
   // 客室ボディ（角丸断面の押し出し）
   const body = piece([0, 3, 3], 0);
+  const {band:paint,ink} = trainLivery(body,M,L);
+  roofLights(body,L);
   const bodyGeo = ext(rr(1.5, 1.45, 0.42), 4.2, 0.04);
   bodyGeo.translate(0, 0, 2.1);
   mesh(bodyGeo, M.shell, body, [0, 0.95, 0]);
   const band = ext(rr(1.6, 0.36, 0.12), 4.31, 0.01);
   band.translate(0, 0, 2.1);
-  mesh(band, M.main, body, [0, 0.55, 0]);
-  mesh(new THREE.BoxGeometry(1.61, 0.05, 4.31), M.accent, body, [0, 0.8, 2.1]);
+  mesh(band, paint, body, [0, 0.55, 0]);
+  mesh(new THREE.BoxGeometry(1.61, 0.05, 4.31), ink, body, [0, 0.8, 2.1]);
   for (let i = 0; i < 7; i++)
     for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.02, 0.22, 0.34), M.dark, body, [s * 0.797, 1.18, 0.55 + i * 0.52]);
   mesh(new THREE.BoxGeometry(1.2, 0.08, 4.0), M.frame, body, [0, 0.2, 2.1]);
@@ -1986,43 +2021,17 @@ export function buildTrain(L: Loadout) {
     [noseL, -1],
     [noseR, 1],
   ] as const) {
+    const profile=noseProfile(L.nose);
     const geo = new THREE.LatheGeometry(
-      [
-        [0.74, 0],
-        [0.72, 0.5],
-        [0.64, 1.2],
-        [0.5, 1.9],
-        [0.3, 2.6],
-        [0.12, 3.05],
-        [0, 3.2],
-      ].map(([r, y]) => new THREE.Vector2(r, y)),
-      32,
-      s > 0 ? 0 : PI,
-      PI,
+      profile.map(([r,y])=>new THREE.Vector2(r,y)),32,s>0?0:PI,PI,
     );
-    mesh(geo, M.shell, p, [0, 0.95, 0], [-PI / 2, 0, 0], [1, 1, 0.98]);
+    mesh(geo, M.shell, p, [0,.95,0], [-PI/2,0,0], [1,1,.98]);
     const st = new THREE.LatheGeometry(
-      [
-        [0.755, 0],
-        [0.73, 0.6],
-        [0.6, 1.5],
-        [0.42, 2.2],
-        [0.2, 2.85],
-      ].map(([r, y]) => new THREE.Vector2(r, y)),
-      32,
-      s > 0 ? PI / 2 + 0.1 : (3 * PI) / 2 - 0.6,
-      0.5,
+      profile.slice(0,-1).map(([r,y])=>new THREE.Vector2(r+.016,y)),16,
+      s > 0 ? PI/2+.1 : (3*PI)/2-.6, .5,
     );
-    mesh(st, M.main, p, [0, 0.95, 0], [-PI / 2, 0, 0], [1.005, 1, 0.99]);
-    mesh(
-      new THREE.SphereGeometry(0.07, 12, 8),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3.8, 3) }),
-      p,
-      [s * 0.38, 0.62, -2.35],
-      [0, 0, 0],
-      null,
-      false,
-    );
+    mesh(st, paint, p, [0,.95,0], [-PI/2,0,0], [1,1,.98]);
+    noseDetails(p,M,L,s);
   }
   const cab = piece([0, 3, -2], 0.2);
   mesh(new THREE.SphereGeometry(0.5, 24, 14, 0, TAU, 0, PI / 2), M.dark, cab, [0, 1.38, -0.95], [-0.3, 0, 0], [0.95, 0.6, 1.5]);
@@ -2296,10 +2305,10 @@ export function animateFlames(flames: Flames, time: number, thrust: number) {
  * Opaque rails remain visible on the no-WebGL software renderer. */
 function lightRails(fx: Effects, weapon: number, level: number) {
   if (level < 2) return;
-  // All eight tips have a local +Y axis inside their own oriented holder.
+  // All tips have a local +Y axis inside their own oriented holder.
   const light = grp(fx.tip.parent!, [0,0,0], [0,0,0], 'tuning-rails');
   const length = fx.tip.position.y;
-  const radius = [.18,.22,.25,.26,.25,.24,.21,.31][weapon];
+  const radius = [.18,.22,.25,.26,.25,.24,.21,.31,.2,.24,.32,.29][weapon];
   const tint = level === 2 ? '#47dfff' : level === 3 ? '#ffb337' : '#c881ff';
   const spine = new THREE.MeshBasicMaterial({color:new THREE.Color(tint).multiplyScalar(2.4)});
   const halo = glowMat(tint,1.7,.29);
@@ -2350,11 +2359,14 @@ export function Robot3D(robot: Robot, stars = 1, weaponLevel = 1) {
       );
     }
   }
+  // Carry the large starlight globe below the face during the home camera's orbit.
+  const carry = robot.weapon===11 ? {...P.idle, shR:[.31,0,.39], elR:[.73,0,0]} : P.idle;
   function update(time: number, dt: number, pose: Pose, thrust = 0.23, k = 12) {
-    applyPose(rig, pose, k, dt);
+    applyPose(rig, pose===P.idle ? carry : pose, k, dt);
     rig.hover.position.y = 1.77 + Math.sin(time * 2.2) * 0.04;
     rig.J.chest.scale.setScalar(1 + Math.sin(time * 2.2) * 0.008);
     rig.J.antenna.rotation.x = Math.sin(time * 3) * 0.04;
+    rig.fx.garment.aura.rotation.z = time*(robot.aura===4?-.34:.23);
     if (rig.fx.spin) rig.fx.spin.rotation.y += dt * (pose === P.thrust ? 42 : 3);
     animateFlames(rig.fx.flames, time, thrust);
     updateRails?.(time);

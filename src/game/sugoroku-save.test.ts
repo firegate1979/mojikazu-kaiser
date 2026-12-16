@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { boardReducer, newBoard, type Branch } from './sugoroku';
-import { commitSugorokuAnswer, completeSugoroku, makeSugorokuRun, newSave, questionsForSugoroku, readSave, visualSugorokuBoss, type SugorokuRun } from './save';
+import { completeMission, commitSugorokuAnswer, completeSugoroku, makeSugorokuRun, newSave, questionsForSugoroku, readSave, visualSugorokuBoss, type SugorokuRun } from './save';
 import { isBrain } from '../learning/curriculum';
 import { stageForSugoroku } from './stages';
 
@@ -87,10 +87,12 @@ describe('Phase 7 saved board', () => {
   });
   it('keeps special capsule rarity on reload, including the seventh-day bonus', () => {
     const save = drive(makeSugorokuRun(newSave(),undefined,undefined,2), 'reward');
-    const next = completeSugoroku({ ...save, stampDays:6 }, () => .5);
-    const reward = next.sugorokuReward!;
+    // A fixture produced with the old multi-capsule policy, already paid.
+    const {save:inventory,...queue}=completeMission({...save,sugoroku:undefined,stampDays:6},8,()=>.5);
+    const reward={...queue,v:1,phase:'capsule',capsuleIndex:1,theme:1,atDistance:0,tripDistance:0};
     expect(reward.drops.at(-1)).toMatchObject({kind:'legend', rarity:'rainbow'});
-    expect(fromJson(next).sugorokuReward).toEqual(reward);
+    expect(fromJson({...inventory,sugorokuReward:reward}).sugorokuReward).toEqual(reward);
+    expect(completeSugoroku({...save,stampDays:6}).sugorokuReward).toMatchObject({qualityTier:0,drops:[]});
   });
   it('keeps all seven existing arenas and honors the daily limit at finish', () => {
     expect(new Set([0,1,2,3,4].flatMap(x=>[stageForSugoroku(x,0),stageForSugoroku(x,1)])).size).toBe(7);

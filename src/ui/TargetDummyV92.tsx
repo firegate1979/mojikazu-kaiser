@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
-import { paint, type Robot } from '../game/parts';
+import { robotLook, type Robot } from '../game/parts';
 import { battleStats } from '../game/progressionV91';
-import type { Save } from '../game/save';
+import { MissionActors, MissionOperand3D } from '../three/MissionOperand3D';
+import { equippedStars, type Save } from '../game/save';
 import { FULL_CHARGE, pilotTap, starReady, startPatrol, stepPatrol, wantedMedals, windowMs, type Patrol } from '../game/wanted';
 import { weaponAction } from '../game/weaponActionV92';
 import { HapticButton as Tap } from './HapticButton';
@@ -65,11 +66,10 @@ function Strike({robot,reduced,weak}:{robot:Robot;reduced:boolean;weak:boolean})
   return <WeaponActionV92 weapon={robot.weapon} elapsed={elapsed} reduced={reduced} weak={weak}/>;
 }
 
-// A light toy version of the robot keeps the live Hangar WebGL context
-// untouched. A single class overlay conveys reach, timing and drill ticks;
+// Reuse the equipped rig’s cached, software-painted pose without a second
+// WebGL context. A single overlay conveys reach, timing and drill ticks;
 // damage is always the ONE authoritative HP delta above.
 function Range({robot,p,reduced}:{robot:Robot;p:Practice;reduced:boolean}) {
-  const [body,trim,accent]=paint[robot.color]??paint[0];
   const {model,move,damage}=p;
   const star=starReady(model);
   const swing=move==='attack'||move==='weak';
@@ -79,16 +79,7 @@ function Range({robot,p,reduced}:{robot:Robot;p:Practice;reduced:boolean}) {
       <path d="M0 117 H360 M0 131 H360 M0 150 H360 M0 157 L95 117 M92 160 L137 117 M180 160 V117 M268 160 L223 117 M360 157 L265 117" stroke="#276099" />
       <ellipse cx="60" cy="135" rx="49" ry="9" fill="#05152f" />
       <ellipse cx="274" cy="135" rx="53" ry="9" fill="#05152f" />
-      <g stroke="#0d2546" strokeWidth="3">
-        <path fill={body} d="M30 64 9 50 17 91 39 86 M46 103 35 121 26 124 26 134 56 134 61 107 M67 105 73 133 102 133 99 122 89 120 81 99" />
-        <path fill={trim} d="M32 69 86 69 90 91 78 112 45 112 33 93Z M82 71 104 70 107 87 85 92Z" />
-        <path fill={body} d="M18 73 39 70 48 92 39 110 18 106 12 88Z M40 72 61 84 84 72 78 95 60 106 46 93Z" />
-        <circle cx="61" cy="89" r="8" fill={accent} />
-        <path fill={body} d="M30 53 35 33 57 22 80 26 93 43 94 58 82 72 43 70Z" />
-        <path fill="#132846" stroke={trim} d="M44 45 91 42 90 58 81 63 55 64Z" />
-        <path stroke="#68ffff" strokeWidth="5" d="M58 53 67 55 M83 53 86 51" />
-        <path fill="#ffcf49" d="M26 14 66 34 98 14 76 42 61 43Z" />
-      </g>
+      <g transform="translate(63 74) scale(2.22)"><MissionOperand3D model="pilot" at={{x:0,y:0}}/></g>
       {move==='beam'&&<path className="v92-ray" d="M105 79 H254" stroke={model.special?'#ffde4f':'#61edff'} strokeWidth={model.special?20:9}/>}
       {move==='guard'&&<path d="M80 36 Q116 54 139 44 Q146 101 98 120 Q69 93 80 36Z" fill="#2aa9ff" fillOpacity=".6" stroke="#81faff" strokeWidth="4"/>}
       <path d="M267 103 H281 V125 H308 L317 135 H231 L240 125 H267Z" fill="#5c89be" stroke="#bddcf7" strokeWidth="3" />
@@ -109,7 +100,7 @@ function Range({robot,p,reduced}:{robot:Robot;p:Practice;reduced:boolean}) {
 
 export function TargetDummyV92({save,close}:{save:Save;close:()=>void}) {
   const ref=useRef<HTMLDialogElement>(null);
-  const {robot}=save;
+  const robot=robotLook(save);
   const stats=battleStats(save);
   const action=weaponAction(robot.weapon);
   const reduced=save.reducedFx||!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -152,20 +143,24 @@ export function TargetDummyV92({save,close}:{save:Save;close:()=>void}) {
           <b>{shortParts.weapon[robot.weapon]}</b><span>{'★'.repeat(stats.weaponLv)}</span>
         </div>
         <div className="v92-lane">
-          <Range key={seq} p={p} robot={robot} reduced={reduced}/>
+          <MissionActors.Provider value={{robot,stars:equippedStars(save),weaponLevel:stats.weaponLv,variant:0}}>
+            <Range key={seq} p={p} robot={robot} reduced={reduced}/>
+          </MissionActors.Provider>
           {ready&&<button type="button" className="v92-star" data-dummy-star=""
             aria-label="まとの ほしを タッチ" onClick={()=>tryMove('weak')}/>}
         </div>
-        <div className="v92-readout" role="status"><span>{cue}</span><b>ダメージ {damage||'–'}</b></div>
+        <div className="v92-readout" role="status"><span>{cue}</span><b role="img" aria-label={'ダメージ '+damage} data-dummy-hit={damage>0||undefined}>
+          {damage>0?'💥':'🎯'}
+        </b></div>
       </div>
       <div className="v92-controls">
         <div className="v92-cells" aria-label="ひっさつの たま" role="meter" aria-valuemin={0} aria-valuenow={model.charge} aria-valuemax={FULL_CHARGE}>
           ⚡{Array.from({length:FULL_CHARGE},(_,i)=><i key={i} data-lit={i<model.charge}/>)}
         </div>
-        <Tap className="blue" data-dummy-action="attack" onClick={()=>tryMove('attack')}>⚔️ こうげき</Tap>
-        <Tap className={full?'gold':'purple'} data-dummy-action="beam" onClick={()=>tryMove('beam')}>⚡ {full?'フルビーム':'ビーム'}</Tap>
-        <Tap className="blue" data-dummy-action="guard" onClick={()=>tryMove('guard')}>🛡️ はねかえす</Tap>
-        <Tap className={ready?'gold':''} data-dummy-action="weak" disabled={!ready} onClick={()=>tryMove('weak')}>⭐ じゃくてん</Tap>
+        <Tap className="blue" data-dummy-action="attack" label="こうげき" onClick={()=>tryMove('attack')}>⚔️</Tap>
+        <Tap className={full?'gold':'purple'} data-dummy-action="beam" label={full?'フルビーム':'ビーム'} onClick={()=>tryMove('beam')}>{full?'🌈':'⚡'}</Tap>
+        <Tap className="blue" data-dummy-action="guard" label="はねかえす" onClick={()=>tryMove('guard')}>🛡️</Tap>
+        <Tap className={ready?'gold':''} data-dummy-action="weak" label="じゃくてん" disabled={!ready} onClick={()=>tryMove('weak')}>⭐</Tap>
       </div>
       <MedalsV92 save={save}/>
     </div>

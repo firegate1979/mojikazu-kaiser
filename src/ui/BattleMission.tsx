@@ -1,3 +1,4 @@
+import { PlayCue } from './PlayCue';
 import { kaijuFor } from '../game/kaiju';
 import { places, type Arena } from '../game/stages';
 import { awakenedName, awakenedSet } from '../game/sets';
@@ -220,7 +221,7 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
           {Array.from({ length: total }, (_, i) => <i key={i} data-broken={i >= barriers || undefined}/>)}
         </div>
         {total === 5 && phase === 'question' && <b className="boss-badge">👑 {places[arena][0]}</b>}
-        {special && <b className="battle-full">⚡ 100%</b>}
+        {special && <b className="battle-full" role="img" aria-label="まんたん">⚡⚡⚡</b>}
         {caption && !special && <span className="battle-call">{caption}</span>}
       </div>
       <div className="battle-enemy" role="img" aria-label={cardName(variant)}>
@@ -235,8 +236,9 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
           {[1, 2, 3, 4, 5].map(level => <i key={level} data-lit={level <= power || undefined}/>)}
         </div>
       </div>
-      <Tap className="gold full beam-trigger" disabled={phase === 'beam'} onClick={charge}>
-        {phase === 'beam' ? '🌈 ビーム！' : wrapLesson ? '🌈 ビームを うつ' : '👆 れんだ！！'}
+      <Tap className="gold full beam-trigger" disabled={phase === 'beam'} onClick={charge}
+        label={phase==='beam'?'ビーム！':wrapLesson?'ビームを うつ':'れんだ！！'}>
+        <PlayCue name="beam"/>{phase === 'beam' ? '🌈' : wrapLesson ? 'ビーム' : '👆 れんだ'}
       </Tap>
     </section> : (wrapLesson?wrapLesson(lesson):lesson)}
   </div></SplitMission.Provider></MissionActors.Provider>;

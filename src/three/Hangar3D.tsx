@@ -78,7 +78,7 @@ export default function Hangar3D({
         controls.target.set(0, 2.08, 0);
         camera.fov = 40;
         let changed = -10;
-        let slot: keyof Robot = 'emblem';
+        let slot: typeof categories[number] | 'emblem' = 'emblem';
         front.current = () => {
           changed = -10;
           controls.enableDamping = false;
@@ -96,7 +96,7 @@ export default function Hangar3D({
         return (t, dt) => {
           if (current !== next.current) {
             const tuned = next.current.weaponLevel !== current.weaponLevel;
-            slot = categories.find(k => next.current.robot[k] !== current.robot[k]) ?? (tuned ? 'weapon' : 'emblem');
+            slot = categories.find(k => next.current.robot[k] !== current.robot[k] || next.current.robot.shine?.[k] !== current.robot.shine?.[k]) ?? (tuned ? 'weapon' : 'emblem');
             if (tuned || next.current.id !== current.id || next.current.stars !== current.stars) {
               front.current();
               rig.dispose();

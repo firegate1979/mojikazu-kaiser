@@ -1,3 +1,4 @@
+import { openPatrolCapsule } from '../src/game/autoGachaV100';
 import { expect, test, type Page } from '@playwright/test';
 import { acknowledgeGate } from '../src/game/journeyV1';
 import type { PilotId } from '../src/game/pilotProfiles';
@@ -163,7 +164,7 @@ test('v9.6 夜の戦場・受取・予告で再起動。三日月も報酬も一
   await expect(map.locator('[data-map-cloud]')).toHaveCount(10);
   await expect(map.locator('[data-map-world=dino],[data-tour-switch]')).toHaveCount(0);
   await map.locator('[data-map-resume]').tap();
-  await (await receipt(page)).locator('[data-reward-continue]').tap();
+  await (await receipt(page)).locator('.gacha-next').tap();
   await expect(gate(page)).toHaveAttribute('data-gate-tour','night');
   await reload(page);
   await home(page).locator('.patrol').tap();
@@ -172,7 +173,7 @@ test('v9.6 夜の戦場・受取・予告で再起動。三日月も報酬も一
   await expect(field).toHaveAttribute('data-world','dino');
   await expect(field).toHaveAttribute('data-tour','night');
   const next=(await stored(page))!;
-  expect(progression(next)).toEqual(progression(paid));
+  expect(progression(next)).toEqual(progression(openPatrolCapsule(paid,'ao')));
   expect(next.journeyV1?.nightSeals).toEqual(['ocean']);
   expect(next.sugoroku?.journeyRide).toMatchObject({owner:'ao',tour:'night',worldId:'dino',serial:13});
   expect(errors).toEqual([]);

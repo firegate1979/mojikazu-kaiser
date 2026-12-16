@@ -43,7 +43,8 @@ import {cleanStoryInput,storyAttemptId,storyAutoLevel,storyEvidence,storyInputSo
 import {cleanTier2Input,isTier2,tier2AttemptId,tier2AutoLevel,tier2QuestionFor,tier2Solved,newTier2Exercise,readTier2Exercise,
   readTier2Observations,recordTier2Observation,type Tier2Exercise,type Tier2Input,type Tier2Kind,type Tier2Observations} from './tier2Practice';
 
-import { grantPatrol, progression, type ProgressionV91 } from './progressionV91';
+import { consistentGacha, grantJourneyV100, readAutoGacha, type AutoGachaV100 } from './autoGachaV100';
+import { progression, type ProgressionV91 } from './progressionV91';
 import type { BossId, PatrolBoost } from './wanted';
 import { patrolQualityTier, newPatrolQuality, readPatrolQuality, pendingPatrolProof, commitPatrolQuality, type PatrolProof, type PatrolQuality } from './patrolQualityV91';
 
@@ -52,6 +53,7 @@ export type Save = Profile & {
   /** Runtime guard: never write a partial/unsupported journey back over its original slot. */
   journeyReadOnly?: true;
   progressionV91?: ProgressionV91;
+  autoGachaV100?: AutoGachaV100;
   /** Selection is paid once. The presentation can safely resume after a reload. */
   voucherRevealV91?: { serial:number; drop:CapsuleDrop };
   wanted?: WantedProgress;
@@ -132,8 +134,9 @@ export type SugorokuReward = BoardRewardResult & {
   journeyRide?: JourneyRide;
   v: 1; theme: number; atDistance: number; tripDistance: number;
   phase: 'theater' | 'pilot' | 'capsule' | 'patrol-rewards'; capsuleIndex: number;
-  // Informational only: prevent a replay when returning from the ticket
-  // picker, or re-opening a receipt after using one of several tickets.
+  /** Set simultaneously with the inventory + single drop. No animation pays. */
+  autoId?:string;
+  // Historical receipt, not a new currency.
   receipt?:'seen'|'used';
   qualityTier?: 0|1|2; stampBonus?:boolean; boost?:PatrolBoost; wantedBossId?:BossId|0;
   /** One unspent rainbow light, never a quality tier or a workshop credit. */
@@ -144,8 +147,9 @@ const focuses: Profile['focus'][] = ['patrol', 'numbers', 'read', 'trace', 'brai
 export const phase3SaveKey = 'mojikazu-kaiser:3';
 export const phase2SaveKey = 'mojikazu-kaiser:2';
 export const legacySaveKey = 'mojikazu-kaiser:1';
-export const initialRobot: Robot = { head: 0, wing: 0, weapon: 0, shield: 0, color: 0, emblem: '★' };
-const initialOwned = categories.flatMap(category => [0, 1].map(index => partKey(category, index)));
+export const initialRobot: Robot = { head: 0, wing: 0, weapon: 0, shield: 0, color: 0, shoulder:0, aura:0, nose:0, livery:0, emblem: '★' };
+const initialOwned = categories.flatMap(category =>
+  (['shoulder','aura','nose','livery'].includes(category)?[0]:[0,1]).map(index => partKey(category,index)));
 const validParts = new Set(partCatalog.map(part => part.key));
 
 const nonnegativeInt = (n?: number) => Number.isFinite(n) ? Math.max(0, Math.floor(n!)) : 0;
@@ -195,11 +199,13 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
     const value = JSON.parse(current ?? storage.getItem(legacySaveKey) ?? 'null') as (Partial<Omit<Save, 'playSettingsVersion'>> & { playSettingsVersion?: number }) | null;
     if (!value) return initial();
     const defaults = initial();
-    const robot = { ...defaults.robot, ...value.robot };
+    // Rendering-only properties (e.g. shine) are never trusted or persisted.
+    const robot:Robot = { ...defaults.robot, emblem:value.robot?.emblem??defaults.robot.emblem };
     const name = sanitizeName(typeof value.name === 'string' ? value.name : '');
     const owned = [...new Set([...defaults.owned, ...(Array.isArray(value.owned) ? value.owned.filter(key => validParts.has(key)) : [])])];
     for (const category of categories) {
-      if (!owned.includes(partKey(category, robot[category]))) robot[category] = 0;
+      const index=value.robot?.[category]??defaults.robot[category]??0;
+      robot[category]=Number.isInteger(index)&&owned.includes(partKey(category,index))?index:0;
     }
     if (!emblems(name).includes(robot.emblem)) robot.emblem = '★';
     const collected = Array.isArray(value.collected) ? value.collected :
@@ -223,6 +229,7 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
       parentPilotLabel: sanitizePilotLabel(value.parentPilotLabel) || undefined,
       sugoroku: readSugorokuRun(value.sugoroku),
       sugorokuReward: readSugorokuReward(value.sugorokuReward),
+      autoGachaV100:readAutoGacha(value.autoGachaV100,owned,defaults.journeyV1?.owner??journeyV1?.owner),
       voucherRevealV91: undefined,
       cognitiveRun, cognitiveResume, cognitiveProgress, moraCourse:2,
       cognitiveSerial:Math.max(cognitiveRun?.serial ?? 0,cognitiveResume?.serial ?? 0,validSerial(value.cognitiveSerial)),
@@ -275,7 +282,9 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
         (value.sugorokuReward?.rideStar!==undefined && !sanitized.sugorokuReward?.rideStar) ||
         (value.sugoroku?.journeyRide!==undefined && !sanitized.sugoroku?.journeyRide) ||
         (value.sugorokuReward?.journeyRide!==undefined && !sanitized.sugorokuReward?.journeyRide) ||
-        !consistentJourney(sanitized)) {
+        (value.autoGachaV100!==undefined && !sanitized.autoGachaV100) ||
+        (value.sugorokuReward?.autoId!==undefined && !sanitized.sugorokuReward?.autoId) ||
+        !consistentGacha(sanitized) || !consistentJourney(sanitized)) {
       sanitized.journeyReadOnly=true;
       // Legacy unticketed Boards and receipts stay readable for inspection;
       // neither settlement nor launch may run on a read-only document.
@@ -321,7 +330,7 @@ export const partStars = (save: Save, category: Category, index: number) =>
   save.stars[partKey(category, index)] ?? 1;
 
 export const equippedStars = (save: Save) =>
-  Math.max(...categories.map(category => partStars(save, category, save.robot[category])));
+  Math.max(...categories.map(category => partStars(save, category, save.robot[category]??0)));
 
 export function tomorrowKey(now = new Date()) {
   return dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
@@ -787,10 +796,18 @@ function readSugorokuReward(value: unknown): SugorokuReward | undefined {
   const r = value as Partial<SugorokuReward>;
   if (r.v !== 1 || !Array.isArray(r.drops) || !r.phase) return;
   const modern = r.qualityTier===0||r.qualityTier===1||r.qualityTier===2;
-  const phases:SugorokuReward['phase'][]=modern?['theater','pilot','patrol-rewards']:['theater','pilot','capsule'];
+  const phases:SugorokuReward['phase'][]=modern?['theater','pilot','patrol-rewards','capsule']:['theater','pilot','capsule'];
   if (!phases.includes(r.phase)) return;
-  const drops = modern?[]:r.drops.slice(0,5).flatMap(raw=>readCapsuleDrop(raw)??[]);
-  if (!drops.length&&!modern) return;
+  const automatic=modern && r.phase==='capsule';
+  if (automatic && (typeof r.autoId!=='string' || !r.autoId || r.drops.length!==1 || r.capsuleIndex!==0)) return;
+  const drops = modern&&!automatic?[]:r.drops.slice(0,5).flatMap(raw=>readCapsuleDrop(raw)??[]);
+  if (!drops.length&&(!modern||automatic)) return;
+  // A depleted native tier may promote a remaining part, never downgrade it.
+  if (automatic) {
+    const d=drops[0];
+    if (d.kind!=='standard' || d.bonusColor) return;
+    d.rarity=r.qualityTier===2?'rainbow':r.qualityTier===1&&d.rarity==='silver'?'gold':d.rarity;
+  }
   const charge=r.boost?.charge;
   const boost = modern&&r.phase==='pilot'&&(charge===0||charge===1||charge===2)
     ? {charge,weakBonus:r.boost?.weakBonus===true} : undefined;
@@ -799,7 +816,7 @@ function readSugorokuReward(value: unknown): SugorokuReward | undefined {
   if (r.rideStar!==undefined && (ride?.eventVersion!==1 || r.rideStar!==true ||
       (r.phase!=='theater' && r.phase!=='pilot'))) return;
   return { v:1, theme:ride?worlds[ride.worldId].theme:boardTheme(r.theme), atDistance:nonnegativeInt(r.atDistance), tripDistance:nonnegativeInt(r.tripDistance),
-    ...(ride ? {journeyRide:ride} : {}), ...(r.rideStar?{rideStar:true}:{}),
+    ...(ride ? {journeyRide:ride} : {}), ...(r.rideStar?{rideStar:true}:{}), ...(automatic?{autoId:r.autoId}:{}),
     phase:r.phase, capsuleIndex:modern?0:Math.min(drops.length-1,nonnegativeInt(r.capsuleIndex)), fullMovie:r.fullMovie === true, drops,
     ownedBefore:Array.isArray(r.ownedBefore) ? r.ownedBefore.filter(key => validParts.has(key)) : [],
     card:typeof r.card === 'string' && cards.some(c => c[1] === r.card) ? r.card : null,
@@ -1026,20 +1043,20 @@ export function completeSugoroku(save: Save, random = Math.random, day = dayKey(
   // A long route has a variable number of questions. Neither more rolls nor
   // faster answers can buy a better completion reward; the branch still counts.
   const base = run.board.v===1 ? Math.ceil(run.earned/3) : 5;
-  // Existing in-flight Boards/queued capsules keep their old compatibility
-  // path. Only a newly offered v9.1 Board can produce its guaranteed grants.
+  // Older in-flight Boards finish on their own rules, but without a proof
+  // ledger their one new prize uses the base grade. Prepaid queues are read
+  // separately and never come through this transition.
   const modern=run.board.v===3&&run.spatialVersion===6&&run.learningVersion===1&&!!run.patrolQuality;
   if (ride && !modern) return save;
-  const tier=modern?(save.learningEngineV1?patrolQualityTier(run,save.learningEngineV1.owner):0):undefined;
+  const tier=modern && save.learningEngineV1?patrolQualityTier(run,save.learningEngineV1.owner):0;
   const { save: completed, ...reward } = completeMission(visit(save, arena),
-    Math.min(8, base + run.board.energy + run.board.shards), random, day, trip,modern?'no-capsules':'legacy');
-  const next=tier===undefined?completed:grantPatrol(completed,tier);
-  const stampBonus=tier!==undefined&&progression(save).stamps===1&&progression(next).vouchers>progression(save).vouchers;
+    Math.min(8, base + run.board.energy + run.board.shards), random, day, trip,'no-capsules');
+  const next=grantJourneyV100(completed,tier);
   return { ...next, ...(settled ? {journeyV1:settled} : {}), sugoroku:undefined,
     sugorokuReward:{ ...reward, v:1, theme:run.theme, ...(ride ? {journeyRide:ride} : {}),
     atDistance:run.atDistance, tripDistance:trip.distance, phase:'theater', capsuleIndex:0,
     ...(ride?.eventVersion===1 && run.board.v===3 && run.board.events?.star ? {rideStar:true} : {}),
-    ...(tier===undefined?{}:{qualityTier:tier,...(stampBonus?{stampBonus:true}:{})}) } };
+    qualityTier:tier } };
 }
 export function visualSugorokuBoss(reward: SugorokuReward): Station {
   const original = station(reward.tripDistance);

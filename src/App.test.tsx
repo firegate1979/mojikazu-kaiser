@@ -111,8 +111,8 @@ function openReward() {
   const panel=container.querySelector('.capsule-screen')!;
   for (let i=0; i<9 && panel.getAttribute('data-open')!=='true'; i++) {
     const phase=panel.getAttribute('data-phase');
-    if (phase==='ready') click('まわす');
-    else if (phase==='unopened') click('あける');
+    if (phase==='ready') click('ハンドルを まわす');
+    else if (phase==='unopened') click('カプセルを あける');
     else act(() => vi.advanceTimersByTime(1050));
   }
   expect(panel.getAttribute('data-open')).toBe('true');
@@ -356,12 +356,12 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v9.6.1');
+    expect(container.textContent).toContain('3D v10.0');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
     expect([...container.querySelectorAll('[data-screen="brain"] button')].map(b => b.textContent))
-      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー','🌀めいろ','⭐てんつなぎ','🧩タングラム','🚃 れんけつ・しゃこ','🔤 えきめい・しりとり','🌉 3D はしを なおそう！','📷 3D えきの カメラ！','🔄 3D くるりん てんしゃだい！','🧱 3D かくれた にもつ ぶろっく！','🚃 わけっこ しゃこ','🗺️ しれい マップえき','📢 おはなし はいたつえき','⚖️ シーソー けいりょうじょ','🪞 かさね・かがみ・おりがみ']);
+      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー','🌀めいろ','⭐てんつなぎ','🧩タングラム','🚃 れんけつ・しゃこ','🔤 えきめい・しりとり','🌉 はし','📷 カメラ','🔄 くるりん','🧱 にもつ','🚃 わけっこ','🗺️ マップ','📢 おはなし','⚖️ シーソー','🪞 かがみ']);
     click('かたち');
     for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
     const save = readSave();
@@ -533,7 +533,10 @@ describe('てつどう すごろく', () => {
       expect(hud().v90Phase).toBe('escaped');
     } else click('ごほうびへ');
     expect(readSave().sugorokuReward?.rideStar).toBeUndefined();
-    expect(progression(readSave())).toEqual(ledger);
+    if (mode==='escape'||mode==='exit') {
+      expect(readSave().autoGachaV100).toMatchObject({owner:'ao',count:1,lastId:'j1'});
+      expect(progression(readSave())).toMatchObject({xp:ledger.xp,patrols:ledger.patrols,stamps:ledger.stamps,boost:ledger.boost});
+    } else expect(progression(readSave())).toEqual(ledger);
     expect(readPilotSave('riku').sugorokuReward).toBeUndefined();
   });
 
@@ -580,7 +583,7 @@ describe('てつどう すごろく', () => {
     expect(readSave()).toMatchObject({distance:1,plays:1,
       journeyV1:{serial:1,lastSettledSerial:1,daySeals:['ocean'],pendingGate},
       sugorokuReward:{phase:'theater',qualityTier:0,drops:[],journeyRide:{worldId:'ocean',serial:1,owner:'ao'}}});
-    expect(progression(readSave())).toMatchObject({xp:4,cores:1,stamps:1});
+    expect(progression(readSave())).toMatchObject({xp:4,cores:0,stamps:0,vouchers:0});
     writes.mockImplementationOnce(full);
     click('スキップ');
     expect(readSave().sugorokuReward?.phase).toBe('theater');
@@ -594,12 +597,16 @@ describe('てつどう すごろく', () => {
     expect(readSave().sugorokuReward?.phase).toBe('pilot');
     expect(container.querySelector('[data-receipt-retry]')).toBeTruthy();
     click('もういちど');
-    expect(container.querySelector('[data-screen="patrol-rewards"]')).toBeTruthy();
+    expect(container.querySelector('[data-screen="capsule"][data-automatic]')).toBeTruthy();
     expect(container.querySelector('[data-screen="journey-gate"]')).toBeNull();
+    const paid=readSave();
+    expect(paid.sugorokuReward?.drops).toHaveLength(1);
+    expect(paid.autoGachaV100).toMatchObject({count:1,lastId:'j1'});
+    click('すぐに みる');
     writes.mockImplementationOnce(full);
     click('つぎへ');
-    expect(readSave().sugorokuReward?.receipt).toBe('seen');
-    expect(container.querySelector('[data-screen="patrol-rewards"]')).toBeTruthy();
+    expect(readSave().sugorokuReward).toEqual(paid.sugorokuReward);
+    expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
     click('つぎへ');
     expect(readSave().sugorokuReward).toBeUndefined();
     expect(readSave().journeyV1?.pendingGate).toEqual(pendingGate);
@@ -616,7 +623,7 @@ describe('てつどう すごろく', () => {
     expect(container.querySelector('.sg-board[data-world=dino]')).toBeTruthy();
     expect(readSave().journeyV1?.pendingGate).toBeUndefined();
     expect(readSave().sugoroku?.journeyRide).toMatchObject({worldId:'dino',serial:2,owner:'ao'});
-    expect(progression(readSave())).toMatchObject({xp:4,cores:1,stamps:1});
+    expect(progression(readSave())).toMatchObject({xp:4,cores:0,stamps:0,vouchers:0});
     expect(readPilotSave('riku').sugoroku).toBeUndefined();
   });
 
@@ -716,9 +723,11 @@ describe('てつどう すごろく', () => {
     click('スキップ');
     expect(container.querySelector('.pilot')).toBeTruthy();
     expect(readSave().sugorokuReward?.phase).toBe('pilot');
-    click('カプセルへ');
-    expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
-    finish();
+    click('ごほうびへ');
+    expect(container.querySelector('[data-screen="capsule"][data-automatic]')).toBeTruthy();
+    expect(readSave().sugorokuReward?.drops).toHaveLength(1);
+    click('すぐに みる');
+    click('つぎへ');
     expect(readSave().sugorokuReward).toBeUndefined();
     expect(readSave().distance).toBe(1);
   });
@@ -1077,5 +1086,61 @@ describe('v9.6 ぼうけん ちず',()=>{
     expect(readPilotSave('riku').journeyV1?.override).toBeUndefined();
     expect(readPilotSave('riku').sugoroku).toEqual(pinned.sugoroku);
     expect(readSave().sugoroku).toBeUndefined();
+  });
+});
+
+describe('v10: one completed Board, one presentation',()=>{
+  function resume(phase:'pilot'|'patrol-rewards'='pilot',used=false) {
+    const s=newPilotSave('ao');
+    persist({...s,limit:3,stamps:3,reducedFx:true,sound:false,
+      progressionV91:{...progression(s),xp:4,patrols:1},
+      sugorokuReward:{v:1,phase,qualityTier:2,drops:[],theme:1,atDistance:0,tripDistance:0,
+        fullMovie:false,ownedBefore:s.owned,card:null,capsuleIndex:0,...(used?{receipt:'used'}:{})}});
+    startApp();
+    click('しゅつどう');
+  }
+  it('escape pays once before the animation, auto-launches, and survives cap, reload and failed equip',()=>{
+    resume();
+    expect(container.querySelector('[data-screen=pilot]')).toBeTruthy();
+    act(()=>vi.advanceTimersByTime(30300));
+    const earned=readSave(), drop=earned.sugorokuReward!.drops[0];
+    expect(drop).toMatchObject({category:'weapon',isNew:true,rarity:'rainbow'});
+    expect(earned.owned).toContain(drop.key);
+    expect(earned.autoGachaV100).toMatchObject({count:1,lastKey:drop.key});
+    expect(container.querySelector('[data-screen=pilot]')).toBeTruthy();
+    act(()=>vi.advanceTimersByTime(1300));
+    expect(container.querySelector('[data-automatic=true]')).toBeTruthy();
+    act(()=>root.unmount()); root=createRoot(container);
+    startApp(); click('しゅつどう');
+    expect(container.querySelector('[data-item]')?.getAttribute('data-item')).toBe(drop.key);
+    click('すぐに みる');
+    vi.spyOn(Storage.prototype,'setItem').mockImplementationOnce(()=>{throw Error('quota')});
+    click('そうび！');
+    expect(readSave().robot.weapon).toBe(0);
+    click('そうび！');
+    expect(readSave().robot.weapon).toBe(drop.index);
+    act(()=>vi.advanceTimersByTime(1500));
+    click('つぎへ');
+    expect(container.querySelector('[data-screen=finish]')).toBeTruthy();
+    expect(readSave().sugorokuReward).toBeUndefined();
+    expect(readSave().autoGachaV100).toEqual(earned.autoGachaV100);
+    expect(readSave().stars).toEqual(earned.stars);
+    expect(readPilotSave('riku').autoGachaV100).toBeUndefined();
+    click('もういっかい！');
+    expect(container.querySelector('[data-screen=dock]')).toBeTruthy();
+  });
+  it('upgrades an unclaimed tray once and bypasses the old picker',()=>{
+    resume('patrol-rewards');
+    expect(container.querySelector('[data-automatic=true]')).toBeTruthy();
+    expect(readSave().autoGachaV100?.count).toBe(1);
+    click('きち');click('しゅつどう');
+    expect(readSave().autoGachaV100?.count).toBe(1);
+    expect(container.querySelector('[data-reward-voucher],[data-screen=voucher-picker]')).toBeNull();
+  });
+  it('never pays again for a used legacy tray',()=>{
+    resume('patrol-rewards',true);
+    expect(readSave().autoGachaV100).toBeUndefined();
+    expect(readSave().sugorokuReward).toBeUndefined();
+    expect(container.querySelector('[data-screen=finish]')).toBeTruthy();
   });
 });

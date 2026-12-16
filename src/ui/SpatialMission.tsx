@@ -1,3 +1,4 @@
+import { PlayCue } from './PlayCue';
 import {
   useCallback, useEffect, useId, useRef, useState, type ReactNode,
 } from 'react';
@@ -314,7 +315,7 @@ function SpatialRound({
       {bridge.tools}
       <div className="spatial-actions">
         <button type="button" className="spatial-tool" aria-label="ひとつ もどす"
-          data-bridge-tool="undo" disabled={solved || !!gate.hinting || bridge.dragging || !past.length} onClick={undoEdit}>↶ もどす</button>
+          data-bridge-tool="undo" disabled={solved || !!gate.hinting || bridge.dragging || !past.length} onClick={undoEdit}><PlayCue name="undo"/></button>
         <button type="button" className="spatial-check" aria-label="できた"
           data-bridge-tool="check" disabled={solved || gate.locked || bridge.dragging || !hasConstruction(house)}
           onPointerUp={e=>{
@@ -323,7 +324,7 @@ function SpatialRound({
             if(e.pointerType!=='touch' || !e.isPrimary || e.currentTarget.disabled) return;
             const r=e.currentTarget.getBoundingClientRect();
             if(e.clientX>=r.left && e.clientX<r.right && e.clientY>=r.top && e.clientY<r.bottom) check();
-          }} onClick={check}>✓ できた！</button>
+          }} onClick={check}><PlayCue name="check"/></button>
       </div>
     </>;
   } else if (q.kind==='camera') {
@@ -389,9 +390,9 @@ function SpatialRound({
         <h1 id={title}><i aria-hidden="true">{themes[q.kind].icon}</i> {q.prompt}</h1>
         <div className="spatial-help">
           <button type="button" className="spatial-icon" aria-label="きく" data-spatial-listen=""
-            disabled={!voiceAllowed || solved} onClick={() => sound.say(q.kind==='bridge'?bridgeIntroVoice:q.voice)}>🔊</button>
+            disabled={!voiceAllowed || solved} onClick={() => sound.say(q.kind==='bridge'?bridgeIntroVoice:q.voice)}><PlayCue name="listen"/></button>
           <button type="button" className="spatial-icon" aria-label={q.kind==='cargo'?'ひんと':'ヒント'} data-spatial-hint=""
-            disabled={solved || (q.kind==='cargo' && !!gate.hinting)} onClick={hint}>💡</button>
+            disabled={solved || (q.kind==='cargo' && !!gate.hinting)} onClick={hint}><PlayCue name="hint"/></button>
         </div>
       </div>
       {q.kind==='bridge' ? <SampleAndWorkspace className="spatial-visuals"

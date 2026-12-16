@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Group, Mesh, Scene, Vector3 } from 'three';
+import { Group, Mesh, MeshPhongMaterial, Scene, Vector3 } from 'three';
+import { partCatalog } from '../game/parts';
+import type { GachaFrame } from './GachaContracts';
 import { capsuleHeap, makeGachaMachine } from './GachaMachine';
 import { disposeTree } from './geometry';
 
@@ -43,4 +45,45 @@ describe('メカガチャの球の動き',()=>{
     disposeTree(scene);
     expect(wrapper.children).toHaveLength(0);
   });
+});
+
+it('確定済みの銀・金・虹は排出球そのものに反映し、次の銀へ光沢を持ち越さない',()=>{
+  const scene=new Scene(), machine=makeGachaMachine(scene);
+  const shell=scene.getObjectByName('gacha-prize-shell') as Mesh;
+  const seal=scene.getObjectByName('gacha-prize-seal')!;
+  const tiers=['silver','gold','rainbow','silver'] as const;
+  const paints=tiers.map((tier,index)=>{
+    const part=partCatalog.find(p=>p.rarity===tier)!;
+    const frame:GachaFrame={
+      phase:'unopened',rotation:2*Math.PI,index,total:4,remaining:4-index,reduced:true,
+      drop:Object.freeze({...part,kind:'standard',stars:1,isNew:true,upgraded:false}),
+    };
+    machine.draw(frame,1,1,.016,6);
+    expect(shell.userData.tier).toBe(tier);
+    expect(seal.visible).toBe(tier!=='silver');
+    const channels=new Set(shell.geometry.getAttribute('color').array);
+    if(tier==='rainbow') expect(channels.size).toBeGreaterThan(32);
+    else expect(channels.size).toBe(1);
+    if (!(shell.material instanceof MeshPhongMaterial)) throw Error('missing curved shell material');
+    return shell.material.color.getHex();
+  });
+  expect(new Set(paints).size).toBe(3);
+  expect(paints[3]).toBe(paints[0]);
+  expect(machine.heap.bodies.filter(b=>b.gone)).toHaveLength(4);
+  disposeTree(scene);
+});
+
+it('そうび中の重複だけ、表示の星を見せてから磨いた機体へ移る',()=>{
+  const scene=new Scene(), machine=makeGachaMachine(scene);
+  const frame:GachaFrame={
+    phase:'reveal',rotation:2*Math.PI,index:0,total:1,remaining:1,reduced:false,
+    drop:Object.freeze({...partCatalog[0],kind:'standard',stars:3,isNew:false,upgraded:true}),
+  };
+  expect(machine.draw(frame,3,3,.016,6).equip).toBe(0);
+  const shine={...frame,polish:true};
+  expect(machine.draw(shine,.5,3,.016,6).equip).toBe(0);
+  expect(machine.draw(shine,1.5,4,.016,6).equip).toBeGreaterThan(0);
+  expect(machine.draw(shine,2,5,.016,6).equip).toBe(1);
+  expect(machine.draw({...shine,reduced:true},2,5,.016,6).equip).toBe(0);
+  disposeTree(scene);
 });

@@ -126,7 +126,7 @@ describe('パトロールのおみやげとガチャけん',()=>{
     const s=first(), onRedeem=vi.fn(), onBack=vi.fn();
     render(<VoucherPickerV91 save={s} onRedeem={onRedeem} onBack={onBack}/>);
     const offered=Array.from(host.querySelectorAll<HTMLButtonElement>('[data-voucher-choice]'));
-    expect(offered.map(b=>b.dataset.voucherChoice)).toEqual(partCatalog.filter(p=>p.category==='weapon'&&!s.owned.includes(p.key)).map(p=>p.key));
+    expect(offered.map(b=>b.dataset.voucherChoice)).toEqual(['weapon:2','weapon:3','weapon:4','weapon:5','weapon:6','weapon:7']);
     expect(new Set(offered.map(b=>b.getAttribute('aria-label'))).size).toBe(offered.length);
     expect(find('[data-voucher-confirm]').disabled).toBe(true);
     tap('[data-voucher-choice="weapon:2"]');

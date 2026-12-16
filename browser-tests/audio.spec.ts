@@ -1,9 +1,7 @@
-import { openGacha } from './gacha-flow';
+import { legacyAudioGift } from './gacha-flow';
 import { trace } from './trace';
 import { solveBrain } from './layout';
 import { expect, test, type Locator } from '@playwright/test';
-import { newSave } from '../src/game/save';
-import { grantPatrol } from '../src/game/progressionV91';
 import { saveKey } from './pilot-fixture';
 import { stageIds } from '../src/game/stages';
 
@@ -80,7 +78,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
         return Reflect.apply(connect, this, [d, ...args]);
       } as typeof connect;
     },
-    { key: saveKey, data: { ...grantPatrol(grantPatrol(grantPatrol(newSave(),0),0),0), voice: false, reducedFx: true, focus: 'read', distance: 4 } },
+    { key: saveKey, data: { ...legacyAudioGift(), voice: false, reducedFx: true, focus: 'read', distance: 4 } },
   );
   const q = (s: string) => page.locator(s);
   const press = async (el: Locator) => el.evaluate((e) => ((e.querySelector('input') ?? e) as HTMLElement).click());
@@ -145,7 +143,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v9.6.1');
+  await expect(q('.version')).toHaveText('3D v10.0');
   await check('.patrol,.menu-grid .tap');
   await expect(q('.home-3d')).toHaveAttribute('data-arena','ocean');
   await expect(q('.stage-picker')).toHaveCount(0);
@@ -244,27 +242,26 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await click('[data-action-v9=weak]');
   await expect(q('.pilot')).toHaveAttribute('data-armor','false');
   await music('pilot');
-  // Route repeats can no longer draw capsules. Use a voucher already saved
-  // by three earlier Board patrols to exercise the actual machine and music.
+  // Practice does not issue a patrol reward. Resume a pre-v10 paid gift
+  // to exercise the same automatic machine, its sounds and its controls.
   await click('.pilot-top .tap');
   await check('.finish-actions .tap');
-  await press(q('.finish-actions .purple'));
-  await press(q('.menu-grid .tap').nth(4));
-  await click('[data-hangar-voucher]');
-  await click('[data-voucher-choice="weapon:2"]');
-  await click('[data-voucher-confirm]');
+  await press(q('.finish-home'));
+  await click('[data-saved-gift]');
   await music('capsule');
-  await expect(q('.capsule-screen')).toHaveAttribute('data-phase',/^(ready|unopened)$/);
-  await check('.capsule-knock');
-  await openGacha(page, press);
+  await expect(q('.capsule-screen')).toHaveAttribute('data-automatic','true');
+  await expect(q('.capsule-screen')).toHaveAttribute('data-phase','reveal',{timeout:20000});
   await check('.capsule-actions .tap');
-  while (await q('.capsule-screen').count()) {
-    await openGacha(page, press);
-    await click('.capsule-actions .gold:not(.capsule-knock)');
-  }
+  await click('.gacha-fit');
+  await expect(q('.capsule-screen')).toHaveAttribute('data-phase','equipped');
+  await click('.gacha-next');
+  await expect(q('[data-screen=home]')).toBeVisible();
+  await expect(q('[data-saved-gift]')).toHaveCount(0);
+  await press(q('.menu-grid .tap').nth(4));
+  await expect(q('[data-hangar-voucher],[data-workshop-open]')).toHaveCount(0);
   await expect(q('[data-screen=hangar]')).toBeVisible();
   await check('.category-grid .tap,.test-trigger,.theater-trigger');
-  await press(q('.category-grid .tap').nth(4));
+  await press(q('[data-category-tab=color]'));
   await press(q('.part-grid .tap').first());
   await click('.back');
   await press(q('.menu-grid .tap').last());

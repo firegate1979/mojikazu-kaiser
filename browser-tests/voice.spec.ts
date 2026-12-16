@@ -1,9 +1,7 @@
-import { openGacha } from './gacha-flow';
+import { legacyAudioGift } from './gacha-flow';
 import { trace } from './trace';
 import { solveBrain } from './layout';
 import { expect, test, type Locator } from '@playwright/test';
-import { newSave } from '../src/game/save';
-import { grantPatrol } from '../src/game/progressionV91';
 import { saveKey } from './pilot-fixture';
 
 // Real browser audio: every line must come from the recorded neural voice pack,
@@ -51,7 +49,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
       if (u.text.trim()) voice.fallback.push(u.text);
     };
-  }, { key: saveKey, data: { ...grantPatrol(grantPatrol(grantPatrol(newSave(),0),0),0), voice: true, reducedFx: true, focus: 'read', distance: 4 } });
+  }, { key: saveKey, data: { ...legacyAudioGift(), voice: true, reducedFx: true, focus: 'read', distance: 4 } });
   const q = (s: string) => page.locator(s);
   const press = async (el: Locator) => el.evaluate((e) => ((e.querySelector('input') ?? e) as HTMLElement).click());
   const click = (s: string) => press(q(s));
@@ -105,7 +103,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     return;
   }
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v9.6.1');
+  await expect(q('.version')).toHaveText('3D v10.0');
   await click('.patrol');
   await expect(q('.sg-board')).toBeVisible();
   await hear('すごろく: 鉄道パトロール');
@@ -171,25 +169,24 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await click('.pilot-top .tap');
   await expect(q('[data-screen=finish]')).toBeVisible();
   await hear('mission clear');
-  await press(q('.finish-actions .purple'));
+  await press(q('.finish-home'));
+  await hear('back at base');
+  await click('[data-saved-gift]');
+  await expect(q('html')).toHaveAttribute('data-music', 'capsule', { timeout: 20000 });
+  await expect(q('.capsule-screen')).toHaveAttribute('data-automatic','true');
+  await expect(q('.capsule-screen')).toHaveAttribute('data-phase','reveal',{timeout:20000});
+  await hear('automatic capsule open');
+  await click('.gacha-fit');
+  await expect(q('.capsule-screen')).toHaveAttribute('data-phase','equipped');
+  await hear('one tap equip');
+  await click('.gacha-next');
+  await expect(q('[data-screen=home]')).toBeVisible();
+  await expect(q('[data-saved-gift]')).toHaveCount(0);
   await press(q('.menu-grid .tap').nth(4));
   await hear('hangar');
-  await click('[data-workshop-open]');
-  await hear('workshop');
-  await click('[data-workshop-close]');
-  await click('[data-hangar-voucher]');
-  await hear('voucher choice');
-  await click('[data-voucher-choice="weapon:2"]');
-  await click('[data-voucher-confirm]');
-  await expect(q('html')).toHaveAttribute('data-music', 'capsule', { timeout: 20000 });
-  await openGacha(page, press);
-  await hear('capsule open');
-  while (await q('.capsule-screen').count()) {
-    await openGacha(page, press);
-    await click('.capsule-actions .gold:not(.capsule-knock)');
-  }
+  await expect(q('[data-hangar-voucher],[data-workshop-open]')).toHaveCount(0);
   await expect(q('[data-screen=hangar]')).toBeVisible();
-  await press(q('.category-grid .tap').nth(4));
+  await press(q('[data-category-tab=color]'));
   await hear('hangar category');
   await press(q('.part-grid .tap').first());
   await hear('equip part');

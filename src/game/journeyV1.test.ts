@@ -59,7 +59,7 @@ describe('v9.4 one paid board, one sealed frontier',()=>{
     expect(result).toMatchObject({ distance:40, plays:64, sugorokuReward:{atDistance:15,tripDistance:39} });
     expect(result.collected).toContain(station(39).enemy);
     expect(result.collected).not.toContain(worlds.ocean.enemy);
-    expect(progression(result)).toMatchObject({patrols:2,xp:8,cores:4});
+    expect(progression(result)).toMatchObject({patrols:2,xp:8,cores:3});
     expect(nextWorld(result)).toBe('dino');
     expect(visualSugorokuBoss(result.sugorokuReward!).enemy).toBe(worlds.ocean.enemy);
   });
@@ -115,7 +115,7 @@ describe('v9.4 one paid board, one sealed frontier',()=>{
       expect(paid.sugorokuReward?.journeyRide).toEqual(run.journeyRide);
       expect(worldFor(paid.sugorokuReward!)).toBe(id);
       expect(arenaFor(paid.sugorokuReward!)).toBe(worlds[id].arena);
-      expect(progression(paid)).toMatchObject({patrols:i+1,xp:4*(i+1),cores:i+1,vouchers:Math.floor((i+1)/3)});
+      expect(progression(paid)).toMatchObject({patrols:i+1,xp:4*(i+1),cores:0,vouchers:0});
       expect(paid.journeyV1?.daySeals).toEqual(worldOrder.slice(0,i+1));
       const gate=paid.journeyV1?.pendingGate;
       if (i<worldOrder.length-1) expect(gate).toMatchObject({kind:'next',from:id,to:worldOrder[i+1]});
@@ -183,8 +183,8 @@ describe('journey compatibility',()=>{
     expect(paid.sugorokuReward?.journeyRide).toBeUndefined();
     expect(paid.journeyV1).toBeUndefined();
     const receipt=paid.sugorokuReward!;
-    const closed=version===3 ? {...receipt,phase:'patrol-rewards' as const,receipt:'used' as const,wantedBossId:0 as const}
-      : {...receipt,phase:'capsule' as const,capsuleIndex:1};
+    expect(receipt).toMatchObject({qualityTier:0,drops:[]});
+    const closed={...receipt,phase:'pilot' as const,wantedBossId:0 as const};
     const restored=reload({...paid,sugorokuReward:closed});
     expect(restored.sugorokuReward).toEqual(closed);
     expect(startJourney(restored,'ao')).toBe(restored);
@@ -192,7 +192,7 @@ describe('journey compatibility',()=>{
   });
 
   it('does not require claiming or consuming another ticket before closing the gate',()=>{
-    const base=grantPatrol(grantPatrol(newPilotSave('ao'),0),0);
+    const base=grantPatrol(grantPatrol(grantPatrol(newPilotSave('ao'),0),0),0); // a historical voucher
     const earned=completeSugoroku(drive(startJourney(base,'ao',seed)));
     const choice=voucherChoices(earned)[0],drop=voucherDrop(earned,choice)!;
     const claimed=reload({...redeemVoucher(earned,choice),voucherRevealV91:{serial:choice.serial,drop},
@@ -479,7 +479,7 @@ describe('v9.5 verified prefix, fog and one-ride authority',()=>{
       expect(completeSugoroku(settled)).toBe(settled);
       ready=closeReceipt(settled);
     }
-    expect(progression(ready)).toMatchObject({patrols:4,xp:16,vouchers:1});
+    expect(progression(ready)).toMatchObject({patrols:4,xp:16,vouchers:0});
     const active=startJourney(ready,'ao',seed);
     const changed=reload(setJourneyOverride(active,'ao'));
     expect(changed.sugoroku?.journeyRide).toEqual(active.sugoroku?.journeyRide);

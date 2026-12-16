@@ -439,7 +439,18 @@ export function makeGachaMachine(scene:T.Scene, finish:'normal'|'golden'|'golden
   const lens=glass(.194,.82);
   const prize=group(scene), lower=group(prize), upper=group(prize);
   const plastic=lacquer(red,{side:T.DoubleSide});
-  mesh(lower,new T.SphereGeometry(.506,36,16,0,tau,pi/2,pi/2),plastic);
+  // Colour the actual curved shell, not just the thin seam or DOM. This
+  // geometry is private to the delivered capsule, not the instanced heap.
+  const cup=new T.SphereGeometry(.506,36,16,0,tau,pi/2,pi/2);
+  const points=cup.getAttribute('position');
+  const enamel=new T.Float32BufferAttribute(new Float32Array(points.count*3),3);
+  cup.setAttribute('color',enamel);
+  const finishMat=lacquer(white,{vertexColors:true,side:T.DoubleSide});
+  const shell=mesh(lower,cup,finishMat);
+  shell.name='gacha-prize-shell';
+  const badge=star(lower,ivory,.112,0,-.204,.456,.018);
+  badge.rotation.x=.416;
+  badge.name='gacha-prize-seal';
   band(lower,plastic,.505,.03,0,0,0);
   box(lower,plastic,.165,.095,.046,0,.009,.506,.014);
   mesh(upper,new T.SphereGeometry(.506,36,16,0,tau,0,pi/2),lens).renderOrder=12;
@@ -450,6 +461,19 @@ export function makeGachaMachine(scene:T.Scene, finish:'normal'|'golden'|'golden
   const trim=new T.Float32BufferAttribute(new Float32Array(positions.count*3),3);
   seam.geometry.setAttribute('color',trim);
   function setTrim(rarity:GachaFrame['drop']['rarity']) {
+    shell.userData.tier=rarity;
+    const rainbow=rarity==='rainbow';
+    const base=rainbow?white:rarity==='gold'?gold:silver;
+    plastic.color.setHex(rainbow?0xb2eeff:base);
+    finishMat.color.setHex(base);
+    finishMat.specular.setHex(rarity==='silver'?0x777d87:0xffefd0);
+    badge.visible=rarity!=='silver';
+    for(let i=0;i<enamel.count;i++) {
+      if(rainbow) shadeColor.setHSL(.47+.86*points.getX(i)+.27*points.getY(i),.94,.54);
+      else shadeColor.setHex(white);
+      enamel.setXYZ(i,shadeColor.r,shadeColor.g,shadeColor.b);
+    }
+    enamel.needsUpdate=true;
     for(let i=0;i<trim.count;i++) {
       const angle=Math.atan2(positions.getY(i),positions.getX(i));
       if(rarity==='rainbow') shadeColor.setHSL(.51+angle/tau,.98,.58);
@@ -488,7 +512,6 @@ export function makeGachaMachine(scene:T.Scene, finish:'normal'|'golden'|'golden
     const advance=Math.max(0,current-prevAngle);
     if(previous!==index) {
       setTrim(drop.rarity);
-      plastic.color.setHex(colors[(index+1)%colors.length]);
       previous=index;
     }
     if(!reduced && (!heap.sleeping || advance>0) && !index) {
@@ -507,7 +530,8 @@ export function makeGachaMachine(scene:T.Scene, finish:'normal'|'golden'|'golden
     const roll=first ? 0 : dropping&&!reduced ? clamp(age/.835) : 1;
     const cracked=phase==='reveal'||phase==='equipping'||phase==='equipped';
     const reveal=cracked?1:phase==='opening'?(reduced?1:clamp(age/.53)):0;
-    const equip=phase==='equipped'?1:phase==='equipping'?(reduced?1:clamp(age/.85)):0;
+    const polish=phase==='reveal' && frame.polish && !reduced ? clamp((age-1.1)/.85) : 0;
+    const equip=phase==='equipped'?1:phase==='equipping'?(reduced?1:clamp(age/.85)):polish;
     const fade=index?1:ease((roll-.54)/.46);
     const ins=phase==='coin'&&!reduced?ease(age/.432):1;
     led.color.setHex(ins<1?gold:phase==='ready'&&!reduced&&sin(clock*5)<-.2?0x05968b:0x00efbd);
@@ -521,7 +545,6 @@ export function makeGachaMachine(scene:T.Scene, finish:'normal'|'golden'|'golden
       // fixed by completion. No stalled physics can wait on a real collision.
       const chosen=heap.removeAt(gate);
       selected.copy(chosen.p);
-      if(!index) plastic.color.setHex(colors[chosen.color]);
       for(let i=1;i<Math.min(frame.total,5);i++) heap.removeAt(gate);
       syncPile();
       pendingBall=false;

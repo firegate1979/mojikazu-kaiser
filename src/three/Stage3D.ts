@@ -2,7 +2,7 @@ import type { Arena } from '../game/stages';
 import { themes } from './stages/themes.js';
 import { software3D } from './Software3D';
 import { createContext, useContext, useLayoutEffect, useRef } from 'react';
-import { loadoutKey, type Robot } from '../game/parts';
+import { visualKey, type Robot } from '../game/parts';
 import { awakenedSet } from '../game/sets';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -26,7 +26,7 @@ export const Recovery = createContext({ attempt: 0, retry: () => {} });
 export function useSurface(className: string, robot: Robot, stars: number) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const id = loadoutKey(robot);
+  const id = visualKey(robot);
   const recovery = useContext(Recovery);
   useLayoutEffect(() => {
     const element = surface ??= document.createElement('canvas');
@@ -43,6 +43,8 @@ export function useSurface(className: string, robot: Robot, stars: number) {
   useLayoutEffect(() => {
     const el = canvas.current!;
     el.dataset.stars = String(stars);
+    // Report only completed frames below, not a pending wardrobe change.
+    delete el.dataset.visualKey;
     el.dataset.emblem = robot.emblem;
     el.dataset.color = String(robot.color);
     const series = awakenedSet(robot);
@@ -422,6 +424,8 @@ export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typ
         if (canvas.dataset.renderer !== path) canvas.dataset.renderer = path;
         const rig = scene.getObjectByName('robot');
         if (rig && canvas.dataset.loadout !== rig.userData.loadout) canvas.dataset.loadout = rig.userData.loadout;
+        if (rig?.userData.visualKey && canvas.dataset.visualKey !== rig.userData.visualKey)
+          canvas.dataset.visualKey = rig.userData.visualKey;
         const { geometries, textures } = renderer?.info.memory ?? { geometries: 0, textures: 0 };
         const memory = geometries + ',' + textures;
         if (canvas.dataset.memory !== memory) canvas.dataset.memory = memory;

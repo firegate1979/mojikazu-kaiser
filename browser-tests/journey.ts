@@ -82,8 +82,13 @@ export async function claim(field:Locator) {
   return pilot;
 }
 export async function receipt(page:Page) {
-  const tray=screen(page,'patrol-rewards');
-  await expect(tray.locator('[data-punch=done]')).toBeAttached({timeout:30000});
+  const tray=screen(page,'capsule');
+  // No input between battle completion and the first visible prize.
+  await expect(tray).toHaveAttribute('data-automatic','true',{timeout:30000});
+  await expect(tray).toHaveAttribute('data-total','1');
+  await expect(tray).toHaveAttribute('data-index','0');
+  await expect(tray).toHaveAttribute('data-phase',/^(reveal|equipped)$/,{timeout:30000});
+  await expect(tray.locator('.gacha-next')).toBeInViewport({ratio:.95});
   await expect(gate(page)).toHaveCount(0);
   return tray;
 }

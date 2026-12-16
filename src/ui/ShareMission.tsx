@@ -7,6 +7,7 @@ import {
   shareComplete, shareCopy, sharePairsReady, type ShareAction, type ShareClassification, type ShareDestination,
   type SharePair, type ShareProgress, type ShareQuestion,
 } from '../learning/share';
+import { PlayCue } from './PlayCue';
 import '../share.css';
 
 type Outcome=(first:boolean,energy:1|2|4,slips?:number)=>void;
@@ -27,9 +28,9 @@ const countWords=['なし','ひとつ','ふたつ','みっつ','よっつ','い�
 const indexName=(n:number)=>ordinals[n]??'つぎ';
 const howMany=(n:number)=>countWords[n]??'たくさん';
 const oneToOne=[
-  {value:'shortage',comparison:'passengers',label:'ざせきが たりない',compared:'おきゃくさんが おおい'},
-  {value:'exact',comparison:'same',label:'ぴったり',compared:'おなじ'},
-  {value:'surplus',comparison:'seats',label:'ざせきが あまる',compared:'ざせきが おおい'},
+  {value:'shortage',comparison:'passengers',scene:'たっている こが いる',label:'ざせきが たりない',compared:'おきゃくさんが おおい'},
+  {value:'exact',comparison:'same',scene:'みんな すわれた。あいている いすは ないよ',label:'ぴったり',compared:'おなじ'},
+  {value:'surplus',comparison:'seats',scene:'あいている いすが ある',label:'ざせきが あまる',compared:'ざせきが おおい'},
 ] as const;
 const tints=['#ffd676','#77d5ff','#ff9c9c','#9ceac6','#cbb5ff','#ffad73','#eae188'];
 const marks=['●','◆','▲','■','✦','⬢','♥'];
@@ -43,33 +44,72 @@ function initial(q:ShareQuestion,progress?:ShareInput):ShareInput {
     ...(saved?.assisted?{assisted:true}:{}),...(saved?.wrong?{wrong:saved.wrong}:{})};
 }
 
+// Two places in a train compartment. The left-hand passenger is a stable
+// reference; only the right-hand situation changes. No question value,
+// true counts, result, colour code or current pairing enters the drawing.
+function Chair() {
+  return <g data-chair="" stroke="#233d64" strokeWidth="1.8" strokeLinejoin="round">
+    <path d="M-13 44v12h5V44m16 0v12h5V44" fill="#bcd3ef"/>
+    <rect x="-16" y="18" width="32" height="25" rx="7" fill="#389fdf"/>
+    <path d="M-12 32v-8q0-3 4-3H8q4 0 4 3v8" stroke="#8fe9ff" fill="#61caf7"/>
+    <path d="M-15 37h30l4 7q1 5-4 5h-30q-5 0-4-5z" fill="#2784cb"/>
+    <path d="M-15 36h30l3 7h-36z" fill="#8fe9ff"/>
+  </g>;
+}
+function Rider({standing=false}:{standing?:boolean}) {
+  return <g data-rider={standing?'standing':'seated'} stroke="#48334b" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
+    {standing
+      ? <path d="M-7 34v18l-4 1v3h9l2-17 2 17h9v-3l-4-1V34z" fill="#354469"/>
+      : <path d="M-9 39v9q5 3 8 0l1-6 1 6q3 3 8 0v-9z" fill="#354469"/>}
+    <g transform={standing?'translate(0 -7)':undefined}>
+      <path d="M-10 38v-5q0-6 10-6t10 6v9h-20z" fill="#ffb347"/>
+      <path d="M-5 33h10m-10 4h10" stroke="#fff6c5" strokeWidth="2"/>
+      {standing ? <g className="share-waving">
+        <path d="M8 31q6 5 9-6" strokeWidth="6" fill="none"/>
+        <path d="M8 31q6 5 9-6" stroke="#ffd1a1" strokeWidth="4" fill="none"/>
+        <circle cx="17" cy="24" r="3.5" fill="#ffd1a1"/>
+      </g>:<circle cx="10" cy="37" r="3.3" fill="#ffd1a1"/>}
+      <circle cx="-10" cy="37" r="3.3" fill="#ffd1a1"/>
+      <circle cy="20" r="11.5" fill="#ffdbb3"/>
+      <path d="M-11 18Q-13 8 0 8q12 0 11 10-6-1-9-6-2 5-13 6Z" fill="#70483b"/>
+      <path d="M-4 20v1m8-1v1m-7 3q3 4 6 0" strokeWidth="2" fill="none"/>
+      <path d="M-8 23h1m14 0h1" stroke="#f29385" strokeWidth="2.4"/>
+    </g>
+  </g>;
+}
 function Person() {
-  return <svg viewBox="0 0 40 40" aria-hidden="true" className="share-person">
-    <path d="M8 34v-4a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v4z" fill="#77bde5" stroke="#b7ecff" strokeWidth="1.5"/>
-    <circle cx="20" cy="16.4" r="8.5" fill="#ffdcb5" stroke="#f4e8d0" strokeWidth="1"/>
-    <path d="M12 14v-2c1-5 4-7 8-7 4 0 7 2 8 7v1c-4 0-6-2-8-4-2 3-5 4-8 5z" fill="#514254"/>
-    <path d="M16.4 16v1.3m7.2-1.3v1.3m-5.8 3.3c1.4 1.1 3 1.1 4.4 0" stroke="#37364b" strokeWidth="1.4" strokeLinecap="round" fill="none"/>
+  return <svg viewBox="-15 5 30 39" aria-hidden="true" className="share-person">
+    <g transform="translate(0 5) scale(.85)"><Rider/></g>
   </svg>;
 }
 function Seat() {
-  return <svg viewBox="0 0 40 40" aria-hidden="true" className="share-seat">
-    <rect x="13" y="5" width="14" height="19" rx="4" fill="#b8bfdf" stroke="#e1e5fc" strokeWidth="1.4"/>
-    <path d="M11 21h18l3 7a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3z" fill="#8498ce" stroke="#dae7ff" strokeWidth="1.4" strokeLinejoin="round"/>
-    <path d="M14 31v4m12-4v4m-14-8h16" fill="none" stroke="#e1edff" strokeWidth="1.8" strokeLinecap="round"/>
-    <path d="M16 9h8v6h-8z" fill="#d9e9ff" opacity=".67"/>
+  return <svg viewBox="-21 16 42 42" aria-hidden="true" className="share-seat"><Chair/></svg>;
+}
+function SeatScene({value}:{value:ShareClassification}) {
+  return <svg aria-hidden="true" data-share-scene={value} viewBox="0 0 104 64">
+    <rect x="1" y="1" width="102" height="62" rx="9" fill="#eaf8fe"/>
+    <path d="M1 47h102v7q0 9-9 9H10q-9 0-9-9z" fill="#bcd5e5"/>
+    {[26,76].map(x=><ellipse key={x} cx={x} cy="56" rx="19" ry="3" fill="#8da9bd"/>)}
+    <g transform="translate(26 1)"><Chair/><Rider/></g>
+    <g transform="translate(76 1)">
+      {value!=='shortage'&&<Chair/>}
+      {value!=='surplus'&&<Rider standing={value==='shortage'}/>}
+    </g>
   </svg>;
 }
-function RelationIcon({value}:{value:ShareClassification}) {
-  return <span className="share-relation-icon" aria-hidden="true">
-    {value==='shortage'?<Person/>:value==='surplus'?<Seat/>:
-      <svg viewBox="0 0 44 29" aria-hidden="true">
-        <path d="M13 16h18" stroke="#ffdb7b" strokeWidth="3.1" strokeLinecap="round"/>
-        <circle cx="10" cy="9" r="4.5" fill="#ffdbad"/>
-        <path d="M3 24v-4a7 7 0 0 1 14 0v4z" fill="#7bc7ea" stroke="#c2eeff" strokeWidth="1.1"/>
-        <rect x="29" y="5" width="11" height="14" rx="3" fill="#c8cdeb" stroke="#e2eeff" strokeWidth="1.1"/>
-        <path d="M27 17h15v5H27zm3 5v4m9-4v4" stroke="#e2eeff" strokeWidth="1.3" fill="#8e9bce"/>
-      </svg>}
-  </span>;
+function Vehicle({waiting}:{waiting:boolean}) {
+  return <svg className="share-car-icon" aria-hidden="true" viewBox="0 0 64 32" stroke="#132a42" strokeWidth="2" strokeLinejoin="round">
+    {waiting ? <>
+      <path d="M11 28V12l21-9 21 9v16z" fill="#ffe4ad"/>
+      <path d="M5 12 32 1l27 11-2 5-25-9L7 17z" fill="#ef8063"/>
+      <path d="M19 28V15h26v13" fill="#574452"/>
+    </> : <>
+      <rect x="6" y="4" width="52" height="21" rx="4" fill="#63dbf5"/>
+      <path d="M6 17h52v5H6z" fill="#ffdc65" stroke="none"/>
+      <path d="M11 9h10v5H11zm16 0h10v5H27zm16 0h10v5H43z" fill="#2e5d82" stroke="none"/>
+      <circle cx="17" cy="25" r="5" fill="#82a7c2"/><circle cx="47" cy="25" r="5" fill="#82a7c2"/>
+    </>}
+  </svg>;
 }
 function Crate({index,mini=false}:{index:number;mini?:boolean}) {
   return <svg viewBox="0 0 38 38" className={mini?'share-crate-mini':'share-crate'} aria-hidden="true" data-share-crate="">
@@ -147,8 +187,7 @@ function PairBoard({q,pairs,selected,pick,frozen,ready,hint}:{
       })}
     </div>;
   };
-  return <div className="share-field">
-    <div className="share-row-names" aria-hidden="true"><span>おきゃくさん</span><span>ざせき</span></div>
+  return <div className="share-field" data-share-picking={selected?.row} data-share-ready={ready||undefined}>
     <div className="share-pair-field" ref={host}>
       {row('passenger')}
       {row('seat')}
@@ -204,8 +243,7 @@ function CargoBoard({q,destinations,selected,frozen,pick,assign}:{
         return <button type="button" key={place} className={'share-car'+(waiting?' share-waiting':'')}
           aria-label={destinationName(place)+'、にもつ '+howMany(load.length)}
           disabled={frozen} data-share-destination={value} onClick={()=>assign(place)}>
-          <span className="share-car-icon" aria-hidden="true">{waiting?'⌂':'▰'}</span>
-          <span className="share-car-name">{waiting?'しゃこ':idxs(place+1).map(()=> '・').join('')+'しゃりょう'}</span>
+          <Vehicle waiting={waiting}/>
           <span className="share-load" data-share-load={value} aria-hidden="true">
             {load.map(index=><span key={index} data-share-load-item={index} data-share-remainder={waiting||undefined}>
               <Crate index={index} mini/>
@@ -390,12 +428,18 @@ function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowe
   return <section className="share-mission" data-screen="share" data-share-mission="" data-share-level={q.level}
     data-share-phase={phase} data-share-motion={reduced?'still':undefined} aria-labelledby={title}>
     <header className="share-heading">
-      <h1 id={title}><span aria-hidden="true">{q.level===4?'🚃':'🎫'}</span> {q.prompt}</h1>
+      <h1 id={title} aria-label={q.prompt}>
+        <span aria-hidden="true" className="share-demo">
+          {q.level===4?<><Crate index={0}/> → <Vehicle waiting={false}/><Vehicle waiting/></>:
+            <><Person/> ↔ <Seat/></>}
+        </span>
+        {q.level===4?'わけよう':paired && comparisons?'どの え？':'つなごう'}
+      </h1>
       <div className="share-help">
         <button type="button" data-share-listen="" aria-label="きく" disabled={frozen||!voiceAllowed}
-          onClick={()=>sound.say(q.voice)}><span aria-hidden="true">🔊</span></button>
+          onClick={()=>sound.say(paired&&comparisons ? q.level===3?shareCopy.compareRows:shareCopy.compareSeats : q.voice)}><PlayCue name="listen"/></button>
         <button type="button" data-share-hint="" aria-label="ヒント" disabled={frozen}
-          onClick={showHint}><span aria-hidden="true">💡</span></button>
+          onClick={showHint}><PlayCue name="hint"/></button>
       </div>
     </header>
     {pairedState?<PairBoard {...{q,pairs:pairedState.pairs,selected,pick,frozen,ready:paired,hint:hint||(!frozen&&gate.guide===2)}}/>:
@@ -407,21 +451,28 @@ function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowe
           const label=q.level===3?entry.compared:entry.label, pressed=comparisons.classification===entry.value;
           return <button type="button" key={entry.value} data-share-relationship={entry.value}
             data-share-compare={q.level===3?entry.comparison:undefined} aria-label={label}
-            aria-pressed={pressed} disabled={frozen||!paired} onClick={()=>edited({type:'classify',value:entry.value})}>
-            <RelationIcon value={entry.value}/><span>{label}</span>
+            aria-description={entry.scene} aria-pressed={pressed} disabled={frozen||!paired} onClick={()=>{
+              if(!edited({type:'classify',value:entry.value})) return;
+              sound.effect('small');
+              // Neutral, recorded cue for the now-lit check button. Selecting a
+              // picture is reversible; only confirm performs an assessment.
+              if(voiceAllowed && gate.canAnswer()) sound.say('ひかっている ものを タッチ！');
+            }}>
+            <SeatScene value={entry.value}/>
+            {pressed&&<i aria-hidden="true" className="share-ticked"><PlayCue name="check"/></i>}
           </button>;
         })}
       </div>}
       <div className="share-actions">
         <button type="button" data-share-undo="" aria-label="もどす" disabled={frozen||!undoCount} onClick={undo}>
-          <span aria-hidden="true">↶</span> もどす
+          <PlayCue name="undo"/>
         </button>
         <button type="button" data-share-detach="" aria-label={q.level===4?'にもつを おろす':'つなぎを はずす'}
           disabled={frozen||canDetach()===undefined} onClick={detach}>
-          <span aria-hidden="true">−</span> {q.level===4?'おろす':'はずす'}
+          <PlayCue name={q.level===4?'unload':'unpair'}/>
         </button>
         <button type="button" data-share-confirm="" aria-label="できた" disabled={frozen||gate.locked||!allowed} onClick={confirm}>
-          <span aria-hidden="true">✓</span> できた！
+          <PlayCue name="check"/>
         </button>
       </div>
       <div className="share-feedback" role="status" aria-atomic="true">{feedback}</div>

@@ -6,13 +6,14 @@ import { V, PI } from './geometry';
 const salute = [
   [1.05, .43, .44], [1.4, .66, .42], [1.33, .93, .55], [1.2, .62, .32],
   [1.6, .56, .32], [1.25, .38, .66], [1.38, .98, .41], [1.73, .84, .65],
+  [1.12, .46, .47], [1.37, .74, .52], [1.29, .91, .57], [1.36, .88, .46],
 ];
 export function hero(weapon: number) {
   const [lift, bend, spread] = salute[weapon];
   return {
     ...P.charge, chest: [-.08, -.13, 0], head: [.04, .19, 0],
     shR: [lift, 0, spread], elR: [bend, 0, 0],
-    wrR: weapon === 0 || weapon === 5 ? [-.32, -.16, 0] : [0, 0, 0],
+    wrR: weapon === 0 || weapon === 5 || weapon === 8 ? [-.32, -.16, 0] : [0, 0, 0],
     shL: [.27, 0, -.56], elL: [1.04, 0, 0], shieldMt: [0, -2.75, 0],
   };
 }
@@ -25,8 +26,8 @@ export function frameHero(camera: THREE.PerspectiveCamera, tip: THREE.Object3D, 
   camera.translateZ(Math.max(0, point.z + reach / slope, (Math.max(halfHeight, 1.96 / camera.aspect) / slope) - camera.position.distanceTo(target) + .12));
 }
 
-type Slot = keyof import('../game/parts').Robot;
-const angle = { head: .12, wing: 2.48, weapon: .84, shield: -.72, color: -.42, emblem: 0 };
+type Slot = import('../game/parts').Category | 'emblem';
+const angle = { head: .12, wing: 2.48, weapon: .84, shield: -.72, color: -.42, shoulder: .43, aura: -.28, nose: .18, livery: -.18, emblem: 0 };
 export function showcase(slot: Slot, age: number, reduced: boolean) {
   const hold = Math.max(0, Math.min(1, (1.65 - age) / .4));
   const blend = hold * (reduced ? 1 : Math.min(1, .12 + age * 4));

@@ -2,6 +2,7 @@ import { type Arena } from '../game/stages';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { View, Theater3D } from '../three/View';
 import { sound } from '../audio/sound';
+import { voiceIds } from '../audio/voice';
 import { lines } from '../audio/lines';
 import { parts, type Robot } from '../game/parts';
 import { awakenedName, awakenedSet } from '../game/sets';
@@ -16,11 +17,11 @@ const assembly = times.map((at, i) => ({
 type Phase = 'train' | 'join' | 'assemble' | 'eyes' | 'final' | 'end';
 type Props = {
   arena: Arena;
-  robot: Robot; stars: number; reduced: boolean; full: boolean; gallery: boolean;
+  robot: Robot; stars: number; weaponLevel?: number; reduced: boolean; full: boolean; gallery: boolean;
   onExit: () => void; onReplay: () => void;
 };
 
-export function Theater({ arena, robot, stars, reduced, full, gallery, onExit, onReplay }: Props) {
+export function Theater({ arena, robot, stars, weaponLevel=1, reduced, full, gallery, onExit, onReplay }: Props) {
   const [phase, setPhase] = useState<Phase>('train');
   const [joined, setJoined] = useState(false);
   const [impact, setImpact] = useState(-1);
@@ -49,7 +50,8 @@ export function Theater({ arena, robot, stars, reduced, full, gallery, onExit, o
     cue(cues.final, () => {
       setPhase('final');
       sound.effect('flash');
-      sound.say(awakened ? title : lines.arrive(parts.color[robot.color]));
+      const entrance=awakened ? title : lines.arrive(parts.color[robot.color]);
+      sound.say(voiceIds(entrance) ? entrance : 'ひかりよ！ カイザーに とどけ！');
     });
     let playedToEnd = false;
     cue(cues.end + 50, () => {
@@ -75,7 +77,7 @@ export function Theater({ arena, robot, stars, reduced, full, gallery, onExit, o
     <div className="movie-skip"><Tap label="スキップ" onClick={() => { sound.stopVoice(); onExit(); }}>⏭️</Tap></div>
     <div className="movie-view">
       <View>
-        <Theater3D arena={arena} reduced={reduced} robot={robot} stars={stars} speed={speed} clock={clock} cues={assembly}/>
+        <Theater3D arena={arena} reduced={reduced} robot={robot} stars={stars} weaponLevel={weaponLevel} speed={speed} clock={clock} cues={assembly}/>
       </View>
       {phase === 'assemble' && impact >= 0 && <span className="movie-impact" key={impact}>{assembly[impact].word}</span>}
     </div>

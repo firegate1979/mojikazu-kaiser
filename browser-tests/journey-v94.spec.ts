@@ -1,3 +1,4 @@
+import { openPatrolCapsule } from '../src/game/autoGachaV100';
 import { expect, test, type Page } from '@playwright/test';
 import { boot, claim, completeBoard, gate, gpu, ready, receipt, reload, rollSix, shared, shot } from './journey';
 import { v95WorldOrder, worldOrder } from '../src/game/worlds';
@@ -86,20 +87,22 @@ test('v9.4 海の最終二問 → 一度だけ精算 → 手配戦の逃走 → 
     sugorokuReward:{phase:'pilot',wantedBossId:1,journeyRide:{owner:'ao',serial:1,worldId:'ocean'}},
     journeyV1:{serial:1,lastSettledSerial:1,daySeals:['ocean'],pendingGate:oceanGate}});
   const account=progression(result);
-  expect(account).toMatchObject({xp:4,cores:1,patrols:1,vouchers:0});
+  expect(account).toMatchObject({xp:4,cores:0,patrols:1,vouchers:0});
   await expect(gate(page)).toHaveCount(0);
   if(cpu) await page.clock.fastForward(31000);
   await expect(pilot).toHaveAttribute('data-v90-phase','escaped',{timeout:50000});
   await expect(pilot).toHaveAttribute('data-hp','34');
-  await pilot.locator('[data-v90-exit]').tap();
+  // A timeout must not need another tap or mark the boss defeated.
   const tray=await receipt(page);
-  await expect(tray.locator('canvas[data-reward-model=kaiser]')).toBeVisible();
+  const prize=await tray.getAttribute('data-item');
+  expect(prize).toBeTruthy();
+  if (!cpu) await expect(tray.locator('canvas[data-gacha-item]')).toHaveAttribute('data-gacha-item',prize!);
   await reload(page);
   await expect(home(page).locator('[data-journey=reward]')).toBeVisible();
   await home(page).locator('.patrol').tap();
   await receipt(page);
-  await expect(tray.locator('[data-punch=done][data-still]')).toBeAttached();
-  await tray.locator('[data-reward-continue]').tap();
+  await expect(tray).toHaveAttribute('data-item',prize!);
+  await tray.locator('.gacha-next').tap();
   await expect(gate(page)).toBeVisible();
   const before=(await stored(page))!;
   expect(before.wanted).toMatchObject({defeated:false,hp:34});
@@ -140,7 +143,7 @@ test('v9.4 海の最終二問 → 一度だけ精算 → 手配戦の逃走 → 
   expect(after.journeyV1?.pendingGate).toBeUndefined();
   expect(after.journeyV1?.daySeals).toEqual(['ocean']);
   expect(after.sugoroku?.journeyRide).toMatchObject({worldId:'dino',owner:'ao',serial:2});
-  expect(progression(after)).toEqual(account);
+  expect(progression(after)).toEqual(progression(openPatrolCapsule(result,'ao')));
   expect((await stored(page,'riku'))?.sugoroku).toEqual(other.sugoroku);
   await shot(page,'dino-departure');
   await gpu(page,cpu);
@@ -238,7 +241,7 @@ test('v9.4 旧v9.3の宇宙の完走・未受取を維持。過去の駅数は�
   await reload(page);
   await home(page).locator('.patrol').tap();
   const tray=await receipt(page);
-  await tray.locator('[data-reward-continue]').tap();
+  await tray.locator('.gacha-next').tap();
   await screen(page,'finish').getByRole('button',{name:'きち',exact:true}).tap();
   await expect(home(page).locator('[data-journey=frontier][data-world=ocean]')).toBeVisible();
   const restored=(await stored(page))!;
@@ -342,13 +345,13 @@ for(const wanted of [false,true]) test('v9.4 森の完走 → '+(wanted?'手配�
   await expect(terrain).toHaveAttribute('data-arena','dino',{timeout:22000});
   await expect(pilot).toHaveAttribute('data-card',wanted?'20':'9');
   await pilot.locator('.pilot-top .tap').first().tap();
-  await (await receipt(page)).locator('[data-reward-continue]').tap();
+  await (await receipt(page)).locator('.gacha-next').tap();
   await expect(gate(page)).toHaveAttribute('data-gate-to','volcano');
   await expect(gate(page)).toHaveAttribute('data-gate-phase','opened');
   await shot(page,'volcano');
   await gate(page).locator('[data-gate-home]').tap();
   await expect(home(page).locator('[data-world=volcano]')).toBeVisible();
-  expect(progression((await stored(page))!)).toEqual(progression(paid));
+  expect(progression((await stored(page))!)).toEqual(progression(openPatrolCapsule(paid,'ao')));
   expect(errors).toEqual([]);
 });
 

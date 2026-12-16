@@ -94,14 +94,14 @@ describe('v9.1 real Board proofs',()=>{
       expect(patrolQualityCount(r,owner)).toBe(8);
       expect(patrolQualityCount(r,owner==='ao'?'riku':'ao')).toBe(0);
       const paid=completeSugoroku(s);
-      expect(progression(paid)).toMatchObject({patrols:1,stamps:1,xp:4,cores:3,boost:2,vouchers:0});
+      expect(progression(paid)).toMatchObject({patrols:1,stamps:0,xp:4,cores:0,boost:2,vouchers:0});
       expect(paid.sugorokuReward).toMatchObject({qualityTier:2,drops:[]});
       expect(completeSugoroku(paid)).toBe(paid);
     });
   it('does not turn even perfect lucky one-taps plus one memory round into rewards without real actions',()=>{
     const s=tour(6,.7,true,'ao',false);
     expect(patrolQualityCount(s.sugoroku!)).toBe(1);
-    expect(progression(completeSugoroku(s))).toMatchObject({patrols:1,xp:4,cores:1,boost:0,stamps:1,vouchers:0});
+    expect(progression(completeSugoroku(s))).toMatchObject({patrols:1,xp:4,cores:0,boost:0,stamps:0,vouchers:0});
   });
   it('holds isolated choices, confirms linked pairs, and covers both sides of both thresholds',()=>{
     const s=tour(6,.19,false),r=s.sugoroku!, entries=r.patrolQuality!.entries;
@@ -115,7 +115,7 @@ describe('v9.1 real Board proofs',()=>{
     expect(cases.map(r=>patrolQualityCount(r))).toEqual([3,4,5,6,7,8]);
     expect(cases.map(r=>patrolQualityTier(r))).toEqual([0,1,1,2,2,2]);
     const t1=completeSugoroku({...s,sugoroku:cases[1]});
-    expect(progression(t1)).toMatchObject({cores:2,boost:1});
+    expect(progression(t1)).toMatchObject({cores:0,boost:1});
   });
   it('keeps a genuine recovery on a new fact separate from first-try medals and rejects cycling or practice',()=>{
     const s=start(), r=s.sugoroku!, q=currentSugorokuQuestion(r)!;

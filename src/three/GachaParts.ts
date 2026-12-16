@@ -13,6 +13,8 @@ function mounts(rig: Rig, slot: Category): THREE.Group[] {
     case 'weapon': return [rig.J.weapon];
     case 'shield': return [rig.J.shieldMt];
     case 'color': return [rig.fx.core];
+    case 'shoulder': return [rig.J.arL,rig.J.arR];
+    case 'aura': case 'nose': case 'livery': return [rig.fx.garment[slot]];
   }
 }
 
@@ -49,11 +51,15 @@ function extract(rig: Rig, slot: Category, installed: THREE.Group[]) {
     return node;
   }
 
-  // A pair travels as one assembly around the backpack pivot. For the other
+  // Pairs travel about their common parent (backpack or chest). For the other
   // slots the mount itself is the pivot, so copy *its contents*, not its offset.
-  const sources = slot==='wing' ? installed : installed[0].children;
+  const sources = installed.length===2 ? installed : installed[0].children;
   for (const source of sources) model.add(copy(source));
-  if (slot==='weapon') model.rotation.x = rig.kind==='saber' ? Math.PI/2 : Math.PI;
+  if (slot==='weapon') {
+    model.rotation.x = rig.kind==='saber' ? Math.PI/2 : Math.PI;
+    // The cross-hand's illuminated X is on the positive-Z face.
+    if (rig.kind==='cross') model.rotation.y=Math.PI;
+  }
   if (slot==='shield') model.rotation.y = Math.PI;
   if (slot==='color') {
     // The real chest emblem is retained, including its texture. Concentric
@@ -87,7 +93,7 @@ function extract(rig: Rig, slot: Category, installed: THREE.Group[]) {
       target.position.copy(source.position);
       target.quaternion.copy(source.quaternion);
       target.scale.copy(source.scale);
-      target.visible = slot==='wing' && installed.includes(source as THREE.Group) || source.visible;
+      target.visible = installed.includes(source as THREE.Group) || source.visible;
     }
   }
   return { item, undo, sync };
@@ -97,12 +103,14 @@ function extract(rig: Rig, slot: Category, installed: THREE.Group[]) {
  * the Stage3D scene. fit() returns the live docking transform in item.parent's
  * coordinates; its scratch vectors are reused. Stage3D disposes both trees. */
 export function makeGachaParts(current: Robot, stars: number, drop: CapsuleDrop,
-  fittedStars = Math.max(stars,drop.stars)) {
+  fittedStars = Math.max(stars,drop.stars), weaponLevel = 1,
+  fittedWeaponLevel = drop.category==='weapon' ? drop.stars : weaponLevel) {
   const slot = drop.category;
-  const previous = Robot3D(current,stars);
-  const fitted = Robot3D({ ...current, [slot]:drop.index },fittedStars);
+  const previous = Robot3D(current,stars,weaponLevel);
+  const fitted = Robot3D({ ...current,[slot]:drop.index,
+    shine:{...current.shine,[slot]:drop.stars} },fittedStars,fittedWeaponLevel);
   const old = mounts(previous,slot), installed = mounts(fitted,slot);
-  const socket = slot==='wing' ? fitted.J.back : installed[0];
+  const socket = slot==='wing' ? fitted.J.back : slot==='shoulder' ? fitted.J.chest : installed[0];
   // Size the capsule to the hardware, not full-thrust exhaust.
   animateFlames(fitted.fx.flames,0,.13);
   const { item, undo, sync } = extract(fitted,slot,installed);
@@ -150,7 +158,9 @@ export function makeGachaParts(current: Robot, stars: number, drop: CapsuleDrop,
     previous.root.visible = !shown;
     fitted.root.visible = shown;
     for (const joint of installed) joint.visible = shown;
-    root.userData.loadout = (shown ? fitted : previous).root.userData.loadout;
+    const visible = (shown ? fitted : previous).root.userData;
+    root.userData.loadout = visible.loadout;
+    root.userData.visualKey = visible.visualKey;
   }
   reveal(false);
   return { robot, item, socket, installed, fit, reveal, openSocket };

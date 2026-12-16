@@ -21,7 +21,7 @@ async function hitbox(loc: Locator) {
   expect(Math.min(box.w,box.h), String(loc)).toBeGreaterThanOrEqual(43.8);
 }
 async function open(page: Page) {
-  await expect(home(page).locator('.version')).toHaveText('3D v9.6.1');
+  await expect(home(page).locator('.version')).toHaveText('3D v10.0');
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();
   await expect(notice(page)).toBeVisible();
   expect(await hangar(page).innerText()).not.toMatch(/\p{Script=Han}/u);
@@ -178,7 +178,7 @@ test('v9.2 実戦で4武器の弱点アクションを確認し第2号へ進む'
   const errors=await prepare(page,ao,cpu,empty('riku'));
   await open(page);
   for(const [i,kind] of ['sword','lance','drill','cannon'].entries()) {
-    await hangar(page).locator('.category-grid .tap',{hasText:'ぶき'}).tap();
+    await hangar(page).locator('[data-category-tab=weapon]').tap();
     await hangar(page).locator('.part-grid .tap').nth(i).tap();
     const field=await challenge(page,1,66-i*16);
     await expect(field).toHaveAttribute('data-weapon-class',kind);
@@ -255,7 +255,7 @@ test('v9.2 装備を切り替えて4種類を描き分ける。試し斬りに�
   ao.tests=2;
   const errors=await prepare(page,ao,true,empty('riku'));
   await open(page);
-  await hangar(page).locator('.category-grid .tap',{hasText:'ぶき'}).tap();
+  await hangar(page).locator('[data-category-tab=weapon]').tap();
   const paths=new Set<string|null>();
   for(const [i,kind] of ['sword','lance','drill','cannon'].entries()) {
     await hangar(page).locator('.part-grid .tap').nth(i).tap();
@@ -265,15 +265,16 @@ test('v9.2 装備を切り替えて4種類を描き分ける。試し斬りに�
     const arena=dummy(page), ap=i===3?5:4;
     await expect(arena).toHaveAttribute('data-weapon-class',kind);
     await expect(arena).toHaveAttribute('data-ap',String(ap));
+    await expect(arena.locator('[data-model-operand=pilot]')).toBeVisible();
     await practice(page,'attack').tap();
-    await expect(arena.getByRole('status')).toContainText('ダメージ '+(ap-2));
+    await expect(arena).toHaveAttribute('data-damage',String((ap-2)));
     await practice(page,'guard').tap();
-    await expect(arena.getByRole('status')).toContainText('ダメージ '+ap);
+    await expect(arena).toHaveAttribute('data-damage',String(ap));
     await expect(arena.getByRole('status')).toContainText('ほしを タッチ');
     await practice(page,'weak').tap();
     await expect(arena).toHaveAttribute('data-armor','false');
     expect(await arena.innerText()).not.toMatch(/\p{Script=Han}/u);
-    await expect(arena.getByRole('status')).toContainText('ダメージ '+(ap+8));
+    await expect(arena).toHaveAttribute('data-damage',String((ap+8)));
     const fx=arena.locator('svg[data-action-fx='+kind+']');
     await expect(fx).toBeInViewport();
     const path=fx.locator('path').first();
@@ -282,10 +283,10 @@ test('v9.2 装備を切り替えて4種類を描き分ける。試し斬りに�
     if(kind==='drill') await expect(fx.locator('ellipse')).toHaveCount(4);
     await capture(page,kind);
     for(let remaining=3;remaining>0;remaining--) await practice(page,'guard').tap();
-    await expect(practice(page,'beam')).toContainText('フルビーム');
+    await expect(arena.getByLabel('フルビーム')).toBeEnabled();
     await practice(page,'beam').tap();
     await expect(arena).toHaveAttribute('data-charge','0');
-    await expect(arena.getByRole('status')).toContainText('ダメージ '+(ap*2));
+    await expect(arena).toHaveAttribute('data-damage',String((ap*2)));
     await expect(arena.locator('[data-medal][data-earned=true]')).toHaveCount(0);
     await arena.locator('[data-dummy-close]').tap();
     await expect(arena).toHaveCount(0);
@@ -295,7 +296,7 @@ test('v9.2 装備を切り替えて4種類を描き分ける。試し斬りに�
   expect(errors).toEqual([]);
 });
 
-test('v9.2 格納庫・工房から試し斬り、短い縦横を含め全操作44px以上',async({page})=>{
+test('v9.2 格納庫から直接試し斬り、短い縦横を含め全操作44px以上',async({page})=>{
   test.setTimeout(145000);
   const errors=await prepare(page,empty('ao'),true,empty('riku'));
   await open(page);
@@ -304,11 +305,8 @@ test('v9.2 格納庫・工房から試し斬り、短い縦横を含め全操作
     await page.setViewportSize({width,height});
     await hitbox(notice(page).locator('.tap'));
     await hitbox(hangar(page).locator('[data-dummy-open]'));
-    await hitbox(hangar(page).locator('[data-workshop-open]'));
-    await hangar(page).locator('[data-workshop-open]').tap();
-    const tryIt=page.locator('[data-workshop-dummy]');
-    await hitbox(tryIt);
-    await tryIt.tap();
+    await expect(hangar(page).locator('[data-workshop-open],[data-hangar-voucher]')).toHaveCount(0);
+    await hangar(page).locator('[data-dummy-open]').tap();
     await expect(dummy(page)).toBeVisible();
     await practice(page,'guard').tap();
     await expect(dummy(page).getByRole('status')).toContainText('ほしを タッチ');
@@ -316,7 +314,6 @@ test('v9.2 格納庫・工房から試し斬り、短い縦横を含め全操作
     const close=dummy(page).locator('[data-dummy-close]');
     await hitbox(close);
     await close.tap();
-    if(await page.locator('[data-workshop-close]').isVisible()) await page.locator('[data-workshop-close]').tap();
     await expect(hangar(page)).toBeVisible();
   }
   expect(await both(page)).toEqual(initial);

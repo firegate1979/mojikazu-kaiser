@@ -1,3 +1,4 @@
+import { Collected, PlayCue } from './PlayCue';
 // ⭐ シンカ・メカ点つなぎ inside the battle (v6.8). Put a finger on the first dot and slide: a
 // laser follows the finger and clicks onto the next dot as soon as the finger comes near it (a
 // tap on the next dot works too). A wrong dot never fails — the voice says which one is next
@@ -196,10 +197,10 @@ export function DotsMission({ question: q, onSolve, reduced }: Props) {
           </svg>
           {done && <span className="board-win" aria-hidden="true">{missionMark(f.icon)}</span>}
         </div>
-        <div className="mission-feedback" role="status">{done ? `⭐ +${bonus}` : ''}</div>
+        <div className="mission-feedback" role="status">{done ? <Collected amount={bonus}/> : ''}</div>
       </div>
       <div className="mission-tools">
-        <HapticButton className="replay full" label="きく" disabled={done} onClick={() => { wake(); if (idx) reveal(); sound.say(idx ? lines.dotNext(dotLabel(f, idx)) : q.voice); }}>🔊</HapticButton>
+        <HapticButton className="replay full" label="きく" disabled={done} onClick={() => { wake(); if (idx) reveal(); sound.say(idx ? lines.dotNext(dotLabel(f, idx)) : q.voice); }}><PlayCue name="listen"/></HapticButton>
       </div>
     </div>
   </section>;

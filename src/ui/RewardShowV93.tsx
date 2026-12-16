@@ -1,3 +1,4 @@
+import { robotLook } from '../game/parts';
 import { useEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
 import { battleStats, progression, type QualityTier } from '../game/progressionV91';
@@ -82,7 +83,7 @@ export function RewardShowV93({save,tier,stampBonus,reduced,replay=false,ticketO
     data-show-gold={issued && beat>=cue.party} data-still={still||undefined} data-only={ticketOnly||undefined}>
     <div className="show93-stage" data-patrol-base="" data-level-up={levelUp && !ticketOnly || undefined}>
       <View fallback={<div className="show93-rescue" aria-label={issued?'ガチャけん':'パワーアップ'}>{issued?'🎫':'⚡'}</div>}>
-        <RewardStage3D robot={save.robot} weaponLevel={battleStats(save).weaponLv} stars={equippedStars(save)}
+        <RewardStage3D robot={robotLook(save)} weaponLevel={battleStats(save).weaponLv} stars={equippedStars(save)}
           visual={visual} reduced={still} time={clock} ticketOnly={ticketOnly}/>
       </View>
       {!ticketOnly && <div className="show93-energy" role="img"

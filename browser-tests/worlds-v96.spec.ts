@@ -58,7 +58,7 @@ async function settle(page:Page){
   const field=await launchBoard(page);
   const pilot=await claim(field);
   await pilot.locator('.pilot-top .tap').first().tap();
-  await (await receipt(page)).locator('[data-reward-continue]').tap();
+  await (await receipt(page)).locator('.gacha-next').tap();
   return gate(page);
 }
 
@@ -73,11 +73,11 @@ for(const id of ['skyrail','moon'] as const){
     const course=seek(original.sugoroku!,'power');
     const board=boardReducer(course.board,{type:'solve',index:course.board.solved,slotId:'power'});
     const errors=await boot(page,{...original,reducedFx:svg,sugoroku:{...course,board}},svg);
-    await expect(home(page).locator('.version')).toHaveText('3D v9.6.1');
+    await expect(home(page).locator('.version')).toHaveText('3D v10.0');
     const field=await launchBoard(page);
     await rail(field,id,svg);
     await rollSix(field,6,'branch');
-    for(const lane of ['reward','thrill'] as const) await expect(field.locator('[data-route-choice='+lane+'] .tap')).toContainText(landmarks[id][lane]);
+    for(const lane of ['reward','thrill'] as const) await expect(field.locator('[data-route-choice='+lane+'] .tap')).toHaveAccessibleName(landmarks[id][lane]);
     await shot(page,'fork-'+id,'v96');
     await field.locator('[data-route-choice='+side+'] .tap').tap();
     await ready(field,'switch');
@@ -107,7 +107,7 @@ for(const id of ['skyrail','moon'] as const){
     await expect(pilot).toHaveAttribute('data-card',String(worlds[id].enemy));
     await shot(page,'arena-'+id,'v96');
     await pilot.locator('.pilot-top .tap').first().tap();
-    await (await receipt(page)).locator('[data-reward-continue]').tap();
+    await (await receipt(page)).locator('.gacha-next').tap();
     const panel=gate(page);
     await expect(panel).toHaveAttribute('data-gate-phase','opened',{timeout:20000});
     await expect(panel).toHaveAttribute('data-gate-renderer',svg?'still':'gl');

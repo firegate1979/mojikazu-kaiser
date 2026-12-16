@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { robotLook } from '../game/parts';
+import { PlayCue } from './PlayCue';
 import { battleStats } from '../game/progressionV91';
 import { sound } from '../audio/sound';
 import { diceClipTexts } from '../audio/diceClips';
@@ -102,6 +104,7 @@ const call = {
 
 export function SugorokuBoard({ state, worldId, night=false, opponent, dispatch, save, reduced, children, onFinish, spatialActive=false, shareActive=false, gridMapActive=false, storyActive=false, tier2Active }: Props) {
   const { phase, pos, solved, energy, shards, remaining } = state;
+  const look=useMemo(()=>robotLook({robot:save.robot,stars:save.stars}),[save.robot,save.stars]);
   const [prelude, setPrelude] = useState<RollShow | null>(null);
   const modern = state.v!==1;
   const extended = state.v===3;
@@ -382,6 +385,10 @@ export function SugorokuBoard({ state, worldId, night=false, opponent, dispatch,
   const gate = challenge && railGateById(challenge.gate);
   const checkpoint = challenge ? tier2Active==='balance' ? 'シーソー けいりょうじょ' : tier2Active==='fold' ? 'かさね・かがみ・おりがみ' : storyActive ? 'おはなし はいたつえき' : gridMapActive ? 'しれい マップえき' : shareActive ? 'わけっこ しゃこ' : gate?.label ?? (challenge.kind==='departure' ? 'しゅっぱつまえ' : 'よりみち') : undefined;
   const clock = atGoal ? '🏁 ゴール！' : arrived<goal ? `🚉 ${arrived} / ${goal}` : `🚉 ${arrived}`;
+  const pockets=<span className="sg-pockets" role="img" aria-label={`エネルギー ${energy}こ、かけら ${shards}こ`}>
+    <i aria-hidden="true" data-empty={!energy||undefined}>{'⚡'.repeat(Math.min(3,Math.max(1,energy)))}</i>
+    <i aria-hidden="true" data-empty={!shards||undefined}>🎁</i>
+  </span>;
   const meter = modern ? <div className="sg-meter sg-distance" data-solved={solved}>
       {checkpoint && challenge
         ? <span className="sg-checkpoint-name" aria-label={`${checkpoint}、${arrived} ますめ、${batch.length}もんの ${batch.index+1}`}>
@@ -389,13 +396,13 @@ export function SugorokuBoard({ state, worldId, night=false, opponent, dispatch,
         </span>
         : <span>{clock}</span>}
       <span>⭐ {solved}もん</span>
-      <span>⚡{energy}　🎁{shards}</span>
+      {pockets}
     </div> : <div className="sg-meter">
       <span>🚉 {pos} / 18</span>
       <div className="sg-lamps" role="meter" aria-label="できた もんだい" aria-valuemin={0} aria-valuemax={10} aria-valuenow={solved}>
         {Array.from({length: 10}, (_, i) => <i key={i} data-lit={i < solved || undefined}/>)}
       </div>
-      <span>⚡{energy}　🎁{shards}</span>
+      {pockets}
     </div>;
 
   const firstChoice = railMode==='3d' ? railOrder : 'thrill';
@@ -433,12 +440,12 @@ export function SugorokuBoard({ state, worldId, night=false, opponent, dispatch,
       progress={Math.min(1,Math.max(events?.high??0,arrived)/goal)} complete={phase==='complete'}/>}
     {!railQuestion && meter}
     <div className="sg-map" ref={map}>
-      {!spatialActive && railMode!=='fallback' && <RailStage3D key={worldId+(night?'/night':'')} night={night} worldId={worldId} spec={spec} wide={wide} state={state} robot={save.robot} stars={equippedStars(save)} weaponLevel={battleStats(save).weaponLv}
+      {!spatialActive && railMode!=='fallback' && <RailStage3D key={worldId+(night?'/night':'')} night={night} worldId={worldId} spec={spec} wide={wide} state={state} robot={look} stars={equippedStars(save)} weaponLevel={battleStats(save).weaponLv}
         eventBits={events?.used} eventAt={eventAt} elapsed={extended?elapsed:undefined}
         duration={duration} reduced={reduced} paused={!!prelude} landed={landed} marks={visibleMarks}
         battle={railBattle} onMode={setRenderer} onOrder={setRailOrder}/>}
       {!railQuestion && railMode!=='3d' && <div className="sg-diorama-fallback" data-rail-stage={railMode}>
-        <RailDiorama worldId={worldId} night={night} state={state} opponent={opponent} theme={line} color={save.robot.color} duration={duration} reduced={reduced}
+        <RailDiorama worldId={worldId} night={night} state={state} opponent={opponent} theme={line} color={look.color} robot={look} duration={duration} reduced={reduced}
           eventBits={events?.used} eventAt={eventAt} elapsed={extended?elapsed:undefined}
           pauseTrain={!!prelude} landed={landed} diceMarks={visibleMarks} forkAxis={wide ? 'y' : 'x'}/>
       </div>}
@@ -451,32 +458,35 @@ export function SugorokuBoard({ state, worldId, night=false, opponent, dispatch,
       {modern && <span className="sg-dice-status" role="status" aria-atomic="true">
         {numbered ? `${roll} が でた` : ''}
       </span>}
-      <strong role={modern ? undefined : 'status'}>{captionText}</strong>
+      <strong role={modern ? undefined : 'status'} aria-label={captionText||undefined}>
+        {phase==='idle' && !showDie && !mist && !small ? '👇' :
+          phase==='branch' ? '↙　↘' : phase==='complete' ? '🏁' : captionText}
+      </strong>
       {eventAt!==undefined ? <EventDock at={eventAt} reduced={reduced} onChoose={chooseLucky}/>
       : phase === 'branch' ? <div className="sg-choice">
         {choiceOrder.map(b => <div key={b} data-route-choice={b}>
           <Tap className={b==='reward' ? 'gold' : 'purple'} label={specialFork?.[b][1] ?? (b==='reward' ? 'ごほうびせん' : 'どきどきせん')}
             onClick={() => { sound.effect('connect'); dispatch({type:'choose',branch:b}); }}>
             <span className="sg-lane-flag" aria-hidden="true">{railFlags[b].text}</span>
-            {specialFork ? <span><i aria-hidden="true">{specialFork[b][0]}</i> {specialFork[b][1]}</span> : railFlags[b].caption}
+            <span className="sg-fork-picture" aria-hidden="true">{specialFork?.[b][0]??(b==='reward'?'🎁':'🎢')}</span>
           </Tap>
         </div>)}
       </div> : phase === 'complete' ?
-        <Tap className="gold sg-goal" label="ごほうびを もらう" onClick={onFinish}>🌟 ごほうび！</Tap>
+        <Tap className="gold sg-goal" label="ごほうびを もらう" onClick={onFinish}><PlayCue name="boost"/><PlayCue name="next"/></Tap>
         : modern ? <div className="sg-roll-place" data-cloud={mist || undefined}>
           <Tap className="gold sg-die" label="さいころを ふる" disabled={phase!=='idle'||!!prelude} onClick={startRoll}>
-            {!showDie && <><span aria-hidden="true">{small?<BubbleDie/>:mist?'☁':'🎲'}</span>ふる！</>}
+            {!showDie && <><span aria-hidden="true">{small?<BubbleDie/>:mist?'☁':<PlayCue name="dice"/>}</span></>}
           </Tap>
           {showDie && <div className="sg-dice-dock" data-counted={diceDone}>
             {prelude ? <span className="sg-dock-hint" aria-hidden="true">
-              {numbered ? 'しゅっぱつ！' : small?<BubbleDie/>:mist ? '☁ もや' : '🚃'}
+              {numbered ? '🚃💨' : small?<BubbleDie/>:mist ? '☁ もや' : '🚃'}
             </span> : die}
             <DiceSlots face={numbered?roll:0} counted={diceDone}/>
           </div>}
           {extended && showDie && <Hasten key={turn+'/'+segment} fast={fast} onPress={hasten}/>}
         </div> : <Tap className="gold sg-die" label="さいころを ふる" disabled={phase !== 'idle' || !!prelude}
           onClick={startRoll}>
-          {phase === 'idle' ? <><span aria-hidden="true">🎲</span>ふる！</> :
+          {phase === 'idle' ? <><span aria-hidden="true"><PlayCue name="dice"/></span></> :
             <>{prelude ? 'ころころ…' : <>あと {remaining} ます</>}</>}
         </Tap>}
     </div>}

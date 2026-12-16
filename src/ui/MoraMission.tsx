@@ -1,3 +1,4 @@
+import { PlayCue } from './PlayCue';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
@@ -232,10 +233,10 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
         : q.task==='last' ? 'さいごの おとは どっち？' : 'つぎの えきを えらぼう'}</p>
       {supported && head && <div className="mora-model" data-support=""><Parts word={head} mark="tail"/></div>}
       {playable && <div className="mora-tools">
-        <Tap className="mora-replay" label="おだいを きく" onClick={()=>void listen(true)} disabled={done || !!reading}>🔊 きく</Tap>
+        <Tap className="mora-replay" label="おだいを きく" onClick={()=>void listen(true)} disabled={done || !!reading}><PlayCue name="listen"/></Tap>
         {retryOffered
           ? <Tap className="mora-hint" onClick={()=>setUnavailable(true)}>👀 えで れんしゅう</Tap>
-          : <Tap className="mora-hint" label="つなぐ おとの ヒント" onClick={()=>{gate.support(); assist(); setHinted(true);}} disabled={done}>💡 ヒント</Tap>}
+          : <Tap className="mora-hint" label="つなぐ おとの ヒント" onClick={()=>{gate.support(); assist(); setHinted(true);}} disabled={done}><PlayCue name="hint"/></Tap>}
       </div>}
     </div>
     <div className={'mora-options'+(q.task==='last' ? ' mora-sounds' : '')} data-options={choices.length} role="group"

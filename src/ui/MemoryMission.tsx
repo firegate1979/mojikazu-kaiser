@@ -1,3 +1,4 @@
+import { Collected, PlayCue } from './PlayCue';
 // ⚡ ひかりメモリー inside the battle. Panels cannot be tapped while they flash
 // (data-phase="show"); after "ひかった ところを おしてね！" they can (data-phase="input").
 // v9: the exposure belongs to the current variant. A replay remains available;
@@ -189,10 +190,10 @@ export function MemoryMission({ question: q, onSolve, onMiss, reduced }: Props) 
             </HapticButton>;
           })}
         </div>
-        <div className="mission-feedback" role="status">{solved ? `⭐ +${bonus}` : fallback ? '👀 みて れんしゅう' : misses ? '👀' : ''}</div>
+        <div className="mission-feedback" role="status">{solved ? <Collected amount={bonus}/> : fallback ? '👀 みて れんしゅう' : misses ? '👀' : ''}</div>
       </div>
       <div className="mission-tools">
-        <HapticButton className="replay full" label={fallback ? "もういちど みる" : "きく"} disabled={phase !== 'input' || gate.hinting || solved} onClick={replay}>🔊</HapticButton>
+        <HapticButton className="replay full" label={fallback ? "もういちど みる" : "きく"} disabled={phase !== 'input' || gate.hinting || solved} onClick={replay}><PlayCue name="listen"/></HapticButton>
       </div>
     </div>
   </section>;

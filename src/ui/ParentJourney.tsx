@@ -1,3 +1,4 @@
+import { robotLook } from '../game/parts';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { isNightUnlocked, journeyMap, nextWorld, setJourneyOverride, type JourneyOverride, type JourneyTour } from '../game/journeyV1';
 import { pilotInfo, type PilotId } from '../game/pilotProfiles';
@@ -191,7 +192,7 @@ export function ParentJourney({save,owner,reduced,update}:Props){
         <button className="tap blue" type="button" data-journey-preview="" aria-haspopup="dialog"
           onClick={()=>setViewing(true)}>確認して見学する</button>
       </div>
-      {viewing && <RailwayExhibit tour={tour} worldId={inspect} reduced={reduced} robot={save.robot} stars={equippedStars(save)}
+      {viewing && <RailwayExhibit tour={tour} worldId={inspect} reduced={reduced} robot={robotLook(save)} stars={equippedStars(save)}
         weaponLevel={battleStats(save).weaponLv} close={()=>setViewing(false)}/>}
     </fieldset>
   </section>;

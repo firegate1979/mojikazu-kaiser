@@ -1,3 +1,4 @@
+import { Collected, PlayCue } from './PlayCue';
 // 🔷 ひらめき questions inside the battle: big shapes, coloured cars with marks, motion,
 // the recorded voice and (v6.6) a pictogram badge per task. Same contract as Mission:
 // onSolve(first, energy) drives the 3D combo and barrier, onMiss() the auto shield.
@@ -207,10 +208,10 @@ function ChoiceMission({ question, onSolve, onMiss, reduced }: Props & { questio
   const badge = <div className="question-bar"><QBadge badge={displayedBadge}>
     {solved && scan && <span className="lock-on" aria-hidden="true">🎯</span>}
   </QBadge></div>;
-  const feedback = <div className="mission-feedback" role="status">{solved ? `⭐ +${bonus}` : hint ? '👀' : ''}</div>;
+  const feedback = <div className="mission-feedback" role="status">{solved ? <Collected amount={bonus}/> : hint ? '👀' : ''}</div>;
   const tools = <div className="mission-tools">
     <HapticButton className="replay full" label="きく" disabled={solved || gate.hinting}
-      onClick={() => sound.say(miss.current ? said.current : q.voice)}>🔊</HapticButton>
+      onClick={() => sound.say(miss.current ? said.current : q.voice)}><PlayCue name="listen"/></HapticButton>
   </div>;
   return <section className={`mission brain-mission mission-${q.kind} ${scan ? 'scan-mission' : 'reference-round'} ${solved ? 'is-solved' : ''}`} data-screen={q.kind}
     data-task={taskOf(q)} data-level={q.level} data-hint={hint || undefined} data-reduced={reduced || undefined}>

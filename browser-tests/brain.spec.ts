@@ -70,13 +70,13 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
     expect(b.height).toBeGreaterThanOrEqual(47);
     expect(b.bottom).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   }
-  await expect(page.locator('.version')).toHaveText('3D v9.6.1');
+  await expect(page.locator('.version')).toHaveText('3D v10.0');
   await shot('home');
 
   await press(page.locator('.brain-link'));
   await verifyLayout(page, 'brain');
   await recorded('ひらめきラボ！ すきな あそびを えらぼう！');
-  await expect(screen(page, 'brain').locator('.tap')).toHaveText(['🎲 おまかせ', '🔷かたち', '🚄パターン', '📡スキャン', '⚡メモリー', '🌀めいろ', '⭐てんつなぎ', '🧩タングラム', '🚃 れんけつ・しゃこ', '🔤 えきめい・しりとり', '🌉 3D はしを なおそう！', '📷 3D えきの カメラ！', '🔄 3D くるりん てんしゃだい！', '🧱 3D かくれた にもつ ぶろっく！', '🚃 わけっこ しゃこ', '🗺️ しれい マップえき', '📢 おはなし はいたつえき', '⚖️ シーソー けいりょうじょ', '🪞 かさね・かがみ・おりがみ']);
+  await expect(screen(page, 'brain').locator('.tap')).toHaveText(['🎲 おまかせ', '🔷かたち', '🚄パターン', '📡スキャン', '⚡メモリー', '🌀めいろ', '⭐てんつなぎ', '🧩タングラム', '🚃 れんけつ・しゃこ', '🔤 えきめい・しりとり', '🌉 はし', '📷 カメラ', '🔄 くるりん', '🧱 にもつ', '🚃 わけっこ', '🗺️ マップ', '📢 おはなし', '⚖️ シーソー', '🪞 かがみ']);
   for (const kind of ['bridge','camera','turntable','cargo']) {
     await expect(screen(page, 'brain').locator('[data-spatial-launch="'+kind+'"]')).toBeInViewport({ratio:.99});
   }

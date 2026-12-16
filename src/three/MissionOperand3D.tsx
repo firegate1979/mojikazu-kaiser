@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'react';
 import { Box3, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three';
-import { loadoutKey, type Robot } from '../game/parts';
+import { visualKey, type Robot } from '../game/parts';
 import { spawn } from '../game/enemyAI';
 import { kaijuFor } from '../game/kaiju';
 import { Robot3D, P } from './Robot3D';
@@ -69,7 +69,7 @@ export function MissionOperand3D({model,at}:Props) {
   const actors=useContext(MissionActors);
   const subject=model==='pilot'?actors:{card:model==='enemy'?actors?.variant??2:model};
   const key=!subject?'': 'card' in subject ? 'k'+subject.card :
-    [loadoutKey(subject.robot),subject.stars,subject.weaponLevel].join(':');
+    [visualKey(subject.robot),subject.stars,subject.weaponLevel].join(':');
   const [stamp,setStamp]=useState({key:'',pixels:''});
   useLayoutEffect(()=>{
     if (!subject) return;
@@ -79,7 +79,7 @@ export function MissionOperand3D({model,at}:Props) {
   },[key]);
   const pixels=stamp.key===key?stamp.pixels:'';
   if(at) return pixels?<image data-model-operand={model} x={at.x-28} y={at.y-28} width="56" height="56" href={pixels}/>
-    :<text className="maze-emoji" x={at.x} y={at.y+14} fontSize="38">🐾</text>;
+    :<text className="maze-emoji" x={at.x} y={at.y+14} fontSize="38" textAnchor="middle">{model==='pilot'?'⚡':'🐾'}</text>;
   return pixels?<img data-model-operand={model} alt="" src={pixels} draggable={false}/>
     :<span aria-hidden="true">{model==='pilot'?'⚡':'🐾'}</span>;
 }

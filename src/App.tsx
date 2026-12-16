@@ -3,12 +3,14 @@ import { adaptQuestionLevel, equivalentQuestion } from './learning/adaptiveQuest
 import { learningAttempt, learningFact } from './learning/learningEngine';
 import { commitStudy, practiceVariant, stateForStudy, questionLevel, studyOffer, studySeed, updateStudyAttempt, type StudyGateState } from './game/studyV90';
 import { prepareBoardStudy } from './game/save';
-import { wantedMedals, wantedTarget, type BossId, type PatrolBoost, type WantedProgress } from './game/wanted';
+import { wantedTarget, type BossId, type PatrolBoost, type WantedProgress } from './game/wanted';
 import { WantedRosterV92 } from './ui/WantedRosterV92';
-import { battleStats, consumeBoost, progression, recordWantedVictory, redeemVoucher, voucherDrop, type VoucherChoice } from './game/progressionV91';
+import { battleStats, consumeBoost, progression } from './game/progressionV91';
 import { patrolProof, type PatrolProof } from './game/patrolQualityV91';
 import { HangarProgressV91 } from './ui/HangarProgressV91';
-import { CoreReceiptV91, PatrolRewardsV91, VoucherPickerV91 } from './ui/PatrolRewardsV91';
+import { openPatrolCapsule } from './game/autoGachaV100';
+import { voiceIds } from './audio/voice';
+import './ui/autoJourneyV100.css';
 import { HangarScenery } from './ui/StagePicker';
 import { AdventureMap, type JournalStop } from './ui/AdventureMap';
 import { JourneyGate } from './ui/JourneyGate';
@@ -32,7 +34,7 @@ import { Pilot } from './ui/Pilot';
 import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, recordBrain, withToday, type Category, type Save, type SugorokuReward, type BoardAngle, isBoardAngle, startJourney, questionsForSugoroku, currentSugorokuQuestion, storeSugorokuMaze, markMoraAttempt, startSpatialPractice, advanceSpatialPractice, saveSpatialPracticeInput, latchSpatialPractice, finishSpatialPractice, storeSugorokuSpatial, syncSugorokuProgress, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { PilotSwitch } from './ui/PilotSwitch';
-import { persistPilotSave, readActivePilot, readPilotSave, resetPilotSave, selectPilot, type PilotId } from './game/pilotProfiles';
+import { pilotSlotSession, readActivePilot, selectPilot, type PilotId } from './game/pilotProfiles';
 import { BattleMission } from './ui/BattleMission';
 import { PracticePair } from './three/MissionPair';
 import { CognitivePuzzle } from './ui/CognitivePuzzle';
@@ -45,7 +47,8 @@ import './ui/WantedNotice.css';
 import { Capsule } from './ui/Capsule';
 import type { CapsuleDrop } from './game/gacha';
 import { shortParts, cardName, categoryNames } from './ui/labels';
-import { paint } from './game/parts';
+import { paint, robotLook } from './game/parts';
+import { partPictogram } from './ui/partPictogram';
 import { awakenedName, awakenedSet } from './game/sets';
 import { EyeBreak } from './ui/Daily';
 import { Theater } from './ui/Theater';
@@ -81,7 +84,7 @@ import { Tier2Mission } from './ui/Tier2Mission';
 import {isTier2,tier2AttemptId,tier2QuestionFor,tier2Solved,type Tier2Input,type Tier2Kind} from './game/tier2Practice';
 import {advanceTier2Practice,finishTier2Practice,latchTier2Practice,saveTier2PracticeInput,startTier2Practice,storeSugorokuTier2} from './game/save';
 
-type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'patrol-rewards' | 'voucher' | 'voucher-capsule' | 'core-receipt' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'|'journeyRide'>;
 const boardStudySession=(b:BoardRunKey)=>'board:'+b.seed.toString(36)+':'+b.atPlay;
@@ -89,7 +92,7 @@ const boardStudyId=(b:BoardRunKey,n:number)=>boardStudySession(b)+':'+n;
 const voiceOwnsPrompt=(q:Question)=>q.kind==='story'||q.kind==='mora'||(q.kind==='read'&&!q.support)||(q.kind==='memory'&&q.task==='heard');
 const sameBoard = (a:BoardRunKey,b:BoardRunKey) => a.v===b.v && a.seed===b.seed && a.atPlay===b.atPlay && a.atDistance===b.atDistance && sameRide(a.journeyRide,b.journeyRide);
 
-const categoryIcons = { head: '🪖', wing: '🪽', weapon: '⚔️', shield: '🛡️', color: '🎨', emblem: '⭐' };
+const categoryIcons = { head: '🪖', wing: '🪽', weapon: '⚔️', shield: '🛡️', color: '🎨', shoulder:'🦾', aura:'✨', nose:'🚅', livery:'🌈', emblem: '⭐' };
 
 function ParentLock({ open }: { open: () => void }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -107,7 +110,7 @@ function Stage({ save, arena, pose, onPose, reduced, focus }: { arena?: Arena; f
   return <div className="robot-stage">
     <div className="stage-rings" aria-hidden="true" />
     <View>
-      <HomeRobo3D weaponLevel={battleStats(save).weaponLv} arena={arena} focus={focus} reduced={reduced} robot={save.robot} stars={stars} pose={pose ?? 0}/>
+      <HomeRobo3D weaponLevel={battleStats(save).weaponLv} arena={arena} focus={focus} reduced={reduced} robot={robotLook(save)} stars={stars} pose={pose ?? 0}/>
     </View>
     {onPose && <button type="button" className="pose-trigger" aria-label="カイザーの きめポーズ" onClick={onPose}/>}
   </div>;
@@ -124,7 +127,8 @@ export default function App() {
   const [activePilot, setActivePilot] = useState(readActivePilot);
   const [pilotEpoch, setPilotEpoch] = useState(0);
   const owner = useRef({ id:activePilot, epoch:0 });
-  const [save, setSave] = useState(() => readPilotSave(activePilot));
+  const [slots] = useState(pilotSlotSession);
+  const [save, setSave] = useState(() => slots.read(activePilot));
   const saveRef = useRef(save);
   const temporary = useRef<Partial<Record<PilotId, Save>>>({});
   const [saveNotice, setSaveNotice] = useState('');
@@ -164,8 +168,6 @@ export default function App() {
   const [result, setResult] = useState<Pick<SugorokuReward, 'fullMovie' | 'drops' | 'ownedBefore' | 'card'>>();
   const [movie, setMovie] = useState({ gallery: false, run: 0 });
   const [capsuleIndex, setCapsuleIndex] = useState(0);
-  const replayReceipt=useRef(false);
-  const voucherReturn=useRef<'hangar'|'patrol-rewards'>('hangar');
   const capsuleCursor = useRef(0);
   const capsuleEquipped = useRef(false);
   function setRewardCursor(index: number) {
@@ -195,7 +197,7 @@ export default function App() {
     const changed = prepareBoardStudy(change(saveRef.current));
     if (changed === saveRef.current) return changed;
     const current = changed.robot === saveRef.current.robot ? changed : collect(changed);
-    if (persistPilotSave(activePilot,current)) {
+    if (slots.write(activePilot,current)) {
       delete temporary.current[activePilot];
       setSaveNotice('');
     } else {
@@ -247,7 +249,6 @@ export default function App() {
     setCategory('head');
     setMovie(previous => ({gallery:false,run:previous.run+1}));
     setRewardCursor(0);
-    voucherReturn.current='hangar';
     energy.current=0;
     completed.current=false;
     cognitiveBack.current='brain';
@@ -256,7 +257,7 @@ export default function App() {
 
   function changePilot(id:PilotId) {
     if (!isCurrentPilot() || id===activePilot || (screen!=='title' && screen!=='home')) return;
-    const next=temporary.current[id] ?? readPilotSave(id);
+    const next=temporary.current[id] ?? slots.read(id);
     const remembered=selectPilot(id);
     setSaveNotice(remembered && !temporary.current[id] ? '' : 'きろくを ほぞん できないよ');
     showPilot(id,next,true);
@@ -264,7 +265,7 @@ export default function App() {
 
   function inspectPilot(id:PilotId) {
     if (!isCurrentPilot() || screen!=='parent' || id===parentRef.current.id) return;
-    refreshParent(id,id===activePilot ? saveRef.current : temporary.current[id] ?? readPilotSave(id),true);
+    refreshParent(id,id===activePilot ? saveRef.current : temporary.current[id] ?? slots.read(id),true);
   }
 
   function updateInspectedPilot(change:(previous:Save)=>Save, journeyOnly=false) {
@@ -277,7 +278,7 @@ export default function App() {
       const before=view.id===activePilot ? saveRef.current : view.save;
       const next=change(before);
       if (next===before) return before;
-      if (!persistPilotSave(view.id,next)) {
+      if (!slots.write(view.id,next)) {
         setSaveNotice('きろくを ほぞん できないよ');
         return before;
       }
@@ -295,7 +296,7 @@ export default function App() {
     const changed=syncSugorokuProgress(change(view.save));
     if (changed===view.save) return changed;
     const next=changed.robot===view.save.robot ? changed : collect(changed);
-    if (persistPilotSave(view.id,next)) delete temporary.current[view.id];
+    if (slots.write(view.id,next)) delete temporary.current[view.id];
     else {
       temporary.current[view.id]=next;
       setSaveNotice('きろくを ほぞん できないよ');
@@ -308,7 +309,7 @@ export default function App() {
     if (!isCurrentPilot() || screen!=='parent' || id!==parentRef.current.id ||
         parentView.version!==parentRef.current.version) return false;
     // No apparent success if the previous slot was not actually replaced.
-    const fresh=resetPilotSave(id);
+    const fresh=slots.reset(id);
     if (!fresh) {
       setSaveNotice('きろくを ほぞん できないよ');
       return false;
@@ -344,15 +345,7 @@ export default function App() {
   function go(destination: Screen, announcement = '', boss = false, arena = mission?.arena) {
     if (!isCurrentPilot()) return;
     if(destination!=='wanted')enteringWanted.current=false;
-    if(destination==='patrol-rewards'){
-      const earned=saveRef.current.sugorokuReward;
-      replayReceipt.current=!!earned?.receipt;
-      // Commit only the presentation marker. The ledger was paid by the
-      // board or the real boss victory, never by a timer or this screen.
-      if(earned?.phase==='patrol-rewards'&&!earned.receipt)
-        update(previous=>({...previous,sugorokuReward:{...earned,receipt:'seen'}}));
-    }
-    if (destination !== 'capsule' && destination !== 'voucher-capsule') sound.stopVoice();
+    if (destination !== 'capsule' && destination !== 'saved-gift') sound.stopVoice();
     sound.stopLaser();
     // Theater starts its one-shot on mount using the same clock as the 3D cues.
     if (destination !== 'theater') {
@@ -360,7 +353,7 @@ export default function App() {
       const track = battle && (boss || arena === 'dark-orbit') ? 'boss'
         : destination === 'pilot' || destination === 'wanted' ? 'pilot'
         : destination === 'mission' || destination === 'test' ? 'belt'
-        : destination === 'capsule' || destination === 'voucher-capsule' || destination === 'book' ? 'capsule' : 'base';
+        : destination === 'capsule' || destination === 'saved-gift' || destination === 'book' ? 'capsule' : 'base';
       sound.music(track, { stage: arena });
     }
     if (destination !== 'mission' && destination !== 'theater') sound.effect('small');
@@ -426,6 +419,16 @@ export default function App() {
     setRewardCursor(reward.capsuleIndex);
     setResult({ fullMovie:reward.fullMovie, drops:reward.drops, ownedBefore:reward.ownedBefore, card:reward.card });
     if (reward.phase === 'theater') setMovie(previous => ({ gallery:false, run:previous.run+1 }));
+    // v9.1–9.6 persisted an empty tray after battle. Honor an already
+    // exchanged one; otherwise settle it once, without showing a picker.
+    if (reward.phase==='patrol-rewards') {
+      if (reward.receipt==='used') { if (!closePaidPatrol()) go('journey-retry'); return; }
+      const next=update(s=>openPatrolCapsule(s,activePilot),true);
+      if (next.sugorokuReward?.phase!=='capsule') { go('journey-retry');return; }
+      setResult(next.sugorokuReward);
+      go('capsule');
+      return;
+    }
     go(reward.phase,'',true,arena);
   }
 
@@ -694,7 +697,7 @@ export default function App() {
         rideStar:phase==='pilot'?reward.rideStar:undefined,
         boost:fresh?{charge:amount,weakBonus:amount===2}:phase==='pilot'?reward.boost:undefined,
         wantedBossId:fresh?wantedTarget(previous.wanted)?.id??0:reward.wantedBossId}};
-    },!!reward.journeyRide);
+    },true);
     if(nextSave!==before) return true;
     // Neither the movie timer nor Pilot's exit button can fire a second
     // time. Retry the same transaction without replaying either scene.
@@ -702,65 +705,63 @@ export default function App() {
     return false;
   }
 
+  function closePaidPatrol():boolean {
+    const next=update(s=>migrateIdleJourney({...s,sugorokuReward:undefined}),true);
+    if (next.sugorokuReward) return false;
+    capsuleCursor.current=-1;
+    if (next.journeyV1?.pendingGate) go('journey-gate');
+    else go('finish','ミッション クリア！');
+    return true;
+  }
+
+  // The visible outcome may animate for a moment, but a reload after
+  // a KO or escape must resume the capsule, not restart that battle.
+  function latchBattleEnd() {
+    const r=saveRef.current.sugorokuReward;
+    if (r?.phase!=='pilot' || r.qualityTier===undefined || r.receipt==='used' ||
+        screen!=='pilot' || !ownsReceipt(r)) return;
+    update(s=>openPatrolCapsule(s,activePilot),true);
+  }
+
   function advanceReceipt() {
     const reward=saveRef.current.sugorokuReward;
-    if (reward?.phase==='theater') {
+    if (!reward || !ownsReceipt(reward)) return;
+    if (reward.phase==='theater') {
       if (moveSugorokuReward('pilot')) go('pilot','そうじゅう スタート！',mission?.trip?.boss);
-    } else if (reward?.phase==='pilot') {
-      const target=reward.qualityTier!==undefined ? 'patrol-rewards' : 'capsule';
-      if (moveSugorokuReward(target,0)) go(target);
+      return;
     }
+    if (screen!=='pilot' && screen!=='journey-retry') return;
+    if (reward.qualityTier===undefined) {
+      // A pre-v9.1 queue is already paid, possibly with several items.
+      if (reward.phase==='pilot' && moveSugorokuReward('capsule',0)) go('capsule');
+      return;
+    }
+    if (reward.receipt==='used') {
+      if (!closePaidPatrol()) go('journey-retry');
+      return;
+    }
+    // A skip has no final combat frame. It closes the same completed
+    // patrol; a failed durable write has a retry, never a second prize.
+    const paid=reward.phase==='capsule'?reward:
+      update(s=>openPatrolCapsule(s,activePilot),true).sugorokuReward;
+    if (paid?.phase!=='capsule') {go('journey-retry');return;}
+    setResult(paid);
+    setRewardCursor(0);
+    go('capsule');
   }
 
   function updatePatrolBattle(wanted?:WantedProgress,boost?:PatrolBoost,spentStar=false) {
     update(previous=>{
-      let next=previous;
       const reward=previous.sugorokuReward;
       if (screen==='pilot' && mission?.sugoroku && (!ownsReceipt(reward) || reward?.phase!=='pilot')) return previous;
       if (spentStar && (!reward?.rideStar || reward.phase!=='pilot' || !ownsReceipt(reward))) return previous;
-      const earned=!!wanted&&wantedMedals(wanted).defeat&&!wantedMedals(previous.wanted).defeat;
-      if(wanted)next={...(earned?recordWantedVictory(previous):previous),wanted};
-      const extraStamp=earned&&progression(next).vouchers>progression(previous).vouchers;
-      if(reward?.qualityTier!==undefined&&reward.phase==='pilot'&&screen==='pilot'&&mission?.sugoroku&&(boost||extraStamp)){
-        next={...next,sugorokuReward:{...reward,boost:boost??reward.boost,
-          ...(spentStar?{rideStar:undefined}:{}), ...(extraStamp?{stampBonus:true}:{})}};
+      // Wanted medals still track a real victory. It no longer issues tickets.
+      const next=wanted?{...previous,wanted}:previous;
+      if (reward?.qualityTier!==undefined && reward.phase==='pilot' && screen==='pilot' && mission?.sugoroku && boost) {
+        return {...next,sugorokuReward:{...reward,boost,...(spentStar?{rideStar:undefined}:{})}};
       }
       return next;
     });
-  }
-
-  function openVoucher(origin:'hangar'|'patrol-rewards'){
-    if(!isCurrentPilot() || liveScreen.current!==origin) return;
-    const current=saveRef.current;
-    if(!current.voucherRevealV91&&!progression(current).vouchers)return;
-    voucherReturn.current=origin;
-    go(current.voucherRevealV91?'voucher-capsule':'voucher',current.voucherRevealV91?'':'どれに する？');
-  }
-
-  function redeem(choice:VoucherChoice){
-    if(!isCurrentPilot() || screen!=='voucher' || liveScreen.current!==screen) return;
-    const previous=saveRef.current;
-    const drop=voucherDrop(previous,choice);
-    const next=update(current=>{
-      if(current.voucherRevealV91)return current;
-      const granted=redeemVoucher(current,choice);
-      if(granted===current)return current;
-      const pending=granted.sugorokuReward;
-      const redeemed:Save=pending?.qualityTier!==undefined && progression(granted).stamps===0
-        ? {...granted,sugorokuReward:{...pending,receipt:'used'}}:granted;
-      return drop?{...redeemed,voucherRevealV91:{serial:choice.serial,drop}}:redeemed;
-    });
-    if(progression(previous).redeemed===progression(next).redeemed)return;
-    go(drop?'voucher-capsule':'core-receipt',drop?'':progression(next).foils>progression(previous).foils?'やったね！':'コアが ふたつ！');
-  }
-
-  function finishPatrolRewards(){
-    const reward=saveRef.current.sugorokuReward;
-    if(screen!=='patrol-rewards' || reward?.phase!=='patrol-rewards' || !ownsReceipt(reward)) return;
-    const next=update(previous=>migrateIdleJourney({...previous,sugorokuReward:undefined}),true);
-    if (next.sugorokuReward) return;
-    if (next.journeyV1?.pendingGate) go('journey-gate');
-    else go('finish','ミッション クリア！');
   }
 
   function openNumbers() {
@@ -967,14 +968,16 @@ export default function App() {
     else go('brain', brainLines.menu);
   }
 
-  function equipReward({ category, index }: CapsuleDrop) {
-    if (!isCurrentPilot()) return;
-    const next = update(previous => ({ ...previous, robot: { ...previous.robot, [category]: index } }));
+  function equipReward({ category, index }: CapsuleDrop):boolean {
+    if (!isCurrentPilot() || liveScreen.current!==screen || !owns(saveRef.current,category,index)) return false;
+    const next = update(previous => ({ ...previous, robot: { ...previous.robot, [category]: index } }),true);
+    if (next.robot[category]!==index) return false;
     setCategory(category);
     setPose(n => n + 1);
-    if (screen !== 'capsule' && screen !== 'voucher-capsule') sound.effect('dock');
+    if (screen !== 'capsule' && screen !== 'saved-gift') sound.effect('dock');
     const complete = awakenedSet(next.robot);
     sound.say(complete ? lines.awaken(awakenedName(complete)) : 'パーツを そうび したぞ！');
+    return true;
   }
 
   function solve(first: boolean, charge: 1 | 2 | 4, slips = 0) {
@@ -1039,7 +1042,8 @@ export default function App() {
     setPose(previous => previous + 1);
     sound.effect('bigclank');
     sound.effect('transform');
-    sound.say(awakened ? lines.awaken(awakenedName(awakened)) : lines.launch(parts.weapon[save.robot.weapon]));
+    const launch=awakened ? lines.awaken(awakenedName(awakened)) : lines.launch(parts.weapon[save.robot.weapon]);
+    sound.say(voiceIds(launch)?launch:'やったね！');
   };
 
   function toggleSound() {
@@ -1190,6 +1194,7 @@ export default function App() {
         save={save} reduced={reduced} test={test} trip={test||direct ? here : mission!.trip!}
         forceWanted={direct} wantedBossId={!test&&!direct&&boardReward?boardReward.wantedBossId??1:undefined}
         patrolSeconds={mission?.sugoroku && !test && !direct ? 30 : undefined}
+        onBattleComplete={boardReward?.qualityTier!==undefined?latchBattleEnd:undefined}
         patrolBoost={boost} rideStar={!test&&!direct?boardReward?.rideStar:undefined}
         onRideStarSpent={(nextBoost,wanted)=>{if(!test&&!direct)updatePatrolBattle(wanted,nextBoost,true);}}
         onWanted={(wanted,nextBoost)=>{if(!test)updatePatrolBattle(wanted,nextBoost);}}
@@ -1207,7 +1212,7 @@ export default function App() {
     </div>;
   }
   if (screen === 'theater') return <div className="app theater-app" data-reduced={reduced || undefined}>
-    <Theater arena={movie.gallery ? stageFor(save) : mission!.arena} key={movie.run} robot={save.robot} stars={equippedStars(save)} reduced={reduced}
+    <Theater weaponLevel={battleStats(save).weaponLv} arena={movie.gallery ? stageFor(save) : mission!.arena} key={movie.run} robot={robotLook(save)} stars={equippedStars(save)} reduced={reduced}
       full={movie.gallery || Boolean(result?.fullMovie)} gallery={movie.gallery}
       onExit={() => {
         if (movie.gallery) go('hangar');
@@ -1219,21 +1224,22 @@ export default function App() {
       }} onReplay={() => openTheater(true)}/>
   </div>;
 
-  const pairProps={ robot:save.robot,stars:equippedStars(save),weaponLevel:battleStats(save).weaponLv,
+  const pairProps={ robot:robotLook(save),stars:equippedStars(save),weaponLevel:battleStats(save).weaponLv,
     reduced,arena:stageFor(save),variant:[2,4,6,8][save.plays%4] };
   const fromHirameki=screen==='spatial-practice'||screen==='share-practice'||screen==='gridmap-practice'||screen==='story-practice'||screen==='tier2-practice';
-  const fromVoucher=screen==='voucher'||screen==='voucher-capsule'||screen==='core-receipt';
   return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
     {saveNotice && <div className="pilot-save-notice" role="status">{saveNotice}</div>}
     {screen !== 'title' && screen !== 'finish' && <header className="topbar">
       <div className="top-left">
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
-          : <button className="utility back" aria-label={fromVoucher?'もどる':screen === 'practice' ? 'もじ' : screen==='cognitive'||fromHirameki ? 'あそびを えらぶ' : 'きち'} onClick={() => go(fromVoucher ? voucherReturn.current : screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : fromHirameki ? 'brain' : 'home')} >{fromVoucher||screen === 'practice' ? '↩️' : '🏠'}</button>}
+          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : screen==='cognitive'||fromHirameki ? 'あそびを えらぶ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : fromHirameki ? 'brain' : 'home')} >{screen === 'practice' ? '↩️' : '🏠'}</button>}
       </div>
-      {screen === 'home' && <Tap className="map-link" onClick={() => go('map','えきを タップ！')}>🚉 えきで れんしゅう</Tap>}
-      {screen === 'home' && <strong>⭐ ×{todayRuns}</strong>}
+      {screen === 'home' && <Tap className="map-link" label="えきで れんしゅう" onClick={() => go('map','えきを タップ！')}>🚉</Tap>}
+      {screen === 'home' && (save.voucherRevealV91 ?
+        <Tap label="カプセルを あける" data-saved-gift="" onClick={()=>go('saved-gift')}>🎁</Tap>
+        : <strong aria-label={'きょう '+todayRuns+'かい'}>⭐ ×{todayRuns}</strong>)}
       {screen === 'hangar' && picker}
-      {screen === 'hangar' && <Tap className="theater-trigger" onClick={() => openTheater(true)}>🎬 ガッタイ</Tap>}
+      {screen === 'hangar' && <Tap className="theater-trigger" label="ガッタイ" onClick={() => openTheater(true)}>🎬</Tap>}
       <button className="utility audio" aria-label="おと" aria-pressed={screen==='parent' ? parentView.save.sound : save.sound}
         onClick={toggleSound}>{(screen==='parent' ? parentView.save.sound : save.sound) ? '🔊' : '🔇'}</button>
     </header>}
@@ -1262,7 +1268,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v9.6.1</small>
+        <small className="version">3D v10.0</small>
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -1300,28 +1306,28 @@ export default function App() {
           <Tap className="blue" onClick={() => openCognitive('compose','brain')}>🚃 {cognitiveLabels.compose}</Tap>
           <Tap className="purple" onClick={() => openCognitive('mora','brain')}>🔤 {cognitiveLabels.mora}</Tap>
           <Tap className="teal" data-spatial-launch="bridge" label={spatialStations.bridge}
-            onClick={() => openSpatial('bridge')}><span><i aria-hidden="true">🌉</i> {spatialStations.bridge}</span></Tap>
+            onClick={() => openSpatial('bridge')}><span><i aria-hidden="true">🌉</i> はし</span></Tap>
           <Tap className="blue" data-spatial-launch="camera" label={spatialStations.camera}
-            onClick={() => openSpatial('camera')}><span><i aria-hidden="true">📷</i> {spatialStations.camera}</span></Tap>
+            onClick={() => openSpatial('camera')}><span><i aria-hidden="true">📷</i> カメラ</span></Tap>
           <Tap className="purple" data-spatial-launch="turntable" label={spatialStations.turntable}
-            onClick={() => openSpatial('turntable')}><span><i aria-hidden="true">🔄</i> {spatialStations.turntable}</span></Tap>
+            onClick={() => openSpatial('turntable')}><span><i aria-hidden="true">🔄</i> くるりん</span></Tap>
           <Tap className="gold" data-spatial-launch="cargo" label={spatialStations.cargo}
-            onClick={() => openSpatial('cargo')}><span><i aria-hidden="true">🧱</i> {spatialStations.cargo}</span></Tap>
+            onClick={() => openSpatial('cargo')}><span><i aria-hidden="true">🧱</i> にもつ</span></Tap>
           <div className="learning-workshops">
             <Tap className="teal" data-share-launch="" label="わけっこ しゃこ" onClick={openShare}>
-              <span><i aria-hidden="true">🚃</i> わけっこ しゃこ</span>
+              <span><i aria-hidden="true">🚃</i> わけっこ</span>
             </Tap>
             <Tap className="blue" data-gridmap-launch="" label="しれい マップえき" onClick={openGridMap}>
-              <span><i aria-hidden="true">🗺️</i> しれい マップえき</span>
+              <span><i aria-hidden="true">🗺️</i> マップ</span>
             </Tap>
             <Tap className="gold" data-story-launch="" label="おはなし はいたつえき" onClick={openStory}>
-              <span><i aria-hidden="true">📢</i> おはなし はいたつえき</span>
+              <span><i aria-hidden="true">📢</i> おはなし</span>
             </Tap>
             <Tap className="purple" data-balance-launch="" label="シーソー けいりょうじょ" onClick={()=>openTier2('balance')}>
-              <span><i aria-hidden="true">⚖️</i> シーソー けいりょうじょ</span>
+              <span><i aria-hidden="true">⚖️</i> シーソー</span>
             </Tap>
             <Tap className="teal" data-fold-launch="" label="かさね・かがみ・おりがみ" onClick={()=>openTier2('fold')}>
-              <span><i aria-hidden="true">🪞</i> かさね・かがみ・おりがみ</span>
+              <span><i aria-hidden="true">🪞</i> かがみ</span>
             </Tap>
           </div>
         </div>
@@ -1383,7 +1389,7 @@ export default function App() {
           <Tap className="gold" onClick={() => nextSpatial(spatialKind,spatialAttemptId(spatialKind,spatialTrial))}>つぎの もんだい</Tap>
         </div></section> :
           wrapPractice(spatialQuestion,spatialAttemptId(spatialKind,spatialTrial),<SpatialMission key={spatialQuestion.id + '/' + spatialAttemptId(spatialKind,spatialTrial)} question={spatialQuestion}
-            robot={save.robot} stars={equippedStars(save)} voiceAllowed={save.sound&&save.voice} reduced={reduced}
+            robot={robotLook(save)} stars={equippedStars(save)} voiceAllowed={save.sound&&save.voice} reduced={reduced}
             progress={spatialTrial.progress}
             onProgress={value=>update(s=>saveSpatialPracticeInput(s,spatialKind,spatialAttemptId(spatialKind,spatialTrial),value))}
             onCommit={first=>recordPractice(spatialQuestion,spatialAttemptId(spatialKind,spatialTrial),first,true,(s,f)=>latchSpatialPractice(s,spatialKind,spatialAttemptId(spatialKind,spatialTrial),f))}
@@ -1439,7 +1445,7 @@ export default function App() {
             onMazeProgress={boardSlot==='maze' ? p => updateBoardMaze(boardRun,board.solved,p) : undefined}
             turntableAngle={boardRun.turntableAngle} onTurntableAngle={a=>turnBoard(boardRun,board.solved,a)}
             index={boardIndex} segmentLength={boardLength} variant={boardOpponent}
-            robot={save.robot} stars={equippedStars(save)} reduced={reduced} voiceAllowed={save.sound && save.voice}
+            robot={robotLook(save)} stars={equippedStars(save)} reduced={reduced} voiceAllowed={save.sound && save.voice}
             cognitiveAssisted={boardRun.cognitiveAssisted} onCognitiveAssist={() => markBoardPractice(boardRun,board.solved,'cognitiveAssisted')}
             onCognitiveMiss={() => markBoardPractice(boardRun,board.solved,'cognitiveAssisted')}
             cognitiveUnassessed={boardRun.cognitiveUnassessed} onCognitivePractice={() => markBoardPractice(boardRun,board.solved,'cognitiveUnassessed')}
@@ -1451,7 +1457,7 @@ export default function App() {
         wrapLesson={missionStudyId&&offeredMissionQuestion?(child=><AnswerScaffold key={missionStudyId} question={displayMissionQuestion}
           guide={missionOffer?.guide} initial={missionGate} onChange={g=>update(s=>updateStudyAttempt(s,activePilot,missionStudyId,offeredMissionQuestion,g,
             {level:missionOffer?.level,guide:missionOffer?.guide,stage:missionOffer?.guide}))}>{child}</AnswerScaffold>):undefined}
-        awakenedBoss={awakenedBoss(mission.trip)} index={index} variant={mission.variant} robot={save.robot} stars={equippedStars(save)}
+        awakenedBoss={awakenedBoss(mission.trip)} index={index} variant={mission.variant} robot={robotLook(save)} stars={equippedStars(save)}
         onSolve={solve} next={advance} finish={finishBattle} voiceAllowed={save.sound && save.voice}
         reduced={reduced}/>}
       {screen==='journey-retry' && <section className="stack panel" data-screen="journey-retry">
@@ -1459,69 +1465,61 @@ export default function App() {
         <Tap data-receipt-retry="" className="gold" onClick={advanceReceipt}>↻ もういちど</Tap>
         <Tap onClick={()=>go('home')}>🏠 きちに かえる</Tap>
       </section>}
-      {screen==='patrol-rewards'&&save.sugorokuReward?.qualityTier!==undefined&&
-        <PatrolRewardsV91 save={save} reduced={reduced} replay={replayReceipt.current} tier={save.sugorokuReward.qualityTier} stampBonus={save.sugorokuReward.stampBonus}
-          onVoucher={()=>openVoucher('patrol-rewards')} onContinue={finishPatrolRewards}/>}
-      {screen==='voucher'&&<VoucherPickerV91 save={save} onRedeem={redeem} onBack={()=>go(voucherReturn.current)}/>}
-      {screen==='core-receipt'&&<CoreReceiptV91 save={save} onContinue={()=>go(voucherReturn.current)}/>}
-      {screen==='voucher-capsule'&&save.voucherRevealV91&&(() => {
+      {screen==='saved-gift'&&save.voucherRevealV91&&(() => {
         const {drop,serial}=save.voucherRevealV91;
-        return <Capsule key={`${pilotEpoch}:voucher:${serial}`} drop={drop} robot={save.robot}
+        return <Capsule automatic key={`${pilotEpoch}:gift:${serial}`} drop={drop} robot={robotLook(save)}
           preview={null} stars={equippedStars(save)} fittedStars={equippedStars({...save,robot:{...save.robot,[drop.category]:drop.index}})}
+          weaponLevel={battleStats(save).weaponLv} fittedWeaponLevel={battleStats(save,{...save.robot,[drop.category]:drop.index}).weaponLv}
           reduced={reduced} index={0} total={1}
-          equip={()=>{
-            if(liveScreen.current===screen && saveRef.current.voucherRevealV91?.serial===serial &&
-              saveRef.current.robot[drop.category]!==drop.index) equipReward(drop);
-          }}
+          equip={()=>saveRef.current.voucherRevealV91?.serial===serial && equipReward(drop)}
           next={()=>{
-            if(!isCurrentPilot() || liveScreen.current!==screen || saveRef.current.voucherRevealV91?.serial!==serial) return;
-            update(previous=>({...previous,voucherRevealV91:undefined}));
-            go(voucherReturn.current);
+            if(!isCurrentPilot() || liveScreen.current!==screen || saveRef.current.voucherRevealV91?.serial!==serial) return false;
+            if(update(previous=>({...previous,voucherRevealV91:undefined}),true).voucherRevealV91) return false;
+            go('home');
+            return true;
           }}/>;
       })()}
-      {screen === 'capsule' && result && reward && <Capsule key={mission?.id} drop={reward} robot={save.robot}
+      {screen === 'capsule' && result && reward && <Capsule automatic={!!save.sugorokuReward?.autoId} key={mission?.id} drop={reward} robot={robotLook(save)}
         preview={null} stars={equippedStars(save)} fittedStars={equippedStars({ ...save,
           robot:{ ...save.robot, [reward.category]:reward.index } })}
+        weaponLevel={battleStats(save).weaponLv} fittedWeaponLevel={battleStats(save,{...save.robot,[reward.category]:reward.index}).weaponLv}
         reduced={reduced} index={capsuleIndex} total={result.drops.length}
         equip={() => {
-          if (capsuleCursor.current!==capsuleIndex || capsuleEquipped.current) return;
-          capsuleEquipped.current=true;
-          equipReward(reward);
+          if (capsuleCursor.current!==capsuleIndex || capsuleEquipped.current ||
+              mission?.sugoroku && !ownsReceipt(saveRef.current.sugorokuReward)) return false;
+          capsuleEquipped.current=equipReward(reward);
+          return capsuleEquipped.current;
         }}
         next={() => {
-          // A stale handler can be invoked twice before React switches the visible drop.
-          if (capsuleCursor.current!==capsuleIndex) return;
+          if (!isCurrentPilot() || liveScreen.current!==screen || capsuleCursor.current!==capsuleIndex) return false;
           if (capsuleIndex + 1 < result.drops.length) {
-            if (mission?.sugoroku && !moveSugorokuReward('capsule',capsuleIndex + 1)) return;
+            if (mission?.sugoroku && !moveSugorokuReward('capsule',capsuleIndex + 1)) return false;
             setPose(0);
             setRewardCursor(capsuleIndex + 1);
+          } else if (mission?.sugoroku) {
+            const pending=saveRef.current.sugorokuReward;
+            if (pending?.phase!=='capsule' || !ownsReceipt(pending) || pending.capsuleIndex!==capsuleIndex) return false;
+            return closePaidPatrol();
           } else {
-            if (mission?.sugoroku) {
-              const pending = saveRef.current.sugorokuReward;
-              if (pending?.phase!=='capsule' || !ownsReceipt(pending) || pending.capsuleIndex!==capsuleIndex) return;
-              if (update(previous => ({ ...previous, sugorokuReward:undefined }),true).sugorokuReward) {
-                go('home');
-                return;
-              }
-            }
-            capsuleCursor.current = -1;
-            go('finish', 'ミッション クリア！');
+            capsuleCursor.current=-1;
+            go('finish','ミッション クリア！');
           }
+          return true;
         }}/>}
       {screen === 'finish' && mission && <section className="finish stack" data-screen="finish">
         <div className="finish-stage"><Stage save={save} reduced={reduced} pose={pose+1}/></div>
         <div className="finish-actions">
-          <Tap className="gold finish-replay" onClick={() => {
+          <Tap className="blue finish-replay" label="もういっかい！" onClick={() => {
             const current = saveRef.current;
             if (current.limit !== 0 && current.eyeBreak && !dailyLimitReached(current)) go('break', 'まどの そとの とおくを みて、5 かぞえよう！');
             else if (mission.sugoroku) requestRide(undefined,mission.journeyRide?.tour);
             else start(mission.mode, undefined, true, mission.trip?.enemy === 32 ? -1 : undefined);
           }}>
-            <span className="finish-icon" aria-hidden="true">🚀</span>もういっかい！
+            <span className="finish-icon" aria-hidden="true">↻</span>
           </Tap>
           {canEquip ? <Tap className="blue reward-equip" onClick={() => equipReward(reward)}>🔧 そうび！</Tap>
             : <Tap className="blue" onClick={() => go('hangar')}>🔧 ロボ</Tap>}
-          <Tap className="purple" onClick={() => {
+          <Tap className="gold finish-home" label="きち" onClick={() => {
             go('home', 'きちへ おかえり！');
             sound.effect('spark');
           }}>
@@ -1542,16 +1540,16 @@ export default function App() {
       </section>}
       {screen === 'hangar' && <section className="hangar stack" data-screen="hangar">
         <div className="hangar-preview">
-          <Tap className="test-trigger" onClick={() => {
+          <Tap className="test-trigger" label={dailyLimitReached(save)?'あした':'そうじゅう'} onClick={() => {
             if (dailyLimitReached(saveRef.current)) { speak('あした パトロールで そうじゅう しよう！'); return; }
             update(previous => {
               const today = withToday(previous);
               return { ...today, tests: today.tests + 1, totalTests: today.totalTests + 1 };
             });
             go('test', 'テスト そうじゅう！', false, stageFor(save,here));
-          }}>{dailyLimitReached(save) ? '🔒 あした' : '🕹️ そうじゅう'}</Tap>
+          }}>{dailyLimitReached(save) ? '🔒' : '🕹️'}</Tap>
           <View>
-            <Hangar3D weaponLevel={battleStats(save).weaponLv} reduced={reduced} robot={save.robot} stars={equippedStars(save)} pose={pose} onPose={doPose}/>
+            <Hangar3D weaponLevel={battleStats(save).weaponLv} reduced={reduced} robot={robotLook(save)} stars={equippedStars(save)} pose={pose} onPose={doPose}/>
           </View>
         </div>
         <WantedRosterV92 progress={save.wanted} onEnter={(id:BossId)=>{
@@ -1561,28 +1559,32 @@ export default function App() {
           update(previous=>{const today=withToday(previous);return {...today,tests:today.tests+1,totalTests:today.totalTests+1};});
           go('wanted','',true,stageFor(saveRef.current,station(saveRef.current.distance)));
         }}/>
-        <HangarProgressV91 save={save} update={update} onVoucher={()=>openVoucher('hangar')} onPose={()=>setPose(n=>n+1)}/>
+        <HangarProgressV91 save={save}/>
         <div className="hangar-controls">
           <div className="category-grid">{Object.entries(categoryNames).map(([key, title]) =>
-            <Tap key={key} selected={category === key} onClick={() => { setCategory(key as typeof category); sound.say(title); }}>
-              <span aria-hidden="true">{categoryIcons[key as keyof typeof categoryIcons]}</span>{title}
+            <Tap key={key} data-category-tab={key} label={title} selected={category === key} onClick={() => { setCategory(key as typeof category); if(voiceIds(title))sound.say(title);else sound.effect('small'); }}>
+              <span aria-hidden="true">{categoryIcons[key as keyof typeof categoryIcons]}</span>
             </Tap>)}</div>
-          <div className="part-grid" data-category={category}>
+          <div key={category} className="part-grid" data-category={category}>
             {(category === 'emblem' ? emblems(save.name) : parts[category]).map((name, partIndex) => {
               const unlocked = category === 'emblem' || owns(save, category, partIndex);
               const stars = category === 'emblem' ? 1 : partStars(save, category, partIndex);
               const equipped = category === 'emblem' ? save.robot.emblem === name : save.robot[category] === partIndex;
               return <Tap key={partIndex} scrollable selected={equipped} disabled={!unlocked}
+                label={unlocked?name:name+' ロック'}
                 onClick={() => {
-                  const next = update(previous => ({ ...previous, robot: { ...previous.robot,
-                    [category]: category === 'emblem' ? name : partIndex } }));
+                  if (liveScreen.current!=='hangar' || !isCurrentPilot()) return;
+                  const value=category==='emblem'?name:partIndex;
+                  const next=update(previous=>({...previous,robot:{...previous.robot,[category]:value}}),true);
+                  if (next.robot[category]!==value) return;
                   setPose(previous => previous + 1);
                   sound.effect('dock');
                   const complete = awakenedSet(next.robot);
-                  sound.say(complete ? lines.awaken(awakenedName(complete)) : lines.equip(name));
+                  const text=complete ? lines.awaken(awakenedName(complete)) : lines.equip(name);
+                  sound.say(voiceIds(text)?text:'パーツを そうび したぞ！');
                 }}>
-                <span style={{color: category === 'color' ? paint[partIndex][0] : '#ffdb63'}}>
-                  {!unlocked ? '🔒' : category === 'color' ? '●' : categoryIcons[category]}
+                <span aria-hidden="true" style={{color: category === 'color' ? paint[partIndex][0] : '#ffdb63'}}>
+                  {!unlocked ? '🔒' : category === 'color' ? '●' : category==='emblem' ? categoryIcons.emblem : partPictogram[category][partIndex]}
                 </span>
                 {category === 'emblem' ? name : shortParts[category][partIndex]}
                 {unlocked && <small className="part-stars">{'★'.repeat(category==='weapon'?progression(save).weaponLevels['weapon:'+partIndex]??1:stars)}</small>}

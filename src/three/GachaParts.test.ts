@@ -22,7 +22,7 @@ test('全パーツの実体を中心に展示し、姿勢・親座標の異な�
     expect(robot.loadout.stars).toBe(1);
     expect(robot.root.userData.loadout).toBe(loadoutKey(current));
     expect(installed.every(o=>!o.visible)).toBe(true);
-    expect(installed.length).toBe(slot==='wing'?2:1);
+    expect(installed.length).toBe(slot==='wing'||slot==='shoulder'?2:1);
     expect(item.visible).toBe(true);
     const box = new Box3().setFromObject(item,true);
     expect(box.getCenter(new Vector3()).length()).toBeLessThan(.0001);
@@ -59,7 +59,7 @@ test('全パーツの実体を中心に展示し、姿勢・親座標の異な�
     expect(robot.root.userData.loadout).toBe(loadoutKey(current));
     disposeTree(scene);
   }
-},30000);
+},120000);
 
 test('実コアの複製はエンブレムを共有せず、展示と機体を個別に解放できる', () => {
   const color=partCatalog.find(p=>p.key==='color:6')!;
@@ -76,4 +76,15 @@ test('実コアの複製はエンブレムを共有せず、展示と機体を�
   expect([copies,originals]).toEqual([1,0]);
   robot.dispose();
   expect([copies,originals]).toEqual([1,1]);
+});
+
+test('展示は対象スロットの光沢を差し替え、機体の★と個別の装備レベルを混同しない',()=>{
+  const part=partCatalog.find(p=>p.key==='weapon:11')!;
+  const shine=Object.freeze({weapon:4,nose:2});
+  const {robot,item}=makeGachaParts({...current,shine},4,
+    {...part,kind:'standard',stars:2,isNew:false,upgraded:true},3,4,3);
+  expect(robot.loadout).toMatchObject({weapon:11,stars:3,weaponLevel:3,shine:{weapon:2,nose:2}});
+  expect(shine).toEqual({weapon:4,nose:2});
+  disposeTree(item);
+  robot.dispose();
 });

@@ -1,3 +1,4 @@
+import { PlayCue } from './PlayCue';
 import { memo, useId, useMemo, useRef, useState } from 'react';
 import { missionVoice, rotateInstruction } from '../learning/missionVoice';
 import { sound } from '../audio/sound';
@@ -72,9 +73,9 @@ export function TurntableWorkshop({question:q,robot,stars,reduced,voiceAllowed,p
         <h1 id={title}><i aria-hidden="true">🔄</i> {rotateInstruction}</h1>
         <div className="spatial-help">
           <button type="button" className="spatial-icon" aria-label="きく" data-spatial-listen=""
-            disabled={!voiceAllowed || solved} onClick={()=>sound.say(missionVoice(q))}>🔊</button>
+            disabled={!voiceAllowed || solved} onClick={()=>sound.say(missionVoice(q))}><PlayCue name="listen"/></button>
           <button type="button" className="spatial-icon" aria-label="ひんと" data-spatial-hint=""
-            disabled={frozen} onClick={hint}>💡</button>
+            disabled={frozen} onClick={hint}><PlayCue name="hint"/></button>
         </div>
       </div>
       <SampleAndWorkspace className="spatial-visuals"
@@ -103,11 +104,11 @@ export function TurntableWorkshop({question:q,robot,stars,reduced,voiceAllowed,p
       </CargoButton>}
       <div className="spatial-actions" role="group" aria-label="むきを かえる">
         <CargoButton className="spatial-tool" data-rotor-left="" aria-label="ひだりに まわす"
-          disabled={frozen||dragging} onTap={()=>turn(-1)}><b aria-hidden="true">↶</b>ひだり</CargoButton>
+          disabled={frozen||dragging} onTap={()=>turn(-1)}><b aria-hidden="true">↶</b></CargoButton>
         <CargoButton className="spatial-tool" data-rotor-right="" aria-label="みぎに まわす"
-          disabled={frozen||dragging} onTap={()=>turn(1)}><b aria-hidden="true">↷</b>みぎ</CargoButton>
+          disabled={frozen||dragging} onTap={()=>turn(1)}><b aria-hidden="true">↷</b></CargoButton>
         <CargoButton className="spatial-check" data-rotor-fit="" aria-label="はっしゃ"
-          disabled={frozen||gate.locked||dragging||!placed.moved} onTap={submit}>✓ はっしゃ</CargoButton>
+          disabled={frozen||gate.locked||dragging||!placed.moved} onTap={submit}><PlayCue name="boost"/></CargoButton>
       </div>
       <p className="spatial-feedback" role="status" aria-atomic="true">{feedback}</p>
     </div>

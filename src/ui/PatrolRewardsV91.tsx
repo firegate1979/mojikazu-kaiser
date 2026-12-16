@@ -55,10 +55,10 @@ const crests=[
 function PartBadge({part}:{part:Part}) {
   if(part.category!=='weapon') return <span className="pr91-emblem" aria-hidden="true"
     style={part.category==='color'?{color:paint[part.index][0]}:undefined}>
-    {{head:'👑',wing:'🪽',shield:'🛡️',color:'●'}[part.category]}
+    {{head:'👑',wing:'🪽',shield:'🛡️',color:'●',shoulder:'🦾',aura:'✨',nose:'🚅',livery:'🌈'}[part.category]}
   </span>;
   return <svg className="pr91-emblem" viewBox="0 0 64 64" aria-hidden="true">
-    <path fill={colors[part.index]} stroke="#f0fcff" strokeWidth="2.2" strokeLinejoin="round" d={crests[part.index]}/>
+    <path fill={colors[part.index%colors.length]} stroke="#f0fcff" strokeWidth="2.2" strokeLinejoin="round" d={crests[part.index%crests.length]}/>
     {part.index===2 && <path d="m20 28 17-9M15 38l27-11" stroke="#814327" strokeWidth="4"/>}
     {part.index===3 && <path d="M17 32v6h30v-6" fill="none" stroke="#8ee8fc" strokeWidth="4"/>}
     {part.index===4 && <path d="M10 24h44m-44 15h44" stroke="#f0fcff" strokeWidth="3.5"/>}

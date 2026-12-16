@@ -3,7 +3,7 @@
  * gauge are money here. In particular a day change never empties a ticket.
  */
 import type { CapsuleDrop, PartStars } from './gacha';
-import { categories, partCatalog, partKey, type Category, type Robot } from './parts';
+import { partCatalog, partKey, type Category, type Robot } from './parts';
 import type { Save } from './save';
 import { awakenedSet } from './sets';
 import { wantedMedals } from './wanted';
@@ -29,6 +29,13 @@ export type ProgressionV91 = {
 };
 export const XP_STEPS = [0, 4, 8, 12, 20] as const;
 const weapons = partCatalog.filter(p => p.category === 'weapon');
+// The v9.6.1 voucher contract is archived. Appending gear to the live
+// catalogue must not mutate a saved offer or the old completion goal.
+const voucherLimits = {head:9, wing:9, weapon:8, shield:9, color:7} as const;
+const voucherCategories = Object.keys(voucherLimits) as (keyof typeof voucherLimits)[];
+const voucherParts = partCatalog.filter(part =>
+  voucherCategories.some(slot => slot===part.category && part.index<voucherLimits[slot]));
+const voucherWeapons = voucherParts.filter(part => part.category==='weapon');
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const count = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0;
 const add = (value: number, increment: number) => Math.min(Number.MAX_SAFE_INTEGER, value + increment);
@@ -164,10 +171,11 @@ export function consumeBoost(save: Save): Save {
 export type VoucherChoice = { kind:'part'|'cores'; key:string; serial:number };
 export function voucherCoreMode(save: Save): 'weapon'|'universal'|'crest' {
   const p = progression(save);
-  if ((p.weaponLevels[partKey('weapon',save.robot.weapon)] ?? 1) < 4) return 'weapon';
-  // A maxed loadout can put universal cores aside for the next unlock.
-  const complete = partCatalog.every(part => save.owned.includes(part.key));
-  return complete && weapons.every(w => p.weaponLevels[w.key] === 4) ? 'crest' : 'universal';
+  const equipped = partKey('weapon',save.robot.weapon);
+  if (voucherWeapons.some(w => w.key===equipped) && (p.weaponLevels[equipped] ?? 1)<4) return 'weapon';
+  // New weapons don't build a dedicated balance in a retired economy.
+  const complete = voucherParts.every(part => save.owned.includes(part.key));
+  return complete && voucherWeapons.every(w => p.weaponLevels[w.key]===4) ? 'crest' : 'universal';
 }
 
 /** First exchange: inspect all missing weapons. Thereafter rotate categories
@@ -176,15 +184,15 @@ export function voucherChoices(save: Save): VoucherChoice[] {
   const p = progression(save);
   if (!p.vouchers || save.voucherRevealV91) return [];
   const serial = p.redeemed + 1;
-  const missing = partCatalog.filter(part => !save.owned.includes(part.key));
+  const missing = voucherParts.filter(part => !save.owned.includes(part.key));
   const partChoice = ({key}:{key:string}): VoucherChoice => ({kind:'part',key,serial});
   if (serial === 1) {
     const candidates = missing.filter(part => part.category === 'weapon');
     if (candidates.length) return candidates.map(partChoice);
   }
   const choices: VoucherChoice[] = [];
-  for (let i = 0; i < categories.length; i++) {
-    const category = categories[(Math.max(0,serial - 2) + i) % categories.length];
+  for (let i = 0; i < voucherCategories.length; i++) {
+    const category = voucherCategories[(Math.max(0,serial - 2) + i) % voucherCategories.length];
     const fresh = missing.find(part => part.category === category);
     if (fresh) { choices.push(partChoice(fresh)); break; }
   }
@@ -202,7 +210,7 @@ function offered(save: Save, choice: VoucherChoice) {
  * A core exchange is a receipt, never a fabricated duplicate capsule. */
 export function voucherDrop(save: Save, choice: VoucherChoice): CapsuleDrop | undefined {
   if (choice?.kind !== 'part' || !offered(save,choice)) return;
-  const part = partCatalog.find(candidate => candidate.key === choice.key);
+  const part = voucherParts.find(candidate => candidate.key === choice.key);
   return part && { ...part, kind:'standard', stars:1, isNew:true, upgraded:false };
 }
 

@@ -1,3 +1,4 @@
+import { Collected, PlayCue } from './PlayCue';
 // 🧩 カイザー・メカ・タングラム inside the battle (v6.9). Drag a piece near the shadow and it
 // clicks into place (magnet); or tap a piece, then tap the shadow. From Lv3 a tap on a piece
 // turns it (90°, Lv4 45°); the right shape the wrong way round does not snap and the voice says
@@ -240,8 +241,8 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
         </span>
       </QBadge></div>
       <div className="mission-tools tangram-tools">
-        <HapticButton className="replay" label="きく" disabled={won} onClick={() => sound.say(q.voice)}>🔊</HapticButton>
-        <HapticButton className="hint-button" label="ヒント" disabled={won} onClick={askHint}>💡<small>{hints || ''}</small></HapticButton>
+        <HapticButton className="replay" label="きく" disabled={won} onClick={() => sound.say(q.voice)}><PlayCue name="listen"/></HapticButton>
+        <HapticButton className="hint-button" label="ヒント" disabled={won} onClick={askHint}><PlayCue name="hint"/><small>{hints || ''}</small></HapticButton>
       </div>
     </header>
     <SampleAndWorkspace className="tangram-match"
@@ -280,6 +281,6 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
         </div>
       }
     />
-    <div className="mission-feedback" role="status">{won ? `⭐ +${bonus}` : ''}</div>
+    <div className="mission-feedback" role="status">{won ? <Collected amount={bonus}/> : ''}</div>
   </section>;
 }

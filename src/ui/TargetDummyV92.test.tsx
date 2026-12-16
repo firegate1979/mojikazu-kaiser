@@ -14,14 +14,8 @@ const tap=(selector:string)=>act(()=>query(selector).click());
 const hit=(action:string)=>tap('dummy-action='+action);
 const dialog=()=>query('screen=target-dummy');
 const pause=(ms:number)=>act(()=>{ vi.advanceTimersByTime(ms); });
-const edit=vi.fn((fn:(value:Save)=>Save)=>{
-  save=fn(save);
-  draw();
-  return save;
-});
-const external=vi.fn();
 function draw() {
-  root.render(<HangarProgressV91 save={save} update={edit} onPose={external} onVoucher={external}/>);
+  root.render(<HangarProgressV91 save={save}/>);
 }
 beforeEach(()=>{
   vi.useFakeTimers();
@@ -30,7 +24,6 @@ beforeEach(()=>{
   document.body.append(host);
   root=createRoot(host);
   save={...newSave(),reducedFx:true};
-  edit.mockClear();external.mockClear();
 });
 afterEach(()=>{
   act(()=>root.unmount());
@@ -72,36 +65,31 @@ it.each(['sword','lance','drill','cannon','cannon','sword','cannon','lance'].map
     expect(dialog().querySelectorAll('[data-earned=true]')).toHaveLength(0);
     tap('dummy-close');
     expect(dialog()).toBeNull();
-    expect(edit).not.toHaveBeenCalled();
-    expect(external).not.toHaveBeenCalled();
     expect(JSON.stringify(save)).toBe(initial);
   },
 );
 
-it('opens from the newly equipped or tuned item, restores Workshop and never pays twice',()=>{
+it('reads newly equipped and evolved weapons without reopening a workshop or consuming any credit',()=>{
   save=grantPatrol(grantPatrol(save,2),2);
+  save={...save,robot:{...save.robot,weapon:1}};
   act(draw);
-  tap('workshop-open');
-  tap('weapon-next');
-  expect(query('workshop-dummy')).toBeNull();
-  tap('workshop-equip');
-  tap('workshop-dummy');
+  tap('dummy-open');
   expect(dialog().dataset.weaponClass).toBe('lance');
   const ap=+dialog().dataset.ap!;
   hit('guard');
   tap('dummy-close');
-  expect(query('workshop')).toBeTruthy();
-  tap('workshop-preview');
-  tap('tune');
-  expect(edit).toHaveBeenCalledTimes(2);
-  tap('workshop-dummy');
+  const p=save.progressionV91!;
+  save={...save,progressionV91:{...p,weaponLevels:{...p.weaponLevels,'weapon:1':2}}};
+  const snapshot=JSON.stringify(save);
+  act(draw);
+  tap('dummy-open');
   expect(dialog().dataset).toMatchObject({charge:'0',ap:String(ap+1)});
   pause(1000);
   expect(query('dummy-action=weak').disabled).toBe(true);
   act(()=>{dialog().dispatchEvent(new Event('cancel'));});
   expect(dialog()).toBeNull();
-  expect(query('workshop-applied')).toBeTruthy();
-  expect(edit).toHaveBeenCalledTimes(2);
+  expect(query('workshop')).toBeNull();
+  expect(JSON.stringify(save)).toBe(snapshot);
 });
 
 it('pins belong only to the active pilot, not a practice break, even with an unfinished rematch',()=>{
@@ -122,5 +110,4 @@ it('pins belong only to the active pilot, not a practice break, even with an unf
     tap('dummy-close');
     expect(JSON.stringify(save)).toBe(snapshot);
   }
-  expect(edit).not.toHaveBeenCalled();
 });

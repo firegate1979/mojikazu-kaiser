@@ -1,0 +1,52 @@
+svg[data-play-cue] {
+  display:inline-block;
+  vertical-align:middle;
+  flex:none;
+  inline-size:30px;
+  block-size:30px;
+  pointer-events:none;
+}
+.tap svg[data-play-cue]:is([data-play-cue=boost],[data-play-cue=beam],[data-play-cue=dice]) {
+  inline-size:clamp(35px,7vmin,48px);
+  block-size:clamp(35px,7vmin,48px);
+}
+.play-collection { display:inline-flex; align-items:center; gap:3px; vertical-align:middle }
+.play-collection i {
+  width:clamp(14px,3vmin,21px);
+  aspect-ratio:1;
+  clip-path:polygon(50% 0,65% 32%,100% 38%,75% 63%,81% 100%,50% 82%,19% 100%,25% 63%,0 38%,35% 32%);
+  background:linear-gradient(145deg,#fffadc 10%,#ffde58 42%,#ff962e);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .app:not([data-reduced]) .play-collection i {animation:play-catch .4s ease-out both}
+  .app:not([data-reduced]) .play-collection i:nth-child(2) {animation-delay:.06s}
+  .app:not([data-reduced]) .play-collection i:nth-child(3) {animation-delay:.12s}
+  .app:not([data-reduced]) .play-collection i:nth-child(4) {animation-delay:.18s}
+  .app:not([data-reduced]) .tap:not(:disabled,[data-disabled]) :is([data-play-cue=boost],[data-play-cue=next],[data-play-cue=beam]) {
+    animation:play-thrust 1.1s ease-in-out 3;
+  }
+}
+@keyframes play-catch {from {transform:translateY(5px) scale(.6)} 55% {transform:translateY(-1px) scale(1.12)}}
+@keyframes play-thrust {45% {transform:translateX(3px)}}
+
+/* Board route marks still match the signs on the miniature. Keep both
+   controls equally prominent, including short landscape phone layouts. */
+.sg-board .sg-controls :is(.sg-goal,.sg-choice .tap) {flex-direction:row; gap:.4em}
+.sg-board .sg-fork-picture {font-size:clamp(26px,6vmin,40px);line-height:1}
+.sg-controls .sg-die > span {display:inline-flex; align-items:center; justify-content:center}
+.sg-board .sg-die svg[data-play-cue=dice] {width:clamp(48px,8dvh,74px); height:clamp(48px,8dvh,74px)}
+.sg-meter .sg-pockets i {font-style:normal}
+.sg-meter .sg-pockets i[data-empty] {filter:grayscale(1); opacity:.5}
+.sg-meter .sg-pockets i+i {margin-left:.45em}
+.sg-board .sg-controls strong {min-height:1.3em}
+.sg-board:not([data-reduced]) .sg-controls .sg-die > span {animation-iteration-count:2}
+.app .beam-trigger {flex-direction:row; gap:.4em}
+.app .v92-controls .tap[data-dummy-action] {font-size:clamp(25px,7vmin,35px);line-height:1.1}
+.app .spatial-check:disabled svg[data-play-cue=check] path {stroke:#fff}
+@media (prefers-reduced-motion:no-preference) {
+  .app:not([data-reduced]) .sg-board:not([data-reduced]) .sg-controls:has(.sg-die:enabled,.sg-die input:enabled) strong {
+    animation:play-guide 1s ease-in-out 2;
+  }
+  .app:not([data-reduced]) .v92-controls [data-dummy-action=weak].gold {animation:play-guide .86s ease-in-out 3}
+}
+@keyframes play-guide {50% {transform:translateY(2px)}}

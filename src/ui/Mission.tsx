@@ -1,3 +1,4 @@
+import { Collected, PlayCue } from './PlayCue';
 import { MissionOperand3D } from '../three/MissionOperand3D';
 import { useEffect, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
@@ -210,8 +211,8 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
       {i < progress ? char : i === progress ? '？' : '·'}</span>)}
   </div>;
   const controls = <div className="mission-controls">
-    {q.kind === 'load' && <HapticButton className={'gold charge-launch' + (!gate.active && lit === q.value ? ' ready' : '')} disabled={submitting} onClick={launchCharge}>
-      🔥 はっしゃ！
+    {q.kind === 'load' && <HapticButton className={'gold charge-launch' + (!gate.active && lit === q.value ? ' ready' : '')} label="はっしゃ！" disabled={submitting} onClick={launchCharge}>
+      <PlayCue name="boost"/>
     </HapticButton>}
     {q.kind !== 'load' && q.kind !== 'trace' && <div className={`choices ${q.options.length < 4 ? 'three' : q.options.length === 5 ? 'five' : 'four'} ${q.kind === 'pods' ? 'pods' : ''}`}>
       {gate.order<string|number>(q.options).map((option, i) => {
@@ -226,12 +227,12 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
       })}
     </div>}
     <div className="mission-feedback" role="status">
-      {answer ? `⭐ +${bonus}` : visual ? '👀 みて れんしゅう' : hearing ? '👂 きいてね' : hint && q.kind !== 'load' ? '👀' : ''}
+      {answer ? <Collected amount={bonus}/> : visual ? '👀 みて れんしゅう' : hearing ? '👂 きいてね' : hint && q.kind !== 'load' ? '👀' : ''}
     </div>
   </div>;
   const tools = <div className="mission-tools">
-    <HapticButton className="replay full" label="きく" disabled={answer || hearing || gate.hinting} onClick={replay}>🔊</HapticButton>
-    {q.kind === 'trace' && <HapticButton label="かきなおす" disabled={inactive} onClick={() => { gate.support(); setTraceAttempt(attempt => attempt + 1); }}>↶</HapticButton>}
+    <HapticButton className="replay full" label="きく" disabled={answer || hearing || gate.hinting} onClick={replay}><PlayCue name="listen"/></HapticButton>
+    {q.kind === 'trace' && <HapticButton label="かきなおす" disabled={inactive} onClick={() => { gate.support(); setTraceAttempt(attempt => attempt + 1); }}><PlayCue name="undo"/></HapticButton>}
   </div>;
   // The existing displayed kana/word is a model; an audio-only question is not.
   // Never expose listening answers simply to make the exercise look like its visual cousin.

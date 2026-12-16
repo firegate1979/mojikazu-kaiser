@@ -1,3 +1,4 @@
+import { openPatrolCapsule } from '../src/game/autoGachaV100';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { acknowledgeGate, nextWorld } from '../src/game/journeyV1';
 import { pilotSaveKey, type PilotId } from '../src/game/pilotProfiles';
@@ -74,14 +75,14 @@ async function teaser(page:Page, from:WorldId, to:WorldId, svg:boolean) {
 }
 async function leaveBattle(pilot:Locator) {
   await pilot.locator('.pilot-top .tap').first().tap();
-  await (await receipt(pilot.page())).locator('[data-reward-continue]').tap();
+  await (await receipt(pilot.page())).locator('.gacha-next').tap();
 }
 
 test.afterEach(async({page})=>expect(await page.pageErrors()).toEqual([]));
 
 for (const id of middle) test('v9.5 実機の描画方式で表示 '+id,async({page,browserName})=>{
   const errors=await boot(page,{...atFork(id),reducedFx:false},false);
-  await expect(home(page).locator('.version')).toHaveText('3D v9.6.1');
+  await expect(home(page).locator('.version')).toHaveText('3D v10.0');
   const field=await launchBoard(page);
   await expect(field.locator('[data-rail-stage="3d"],[data-rail-stage=fallback]')).toBeVisible({timeout:25000});
   const svg=browserName==='webkit' && await field.locator('[data-rail-stage=fallback]').isVisible();
@@ -182,7 +183,7 @@ for (const id of middle) for (const wanted of [false,true]) {
     await expect(home(page).locator('[data-journey=frontier]')).toHaveAttribute('data-world',next);
     const after=(await stored(page))!;
     expect(after.journeyV1?.pendingGate).toBeUndefined();
-    expect(progression(after)).toEqual(progression(paid));
+    expect(progression(after)).toEqual(progression(openPatrolCapsule(paid,'ao')));
     expect(errors).toEqual([]);
   });
 }
@@ -359,13 +360,13 @@ test('v9.5 旧市街乗車 → 精算後に再読込 → 旧雪ゲートの再�
   await receipt(page);
   const paid=(await stored(page))!;
   expect(paid).toMatchObject({plays:4,distance:4,stamps:4,
-    sugorokuReward:{phase:'patrol-rewards',journeyRide:{routeVersion:1,worldId:'city',serial:4}},
+    sugorokuReward:{phase:'capsule',journeyRide:{routeVersion:1,worldId:'city',serial:4}},
     journeyV1:{routeVersion:1,pendingGate:{from:'city',to:'snow',serial:4}}});
   await reload(page);
   const map=await openMap(page);
   await fog(map,['ocean','dino','volcano','city']);
   await map.locator('[data-map-resume]').tap();
-  await (await receipt(page)).locator('[data-reward-continue]').tap();
+  await (await receipt(page)).locator('.gacha-next').tap();
   await expect(gate(page)).toHaveAttribute('data-gate-to','snow');
   await reload(page);
   await home(page).locator('.patrol').tap();

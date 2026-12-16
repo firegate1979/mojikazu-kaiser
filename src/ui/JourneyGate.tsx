@@ -1,3 +1,4 @@
+import { robotLook } from '../game/parts';
 import { useEffect, useRef, useState } from 'react';
 import { sound } from '../audio/sound';
 import type { PendingGate } from '../game/journeyV1';
@@ -147,7 +148,7 @@ export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,
       <div className="gate94-scene" role="img" aria-label={revealed?(lunar?'つきから とうだいへ ひかりが とどいて、ほしが つながる':clues[gate.to??'ocean']):'ひかる とびら'}>
         {lunar ? <LunarReturn night={night}/> : <GatePostcard key={String(still)} from={gate.from} world={gate.to??'ocean'}/>}
         {(still||mode==='loading') && <Frame gate={gate} closed={!revealed}/>}
-        {!still && <JourneyGate3D from={gate.from} clock={clock} robot={save.robot}
+        {!still && <JourneyGate3D from={gate.from} clock={clock} robot={robotLook(save)}
           stars={equippedStars(save)} onFrame={advance}
           onReady={()=>setMode('gl')} onFallback={()=>setMode('fallback')}/>}
       </div>

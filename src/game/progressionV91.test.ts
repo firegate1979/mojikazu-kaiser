@@ -156,6 +156,23 @@ describe('voucher choice, receipt and idempotence',()=>{
     expect(redeemVoucher(pending,voucherChoices(after)[0])).toBe(pending);
   });
 
+  it('freezes the old rotation and trophy goal even when a modern weapon is equipped',()=>{
+    const catalogue = Object.entries({head:9,wing:9,weapon:8,shield:9,color:7}).flatMap(([slot,size]) =>
+      Array.from({length:size},(_,index)=>slot+':'+index));
+    const base:Save={...initial(),owned:[...catalogue,'weapon:8'],robot:{...initial().robot,weapon:8},
+      stars:Object.fromEntries(catalogue.map(key=>[key,4 as const]))};
+    const pending=voucher({...base,owned:base.owned.filter(key=>key!=='head:8' && key!=='wing:8')});
+    const quoted=reload({...pending,progressionV91:{...progression(pending),patrols:14,vouchers:1,redeemed:6}});
+    expect(voucherChoices(quoted)).toEqual([{kind:'part',key:'head:8',serial:7},{kind:'cores',key:'weapon:8',serial:7}]);
+    expect(redeemVoucher(quoted,{kind:'part',key:'head:9',serial:7})).toBe(quoted);
+    expect(voucherCoreMode(quoted)).toBe('universal');
+    expect(progression(redeemVoucher(quoted,voucherChoices(quoted)[1])).cores).toBe(progression(quoted).cores+2);
+    const max=reload(voucher(base));
+    expect(voucherChoices(max)).toEqual([{kind:'cores',key:'weapon:8',serial:1}]);
+    expect(voucherCoreMode(max)).toBe('crest');
+    expect(progression(redeemVoucher(max,voucherChoices(max)[0])).foils).toBe(1);
+  });
+
   it('binds the dedicated reward to the equipped weapon, consumes those cores first and returns any excess at Lv4',()=>{
     const inventory: Save={...initial(),owned:all,stars:{'weapon:0':3}};
     let s=voucher(voucher(voucher(inventory)));

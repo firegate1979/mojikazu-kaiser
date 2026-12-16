@@ -87,13 +87,20 @@ export function spokenTexts(): string[] {
   const awakened = sets.map(awakenedName);
   for (const series of sets) add(lines.dock(series.name));
   for (const name of awakened) add(lines.awaken(name), lines.awakenTitle(name));
-  for (const weapon of parts.weapon) add(lines.launch(weapon));
-  for (const part of Object.values(parts).flat()) add(lines.equip(part));
+  // The shipped voice pack covers the original equipment names. New artwork uses
+  // the same action cues, never a guessed name or synthesized audio.
+  const recordedParts = [
+    ...parts.head.slice(0,9), ...parts.wing.slice(0,9), ...parts.weapon.slice(0,8),
+    ...parts.shield.slice(0,9), ...parts.color.slice(0,7),
+  ];
+  for (const weapon of parts.weapon.slice(0,8)) add(lines.launch(weapon));
+  for (const part of recordedParts) add(lines.equip(part));
   for (const emblem of ['★', ...range(0, 10).map(String), ...nameKana]) add(lines.equip(emblem));
   for (const place of Object.values(places)) add(lines.place(place[1]));
   for (const [, name, detail] of cards) add(lines.card(name, detail));
   for (const id of cards.keys()) if (isBoss(id)) add(lines.boss(cards[id][1], 'ひかる コアは いくつ？'));
-  add(...Object.values(categoryNames), ...lineTabs.map(label => label.split(' ')[1]));
+  add(categoryNames.head, categoryNames.wing, categoryNames.weapon, categoryNames.shield,
+    categoryNames.color, categoryNames.emblem, ...lineTabs.map(label => label.split(' ')[1]));
   for (const n of range(0, 10)) add(lines.numberFeedback(n), lines.counted(n, lines.pods(n)), lines.counted(n, lines.load(n)));
   for (const n of range(1, 10)) add(lines.more(n), lines.fewer(n), lines.complement(n));
   for (const n of range(1, 5)) add(lines.lowerRow(n));
@@ -108,9 +115,9 @@ export function spokenTexts(): string[] {
   for (const move of moves) add(lines.special(undefined, move));
   for (const series of sets) add(lines.special(awakenedName(series), series.move));
   const messages = ['いっきに パワーアップ！', 'あたらしい パーツ！', '★ パワーアップ！！', '★ さいこう パワー！'];
-  for (const part of Object.values(parts).flat()) for (const message of messages)
+  for (const part of recordedParts) for (const message of messages)
     add(lines.capsule(part, message, true, true));
-  for (const color of parts.color) add(lines.arrive(color));
+  for (const color of parts.color.slice(0,7)) add(lines.arrive(color));
   add(lines.replay('ひかる コアは いくつ？'));
   // ひらめき: questions, hints, mecha shouts, menu labels and every rhythm a hint can read.
   add(...Object.values(brainLines), lines.label(brainLabel), lines.bossScan(brainLines.next));

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Question } from '../learning/curriculum';
+import { PlayCue } from './PlayCue';
 import './AnswerScaffold.css';
 
 export type ScaffoldState = {
@@ -181,7 +182,7 @@ export function AnswerScaffold({question,children,initial,guide=0,onChange,onVar
     <aside data-answer-scaffold="" data-phase={phase} data-revision={revision} data-misses={state.misses}
       data-assisted={!!state.assisted} data-practice-only={!!state.practiceOnly} data-guide={guide}>
       {phase==='hint' && <div data-answer-hint="" role="status">
-        <strong>💡 いっしょに かんがえよう</strong>
+        <strong><PlayCue name="hint"/> いっしょに</strong>
         <div className="study-example" aria-hidden="true"><i>{a}</i><i>{b}</i><i>{c}</i></div>
         <b>{label}</b>
       </div>}
@@ -191,7 +192,7 @@ export function AnswerScaffold({question,children,initial,guide=0,onChange,onVar
       {phase==='ready' && !drawing && !playing &&
         <button type="button" data-answer-help="" aria-label="いっしょに かんがえる" onClick={help}>
           {guide===2 && <span aria-hidden="true" className="study-preview">{a} {b} {c}</span>}
-          💡 {guide===2?label:'いっしょに かんがえる'}
+          {guide===2 ? <>💡 {label}</> : <><PlayCue name="hint"/> いっしょに</>}
         </button>}
     </aside>
   </Context.Provider>;

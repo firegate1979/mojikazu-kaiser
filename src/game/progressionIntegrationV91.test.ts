@@ -28,7 +28,7 @@ describe('v9.1 across Board and persistence boundaries',()=>{
     const end={...previous,sugoroku:board};
     const reward=completeSugoroku(end,random);
     expect(random).not.toHaveBeenCalled();
-    expect(progression(reward)).toMatchObject({xp:4,cores:1,stamps:1,vouchers:0,boost:0});
+    expect(progression(reward)).toMatchObject({xp:4,cores:0,stamps:0,vouchers:0,boost:0});
     expect(reward.sugoroku).toBeUndefined();
     expect(reward.sugorokuReward).toMatchObject({phase:'theater',qualityTier:0,drops:[]});
     expect(completeSugoroku(read(reward)).sugorokuReward).toEqual(reward.sugorokuReward);
@@ -39,9 +39,9 @@ describe('v9.1 across Board and persistence boundaries',()=>{
     const s=newPilotSave('ao');
     const old={...finished(s),patrolQuality:undefined};
     const result=completeSugoroku({...s,sugoroku:old},()=>.15);
-    expect(result.sugorokuReward?.drops.length).toBeGreaterThan(0);
+    expect(result.sugorokuReward).toMatchObject({phase:'theater',qualityTier:0,drops:[]});
     expect(read(result).sugorokuReward).toEqual(result.sugorokuReward);
-    expect(progression(result)).toMatchObject({xp:0,patrols:0,vouchers:0});
+    expect(progression(result)).toMatchObject({xp:4,patrols:1,vouchers:0});
     const quiet=completeMission(s,3,()=>{throw Error('must not roll');},undefined,undefined,'no-capsules');
     expect(quiet.drops).toEqual([]);
     expect(progression(quiet.save)).toMatchObject({xp:0,patrols:0,cores:0,stamps:0});

@@ -110,109 +110,32 @@
   }
 }
 
-/* A single modal inspector. The live 3D renderer stays mounted behind it;
- * close to see the new aura without allocating a second WebGL context. */
-dialog.v91-workshop {
-  color:#ecf9ff;
-  border:1px solid #71d8fa;
-  border-radius:22px;
-  padding:0;
-  width:min(94vw,435px);
-  max-width:calc(100vw - var(--safe-left) - var(--safe-right) - 12px);
-  max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 12px);
-  overflow:auto;
-  overscroll-behavior:contain;
-  background:linear-gradient(145deg,#214777,#10233f 47%,#0a152d);
-  box-shadow:0 18px 64px #01030c99,inset 0 0 20px #6cceff15;
-}
-dialog.v91-workshop::backdrop {background:#020913cb}
-.v91-tools, .v91-bench, .v91-action {display:grid;gap:12px;align-content:center;min-width:0}
-.v91-tools {padding:14px}
-.v91-tools > header {
-  display:flex;
-  align-items:center;
-  gap:8px;
-  padding-bottom:8px;
-  border-bottom:1px solid #6dcdeb55;
-  min-width:0;
-}
-.v91-tools > header strong {color:#ffe291;font-size:18px}
-.v91-tools > header small {font-weight:800;color:#b8edff}
-.v91-tools .tap {min-height:48px;padding:3px 7px;font-size:17px}
-.v91-tools > header .tap {min-width:44px;min-height:44px;margin-left:auto}
-.v91-picker {
+/* Growth is read-only. Practice remains a direct one-tap entry. */
+.hangar .v100-rank {
   display:grid;
-  grid-template-columns:46px 1fr 46px;
-  gap:6px;
-  align-items:center;
-  text-align:center;
+  place-items:center;
+  min-width:54px;
+  padding-inline:3px;
+  color:#ffe37e;
+  font-size:21px;
+  line-height:1.1;
 }
-.v91-picker strong {font-size:20px;display:grid;gap:3px}
-.v91-picker small {font-size:13px;color:#a4e2ff}
-.v91-supply, .v91-badges {
-  display:flex;
-  flex-wrap:wrap;
-  justify-content:center;
-  align-items:center;
-  gap:4px 8px;
-  color:#c0ddf2;
-  font-size:13px;
+.hangar .v100-rank small {font-size:10px;letter-spacing:-.04em}
+.hangar .v91-strip > [data-dummy-open] {
+  min-width:72px;
+  flex-direction:row;
+  padding-inline:6px;
+  gap:5px;
 }
-.v91-supply b {color:#92f4ff;font-size:16px}
-.v91-badges {color:#ffe49f;font-weight:700}
-.v91-action {background:#061127ad;border-radius:14px;padding:12px 10px}
-.v91-action .v91-status {color:#a2fbcc;font-size:15px;font-weight:800;text-align:center}
-.v91-action .v91-meters > div > span {font-size:12px}
-.v91-action .v91-meters strong {font-size:17px}
-.v91-action .v91-meters {grid-template-columns:.82fr 1.14fr 1.04fr}
-.v91-action .v91-meters > div {gap:6px;align-content:end}
-.v91-action .tap:is(:disabled,[data-disabled]) {opacity:.88}
-@media(max-width:375px) {
-  .v91-tools {padding:9px}
-  .v91-action .v91-meters strong {font-size:14px}
-  .v91-tools > header strong {font-size:16px}
-}
-@media(orientation:landscape) and (min-width:544px) {
-  dialog.v91-workshop {width:min(96vw,760px)}
-  .v91-tools {grid-template-columns:1fr 1.14fr;gap:9px;padding:10px}
-  .v91-tools > header {grid-column:1/-1;padding-bottom:4px}
-  .v91-action {gap:8px;padding:8px}
-  .v91-action .v91-meters strong {font-size:14px}
-  .v91-picker strong {font-size:18px}
-}
-
-/* Compact medal rail doubles as the one-tap test entry. Keep the previous
- * and current numbers legible even when a voucher is also available. */
-.hangar .v91-strip {container-type:inline-size}
-.hangar .v91-strip > [data-dummy-open] {font-size:13px;padding-inline:4px}
-@container (max-width: 368px) {
-  .hangar .v91-strip > .tap {padding-inline:3px;min-width:44px;font-size:12px}
-  .hangar .v91-strip > .tap small {font-size:11px}
-  .v91-strip > .v91-meters {gap:2px}
-  .v91-strip > .v91-meters strong {font-size:11px}
-  .v91-strip > .v91-meters strong span {padding-inline:0}
-}
-@container (max-width: 310px) {
-  .v91-strip:has([data-hangar-voucher]) .v92-wrench {display:none}
-  .v91-strip:has([data-hangar-voucher]) > .v91-meters {grid-template-columns:1.06fr 1.31fr .7fr}
-  .v91-strip:has([data-hangar-voucher]) > .v91-meters strong {font-size:10px}
-  .hangar .v91-strip > .tap {padding-inline:2px;font-size:11px}
-  .hangar .v91-strip > .tap small {font-size:10px}
-}
-@media(orientation:portrait) and (max-height:550px), (orientation:landscape) and (max-height:360px) {
-  .v91-tools,.v91-bench,.v91-action {gap:7px}
-  .v91-tools,.v91-action {padding:8px}
-  .v91-tools > header {padding-bottom:4px}
+.hangar .v91-strip [data-dummy-open] .v92-pins { display:grid; gap:1px; font-size:11px; }
+@media (prefers-reduced-motion:no-preference) {
+  .app:not([data-reduced]) .v91-meters [data-direction=up] .v91-track i {transition:width .48s ease-out}
 }
 /* Visible comparisons, not an arithmetic exercise. The white notch stays
    at the old value. Detailed units are in the gated parent report. */
 .v91-meters [data-direction="down"] strong b { color:#ffcd81 }
 .v91-meters .v91-track { height:8px }
 .v91-meters .v91-track em {height:10px;width:3px}
-.v91-tools .v91-supply b { display:flex; gap:5px; font-size:23px }
-.v91-tools .v91-badges { font-size:17px }
-.v91-tools .v91-badges [data-foil] {font-size:13px}
-.v91-strip [data-workshop-open] small {line-height:1;letter-spacing:-.08em;color:#ffea8d}
 .v92-bay .v92-cells {justify-content:center;gap:6px}
 .v92-bay .v92-cells i {flex:none;width:18px;height:18px;border-radius:50%}
 .v92-bay .v92-cells [data-lit=true] {background:radial-gradient(circle at 32% 27%,#fff,#ffe269 34%,#e98523)}

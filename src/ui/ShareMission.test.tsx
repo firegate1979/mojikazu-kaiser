@@ -151,3 +151,30 @@ it('stores support on hint without adding a miss, and cancels the reveal handoff
   frame();
   expect(onSolve).not.toHaveBeenCalled();
 });
+
+it.each([2,3] as const)('shows all three wordless seat scenes at Lv%i without hinting which is correct',level=>{
+  for(const n of [.02,.43,.86]){
+    const q=createShareQuestion(level,()=>n);
+    display(q);
+    const cards=view().querySelectorAll('[data-share-relationship]');
+    expect(cards).toHaveLength(3);
+    for(const [value,seated,standing,chairs] of [['shortage',1,1,1],['exact',2,0,2],['surplus',1,0,2]] as const) {
+      const card=button('[data-share-relationship='+value+']');
+      const painted=card.querySelector('[data-share-scene='+value+']')!;
+      expect(card.textContent).toBe('');
+      expect(card.getAttribute('aria-description')).toBeTruthy();
+      expect(card.getAttribute('aria-label')).toBeTruthy();
+      expect(card.getAttribute('aria-pressed')).toBe('false');
+      expect(card.disabled).toBe(true);
+      expect(painted.querySelectorAll('[data-rider=seated]')).toHaveLength(seated);
+      expect(painted.querySelectorAll('[data-rider=standing]')).toHaveLength(standing);
+      expect(painted.querySelectorAll('[data-chair]')).toHaveLength(chairs);
+    }
+    for(let i=0;i<Math.min(q.passengers,q.seats);i++) link(i,i);
+    for(const card of cards) expect(card.getAttribute('aria-pressed')).toBe('false');
+    click('[data-share-relationship=exact]','[data-share-relationship=shortage]');
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(view().querySelectorAll('.share-ticked')).toHaveLength(1);
+    expect(current()?.wrong).toBeUndefined();
+  }
+});

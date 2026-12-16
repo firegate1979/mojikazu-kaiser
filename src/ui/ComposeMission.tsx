@@ -1,3 +1,4 @@
+import { PlayCue } from './PlayCue';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
@@ -180,9 +181,9 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
     <div className="compose-controls">
       {q.level === 3 && disclosed
         ? <div ref={nextButton} data-compose-continue="">
-          <HapticButton className="compose-next" disabled={phase === 'done' || !revealReady} onClick={() => {
+          <HapticButton className="compose-next" label="つぎへ" disabled={phase === 'done' || !revealReady} onClick={() => {
             if (revealReady) finish();
-          }}>つぎへ <span aria-hidden="true">▶</span></HapticButton>
+          }}><PlayCue name="next"/></HapticButton>
         </div>
         : <div className="compose-options" role="group" aria-label={original ? 'わけかたを えらぶ' : 'こたえを えらぶ'}>
           {gate.order(q.choices.map((choice,i) => ({choice,i}))).map(({choice,i}) => {
@@ -199,8 +200,8 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
         </div>}
       <p className="compose-feedback" role="status">{feedback}</p>
       {!disclosed && <div className="compose-tools">
-        <HapticButton className="compose-resay" label="きく" disabled={!voiceAllowed} onClick={() => speak(q.voice)}>🔊 <span>きく</span></HapticButton>
-        <HapticButton className="compose-hint" label="ヒント" onClick={showHint}>💡 <span>ヒント</span></HapticButton>
+        <HapticButton className="compose-resay" label="きく" disabled={!voiceAllowed} onClick={() => speak(q.voice)}><PlayCue name="listen"/></HapticButton>
+        <HapticButton className="compose-hint" label="ヒント" onClick={showHint}><PlayCue name="hint"/></HapticButton>
       </div>}
     </div>
   </section>;

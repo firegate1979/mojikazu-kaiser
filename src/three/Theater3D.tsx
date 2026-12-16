@@ -12,7 +12,7 @@ import { particles } from './particles';
 import { ease, seg, lerp, V, PI, grp, glowMat, mesh, type XYZ } from './geometry';
 
 type Props = { arena: Arena;
-  robot: Robot; reduced: boolean; stars: number; speed: number;
+  robot: Robot; reduced: boolean; stars: number; weaponLevel?: number; speed: number;
   clock: { start: number; tapped: boolean }; cues: { at: number }[];
 };
 
@@ -27,11 +27,12 @@ const flights: [string[], XYZ, number][] = [
 ];
 const contacts: XYZ[] = [[0,.1,0], [0,2,-.2], [.62,2.55,0], [-.62,2.55,0], [0,2.62,.55], [0,2.94,0]];
 
-export default function Theater3D({ arena, robot, reduced, stars, speed, clock, cues }: Props) {
+export default function Theater3D({ arena, robot, reduced, stars, weaponLevel=1, speed, clock, cues }: Props) {
   const {canvas, host, id, recovery} = useSurface('movie-3d', robot, stars);
   useLayoutEffect(() => mount(canvas.current!, recovery, ({ scene, camera, pink }) => {
     const screen = canvas.current!;
-    const rig = Robot3D(robot, stars);
+    const rig = Robot3D(robot,stars,weaponLevel);
+    screen.dataset.weaponLevel = String(rig.loadout.weaponLevel);
     const { light, awake } = rig.loadout;
     const train = buildTrain(rig.loadout);
 
@@ -152,6 +153,6 @@ export default function Theater3D({ arena, robot, reduced, stars, speed, clock, 
       fx.update(dt, screen.height, camera.fov);
       previous = t;
     };
-  }, 'movie', reduced, arena), [arena,id, reduced, stars, clock, speed, cues, recovery]);
+  }, 'movie', reduced, arena), [arena,id, reduced, stars, weaponLevel, clock, speed, cues, recovery]);
   return <div ref={host} style={{display:"contents"}}/>;
 }

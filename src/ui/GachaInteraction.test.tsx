@@ -3,6 +3,7 @@ import { act, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sound } from '../audio/sound';
+import { voiceIds } from '../audio/voice';
 import { partCatalog } from '../game/parts';
 import { Capsule } from './Capsule';
 import { dialAngle, ratchet, rollStart, teeth, TURN } from './GachaInteraction';
@@ -157,4 +158,70 @@ it('手で一周した直後も、指を離すまで開封の補助は始まら�
   expect(data().nudge).toBe('true');
   tick(3800);
   expect(data().phase).toBe('opening');
+});
+
+function patrol(reduced:boolean) {
+  const part=partCatalog.find(p=>p.key==='nose:5')!;
+  const drop=Object.freeze({...part,kind:'standard' as const,stars:3 as const,isNew:false,upgraded:true});
+  act(()=>root.render(<Capsule {...props} automatic total={1} reduced={reduced} index={0} drop={drop}/>));
+}
+it.each([false,true])('自動ガチャは無操作でも開封まで、重複の星・音声を一度だけ表示 (軽量: %s)',reduced=>{
+  patrol(reduced);
+  expect(data().phase).toBe('coin');
+  const phases=['ready','turning','dispense','unopened','opening','reveal'];
+  const times=reduced?[100,180,110,120,180,100]:[450,800,900,850,600,550];
+  times.forEach((duration,index)=>{
+    tick(duration);
+    expect(data().phase).toBe(phases[index]);
+  });
+  expect(data().item).toBe('nose:5');
+  expect(data().tier).toBe('rainbow');
+  expect(data().evolved).toBe('true');
+  expect(body.querySelectorAll('[data-cue=star]')).toHaveLength(3);
+  expect(body.querySelector('[data-cue=up]')).toBeTruthy();
+  expect(body.querySelector('.gacha-pocket')).toBeNull();
+  expect(button('gacha-fit').getAttribute('aria-label')).toBe('そうび！');
+  expect(button('gacha-next').getAttribute('aria-label')).toBe('つぎへ');
+  expect(voiceIds(vi.mocked(sound.say).mock.calls[0][0])).toBeDefined();
+  patrol(reduced);
+  tick(30000);
+  expect(sound.say).toHaveBeenCalledTimes(1);
+  expect(equip).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
+});
+it('時短は表示だけ。保存できないときは成功扱いせず同じ操作を再試行できる',()=>{
+  patrol(false);
+  tick(450);
+  twice('gacha-skip');
+  tick(10000);
+  expect(data().phase).toBe('reveal');
+  expect(sound.say).toHaveBeenCalledTimes(1);
+  expect(equip).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
+  equip.mockReturnValueOnce(false);
+  act(()=>button('gacha-fit').click());
+  expect(data().phase).toBe('reveal');
+  twice('gacha-fit');
+  expect(equip).toHaveBeenCalledTimes(2);
+  tick(850);
+  expect(data().phase).toBe('equipped');
+  next.mockReturnValueOnce(false);
+  twice('gacha-next');
+  twice('gacha-next');
+  expect(next).toHaveBeenCalledTimes(2);
+});
+it('自動開封で指やタイマーを残さない',()=>{
+  patrol(false);
+  tick(450);
+  act(()=>button('gacha-handle').dispatchEvent(new Event('pointerdown',{bubbles:true})));
+  tick(9000);
+  expect(data().phase).toBe('ready');
+  act(()=>window.dispatchEvent(new Event('pointerup')));
+  tick(800);
+  expect(data().phase).toBe('turning');
+  act(()=>root.render(null));
+  tick(20000);
+  expect(sound.say).not.toHaveBeenCalled();
+  expect(equip).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
 });

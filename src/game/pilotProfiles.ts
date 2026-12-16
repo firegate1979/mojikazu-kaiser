@@ -1,4 +1,5 @@
 import { readLearningEngine } from '../learning/learningEngine';
+import { consistentGacha } from './autoGachaV100';
 import { partKey } from './parts';
 import { consistentJourney, newJourney, readJourney } from './journeyV1';
 import { newSave, readSave, saveKey, type Save } from './save';
@@ -100,6 +101,7 @@ export function readPilotSave(id: PilotId, storage?: ReadStorage): Save {
 
 export function persistPilotSave(id: PilotId, save: Save, storage?: WriteStorage): boolean {
   if (!isPilotId(id) || !record(save) || save.journeyReadOnly ||
+      (save.autoGachaV100 && save.autoGachaV100.owner!==id) || !consistentGacha(save) ||
       (save.journeyV1!==undefined && !readJourney(save.journeyV1,id)) || !consistentJourney(save) ||
       (save.sugoroku?.journeyRide?.eventVersion===1 && !readBoard(save.sugoroku.board))) return false;
   try {
@@ -115,4 +117,32 @@ export function resetPilotSave(id: PilotId, storage?: WriteStorage): Save | unde
   if (!isPilotId(id)) return;
   const fresh = newPilotSave(id);
   return persistPilotSave(id, fresh, storage) ? fresh : undefined;
+}
+
+
+/** UI only. A tab that missed another tab's grant, close, or profile reset
+ * must reload, not write its old snapshot back over the newer inventory.
+ * This is an optimistic stale-write guard, not a multi-device lock. */
+export function pilotSlotSession() {
+  const snapshots=new Map<string,string|null>();
+  const store={
+    getItem(key:string) {
+      const value=localStorage.getItem(key);
+      snapshots.set(key,value);
+      return value;
+    },
+    setItem(key:string,value:string) {
+      const latest=localStorage.getItem(key);
+      if (snapshots.has(key) ? snapshots.get(key)!==latest : latest!==null) {
+        throw Error('Changed pilot slot');
+      }
+      localStorage.setItem(key,value);
+      snapshots.set(key,value);
+    },
+  };
+  return {
+    read:(id:PilotId)=>readPilotSave(id,store),
+    write:(id:PilotId,save:Save)=>persistPilotSave(id,save,store),
+    reset:(id:PilotId)=>resetPilotSave(id,store),
+  };
 }

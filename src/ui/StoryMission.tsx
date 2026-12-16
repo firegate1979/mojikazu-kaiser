@@ -1,3 +1,4 @@
+import { PlayCue } from './PlayCue';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { SampleAndWorkspace } from './SampleAndWorkspace';
@@ -228,8 +229,8 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
       : response}
     <div className="story-feedback" role="status" data-story-error={error}>{feedback}</div>
     <div className="story-tools">
-      <button type="button" data-story-replay="" onClick={replay} disabled={!voiceAllowed||phase==='listening'||frozen}>
-        <b aria-hidden="true">🔊</b>もういちど きく
+      <button type="button" data-story-replay="" aria-label="もういちど きく" onClick={replay} disabled={!voiceAllowed||phase==='listening'||frozen}>
+        <PlayCue name="listen"/>
       </button>
       {visual&&!gated?<span data-story-visual=""><b aria-hidden="true">🖼️</b>えで れんしゅう</span>:
         <button type="button" data-story-practice="" disabled={frozen} onClick={practice}>

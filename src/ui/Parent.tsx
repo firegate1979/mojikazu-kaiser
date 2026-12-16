@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { sanitizePilotLabel, withToday, type Save, updateName } from '../game/save';
-import { battleStats, progression, setAcceleration, tuningCost } from '../game/progressionV91';
+import { battleStats, progression } from '../game/progressionV91';
 import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
 import { brainKinds, brainLevels, type BrainKind } from '../learning/brain';
 import { dotFigures, dotsGold } from '../learning/dots';
@@ -642,7 +642,6 @@ export function Parent({ save, update, pilot, reduced=save.reducedFx }: { save: 
   </section>;
   const paid=progression(save), stats=battleStats(save);
   const dedicated=paid.weaponCores['weapon:'+save.robot.weapon]??0;
-  const cost=tuningCost(stats.weaponLv);
   const reward=save.sugorokuReward;
   return <section className="stack parent" data-screen="settings" data-parent-pilot={pilot?.active}>
     <h1>おうちのひと</h1>
@@ -654,25 +653,18 @@ export function Parent({ save, update, pilot, reduced=save.reducedFx }: { save: 
       <h2>すごろくのごほうび</h2>
       <div data-parent-ledger="">
         <p>完走 {paid.patrols}周 ／ 機体 Lv{stats.mechLv}（{paid.xp} XP） ／ 装備中の武器 Lv{stats.weaponLv}</p>
-        <p>整備コア {paid.cores}個 ＋ 装備中の武器専用 {dedicated}個
-          {cost?'（次の強化に計'+cost+'個必要）':'（強化済み）'}</p>
-        <p>スタンプ {paid.stamps} / 3 ／ ガチャ券 {paid.vouchers}枚 ／ キラキラバッジ {paid.foils}個</p>
         <p>攻撃力 {stats.ap} ／ 通常時の盾受付 {(stats.shield/1000).toFixed(1)}秒 ／ 反射時チャージ ＋{stats.charge}</p>
-        {reward?.qualityTier!==undefined && <p>今回の完走分：4 XP、整備コア {1+reward.qualityTier}個、
-          初期チャージ ＋{reward.qualityTier}{reward.qualityTier===2?'、最初の弱点攻撃 ＋1':''}
-          {reward.stampBonus?'。追加スタンプで発券済み。':''}</p>}
+        <p>完走後の自動ガチャ：{save.autoGachaV100?.count??0}回（このパイロットの新方式での獲得分）</p>
+        {reward?.qualityTier!==undefined && <p>今回の完走分：4 XP、カプセルは{['銀以上','金以上','虹'][reward.qualityTier]}、
+          初期チャージ ＋{reward.qualityTier}{reward.qualityTier===2?'、最初の弱点攻撃 ＋1':''}</p>}
       </div>
-      <label style={{display:'flex',alignItems:'center',minHeight:44}}>
-        <input type="checkbox" data-parent-acceleration="" checked={progression(save).acceleration}
-          style={{width:24,height:24,flexShrink:0}} onChange={event=>{
-            const enabled=event.currentTarget.checked;
-            update(previous=>setAcceleration(previous,enabled));
-          }}/>
-        ガチャ券の発行を早める {progression(save).acceleration?'ON':'OFF'}
-      </label>
-      <p>完走すると必ず機体に4 XP、整備コア1個、スタンプ1個が入ります。スタンプ3個でガチャ券が1枚届きます。券は使わずに取っておけます。</p>
-      <p>自力で解けた確認問題が4〜5枠ならコアと初期チャージを各1、6〜8枠なら各2追加。後者は最初の弱点攻撃にも1加算します。ヒントの後に別の問題を自力で解けた場合も含みます。</p>
-      <p>ONのときは、2周のひらめきボーナスが合計3以上、または手配ボスに初勝利すると、発券を1周分だけ早めます。最短でも2周です。切り替えると、短縮用のボーナスだけをリセットします。完走分のスタンプや券、コア、チャージは減りません。</p>
+      <p>完走で機体に4 XP。操縦を終えると勝敗にかかわらず、カプセルが必ず1個届きます。重複したパーツの星は最大4、武器は最大Lv4まで自動で育ちます。</p>
+      <p>初回正解と、ヒントの後に別の問題を自力で解けた記録を使います。最大8枠のうち、確認できたのが4〜5枠なら金以上と初期チャージ＋1、6〜8枠なら虹と初期チャージ＋2、最初の弱点攻撃＋1。速さは評価しません。</p>
+      <details data-parent-legacy-rewards="">
+        <summary>旧版のごほうび記録（参照のみ）</summary>
+        <p>整備コア {paid.cores}個 ／ 装備中の武器専用 {dedicated}個 ／ スタンプ {paid.stamps}個 ／ ガチャ券 {paid.vouchers}枚 ／ キラキラバッジ {paid.foils}個</p>
+        <p>新しいガチャでは券やコアを発行・消費しません。以前の装備と強化レベルはそのまま使えます。</p>
+      </details>
     </section>
     {save.distance < 40 && <button className="utility" aria-pressed={!!save.rival}
       onClick={() => update(prev => ({ ...prev, rival: !prev.rival }))}>

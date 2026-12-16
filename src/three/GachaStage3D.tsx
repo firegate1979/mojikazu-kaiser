@@ -43,7 +43,7 @@ export function GachaStage3D(props:GachaStageProps) {
       scene.add(fill);
       epoch.current=performance.now()/1000;
       return (time,dt)=>{
-        const {frame,robot,stars,fittedStars,onHandle}=live.current;
+        const {frame,robot,stars,fittedStars,weaponLevel,fittedWeaponLevel,onHandle}=live.current;
         const {phase,index,drop}=frame;
         const age=Math.max(0,time-epoch.current);
         const key=index+':'+drop.key;
@@ -52,7 +52,7 @@ export function GachaStage3D(props:GachaStageProps) {
             disposeTree(parts.robot.root);
             disposeTree(parts.item);
           }
-          parts=makeGachaParts(robot,stars,drop,fittedStars);
+          parts=makeGachaParts(robot,stars,drop,fittedStars,weaponLevel,fittedWeaponLevel);
           parts.robot.root.name='robot'; // Stage3D reports this active loadout.
           scene.add(parts.robot.root,parts.item);
           // No PMREM on this surface: pure metals otherwise render black.
@@ -66,6 +66,8 @@ export function GachaStage3D(props:GachaStageProps) {
           activeDrop=key;
           prepared=false;
           surface.dataset.gachaItem=drop.key;
+          surface.dataset.gachaTier=drop.rarity;
+          surface.dataset.gachaStars=String(drop.stars);
         }
         const w=surface.clientWidth, h=surface.clientHeight;
         const aspect=w/h;
@@ -75,16 +77,19 @@ export function GachaStage3D(props:GachaStageProps) {
         const close=index?1:smooth((roll-.43)/.57);
         // Keep the hit centre stationary during both partial and automatic turns.
         const eye=1-close;
-        const zoom=reduced||index?0:.078*Math.sin(Math.PI*roll);
-        camera.left=-(camera.right=width*(1-zoom)/2);
-        camera.bottom=-(camera.top=height*(1-zoom)/2);
+        // The cabinet's feet span 6.1 units. Fit them and the top cap
+        // before the push-in, while retaining the larger reveal composition.
+        const zoom=reduced||index?0:.035*Math.sin(Math.PI*roll);
+        const viewHeight=mix(height,Math.max(8.54,6.6/aspect),eye)*(1-zoom);
+        camera.left=-(camera.right=viewHeight*aspect/2);
+        camera.bottom=-(camera.top=viewHeight/2);
         camera.position.set(-2.15*eye,3.19+3.06*eye,18);
-        camera.lookAt(0,3.19-.16*eye-zoom*7.3,0);
+        camera.lookAt(0,3.19-zoom*1.5,0);
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld();
         if(first) {
           machine.knob.localToWorld(hitPoint.set(0,0,.279)).project(camera);
-          const x=.5+.5*hitPoint.x, y=.5-.5*hitPoint.y, r=.932*h/height;
+          const x=.5+.5*hitPoint.x, y=.5-.5*hitPoint.y, r=.932*h/viewHeight;
           if(!lastHit || Math.abs(lastHit.x-x)+Math.abs(lastHit.y-y)>.0001 || Math.abs(lastHit.r-r)>.1) {
             lastHit={x,y,r};
             onHandle(lastHit);
