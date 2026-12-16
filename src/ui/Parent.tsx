@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { sanitizePilotLabel, withToday, type Save, updateName } from '../game/save';
 import { battleStats, progression } from '../game/progressionV91';
 import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
@@ -9,6 +9,9 @@ import { cognitiveKinds, progressFor } from '../learning/cognitive';
 import { spatialStations } from '../learning/spatial';
 import { pilotInfo, type PilotId } from '../game/pilotProfiles';
 import type { Tier2Kind, Tier2Mode, Tier2Observations } from '../game/tier2Practice';
+import type { Lv4 } from '../learning/brainTypes';
+import type { Question } from '../learning/curriculum';
+import { ParentDashboard, type SettingsTarget } from './ParentDashboard';
 import { PilotSwitch } from './PilotSwitch';
 import { ParentJourney } from './ParentJourney';
 import { ParentBattleV92 } from './ParentBattleV92';
@@ -139,11 +142,17 @@ function ProficiencyCards({ progress }: { progress: Save['cognitiveProgress'] })
   </section>;
 }
 
-type SaveUpdate = (fn: (previous: Save) => Save,journeyOnly?:boolean) => void;
+type SaveUpdate = (fn: (previous: Save) => Save,journeyOnly?:boolean) => void | Save;
 export type ParentPilotControls = {
   active: PilotId;
   onSelect: (id: PilotId) => void;
   onReset: (id: PilotId) => boolean;
+  peek?: (id:PilotId) => Save;
+  onUnlock?: () => void;
+  onLock?: () => void;
+  onClose?: () => void;
+  onFocus?: (id:PilotId, kind:Question['kind'], level:Lv4) => boolean;
+  onCancelFocus?: (id:PilotId) => boolean;
 };
 
 type IdentityProps = {
@@ -241,23 +250,24 @@ function PilotReset({id,alias,label,onReset}:{id:PilotId;alias:string;label?:str
   </div>;
 }
 
-function PilotSettings({pilot,save,update}:{pilot:ParentPilotControls;save:Save;update:SaveUpdate}) {
+function PilotSettings({pilot,save,update,switcher}:{pilot:ParentPilotControls;save:Save;update:SaveUpdate;switcher:boolean}) {
   const title=useId();
   const { active, onSelect }=pilot;
   const { alias }=pilotInfo[active];
   const label=save.parentPilotLabel;
   return <section className="panel settings parent-pilots" data-parent-pilot-panel="" aria-labelledby={title}>
     <h2 id={title}>パイロットの管理</h2>
-    <PilotSwitch active={active} onSelect={onSelect} placement="parent"/>
+    {switcher && <PilotSwitch active={active} onSelect={onSelect} placement="parent"/>}
     <p className="parent-pilot-current">表示中：<strong>{alias}</strong>{label && <>（{label}）</>}</p>
     <p>以下の記録と設定は、選択したパイロット専用です。</p>
     <IdentityInput key={active+':'+(label ?? '')} kind="parent" value={label ?? ''} label="保護者用の表示名（任意）"
       note="このブラウザの保護者画面だけに表示します。空欄でも使えます。出題や読み上げには使いません。"
       commit={raw=>{
         const normalized=sanitizePilotLabel(raw) || undefined;
-        update(previous=>({...previous,parentPilotLabel:normalized}));
-        return normalized ?? '';
+        const next=update(previous=>({...previous,parentPilotLabel:normalized}));
+        return next ? next.parentPilotLabel ?? '' : normalized ?? '';
       }}/>
+    <p>データはこのブラウザだけに保存されます。ブラウザのデータを消すと学習記録も消えます。</p>
     <PilotReset key={active} id={active} alias={alias} label={label} onReset={pilot.onReset}/>
   </section>;
 }
@@ -518,7 +528,7 @@ const routeLabel = (distance:number) => {
 
 /** All writes pass through the current viewed-pilot updater. Browse state is
  * local to this keyed view; only choosing an actual stop changes the save. */
-function ProgressPanel({save,update,alias}:{save:Save;update:SaveUpdate;alias?:string}) {
+function ProgressPanel({save,update,alias,target}:{save:Save;update:SaveUpdate;alias?:string;target?:SettingsTarget}) {
   const id=useId();
   const settings=save.progressSettings;
   const preset=settings?.preset ?? 'auto';
@@ -597,13 +607,19 @@ function ProgressPanel({save,update,alias}:{save:Save;update:SaveUpdate;alias?:s
       <button type="button" className="tap parent-progress-return" data-progress-route-action="auto" disabled={selected===undefined}
         onClick={()=>chooseRoute(undefined)}>実績に合わせる</button>
     </fieldset>
-    <details className="parent-progress-themes" data-progress-themes="">
+    <details className="parent-progress-themes" data-progress-themes="" open={target?.theme ? true : undefined}>
       <summary>テーマ別のレベル（{PROGRESS_THEMES.length}種類）</summary>
       <p id={id+'-theme-note'}>テーマの「じどう」は、全体のプリセットにかかわらず、できた記録に合わせます。</p>
+      {target?.theme && <div className="pd-setting-tip">
+        <p>{alias}の「{progressNames[target.theme].label}」の設定です。対象：{target.scope}。変更は次の出題から続きます。</p>
+        <button type="button" className="tap" data-parent-restore-auto=""
+          disabled={progressThemeChoice(settings,target.theme)==='auto'}
+          onClick={()=>edit(previous=>setProgressTheme(previous,target.theme,'auto'))}>このテーマを自動に戻す</button>
+      </div>}
       <div className="parent-progress-theme-grid" role="group" aria-label="テーマ別のレベル" aria-describedby={id+'-theme-note'}>
         {PROGRESS_THEMES.map(theme=>{
           const {label,icon}=progressNames[theme];
-          return <label key={theme}><span><span aria-hidden="true">{icon} </span>{label}</span>
+          return <label key={theme} data-parent-target={target?.theme===theme || undefined}><span><span aria-hidden="true">{icon} </span>{label}</span>
             <select value={progressThemeChoice(settings,theme)} data-progress-theme={theme}
               onChange={event=>{
                 const choice=event.currentTarget.value;
@@ -620,35 +636,70 @@ function ProgressPanel({save,update,alias}:{save:Save;update:SaveUpdate;alias?:s
   </section>;
 }
 
-export function Parent({ save, update, pilot, reduced=save.reducedFx }: { save: Save; update: SaveUpdate; pilot?: ParentPilotControls; reduced?:boolean }) {
-  const [open, setOpen] = useState(false);
-  const [answer, setAnswer] = useState('');
-  const [hint, setHint] = useState(false);
-  const [[left, right]] = useState(() => [3 + Math.floor(Math.random() * 5), 4 + Math.floor(Math.random() * 5)]);
-  const today = withToday(save);
-  const areas = balance(save);
-  if (!open) return <section className="stack parent" data-screen="gate">
-    <h1>おうちのひと</h1>
-    <form className="panel gate" onSubmit={event => {
-      event.preventDefault();
-      if (Number(answer.normalize('NFKC')) === left * right) setOpen(true);
-      else setHint(true);
-    }}>
-      <label htmlFor="gate-answer">{left} × {right} ＝ ？</label>
-      <input id="gate-answer" value={answer} onChange={event => setAnswer(event.target.value)} inputMode="numeric" autoComplete="off"/>
-      <button type="submit" className="tap gold">ひらく</button>
-      {hint && <p role="status">もう一度お試しください。</p>}
-    </form>
-  </section>;
+type ParentProps = {save:Save; update:SaveUpdate; pilot?:ParentPilotControls; reduced?:boolean};
+
+function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,target}:
+  ParentProps & {switcher:boolean; target?:SettingsTarget}) {
+  const today=withToday(save), areas=balance(save);
   const paid=progression(save), stats=battleStats(save);
   const dedicated=paid.weaponCores['weapon:'+save.robot.weapon]??0;
   const reward=save.sugorokuReward;
-  return <section className="stack parent" data-screen="settings" data-parent-pilot={pilot?.active}>
-    <h1>おうちのひと</h1>
-    {pilot && <PilotSettings {...{pilot,save,update}}/>}
+  return <>
+    <div className="panel settings">
+      <h2>音と遊ぶ時間</h2>
+      <button type="button" className="utility audio" aria-pressed={save.sound} aria-label="おと" data-parent-sound=""
+        onClick={()=>update(previous=>({...previous,sound:!previous.sound}))}>すべての音　{save.sound?'ON':'OFF'}</button>
+      {([['bgmOn','BGM'], ['seOn','こうかおん'], ['voice','こえ（よみあげ）']] as const).map(([key,label]) =>
+        <label className="toggle-row" key={key}>{label} {save[key] ? 'ON' : 'OFF'}
+          <input type="checkbox" checked={save[key]} onChange={event =>
+            update(previous => ({ ...previous, [key]: event.target.checked }))}/>
+        </label>)}
+      <label>BGM音量 <input type="range" min="0" max="1" step=".05" value={save.bgm} onChange={event =>
+        update(previous => ({ ...previous, bgm: Number(event.target.value) }))}/></label>
+      <label>効果音の音量 <input type="range" min="0" max="1" step=".05" value={save.se} onChange={event =>
+        update(previous => ({ ...previous, se: Number(event.target.value) }))}/></label>
+      <label className="toggle-row">エフェクトひかえめ<input type="checkbox" checked={save.reducedFx} onChange={event =>
+        update(previous => ({ ...previous, reducedFx: event.target.checked }))}/></label>
+      <label>1日のミッション上限<select value={save.limit} onChange={event =>
+        update(previous => ({ ...previous, limit: Number(event.target.value) as Save['limit'] }))}>
+        <option value="0">せいげんなし（なんどでも）</option><option value="3">3かい</option>
+        <option value="5">5かい</option><option value="10">10かい</option></select></label>
+      <label className="toggle-row">目の休憩（10秒）<input type="checkbox" disabled={save.limit === 0}
+        checked={save.limit !== 0 && save.eyeBreak} onChange={event =>
+        update(previous => ({ ...previous, eyeBreak: event.target.checked }))}/></label>
+      <p>目安は、かず・もじ・パトロール・テスト操縦の合計です。ごほうび操縦の追加消費はありません。</p>
+    </div>
     {pilot && <ParentJourney key={'rail:'+pilot.active} save={save} owner={pilot.active} reduced={reduced} update={update}/>}
-    <ParentBattleV92 key={'notes:'+pilot?.active} save={save} pilot={pilot?.active} names={progressNames}/>
-    <ProgressPanel key={pilot?.active ?? 'default'} {...{save,update}} alias={pilot && pilotInfo[pilot.active].alias}/>
+    <ProgressPanel key={pilot?.active ?? 'default'} {...{save,update,target}} alias={pilot && pilotInfo[pilot.active].alias}/>
+    <div className="panel settings">
+      <h2>おなまえヒーロー</h2>
+      <IdentityInput key={(pilot?.active ?? 'default')+':'+save.name} kind="kana" value={save.name}
+        label="おなまえ（ひらがな）" note="ひらがなの愛称を使えます。この文字が優先して出題され、頭文字を胸のエンブレムにできます。"
+        commit={raw=>{
+          const name=updateName(save,raw).name;
+          const next=update(previous=>updateName(previous,raw));
+          return next ? next.name : name;
+        }}/>
+      <label>伸ばしたいモード
+        <select data-parent-focus="" value={save.focus} onChange={event => update(previous => ({ ...previous, focus: event.target.value as Profile['focus'] }))}>
+          {Object.entries(focusOptions).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
+        </select>
+      </label>
+      <h3>得意な文字</h3>
+      <p>最初は五十音の先頭20文字を選んであります。お子さまに合わせて選び直せます。</p>
+      <div className="known-grid">{kana.map(char =>
+        <button type="button" key={char} aria-pressed={save.known.includes(char)}
+          onClick={() => update(previous => ({ ...previous, known: previous.known.includes(char)
+            ? previous.known.filter(item => item !== char) : [...previous.known, char] }))}>{char}</button>)}</div>
+    </div>
+    {save.distance < 40 && <button className="utility" aria-pressed={!!save.rival}
+      onClick={() => update(prev => ({ ...prev, rival: !prev.rival }))}>
+      ⚡ ダークカイザー決戦を解放　{save.rival ? 'ON' : 'OFF'}
+    </button>}
+    <details className="pd-archive" data-parent-equipment="">
+      <summary>装備・遊びの記録</summary>
+      <div className="stack">
+        <ParentBattleV92 key={'notes:'+pilot?.active} save={save} pilot={pilot?.active} names={progressNames}/>
     <section className="panel settings" data-parent-rewards="">
       <h2>すごろくのごほうび</h2>
       <div data-parent-ledger="">
@@ -666,14 +717,16 @@ export function Parent({ save, update, pilot, reduced=save.reducedFx }: { save: 
         <p>新しいガチャでは券やコアを発行・消費しません。以前の装備と強化レベルはそのまま使えます。</p>
       </details>
     </section>
-    {save.distance < 40 && <button className="utility" aria-pressed={!!save.rival}
-      onClick={() => update(prev => ({ ...prev, rival: !prev.rival }))}>
-      ⚡ ダークカイザー決戦を解放　{save.rival ? 'ON' : 'OFF'}
-    </button>}
+      </div>
+    </details>
+    <details className="pd-archive" data-parent-legacy="">
+      <summary>旧版の定着・これまでの観察カード</summary>
+      <div className="stack">
+        <p>これまでの集計です。「学び」の日付つき記録とは数え方が違い、合算していません。</p>
     <div className="panel settings">
       <h2>学習の記録</h2>
-      <p>今日 {today.stamps}回（約{today.stamps}分） ／ 累計 {save.plays}回（約{save.plays}分）</p>
-      <p>学習1回を約1分として推定。テスト操縦は別に今日{today.tests}回、累計{save.totalTests}回。</p>
+      <p>今日 {today.stamps}回 ／ 累計 {save.plays}回</p>
+      <p>テスト操縦は別に今日{today.tests}回、累計{save.totalTests}回。</p>
       {(today.cognitiveDaily ?? 0) > 0 && <p>新テーマの専用練習：今日 {today.cognitiveDaily}問。4問で今日の上限1回分になります。</p>}
       <h3>⚡ 旧版のフルチャージ記録</h3>
       <p>以前の版で保存した記録です。v9.0以降は答える速さで加点しません。</p>
@@ -706,49 +759,6 @@ export function Parent({ save, update, pilot, reduced=save.reducedFx }: { save: 
     <StoryObservations progress={save.storyProgress}/>
     <ReasoningObservations key={'balance:'+pilot?.active} theme="balance" progress={save.balanceProgress}/>
     <ReasoningObservations key={'fold:'+pilot?.active} theme="fold" progress={save.foldProgress}/>
-    <div className="panel settings">
-      <h2>おなまえヒーロー</h2>
-      <IdentityInput key={(pilot?.active ?? 'default')+':'+save.name} kind="kana" value={save.name}
-        label="おなまえ（ひらがな）" note="ひらがなの愛称を使えます。この文字が優先して出題され、頭文字を胸のエンブレムにできます。"
-        commit={raw=>{
-          const name=updateName(save,raw).name;
-          update(previous=>updateName(previous,raw));
-          return name;
-        }}/>
-      <label>伸ばしたいモード
-        <select data-parent-focus="" value={save.focus} onChange={event => update(previous => ({ ...previous, focus: event.target.value as Profile['focus'] }))}>
-          {Object.entries(focusOptions).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
-        </select>
-      </label>
-      <h3>得意な文字</h3>
-      <p>最初は五十音の先頭20文字を選んであります。お子さまに合わせて選び直せます。</p>
-      <div className="known-grid">{kana.map(char =>
-        <button type="button" key={char} aria-pressed={save.known.includes(char)}
-          onClick={() => update(previous => ({ ...previous, known: previous.known.includes(char)
-            ? previous.known.filter(item => item !== char) : [...previous.known, char] }))}>{char}</button>)}</div>
-    </div>
-    <div className="panel settings">
-      <h2>音と遊ぶ時間</h2>
-      {([['bgmOn','BGM'], ['seOn','こうかおん'], ['voice','こえ（よみあげ）']] as const).map(([key,label]) =>
-        <label className="toggle-row" key={key}>{label} {save[key] ? 'ON' : 'OFF'}
-          <input type="checkbox" checked={save[key]} onChange={event =>
-            update(previous => ({ ...previous, [key]: event.target.checked }))}/>
-        </label>)}
-      <label>BGM音量 <input type="range" min="0" max="1" step=".05" value={save.bgm} onChange={event =>
-        update(previous => ({ ...previous, bgm: Number(event.target.value) }))}/></label>
-      <label>効果音の音量 <input type="range" min="0" max="1" step=".05" value={save.se} onChange={event =>
-        update(previous => ({ ...previous, se: Number(event.target.value) }))}/></label>
-      <label className="toggle-row">エフェクトひかえめ<input type="checkbox" checked={save.reducedFx} onChange={event =>
-        update(previous => ({ ...previous, reducedFx: event.target.checked }))}/></label>
-      <label>1日のミッション上限<select value={save.limit} onChange={event =>
-        update(previous => ({ ...previous, limit: Number(event.target.value) as Save['limit'] }))}>
-        <option value="0">せいげんなし（なんどでも）</option><option value="3">3かい</option>
-        <option value="5">5かい</option><option value="10">10かい</option></select></label>
-      <label className="toggle-row">目の休憩（10秒）<input type="checkbox" disabled={save.limit === 0}
-        checked={save.limit !== 0 && save.eyeBreak} onChange={event =>
-        update(previous => ({ ...previous, eyeBreak: event.target.checked }))}/></label>
-      <p>目安は、かず・もじ・パトロール・テスト操縦の合計です。ごほうび操縦の追加消費はありません。</p>
-    </div>
     <div className="panel">
       <h2>定着マップ</h2><p>0 これから ／ 1 練習済み ／ 2 定着</p>
       <Map label="数字と数の感覚" items={Array.from({length:21}, (_,i)=>String(i))} levels={save.numbers}/>
@@ -766,5 +776,90 @@ export function Parent({ save, update, pilot, reduced=save.reducedFx }: { save: 
         </p>
       </section>
     </div>
+      </div>
+    </details>
+    {pilot && <PilotSettings {...{pilot,save,update,switcher}}/>}
+  </>;
+}
+
+function ParentGate({unlock}:{unlock:()=>void}) {
+  const [answer, setAnswer] = useState('');
+  const [hint, setHint] = useState(false);
+  const [[left, right]] = useState(() => [3 + Math.floor(Math.random() * 5), 4 + Math.floor(Math.random() * 5)]);
+  const heading=useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(()=>{heading.current?.focus();},[]);
+  return <section className="stack parent" data-screen="gate">
+    <h1 ref={heading} tabIndex={-1}>おうちのひと</h1>
+    <form className="panel gate" onSubmit={event => {
+      event.preventDefault();
+      if (Number(answer.normalize('NFKC')) === left * right) unlock();
+      else setHint(true);
+    }}>
+      <label htmlFor="gate-answer">{left} × {right} ＝ ？</label>
+      <input id="gate-answer" value={answer} onChange={event => setAnswer(event.target.value)} inputMode="numeric" autoComplete="off"/>
+      <button type="submit" className="tap gold">ひらく</button>
+      {hint && <p role="status">もう一度お試しください。</p>}
+    </form>
   </section>;
+}
+
+const lockAfterMs=120_000;
+
+export function Parent(props:ParentProps) {
+  const [open,setOpen]=useState(false);
+  // Keep the elapsed background time even when App refreshes at midnight.
+  const controls=useRef(props.pilot);
+  useLayoutEffect(()=>{controls.current=props.pilot;});
+  useEffect(()=>{
+    function close(event:KeyboardEvent) {
+      if (event.key!=='Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (controls.current?.onClose) controls.current.onClose();
+      else setOpen(false);
+    }
+    document.addEventListener('keydown',close);
+    return ()=>document.removeEventListener('keydown',close);
+  },[]);
+  useEffect(()=>{
+    if (!open) return;
+    let since:number|undefined, timer:number|undefined;
+    function lock() {
+      if (since===undefined) return;
+      since=undefined;
+      setOpen(false);
+      controls.current?.onLock?.();
+    }
+    function away() {
+      if (since!==undefined) return;
+      since=Date.now();
+      timer=window.setTimeout(lock,lockAfterMs);
+    }
+    function resume() {
+      window.clearTimeout(timer);
+      if (since!==undefined && Date.now()-since>=lockAfterMs) lock();
+      since=undefined;
+    }
+    const change=()=>document.visibilityState==='hidden' ? away() : resume();
+    document.addEventListener('visibilitychange',change);
+    window.addEventListener('pagehide',away);
+    window.addEventListener('pageshow',resume);
+    return ()=>{
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange',change);
+      window.removeEventListener('pagehide',away);
+      window.removeEventListener('pageshow',resume);
+    };
+  },[open]);
+
+  if (!open) return <ParentGate unlock={()=>{props.pilot?.onUnlock?.();setOpen(true);}}/>;
+  const {pilot,save}=props;
+  // Display can be rolled back independently from recording. Older callers
+  // without the isolated read API still get their original single-slot view.
+  if (!pilot?.peek || import.meta.env.VITE_PARENT_DASHBOARD==='off') {
+    return <section className="stack parent" data-screen="settings" data-parent-pilot={pilot?.active}>
+      <h1>おうちのひと</h1>
+      <ParentSettings {...props} switcher/>
+    </section>;
+  }
+  return <ParentDashboard save={save} pilot={pilot} peek={pilot.peek}
+    settings={target=><ParentSettings {...props} switcher={false} target={target}/>}/>;
 }

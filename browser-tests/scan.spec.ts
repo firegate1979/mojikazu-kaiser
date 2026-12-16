@@ -1,3 +1,4 @@
+import { openParentSettings } from './tier1';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { newSave } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
@@ -281,6 +282,7 @@ test('v6.5 parents: five-area pentagon radar, mastery and first-try bars, ひら
   const [a, b] = (await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
   await page.locator('#gate-answer').fill(String(a * b));
   await press(page.locator('.gate .tap'));
+  await openParentSettings(page);
   await verifyLayout(page, 'settings', true);
   const panel = page.locator('[data-balance]');
   await panel.scrollIntoViewIfNeeded();
@@ -311,7 +313,7 @@ test('v6.5 parents: five-area pentagon radar, mastery and first-try bars, ひら
   const overflow = await bars.evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).length);
   expect(overflow).toBe(0);
   await shot('parent-radar');
-  await page.locator('select').first().selectOption('brain');
+  await page.locator('[data-parent-focus]').selectOption('brain');
   const saved = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), saveKey);
   expect(saved.focus).toBe('brain');
   expect(errors).toEqual([]);

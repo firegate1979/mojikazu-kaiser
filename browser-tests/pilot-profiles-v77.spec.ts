@@ -1,3 +1,4 @@
+import { openParentSettings } from './tier1';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { makeSugorokuRun, newSave, saveKey as oldSaveKey, type Save } from '../src/game/save';
 import { activePilotKey, newPilotSave, pilotSaveKey, type PilotId } from '../src/game/pilotProfiles';
@@ -96,7 +97,7 @@ async function base(page: Page,id: PilotId) {
   await screen(page,'title').locator('.launch').tap();
   await selected(page,'home',id);
   await scene(page,'home',id);
-  await expect(screen(page,'home').locator('.version')).toHaveText('3D v10.0');
+  await expect(screen(page,'home').locator('.version')).toHaveText('3D v10.1');
 }
 
 async function back(page:Page) {
@@ -115,7 +116,7 @@ async function parent(page: Page,id: PilotId) {
   const [a,b]=(await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
   await page.locator('#gate-answer').fill(String(a*b));
   await page.locator('.gate button').tap();
-  const settings=screen(page,'settings');
+  const settings=await openParentSettings(page);
   await expect(settings).toHaveAttribute('data-parent-pilot',id);
   return settings;
 }

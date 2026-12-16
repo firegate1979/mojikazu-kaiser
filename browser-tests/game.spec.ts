@@ -1,3 +1,4 @@
+import { openParentSettings } from './tier1';
 import { openGacha } from './gacha-flow';
 import { trace, tracePaths } from './trace';
 import { isBrainKind, solveBrain, verifyLayout } from './layout';
@@ -164,6 +165,7 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   const [a,b]=(await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
   await page.locator('#gate-answer').fill(String(a*b));
   await tap(page,'ひらく');
+  await openParentSettings(page);
   await verifyLayout(page,'settings',true);
   await expect(page.locator('.quick-grid progress')).toHaveCount(10);
   await shot('parent');
@@ -423,6 +425,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   const equation = (await screen(page, 'gate').locator('label').textContent())!.match(/\d+/g)!;
   await page.locator('#gate-answer').fill(String(Number(equation[0]) * Number(equation[1])));
   await page.getByRole('button', { name: 'ひらく' }).tap();
+  await openParentSettings(page);
   await verifyLayout(page, 'settings', true);
   await page.locator('.level-map').last().locator('[data-level]').last().scrollIntoViewIfNeeded();
   await expect(page.locator('.level-map').last().locator('[data-level]').last()).toBeInViewport({ ratio: 1 });
@@ -1411,7 +1414,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v10.0');
+    await expect(page.locator('.version')).toHaveText('3D v10.1');
     await check('home','.home-hero canvas');
     await tap(page,'えきで れんしゅう');
     await tap(page,'しゅつどう');

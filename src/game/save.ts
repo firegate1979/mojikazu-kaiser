@@ -7,7 +7,7 @@ import type { DotsRecord, TangramRecord } from '../learning/brainTypes';
 import { dayKey, isStage, visit, type StageId } from './stages';
 import type { PilotId } from './pilotProfiles';
 import { arenaFor, worlds, type WorldId } from './worlds';
-import { consistentJourney, depart, migrateIdleJourney, readJourney, readRide, settleJourney, type JourneyTour, type JourneyRide, type JourneyV1 } from './journeyV1';
+import { acknowledgeGate, consistentJourney, depart, migrateIdleJourney, readJourney, readRide, settleJourney, type JourneyTour, type JourneyRide, type JourneyV1, type PendingGate } from './journeyV1';
 import { brainKey, brainKinds, createBoardV3Deck, createSugorokuDeck, isBrain, kana, starterKana, type BoardSpatialVersion, type BrainKind, type Profile } from '../learning/curriculum';
 import { cards, bossCard, station, type Station } from './routes';
 export { cards } from './routes';
@@ -45,6 +45,8 @@ import {cleanTier2Input,isTier2,tier2AttemptId,tier2AutoLevel,tier2QuestionFor,t
 
 import { consistentGacha, grantJourneyV100, readAutoGacha, type AutoGachaV100 } from './autoGachaV100';
 import { progression, type ProgressionV91 } from './progressionV91';
+import { readParentAnalyticsBranch, recordParentAnalyticsCompletion, recordParentAnalyticsJourney, type SavedParentAnalytics } from './parentAnalyticsV1';
+import { readParentFocus, type ParentFocus } from './parentFocusV101';
 import type { BossId, PatrolBoost } from './wanted';
 import { patrolQualityTier, newPatrolQuality, readPatrolQuality, pendingPatrolProof, commitPatrolQuality, type PatrolProof, type PatrolQuality } from './patrolQualityV91';
 
@@ -58,6 +60,10 @@ export type Save = Profile & {
   voucherRevealV91?: { serial:number; drop:CapsuleDrop };
   wanted?: WantedProgress;
   learningEngineV1?: LearningEngineV1;
+  parentAnalyticsV1?: SavedParentAnalytics;
+  /** Set only when capacity prevented recording a confirmed learning change. */
+  parentAnalyticsLimitedV1?: true;
+  parentFocusV101?: ParentFocus;
   /** Optional label for a parent on this device, separate from the learner's kana name. */
   parentPilotLabel?: string;
   sugoroku?: SugorokuRun;
@@ -222,10 +228,14 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
     const volume = (v: number | undefined, fallback: number) =>
       oldMix || typeof v !== 'number' || !Number.isFinite(v) ? fallback : Math.max(0, Math.min(1, v));
     const journeyV1 = readJourney(value.journeyV1, defaults.journeyV1?.owner);
+    const privateOwner=defaults.journeyV1?.owner??journeyV1?.owner;
     const sanitized:Save = withToday({
       ...defaults, ...value, name, robot, owned, journeyV1, journeyReadOnly:undefined,
       wanted:value.wanted===undefined?undefined:readWanted(value.wanted),
-      learningEngineV1:readLearningEngine(value.learningEngineV1),
+      learningEngineV1:readLearningEngine(value.learningEngineV1,privateOwner),
+      parentAnalyticsV1:readParentAnalyticsBranch(value.parentAnalyticsV1,privateOwner),
+      parentAnalyticsLimitedV1:privateOwner && value.parentAnalyticsLimitedV1===true?true:undefined,
+      parentFocusV101:privateOwner?readParentFocus(value.parentFocusV101,privateOwner):undefined,
       parentPilotLabel: sanitizePilotLabel(value.parentPilotLabel) || undefined,
       sugoroku: readSugorokuRun(value.sugoroku),
       sugorokuReward: readSugorokuReward(value.sugorokuReward),
@@ -347,7 +357,7 @@ export function collect(save: Save, ...ids: number[]): Save {
 }
 
 export function completeMission(previous: Save, energy: number, random = Math.random, day = dayKey(), trip?: Station,
-  payout:'legacy'|'no-capsules'='legacy') {
+  payout:'legacy'|'no-capsules'='legacy',analyticsOwner?:PilotId,analyticsSource:'mission'|'board'='mission') {
   const save = withToday(previous, day);
   const featured = todaySeries(save, day);
   const fullMovie = save.stamps === 0;
@@ -372,10 +382,11 @@ export function completeMission(previous: Save, energy: number, random = Math.ra
     ...(trip.line === 1 ? [5] : []), ...(trip.line === 3 ? [7] : [])] : [1, 3];
   const fresh = ids.find(id => !save.collected.includes(id));
   inventory = collect(inventory, ...ids);
+  const completed:Save={ ...inventory, featured: featured.id, energy: save.energy + energy,
+    capsuleGauge: payout==='legacy'?gauge - (bonus ? 8 : 0):save.capsuleGauge, distance: save.distance + Number(trip?.distance === save.distance),
+    plays: save.plays + 1, stamps: save.stamps + 1, todayRuns: save.todayRuns + Number(!!trip), stampDays };
   return {
-    save: { ...inventory, featured: featured.id, energy: save.energy + energy,
-      capsuleGauge: payout==='legacy'?gauge - (bonus ? 8 : 0):save.capsuleGauge, distance: save.distance + Number(trip?.distance === save.distance),
-      plays: save.plays + 1, stamps: save.stamps + 1, todayRuns: save.todayRuns + Number(!!trip), stampDays },
+    save:recordParentAnalyticsCompletion(completed,analyticsOwner,day,analyticsSource),
     fullMovie, drops, ownedBefore: save.owned,
     card: fresh === undefined ? null : cards[fresh][1],
   };
@@ -1049,14 +1060,24 @@ export function completeSugoroku(save: Save, random = Math.random, day = dayKey(
   const modern=run.board.v===3&&run.spatialVersion===6&&run.learningVersion===1&&!!run.patrolQuality;
   if (ride && !modern) return save;
   const tier=modern && save.learningEngineV1?patrolQualityTier(run,save.learningEngineV1.owner):0;
+  const owner=ride?.owner??save.journeyV1?.owner??save.learningEngineV1?.owner;
   const { save: completed, ...reward } = completeMission(visit(save, arena),
-    Math.min(8, base + run.board.energy + run.board.shards), random, day, trip,'no-capsules');
-  const next=grantJourneyV100(completed,tier);
+    Math.min(8, base + run.board.energy + run.board.shards), random, day, trip,'no-capsules',owner,'board');
+  const alreadyStamped=ride && (ride.tour==='night'?save.journeyV1?.nightSeals?.includes(ride.worldId):
+    save.journeyV1?.daySeals.includes(ride.worldId)||save.journeyV1?.historicalSeals?.includes(ride.worldId));
+  const observed=ride && settled && ride.mode==='frontier' && !alreadyStamped
+    ? recordParentAnalyticsJourney(completed,ride.owner,day,'world',ride.worldId,ride.tour??'day') : completed;
+  const next=grantJourneyV100(observed,tier);
   return { ...next, ...(settled ? {journeyV1:settled} : {}), sugoroku:undefined,
     sugorokuReward:{ ...reward, v:1, theme:run.theme, ...(ride ? {journeyRide:ride} : {}),
     atDistance:run.atDistance, tripDistance:trip.distance, phase:'theater', capsuleIndex:0,
     ...(ride?.eventVersion===1 && run.board.v===3 && run.board.events?.star ? {rideStar:true} : {}),
     qualityTier:tier } };
+}
+/** Used only for the real user's confirmed gate, never a render probe or replay. */
+export function acknowledgeParentAnalyticsGate(save:Save,owner:PilotId,gate:PendingGate,day=dayKey()):Save {
+  const ready=acknowledgeGate(save,owner,gate);
+  return ready===save?save:recordParentAnalyticsJourney(ready,owner,day,'gate',gate.from,gate.tour??'day');
 }
 export function visualSugorokuBoss(reward: SugorokuReward): Station {
   const original = station(reward.tripDistance);

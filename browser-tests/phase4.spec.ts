@@ -1,3 +1,4 @@
+import { openParentSettings } from './tier1';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { newSave } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
@@ -104,7 +105,7 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
     if (m.text().includes('3D renderer restart') || m.type() === 'error') errors.push(m.text());
   });
   await start(page, 49);
-  await expect(page.locator('.version')).toHaveText('3D v10.0');
+  await expect(page.locator('.version')).toHaveText('3D v10.1');
   const click = (selector: string) => press(page.locator(selector));
   await click('.map-link');
   await click('.route-map > .gold');
@@ -293,7 +294,8 @@ test('保護者による先行解放と再ロック', async ({ page }, info) => 
     const [a, b] = (await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
     await page.locator('#gate-answer').fill(String(a * b));
     await press(page.locator('.gate button'));
-    await press(page.locator('[data-screen=settings] > button[aria-pressed]'));
+    await openParentSettings(page);
+    await press(page.locator('[data-screen=settings] button.utility[aria-pressed]:not([data-parent-sound])'));
     await press(page.locator('.back'));
     expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).distance, saveKey)).toBe(0);
   }

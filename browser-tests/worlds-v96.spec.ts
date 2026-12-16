@@ -73,7 +73,7 @@ for(const id of ['skyrail','moon'] as const){
     const course=seek(original.sugoroku!,'power');
     const board=boardReducer(course.board,{type:'solve',index:course.board.solved,slotId:'power'});
     const errors=await boot(page,{...original,reducedFx:svg,sugoroku:{...course,board}},svg);
-    await expect(home(page).locator('.version')).toHaveText('3D v10.0');
+    await expect(home(page).locator('.version')).toHaveText('3D v10.1');
     const field=await launchBoard(page);
     await rail(field,id,svg);
     await rollSix(field,6,'branch');

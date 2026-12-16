@@ -70,7 +70,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
     expect(b.height).toBeGreaterThanOrEqual(47);
     expect(b.bottom).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   }
-  await expect(page.locator('.version')).toHaveText('3D v10.0');
+  await expect(page.locator('.version')).toHaveText('3D v10.1');
   await shot('home');
 
   await press(page.locator('.brain-link'));

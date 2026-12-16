@@ -1,3 +1,4 @@
+import { openParentSettings } from './tier1';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { currentSugorokuQuestion, makeSugorokuRun, type Save, type SugorokuRun } from '../src/game/save';
 import { activePilotKey, newPilotSave, pilotSaveKey, type PilotId } from '../src/game/pilotProfiles';
@@ -323,9 +324,7 @@ async function viewParent(page:Page) {
   const [x,y]=(await gate.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
   await gate.locator('#gate-answer').fill(String(x*y));
   await gate.locator('.gate button').press('Enter');
-  const settings=screen(page,'settings');
-  await expect(settings.locator('[data-parent-progress]')).toBeVisible();
-  return settings;
+  return openParentSettings(page);
 }
 async function chooseTheme(settings:Locator,kind:SpatialKind,x:ProgressLevel|'auto'){
   const drawer=settings.locator('details[data-progress-themes]');

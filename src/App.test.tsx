@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { completeMission, makeSugorokuRun, newSave, saveKey as legacySingleSaveKey, type Save } from './game/save';
 import { activePilotKey, newPilotSave, persistPilotSave, pilotSaveKey, readActivePilot, readPilotSave } from './game/pilotProfiles';
+import { analyticsCellKey, parentAnalyticsDayNumber, readParentAnalytics } from './game/parentAnalyticsV1';
+import { reserveFocus } from './game/parentFocusV101';
 const persist=(save:Save) => persistPilotSave('ao',save);
 const readSave=() => readPilotSave('ao');
 import { worldOrder } from './game/worlds';
@@ -82,6 +84,25 @@ function startApp() {
   click('はっしん！');
 }
 
+const observations=()=>readParentAnalytics(readSave().parentAnalyticsV1,'ao')!;
+const observedToday=()=>observations().days[parentAnalyticsDayNumber()!];
+
+// A full disk stays full for the entire action, including the v10.1 bounded
+// smaller analytics payloads. Restoring capacity is a separate user retry.
+function capacityFixture() {
+  const original=Storage.prototype.setItem;
+  const writes=vi.spyOn(Storage.prototype,'setItem');
+  function blockedClick(text:string) {
+    const before=writes.mock.calls.length;
+    writes.mockImplementation(()=>{throw new DOMException('test','QuotaExceededError');});
+    try { click(text); } finally { writes.mockImplementation(original); }
+    const count=writes.mock.calls.length-before;
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThanOrEqual(3);
+  }
+  return {writes,blockedClick};
+}
+
 function reachMovie(mode = 'かず') {
   startApp();
   if (mode.includes('しゅつどう')) click('えきで れんしゅう'); // Legacy patrol remains in the route map.
@@ -132,6 +153,8 @@ describe('旧カプセルと新しいフィニッシュ', () => {
     reachFinish();
     expect(readSave().stars['head:0']).toBe(1);
     expect(readSave().stamps).toBe(1);
+    expect(observedToday()).toMatchObject({board:0,mission:1,practice:0});
+    expect(observations().seq).toBe(4);
     expect(readSave().sugorokuReward).toBeUndefined();
     expect(progression(readSave())).toMatchObject({xp:0,patrols:0,vouchers:0});
     click('もういっかい！');
@@ -356,7 +379,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v10.0');
+    expect(container.textContent).toContain('3D v10.1');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -464,15 +487,13 @@ describe('てつどう すごろく', () => {
     startApp();
     click('しゅつどう');
     click('テスト解答');
-    const fail=()=>{throw new DOMException('test','QuotaExceededError');};
-    const writes=vi.spyOn(Storage.prototype,'setItem').mockImplementationOnce(fail);
-    click('さいころを ふる');
+    const {blockedClick}=capacityFixture();
+    blockedClick('さいころを ふる');
     expect(container.querySelector('[data-board-retry]')).toBeTruthy();
     act(()=>vi.advanceTimersByTime(5000));
     expect(readSave().sugoroku?.board).toMatchObject({phase:'idle',turn:0});
     random.mockReturnValue(.01);
-    writes.mockImplementationOnce(fail);
-    click('もういちど');
+    blockedClick('もういちど');
     expect(readSave().sugoroku?.board).toMatchObject({phase:'idle',turn:0});
     click('もういちど');
     expect(readSave().sugoroku?.board).toMatchObject({phase:'moving',rolls:[6],remaining:6});
@@ -567,14 +588,14 @@ describe('てつどう すごろく', () => {
     expect(readSave().journeyV1).toMatchObject({serial:1,lastSettledSerial:0,daySeals:[]});
     // Settlement must be a single durable write, not a provisional gate
     // that can be left through the top bar before the actual save works.
-    const writes=vi.spyOn(Storage.prototype,'setItem');
-    const full=()=>{ throw new DOMException('test','QuotaExceededError'); };
-    writes.mockImplementationOnce(full);
-    click('ごほうびを もらう');
+    expect(observations().seq).toBe(slots.length);
+    const {writes,blockedClick}=capacityFixture();
+    blockedClick('ごほうびを もらう');
     expect(container.querySelector('.sg-goal')).toBeTruthy();
     expect(readSave().sugorokuReward).toBeUndefined();
     expect(progression(readSave()).patrols).toBe(0);
     expect(readSave().journeyV1?.pendingGate).toBeUndefined();
+    expect(observedToday().board).toBe(0);
     writes.mockClear();
     expect(vi.mocked(sound.diceCount).mock.calls.map(([mark])=>mark)).toEqual(Array.from({length:7},()=>[1,2,3,4,5,6]).flat());
     click('ごほうびを もらう');
@@ -584,16 +605,15 @@ describe('てつどう すごろく', () => {
       journeyV1:{serial:1,lastSettledSerial:1,daySeals:['ocean'],pendingGate},
       sugorokuReward:{phase:'theater',qualityTier:0,drops:[],journeyRide:{worldId:'ocean',serial:1,owner:'ao'}}});
     expect(progression(readSave())).toMatchObject({xp:4,cores:0,stamps:0,vouchers:0});
-    writes.mockImplementationOnce(full);
-    click('スキップ');
+    expect(observedToday()).toMatchObject({board:1,mission:0,practice:0});
+    blockedClick('スキップ');
     expect(readSave().sugorokuReward?.phase).toBe('theater');
     expect(progression(readSave()).boost).toBe(2);
     expect(container.querySelector('[data-receipt-retry]')).toBeTruthy();
     click('もういちど');
     expect(progression(readSave()).boost).toBe(0);
     expect(readSave().sugorokuReward).toMatchObject({phase:'pilot',boost:{charge:2,weakBonus:true}});
-    writes.mockImplementationOnce(full);
-    click('ごほうびへ');
+    blockedClick('ごほうびへ');
     expect(readSave().sugorokuReward?.phase).toBe('pilot');
     expect(container.querySelector('[data-receipt-retry]')).toBeTruthy();
     click('もういちど');
@@ -603,8 +623,7 @@ describe('てつどう すごろく', () => {
     expect(paid.sugorokuReward?.drops).toHaveLength(1);
     expect(paid.autoGachaV100).toMatchObject({count:1,lastId:'j1'});
     click('すぐに みる');
-    writes.mockImplementationOnce(full);
-    click('つぎへ');
+    blockedClick('つぎへ');
     expect(readSave().sugorokuReward).toEqual(paid.sugorokuReward);
     expect(container.querySelector('[data-screen="capsule"]')).toBeTruthy();
     click('つぎへ');
@@ -613,8 +632,7 @@ describe('てつどう すごろく', () => {
     expect(container.querySelector('[data-screen="journey-gate"]')).toBeTruthy();
     act(()=>vi.advanceTimersByTime(7000));
     expect(readSave().sugoroku).toBeUndefined();
-    writes.mockImplementationOnce(full);
-    click('つぎへ');
+    blockedClick('つぎへ');
     expect(container.querySelector('[data-gate-error]')).toBeTruthy();
     expect(readSave().journeyV1?.pendingGate).toEqual(pendingGate);
     writes.mockClear();
@@ -623,6 +641,9 @@ describe('てつどう すごろく', () => {
     expect(container.querySelector('.sg-board[data-world=dino]')).toBeTruthy();
     expect(readSave().journeyV1?.pendingGate).toBeUndefined();
     expect(readSave().sugoroku?.journeyRide).toMatchObject({worldId:'dino',serial:2,owner:'ao'});
+    expect(observations().seq).toBe(slots.length);
+    expect(observedToday()).toMatchObject({board:1,mission:0,practice:0});
+    expect(observations().milestones.filter(m=>m.kind==='gate')).toHaveLength(1);
     expect(progression(readSave())).toMatchObject({xp:4,cores:0,stamps:0,vouchers:0});
     expect(readPilotSave('riku').sugoroku).toBeUndefined();
   });
@@ -777,6 +798,48 @@ describe('v7.6の専用練習', () => {
     click('テスト こたえる');
     expect(readSave().cognitiveProgress?.mora).toMatchObject({seen:0,first:0,exposed:true});
     expect(readSave().cognitiveRun).toMatchObject({mode:'answered'});
+    expect(observedToday()).toMatchObject({practice:1,counts:{practiceOnly:1,independent:0,supported:0}});
+  });
+});
+
+describe('v10.1 integrated evidence',()=>{
+  it('reports the actual hand-picked glyph rank, not the fixed global letter level',()=>{
+    persist({...newPilotSave('ao'),progressSettings:{preset:'auto',perTheme:{letters:4}}});
+    startApp();
+    click('もじ'); click('えらぶ'); click('し');
+    click('テスト解答 1');
+    expect(observations().lifetime[analyticsCellKey('trace',1,'fixed')].counts.independent).toBe(1);
+    expect(observations().lifetime[analyticsCellKey('trace',4,'fixed')]).toBeUndefined();
+  });
+
+  it('consumes one matched question across reload without awarding a legacy Auto promotion, moving a Board or counting redo',()=>{
+    const prior:Save={...newPilotSave('ao'),cognitiveProgress:{compose:{
+      seen:4,first:4,level:1,window:[true,true,true,true],exposed:true,mastered:false,
+    }}};
+    const queued=reserveFocus({...prior,sugoroku:makeSugorokuRun(prior,()=>.32)},'ao','compose',1);
+    expect(persist(queued)).toBe(true);
+    const board=readSave().sugoroku;
+    const open=()=>{startApp();click('かず');click('れんけつ・しゃこ');};
+    open();
+    const active=readSave().cognitiveRun!;
+    expect(active.forcedLevel).toBe(1);
+    expect(readSave().parentFocusV101?.attempt).toBe(active.id);
+    act(()=>root.unmount()); root=createRoot(container);
+    open();
+    expect(readSave().cognitiveRun).toEqual(active);
+    click('テスト こたえる');
+    const saved=readSave();
+    expect(saved.parentFocusV101).toBeUndefined();
+    expect(saved.cognitiveProgress).toEqual(prior.cognitiveProgress);
+    expect(saved.learningEngineV1?.skills.compose).toMatchObject({autoInitialized:false,window:[]});
+    expect(saved.cognitiveDaily).toBe(1);
+    expect(saved.sugoroku).toEqual(board);
+    expect(observations().lifetime[analyticsCellKey('compose',1,'focus')].counts.independent).toBe(1);
+    click('おなじ もんだい'); click('テスト こたえる'); click('つぎの もんだい');
+    expect(readSave().cognitiveRun?.forcedLevel).toBeUndefined();
+    expect(readSave().cognitiveRun?.level).toBe(1);
+    expect(observations().seq).toBe(1);
+    expect(observedToday()).toMatchObject({board:0,mission:0,practice:1});
   });
 });
 
@@ -838,8 +901,9 @@ describe('v9.6 ぼうけん ちず',()=>{
     select.value=value;
     select.dispatchEvent(new Event('change',{bubbles:true}));
   });
-  function parent(){
+  function parent(settings=true){
     click('おうちのひと ながおし');
+    expect(container.querySelector('.topbar .audio,[data-parent-sound],[data-pilot-choice]')).toBeNull();
     const [left,right]=container.querySelector('label[for=gate-answer]')!.textContent!.match(/\d+/g)!.map(Number);
     const input=container.querySelector<HTMLInputElement>('#gate-answer')!;
     act(()=>{
@@ -847,7 +911,58 @@ describe('v9.6 ぼうけん ちず',()=>{
       input.dispatchEvent(new Event('input',{bubbles:true}));
     });
     act(()=>container.querySelector('form')!.requestSubmit());
+    expect(container.querySelector('[data-parent-together]')).toBeTruthy();
+    expect(container.querySelector('.topbar .audio,[data-parent-sound]')).toBeNull();
+    if (settings) {
+      tap('[data-pilot-choice='+readActivePilot()+']');
+      tap('[data-parent-tab=settings]');
+    }
   }
+
+  it('keeps viewing separate from play, rejects stale sibling settings, re-locks and restores focus',()=>{
+    persist(afterCoast('ao'));
+    persistPilotSave('riku',afterCoast('riku'));
+    const bytes=localStorage.getItem(pilotSaveKey('ao'));
+    startApp();
+    const writes=vi.spyOn(Storage.prototype,'setItem');
+    parent(false);
+    tap('[data-pilot-choice=riku]'); tap('[data-parent-tab=settings]');
+    expect(writes).not.toHaveBeenCalled();
+    expect(container.querySelector('main')?.dataset.pilot).toBe('ao');
+    expect(readActivePilot()).toBe('ao');
+    const newer={...readPilotSave('riku'),plays:9};
+    expect(persistPilotSave('riku',newer)).toBe(true);
+    const latest=localStorage.getItem(pilotSaveKey('riku'));
+    writes.mockClear();
+    tap('[data-parent-sound]');
+    expect(container.querySelector('[data-parent-sound]')?.getAttribute('aria-pressed')).toBe('false');
+    expect(container.querySelector('.pilot-save-notice')?.textContent).toContain('再読み込み');
+    expect(localStorage.getItem(pilotSaveKey('riku'))).toBe(latest);
+    act(()=>{window.dispatchEvent(new Event('pagehide')); vi.advanceTimersByTime(120001);});
+    expect(container.querySelector('[data-screen=gate]')).toBeTruthy();
+    expect(container.querySelector('[data-parent-sound],[data-pilot-choice]')).toBeNull();
+    act(()=>{document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));});
+    expect(document.activeElement).toBe(container.querySelector('.topbar .gear'));
+    expect(writes).not.toHaveBeenCalled();
+    expect(localStorage.getItem(pilotSaveKey('ao'))).toBe(bytes);
+  });
+
+  it('confirms, persists and cancels a sibling reservation without touching the active pilot',()=>{
+    persist(afterCoast('ao'));
+    const bytes=localStorage.getItem(pilotSaveKey('ao'));
+    startApp();parent(false);
+    tap('[data-pilot-choice=riku]');tap('[data-parent-tab=learn]');tap('[data-parent-expand]');
+    tap('[data-parent-cell=compose][data-level="2"]');
+    tap('[data-parent-reserve=compose]');
+    expect(container.querySelector('[data-parent-reserve-for=riku]')).toBeTruthy();
+    expect(localStorage.getItem(pilotSaveKey('riku'))).toBeNull();
+    tap('[data-parent-reserve-confirm]');
+    expect(readPilotSave('riku').parentFocusV101).toEqual({v:1,owner:'riku',lane:'focus',kind:'compose',level:2});
+    tap('[data-parent-reserve-cancel]');
+    expect(readPilotSave('riku').parentFocusV101).toBeUndefined();
+    expect(localStorage.getItem(pilotSaveKey('ao'))).toBe(bytes);
+    expect(readActivePilot()).toBe('ao');
+  });
 
   function finale(night=false):Save {
     const initial=newPilotSave('ao'), serial=worldOrder.length*(night?2:1);

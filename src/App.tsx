@@ -2,7 +2,9 @@ import { AnswerScaffold } from './ui/AnswerScaffold';
 import { adaptQuestionLevel, equivalentQuestion } from './learning/adaptiveQuestions';
 import { learningAttempt, learningFact } from './learning/learningEngine';
 import { commitStudy, practiceVariant, stateForStudy, questionLevel, studyOffer, studySeed, updateStudyAttempt, type StudyGateState } from './game/studyV90';
-import { prepareBoardStudy } from './game/save';
+import { acknowledgeParentAnalyticsGate, prepareBoardStudy } from './game/save';
+import { analyticsReasonBits, noteParentAnalyticsDay } from './game/parentAnalyticsV1';
+import { cancelFocus, readFocus, reserveFocus, settlePracticeFocus, withPracticeFocus, type FocusKind } from './game/parentFocusV101';
 import { wantedTarget, type BossId, type PatrolBoost, type WantedProgress } from './game/wanted';
 import { WantedRosterV92 } from './ui/WantedRosterV92';
 import { battleStats, consumeBoost, progression } from './game/progressionV91';
@@ -34,7 +36,7 @@ import { Pilot } from './ui/Pilot';
 import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, recordBrain, withToday, type Category, type Save, type SugorokuReward, type BoardAngle, isBoardAngle, startJourney, questionsForSugoroku, currentSugorokuQuestion, storeSugorokuMaze, markMoraAttempt, startSpatialPractice, advanceSpatialPractice, saveSpatialPracticeInput, latchSpatialPractice, finishSpatialPractice, storeSugorokuSpatial, syncSugorokuProgress, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { PilotSwitch } from './ui/PilotSwitch';
-import { pilotSlotSession, readActivePilot, selectPilot, type PilotId } from './game/pilotProfiles';
+import { newPilotSave, pilotSlotSession, readActivePilot, selectPilot, type PilotCommit, type PilotId } from './game/pilotProfiles';
 import { BattleMission } from './ui/BattleMission';
 import { PracticePair } from './three/MissionPair';
 import { CognitivePuzzle } from './ui/CognitivePuzzle';
@@ -60,7 +62,7 @@ import { boardReducer, currentBoardChallenge, diceOrigin, isGoal, questionBatch,
 import type { MazeProgress } from './learning/maze';
 import { isSpatial, spatialStations, type SpatialKind } from './learning/spatial';
 import { spatialAttemptId, spatialQuestionFor, type SpatialInput } from './game/spatialPractice';
-import { routeAllows, routeLimit } from './game/progressSettings';
+import { routeAllows, routeLimit, setProgressTheme, type ProgressLevel } from './game/progressSettings';
 import { SpatialMission } from './ui/SpatialMission';
 import { ShareMission } from './ui/ShareMission';
 import { isShare, shareVoices } from './learning/share';
@@ -91,6 +93,25 @@ const boardStudySession=(b:BoardRunKey)=>'board:'+b.seed.toString(36)+':'+b.atPl
 const boardStudyId=(b:BoardRunKey,n:number)=>boardStudySession(b)+':'+n;
 const voiceOwnsPrompt=(q:Question)=>q.kind==='story'||q.kind==='mora'||(q.kind==='read'&&!q.support)||(q.kind==='memory'&&q.task==='heard');
 const sameBoard = (a:BoardRunKey,b:BoardRunKey) => a.v===b.v && a.seed===b.seed && a.atPlay===b.atPlay && a.atDistance===b.atDistance && sameRide(a.journeyRide,b.journeyRide);
+
+function saveMessage(result:PilotCommit) {
+  if ('error' in result) {
+    if (result.error==='stale') return 'きろくを ほぞん できないよ。別の画面で変更されました。再読み込みしてください。';
+    if (result.error==='quota') return 'きろくを ほぞん できないよ。端末の空き容量を確認してください。';
+    return 'きろくを ほぞん できないよ';
+  }
+  return result.analytics==='trimmed' ? '保存容量が少ないため、学習記録の詳細を一部省きました。'
+    : result.analytics==='paused' ? '遊びは保存しましたが、学習記録は一部保存できませんでした。' : '';
+}
+
+// Use only observed support. A same-item touch, drag or unfinished placement
+// is not another answer. The study reducer handles retries and unknown causes.
+function studyReasons(gate:StudyGateState, slips=0, fallback=false, replay=false) {
+  return (gate.revision && !gate.misses ? analyticsReasonBits.hint : 0) |
+    (slips ? analyticsReasonBits.slip : 0) |
+    (fallback ? analyticsReasonBits.fallback : 0) |
+    (replay ? analyticsReasonBits.replay : 0);
+}
 
 const categoryIcons = { head: '🪖', wing: '🪽', weapon: '⚔️', shield: '🛡️', color: '🎨', shoulder:'🦾', aura:'✨', nose:'🚅', livery:'🌈', emblem: '⭐' };
 
@@ -134,6 +155,8 @@ export default function App() {
   const [saveNotice, setSaveNotice] = useState('');
   const [parentView,setParentView] = useState({id:activePilot,save,version:0});
   const parentRef = useRef(parentView);
+  const parentUnlocked = useRef(false);
+  const restoreParentEntrance = useRef(false);
   function refreshParent(id:PilotId, current:Save, rebind:boolean) {
     const view={id,save:current,version:parentRef.current.version+Number(rebind)};
     parentRef.current=view;
@@ -184,6 +207,7 @@ export default function App() {
   const studySession=useRef('launch');
   const currentStudyOffer=useRef<{key:string;offer:ReturnType<typeof studyOffer>;lastRevision:number} | undefined>(undefined);
   const answeredStudy=useRef('');
+  const renderedStudySession=studySession.current;
   const studySequence=useRef(0);
   function newStudySession() {
     studySequence.current++;
@@ -193,15 +217,20 @@ export default function App() {
   const isCurrentPilot = () => owner.current.id === activePilot && owner.current.epoch === pilotEpoch;
   function update(change: (previous: Save) => Save, durable = false) {
     // Old timer closures cannot write even after a fast A→B→A change.
-    if (!isCurrentPilot() || retryPoint.current) return saveRef.current;
-    const changed = prepareBoardStudy(change(saveRef.current));
+    if (!isCurrentPilot() || retryPoint.current || liveScreen.current==='parent') return saveRef.current;
+    const requested=settlePracticeFocus(saveRef.current,change(saveRef.current),activePilot);
+    // An unrelated action (notably a dedicated exercise) must not prepare
+    // or rewrite a suspended Board. A launch explicitly prepares a resume.
+    const changed = requested.sugoroku===saveRef.current.sugoroku && liveScreen.current!=='sugoroku'
+      ? requested : prepareBoardStudy(requested);
     if (changed === saveRef.current) return changed;
-    const current = changed.robot === saveRef.current.robot ? changed : collect(changed);
-    if (slots.write(activePilot,current)) {
+    let current = changed.robot === saveRef.current.robot ? changed : collect(changed);
+    const result=slots.commit(activePilot,current);
+    setSaveNotice(saveMessage(result));
+    if ('saved' in result) {
+      current=result.saved;
       delete temporary.current[activePilot];
-      setSaveNotice('');
     } else {
-      setSaveNotice('きろくを ほぞん できないよ');
       // Don't pay, show a new world, or erase the gate until the same slot
       // contains the whole transaction. The existing control remains retryable.
       if (durable) return saveRef.current;
@@ -256,72 +285,86 @@ export default function App() {
   }
 
   function changePilot(id:PilotId) {
-    if (!isCurrentPilot() || id===activePilot || (screen!=='title' && screen!=='home')) return;
+    if (!isCurrentPilot() || liveScreen.current!==screen || id===activePilot || (screen!=='title' && screen!=='home')) return;
     const next=temporary.current[id] ?? slots.read(id);
     const remembered=selectPilot(id);
     setSaveNotice(remembered && !temporary.current[id] ? '' : 'きろくを ほぞん できないよ');
     showPilot(id,next,true);
   }
 
+  function parentIsCurrent() {
+    const view=parentRef.current;
+    return isCurrentPilot() && screen==='parent' && liveScreen.current===screen &&
+      parentView.version===view.version && parentView.id===view.id;
+  }
+
+  function peekPilot(id:PilotId):Save {
+    if (!parentIsCurrent() || !parentUnlocked.current) return newPilotSave(id);
+    if (id===activePilot) return saveRef.current;
+    if (id===parentRef.current.id) return parentRef.current.save;
+    return temporary.current[id] ?? slots.peek(id);
+  }
+
   function inspectPilot(id:PilotId) {
-    if (!isCurrentPilot() || screen!=='parent' || id===parentRef.current.id) return;
+    if (!parentIsCurrent() || !parentUnlocked.current || id===parentRef.current.id) return;
+    // Only a deliberate selection binds the sibling's new editing snapshot.
+    // The group summary cannot give an old callback a fresh write baseline.
     refreshParent(id,id===activePilot ? saveRef.current : temporary.current[id] ?? slots.read(id),true);
   }
 
-  function updateInspectedPilot(change:(previous:Save)=>Save, journeyOnly=false) {
+  function updateInspectedPilot(change:(previous:Save)=>Save, isolated=false) {
     const view=parentRef.current;
-    if (!isCurrentPilot() || screen!=='parent' || liveScreen.current!==screen || parentView.version!==view.version || parentView.id!==view.id)
-      return view.save;
-    // A next-ride choice never changes the board being played. Require a
-    // successful write, even for the sibling not playing on this screen.
-    if (journeyOnly) {
-      const before=view.id===activePilot ? saveRef.current : view.save;
-      const next=change(before);
-      if (next===before) return before;
-      if (!slots.write(view.id,next)) {
-        setSaveNotice('きろくを ほぞん できないよ');
-        return before;
-      }
-      delete temporary.current[view.id];
-      if (view.id===activePilot) { saveRef.current=next; setSave(next); }
-      if (!temporary.current[activePilot]) setSaveNotice('');
-      refreshParent(view.id,next,false);
-      return next;
+    if (!parentIsCurrent() || !parentUnlocked.current) return parentView.save;
+    const before=view.id===activePilot ? saveRef.current : view.save;
+    const changed=change(before);
+    if (changed===before) return before;
+    // Next-ride and practice requests are not settings for the current Board.
+    const synced=!isolated && changed.progressSettings!==before.progressSettings
+      ? syncSugorokuProgress(changed) : changed;
+    const result=slots.commit(view.id,synced.robot===before.robot ? synced : collect(synced));
+    if ('error' in result) {
+      setSaveNotice(saveMessage(result));
+      return before; // Never show failed settings as applied, even in memory.
     }
-    if (view.id===activePilot) {
-      const next=update(s=>syncSugorokuProgress(change(s)));
-      refreshParent(view.id,next,false);
-      return next;
-    }
-    const changed=syncSugorokuProgress(change(view.save));
-    if (changed===view.save) return changed;
-    const next=changed.robot===view.save.robot ? changed : collect(changed);
-    if (slots.write(view.id,next)) delete temporary.current[view.id];
-    else {
-      temporary.current[view.id]=next;
-      setSaveNotice('きろくを ほぞん できないよ');
-    }
+    const next=result.saved;
+    delete temporary.current[view.id];
+    if (view.id===activePilot) { saveRef.current=next; setSave(next); }
+    if (!temporary.current[activePilot]) setSaveNotice(saveMessage(result));
     refreshParent(view.id,next,false);
     return next;
   }
 
+  function editFocus(id:PilotId, kind?:Question['kind'], level?:ProgressLevel):boolean {
+    if (!parentIsCurrent() || !parentUnlocked.current || id!==parentRef.current.id) return false;
+    const before=parentRef.current.save;
+    const next=updateInspectedPilot(s=>kind===undefined ? cancelFocus(s,id)
+      : level===undefined ? s : reserveFocus(s,id,kind,level),true);
+    return next!==before;
+  }
+
   function resetOnDevice(id:PilotId):boolean {
-    if (!isCurrentPilot() || screen!=='parent' || id!==parentRef.current.id ||
-        parentView.version!==parentRef.current.version) return false;
+    if (!parentIsCurrent() || !parentUnlocked.current || id!==parentRef.current.id) return false;
     // No apparent success if the previous slot was not actually replaced.
-    const fresh=slots.reset(id);
-    if (!fresh) {
-      setSaveNotice('きろくを ほぞん できないよ');
+    const result=slots.commit(id,newPilotSave(id));
+    if ('error' in result) {
+      setSaveNotice(saveMessage(result));
       return false;
     }
+    const fresh=result.saved;
     delete temporary.current[id];
-    setSaveNotice('');
+    if (!temporary.current[activePilot]) setSaveNotice('');
     if (id===activePilot) showPilot(id,fresh,false);
     refreshParent(id,fresh,true);
     return true;
   }
 
-  useLayoutEffect(() => { if (content.current) content.current.scrollTop = 0; }, [screen, index, pilotEpoch]);
+  useLayoutEffect(() => {
+    if (content.current) content.current.scrollTop = 0;
+    if (screen==='home' && restoreParentEntrance.current) {
+      restoreParentEntrance.current=false;
+      content.current?.parentElement?.querySelector<HTMLButtonElement>('.topbar .gear')?.focus();
+    }
+  }, [screen, index, pilotEpoch]);
   useEffect(() => {
     sound.configure(save);
   }, [save.sound, save.voice, save.bgm, save.se, save.bgmOn, save.seOn]);
@@ -343,12 +386,14 @@ export default function App() {
   }
 
   function go(destination: Screen, announcement = '', boss = false, arena = mission?.arena) {
-    if (!isCurrentPilot()) return;
+    if (!isCurrentPilot() || (liveScreen.current==='parent' && screen!=='parent')) return;
+    if (destination==='parent' || liveScreen.current==='parent') parentUnlocked.current=false;
+    if (liveScreen.current==='parent' && destination==='home') restoreParentEntrance.current=true;
     if(destination!=='wanted')enteringWanted.current=false;
     if (destination !== 'capsule' && destination !== 'saved-gift') sound.stopVoice();
     sound.stopLaser();
     // Theater starts its one-shot on mount using the same clock as the 3D cues.
-    if (destination !== 'theater') {
+    if (destination !== 'theater' && destination !== 'parent') {
       const battle = destination === 'mission' || destination === 'pilot' || destination === 'wanted';
       const track = battle && (boss || arena === 'dark-orbit') ? 'boss'
         : destination === 'pilot' || destination === 'wanted' ? 'pilot'
@@ -356,7 +401,7 @@ export default function App() {
         : destination === 'capsule' || destination === 'saved-gift' || destination === 'book' ? 'capsule' : 'base';
       sound.music(track, { stage: arena });
     }
-    if (destination !== 'mission' && destination !== 'theater') sound.effect('small');
+    if (destination !== 'mission' && destination !== 'theater' && destination !== 'parent') sound.effect('small');
     setPose(0);
     setCard(undefined);
     if (destination === 'parent') refreshParent(activePilot,saveRef.current,true);
@@ -400,7 +445,7 @@ export default function App() {
       ...questions.flatMap(question => isBrain(question) ? brainVoices(question)
         : typeof question.value === 'number' ? [numberFeedback(question.value)] : [])]);
     const arena = stageFor(current, trip);
-    update(previous => visit(previous, arena));
+    update(previous => noteParentAnalyticsDay(visit(previous, arena),activePilot));
     setMission({ arena, mode, questions, id: ++serial.current, trip, chosenGlyph:glyph, learningSession:newStudySession(), variant: trip?.enemy ?? [2,4,6,8][current.plays % 4] });
     setIndex(0);
     energy.current = 0;
@@ -477,10 +522,11 @@ export default function App() {
 
   function launchBoard(ready:Save,requested?:WorldId,tour:JourneyTour='day') {
     if (ready.sugoroku?.journeyRide && ready.sugoroku.journeyRide.owner!==activePilot) return;
-    const next = ready.sugoroku
+    const launched = ready.sugoroku
       ? commitSugorokuAnswer(syncSugorokuProgress(ready))
       : startJourney(ready,activePilot,Math.random,requested,tour);
-    if (!next.sugoroku) return;
+    if (!launched.sugoroku) return;
+    const next=noteParentAnalyticsDay(prepareBoardStudy(launched),activePilot);
     const before=saveRef.current;
     const resumed=update(() => next, !ready.sugoroku || !!ready.sugoroku.journeyRide?.eventVersion);
     const run=resumed.sugoroku;
@@ -502,7 +548,7 @@ export default function App() {
   function closeGate(gate:PendingGate, depart:boolean) {
     const before = saveRef.current;
     if (!isCurrentPilot() || screen!=='journey-gate' || liveScreen.current!==screen) return;
-    const acknowledged = acknowledgeGate(before,activePilot,gate);
+    const acknowledged = acknowledgeParentAnalyticsGate(before,activePilot,gate);
     if (acknowledged===before) return;
     const ready = withToday(acknowledged);
     // An old timetable or an adult's fixed ride may disagree with the
@@ -571,6 +617,7 @@ export default function App() {
   }
 
   function recordSugorokuAnswer(expected: BoardRunKey, index: number, slotId:BoardSlotId|undefined, first: boolean, charge: 1 | 2 | 4, slips = 0, eligible?: boolean) {
+    if (screen!=='sugoroku' || liveScreen.current!==screen) return;
     update(previous => {
       const run = previous.sugoroku;
       if (!run || !sameBoard(run,expected) || run.pending || run.board.phase !== 'question' || run.board.solved !== index ||
@@ -589,8 +636,13 @@ export default function App() {
       if(run.learningVersion&&q){
         const id=boardStudyId(run,index),g=stateForStudy(previous,id);
         const qualified=eligible!==false&&!learningAttempt(previous.learningEngineV1,id)?.practiceOnly;
+        // Only the accepted answer is observed. The pending animation,
+        // resume, advance and Board settlement must not count it again.
         state=commitStudy(previous,activePilot,id,boardStudySession(run),q,first,qualified,
-          run.study?.level,run.study?.fixed,g.assisted||!!slips);
+          run.study?.level,run.study?.fixed,g.assisted||!!slips,undefined,{
+            source:'board',guide:run.study?.guide,level:questionLevel(q,run.profile.progressSettings),
+            reasons:studyReasons(g,slips,!qualified,q.kind==='story' && !!run.storyInput?.replayed),
+          });
         proof=patrolProof(previous,state,run,q,first,slips);
         first=first&&!g.assisted&&!g.misses&&qualified;
         charge=first?charge:1;
@@ -769,9 +821,14 @@ export default function App() {
     else go('numbers');
   }
 
+  function practiceStep(kind:FocusKind, step:(s:Save)=>Save) {
+    const focused=readFocus(saveRef.current,activePilot)?.kind===kind;
+    return update(s=>noteParentAnalyticsDay(withPracticeFocus(s,activePilot,kind,step),activePilot),focused);
+  }
+
   function openSpatial(kind:SpatialKind) {
     if(dailyLimitReached(saveRef.current)) {openDock(); return;}
-    const next=update(s=>startSpatialPractice(s,kind));
+    const next=practiceStep(kind,s=>startSpatialPractice(s,kind));
     if(dailyLimitReached(next)) {openDock(next);return;}
     const trial=next.spatialExercises?.[kind];
     if(!trial) return;
@@ -784,7 +841,7 @@ export default function App() {
   function nextSpatial(kind:SpatialKind,id:string) {
     if(dailyLimitReached(saveRef.current)){openDock();return;}
     const prev=saveRef.current.spatialExercises?.[kind];
-    const trial=update(s=>advanceSpatialPractice(s,kind,id)).spatialExercises?.[kind];
+    const trial=practiceStep(kind,s=>advanceSpatialPractice(s,kind,id)).spatialExercises?.[kind];
     if(trial && trial!==prev){
       const q=spatialQuestionFor(kind,trial);
       const voice=missionVoice(q);
@@ -795,7 +852,7 @@ export default function App() {
 
   function openShare() {
     if(dailyLimitReached(saveRef.current)){openDock();return;}
-    const next=update(s=>startSharePractice(s));
+    const next=practiceStep('share',s=>startSharePractice(s));
     if(dailyLimitReached(next)){openDock(next);return;}
     const trial=next.shareExercise;
     if(!trial)return;
@@ -805,13 +862,13 @@ export default function App() {
   function nextShare(id:string) {
     if(dailyLimitReached(saveRef.current)){openDock();return;}
     const old=saveRef.current.shareExercise;
-    const trial=update(s=>advanceSharePractice(s,id)).shareExercise;
+    const trial=practiceStep('share',s=>advanceSharePractice(s,id)).shareExercise;
     if(trial&&trial!==old)speak(shareQuestionFor(trial).voice);
   }
 
   function openTier2(kind:Tier2Kind) {
     if(dailyLimitReached(saveRef.current)){openDock();return;}
-    const next=update(s=>startTier2Practice(s,kind));
+    const next=practiceStep(kind,s=>startTier2Practice(s,kind));
     if(dailyLimitReached(next)){openDock(next);return;}
     const trial=next[`${kind}Exercise`];
     if(!trial)return;
@@ -823,7 +880,7 @@ export default function App() {
   function nextTier2(kind:Tier2Kind,id:string) {
     if(dailyLimitReached(saveRef.current)){openDock();return;}
     const old=saveRef.current[`${kind}Exercise`];
-    const trial=update(s=>advanceTier2Practice(s,kind,id))[`${kind}Exercise`];
+    const trial=practiceStep(kind,s=>advanceTier2Practice(s,kind,id))[`${kind}Exercise`];
     if(trial&&trial!==old){
       const q=tier2QuestionFor(kind,trial);
       if(saveRef.current.sound&&saveRef.current.voice)sound.prefetch([q.voice,q.hint,q.win]);
@@ -833,7 +890,7 @@ export default function App() {
 
   function openStory() {
     if(dailyLimitReached(saveRef.current)){openDock();return;}
-    const next=update(s=>startStoryPractice(s));
+    const next=practiceStep('story',s=>startStoryPractice(s));
     if(dailyLimitReached(next)){openDock(next);return;}
     const trial=next.storyExercise;
     if(!trial)return;
@@ -844,14 +901,14 @@ export default function App() {
   function nextStory(id:string) {
     if(dailyLimitReached(saveRef.current)){openDock();return;}
     const old=saveRef.current.storyExercise;
-    const next=update(s=>advanceStoryPractice(s,id));
+    const next=practiceStep('story',s=>advanceStoryPractice(s,id));
     if(next.storyExercise&&next.storyExercise!==old&&next.sound&&next.voice)
       sound.prefetch(storyQuestionFor(next.storyExercise).lines);
   }
 
   function openGridMap() {
     if(dailyLimitReached(saveRef.current)){openDock();return;}
-    const next=update(s=>startGridMapPractice(s));
+    const next=practiceStep('gridMap',s=>startGridMapPractice(s));
     if(dailyLimitReached(next)){openDock(next);return;}
     const trial=next.gridMapExercise;
     if(!trial)return;
@@ -862,7 +919,7 @@ export default function App() {
   function nextGridMap(id:string) {
     if(dailyLimitReached(saveRef.current)){openDock();return;}
     const old=saveRef.current.gridMapExercise;
-    const trial=update(s=>advanceGridMapPractice(s,id)).gridMapExercise;
+    const trial=practiceStep('gridMap',s=>advanceGridMapPractice(s,id)).gridMapExercise;
     if(trial&&trial!==old){
       const q=gridMapQuestionFor(trial);
       sound.prefetch([q.voice,q.hint,q.win]);
@@ -874,7 +931,8 @@ export default function App() {
     const previous = saveRef.current;
     if (dailyLimitReached(previous)) { openDock(previous); return; }
     cognitiveBack.current = back;
-    const current = update(s => startCognitive(withToday(s), kind));
+    const current = practiceStep(kind,s => startCognitive(withToday(s), kind));
+    if (current.cognitiveRun?.kind!==kind) return;
     sound.prefetch(cognitiveVoices[kind]());
     const q = questionForCognitive(current.cognitiveRun);
     go('cognitive', q?.kind === 'compose' && current.cognitiveRun?.mode !== 'answered' ? q.voice : '');
@@ -884,15 +942,24 @@ export default function App() {
     const previous = saveRef.current;
     if (previous.cognitiveRun?.id !== expected || previous.cognitiveRun.mode !== 'answered') return;
     if (!redo && dailyLimitReached(previous)) { openDock(previous); return; }
-    const next = update(s => redo ? redoCognitive(s) : advanceCognitive(s));
+    const next = redo ? update(redoCognitive) : practiceStep(previous.cognitiveRun.kind,s=>advanceCognitive(s));
     const q = questionForCognitive(next.cognitiveRun);
     if (q?.kind === 'compose') speak(q.voice);
     else setGuide('');
   }
 
+  function practiceOffer(current:Save,q:Question,id:string) {
+    const f=readFocus(current,activePilot);
+    const focus=f?.attempt===id && f.kind===q.kind ? f : undefined;
+    const settings=focus ? setProgressTheme(current.progressSettings,focus.kind,focus.level) : current.progressSettings;
+    const offered=studyOffer(current,q,settings);
+    const guide=learningAttempt(current.learningEngineV1,'practice:'+id)?.guide ?? offered.guide;
+    return {focus,guide};
+  }
+
   function wrapPractice(q:Question,id:string,child:ReactNode) {
     const key='practice:'+id;
-    const offer=studyOffer(save,q);
+    const offer=practiceOffer(save,q,id);
     return <AnswerScaffold key={key} question={q} guide={offer.guide} initial={stateForStudy(save,key)} onChange={gate=>update(s=>{
       const old=stateForStudy(s,key);
       const before=gate.revision!==old.revision;
@@ -942,12 +1009,20 @@ export default function App() {
 
   function recordPractice(q:Question,id:string,first:boolean,eligible:boolean,
     accept:(s:Save,first:boolean)=>Save, mode='practice') {
+    if (screen!==liveScreen.current || renderedStudySession!==studySession.current) return;
     update(s=>{
       const key='practice:'+id,gate=stateForStudy(s,key);
-      const allow=eligible&&!gate.practiceOnly;
+      const allow=eligible&&!gate.practiceOnly &&
+        (q.kind!=='story' || (s.sound && s.voice && s.storyExercise?.progress?.exposure==='heard')) &&
+        (q.kind!=='mora' || (s.sound && s.voice && !s.cognitiveRun?.unassessed));
       const result=accept(s,first&&!gate.assisted&&!gate.misses&&allow);
       if(result===s||mode==='redo')return result;
-      return commitStudy(result,activePilot,key,studySession.current,q,first,allow,undefined,undefined,gate.assisted);
+      const {focus,guide}=practiceOffer(s,q,id);
+      // Latch once. Keep the marker through a pending reveal so a reload
+      // cannot apply its legacy progress to Auto. Clear on settlement.
+      return commitStudy(result,activePilot,key,renderedStudySession,q,first,allow,undefined,focus ? true : undefined,
+        gate.assisted,undefined,{source:'practice',guide,level:questionLevel(q),lane:focus?.lane,
+          reasons:studyReasons(gate,0,!allow,q.kind==='story' && !!s.storyExercise?.progress?.replayed)});
     });
   }
 
@@ -981,15 +1056,24 @@ export default function App() {
   }
 
   function solve(first: boolean, charge: 1 | 2 | 4, slips = 0) {
-    if (!mission || !isCurrentPilot()) return;
+    if (!mission || !isCurrentPilot() || screen!=='mission' || liveScreen.current!==screen ||
+      mission.id!==serial.current || (missionStudyId && currentStudyOffer.current?.key!==missionStudyId)) return;
     const question = displayMissionQuestion??mission.questions[index];
     if(missionStudyId&&answeredStudy.current===missionStudyId)return;
     if(missionStudyId){
       answeredStudy.current=missionStudyId;
       const gate=stateForStudy(saveRef.current,missionStudyId);
-      update(s=>commitStudy(s,activePilot,missionStudyId,mission.learningSession!,question,first,
-        !learningAttempt(s.learningEngineV1,missionStudyId)?.practiceOnly && (question.kind!=='read'||question.support||s.sound&&s.voice),
-        missionOffer?.level,missionOffer?.fixed,!!slips));
+      update(s=>{
+        const eligible=!gate.practiceOnly && (question.kind!=='read'||question.support||s.sound&&s.voice);
+        // A hand-picked glyph bypasses the offer generator. Use its actual
+        // rank, not the recommendation or a parent's global letter level.
+        const handPicked=mission.chosenGlyph && index===0 && question.kind==='trace' && !question.adaptiveLevel;
+        const level=handPicked && !ranks.some(row=>row.includes(question.value)) ? 0
+          : questionLevel(question,handPicked ? undefined : s.progressSettings);
+        return commitStudy(s,activePilot,missionStudyId,mission.learningSession!,question,first,eligible,
+          missionOffer?.level,missionOffer?.fixed,!!slips,undefined,{source:'mission',guide:missionOffer?.guide,
+            level,reasons:studyReasons(gate,slips,!eligible)});
+      });
       first=first&&!gate.assisted&&!gate.misses&&!gate.practiceOnly
         && (question.kind!=='read'||question.support||saveRef.current.sound&&saveRef.current.voice);
     }
@@ -1031,7 +1115,7 @@ export default function App() {
   function finishBattle() {
     if (!isCurrentPilot() || !mission || completed.current) return;
     completed.current = true;
-    const { save: nextSave, ...reward } = completeMission(saveRef.current, energy.current, Math.random, dayKey(), mission.trip,'no-capsules');
+    const { save: nextSave, ...reward } = completeMission(saveRef.current, energy.current, Math.random, dayKey(), mission.trip,'no-capsules',activePilot);
     update(() => nextSave);
     setRewardCursor(0);
     setResult(reward);
@@ -1047,11 +1131,7 @@ export default function App() {
   };
 
   function toggleSound() {
-    if (screen === 'parent') {
-      const next=updateInspectedPilot(previous => ({ ...previous, sound:!previous.sound }));
-      if (parentRef.current.id===activePilot && isCurrentPilot()) sound.configure(next);
-      return;
-    }
+    if (screen==='parent' || liveScreen.current!==screen || !isCurrentPilot()) return;
     const next = update(previous => ({ ...previous, sound: !previous.sound }));
     sound.configure(next);
     if (next.sound && screen !== 'title') {
@@ -1240,8 +1320,8 @@ export default function App() {
         : <strong aria-label={'きょう '+todayRuns+'かい'}>⭐ ×{todayRuns}</strong>)}
       {screen === 'hangar' && picker}
       {screen === 'hangar' && <Tap className="theater-trigger" label="ガッタイ" onClick={() => openTheater(true)}>🎬</Tap>}
-      <button className="utility audio" aria-label="おと" aria-pressed={screen==='parent' ? parentView.save.sound : save.sound}
-        onClick={toggleSound}>{(screen==='parent' ? parentView.save.sound : save.sound) ? '🔊' : '🔇'}</button>
+      {screen!=='parent' && <button className="utility audio" aria-label="おと" aria-pressed={save.sound}
+        onClick={toggleSound}>{save.sound ? '🔊' : '🔇'}</button>}
     </header>}
     <main key={screen === 'title' || screen === 'home' || screen === 'parent' ? screen : pilotEpoch} ref={content} className={`content content-${screen}`} data-pilot={activePilot}>
       {screen === 'title' && <section className="title-screen" data-screen="title">
@@ -1268,7 +1348,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v10.0</small>
+        <small className="version">3D v10.1</small>
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -1607,7 +1687,15 @@ export default function App() {
           close={() => { setCard(undefined); sound.stopVoice(); sound.effect('small'); }}/></View>}
       </section>}
       {screen === 'parent' && <Parent save={parentView.save} update={updateInspectedPilot} reduced={parentView.save.reducedFx||systemReduced}
-        pilot={{active:parentView.id,onSelect:inspectPilot,onReset:resetOnDevice}}/>}
+        pilot={{active:parentView.id,onSelect:inspectPilot,onReset:resetOnDevice,peek:peekPilot,
+          onUnlock:()=>{if(parentIsCurrent()) parentUnlocked.current=true;},
+          onLock:()=>{
+            if(!parentIsCurrent())return;
+            parentUnlocked.current=false;
+            refreshParent(activePilot,saveRef.current,true);
+          },
+          onClose:()=>{if(parentIsCurrent()) go('home');},
+          onFocus:editFocus,onCancelFocus:id=>editFocus(id)}}/>}
     </main>
   </div>;
 }

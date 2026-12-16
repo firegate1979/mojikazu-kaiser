@@ -4,6 +4,7 @@ import { shareClassification } from '../src/learning/share';
 import { categories, loadoutKey, partKey, parts, robotLook, visualKey } from '../src/game/parts';
 import { startJourney, type Save } from '../src/game/save';
 import { readWanted } from '../src/game/wanted';
+import { parentAnalyticsDayNumber, readParentAnalytics } from '../src/game/parentAnalyticsV1';
 import { boot, claim, completeBoard, gate, gpu, receipt, reload, shared, shot } from './journey';
 import { choosePilot, empty, enter, home, launchBoard, screen, seek, solveBoard, stored, tap } from './tier1';
 
@@ -172,6 +173,12 @@ test('v10.0 最後の問題→合体→反射・弱点→自動ガチャ→装�
   const tray = await receipt(page);
   const save = (await stored(page))!;
   const item = prize(save);
+  const analytics = readParentAnalytics(save.parentAnalyticsV1,'ao')!;
+  const day = analytics.days[parentAnalyticsDayNumber(save.day)!];
+  expect(day.board).toBe(1);
+  expect(day.mission).toBe(0);
+  expect(Object.values(day.counts).reduce((total,count)=>total+count,0)).toBe(1);
+  expect(analytics.milestones.filter(m=>m.kind==='world' && m.worldId==='ocean')).toHaveLength(1);
   expect(save.wanted).toMatchObject({defeated:true,hp:0});
   await expect(tray).toHaveAttribute('data-item',item.key);
   await expect(tray).toHaveAttribute('data-tier',item.rarity);
@@ -208,6 +215,11 @@ test('v10.0 最後の問題→合体→反射・弱点→自動ガチャ→装�
   expect(after.journeyV1?.pendingGate).toBeUndefined();
   expect(after.sugorokuReward).toBeUndefined();
   expect(after.journeyV1?.daySeals).toEqual(['ocean']);
+  const afterAnalytics = readParentAnalytics(after.parentAnalyticsV1,'ao')!;
+  expect(afterAnalytics.days).toEqual(analytics.days);
+  expect(afterAnalytics.lifetime).toEqual(analytics.lifetime);
+  expect(afterAnalytics.milestones.filter(m=>m.kind==='gate' && m.worldId==='ocean')).toHaveLength(1);
+  expect((await stored(page,'riku'))?.parentAnalyticsV1).toEqual(sibling?.parentAnalyticsV1);
   expect((await stored(page,'riku'))?.owned).toEqual(sibling?.owned);
   expect(errors).toEqual([]);
 });

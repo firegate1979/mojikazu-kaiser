@@ -4,6 +4,7 @@ import { partKey } from './parts';
 import { consistentJourney, newJourney, readJourney } from './journeyV1';
 import { newSave, readSave, saveKey, type Save } from './save';
 import { readBoard } from './sugoroku';
+import { shrinkParentAnalyticsOnQuota, stopParentAnalyticsOnQuota } from './parentAnalyticsV1';
 
 export const pilotIds = ['ao', 'riku'] as const;
 export type PilotId = typeof pilotIds[number];
@@ -101,6 +102,9 @@ export function readPilotSave(id: PilotId, storage?: ReadStorage): Save {
 
 export function persistPilotSave(id: PilotId, save: Save, storage?: WriteStorage): boolean {
   if (!isPilotId(id) || !record(save) || save.journeyReadOnly ||
+      (save.learningEngineV1 && save.learningEngineV1.owner!==id) ||
+      (save.parentAnalyticsV1 && save.parentAnalyticsV1.owner!==id) ||
+      (save.parentFocusV101 && save.parentFocusV101.owner!==id) ||
       (save.autoGachaV100 && save.autoGachaV100.owner!==id) || !consistentGacha(save) ||
       (save.journeyV1!==undefined && !readJourney(save.journeyV1,id)) || !consistentJourney(save) ||
       (save.sugoroku?.journeyRide?.eventVersion===1 && !readBoard(save.sugoroku.board))) return false;
@@ -120,29 +124,87 @@ export function resetPilotSave(id: PilotId, storage?: WriteStorage): Save | unde
 }
 
 
+export type PilotCommit =
+  | { saved: Save; analytics?: 'trimmed' | 'paused' }
+  | { error: 'stale' | 'quota' | 'unavailable' | 'invalid' };
+
 /** UI only. A tab that missed another tab's grant, close, or profile reset
  * must reload, not write its old snapshot back over the newer inventory.
  * This is an optimistic stale-write guard, not a multi-device lock. */
 export function pilotSlotSession() {
   const snapshots=new Map<string,string|null>();
-  const store={
-    getItem(key:string) {
+  function read(id:PilotId) {
+    return readPilotSave(id,{getItem(key) {
+      // A failed read must not give a default Save permission to replace
+      // a slot just because this tab once knew its contents.
+      snapshots.delete(key);
       const value=localStorage.getItem(key);
       snapshots.set(key,value);
       return value;
-    },
-    setItem(key:string,value:string) {
-      const latest=localStorage.getItem(key);
-      if (snapshots.has(key) ? snapshots.get(key)!==latest : latest!==null) {
-        throw Error('Changed pilot slot');
-      }
-      localStorage.setItem(key,value);
-      snapshots.set(key,value);
-    },
-  };
+    }});
+  }
+  function commit(id:PilotId, save:Save):PilotCommit {
+    if (!isPilotId(id)) return {error:'invalid'};
+    const key=pilotSaveKey(id);
+    const expected=snapshots.get(key);
+    // Even a never-created slot requires a real read. A read-only peek
+    // must neither authorize a write nor refresh a stale writer's CAS.
+    if (expected===undefined) return {error:'unavailable'};
+    let failedLength=Infinity;
+    function attempt(candidate:Save):PilotCommit {
+      let failure:PilotCommit={error:'invalid'};
+      const ok=persistPilotSave(id,candidate,{setItem(k,value) {
+        failure={error:'unavailable'};
+        if (k!==key || snapshots.get(key)!==expected || localStorage.getItem(key)!==expected) {
+          failure={error:'stale'};
+          throw Error('Changed pilot slot');
+        }
+        // Only an actually smaller analytics payload can address capacity.
+        if (value.length>=failedLength) {
+          failure={error:'quota'};
+          throw Error('No smaller pilot payload');
+        }
+        try {
+          localStorage.setItem(key,value);
+        } catch (error) {
+          if (record(error) && error.name==='QuotaExceededError') {
+            failedLength=value.length;
+            failure={error:'quota'};
+          }
+          throw error;
+        }
+        snapshots.set(key,value);
+      }});
+      return ok ? {saved:candidate} : failure;
+    }
+    const result=attempt(save);
+    if ('saved' in result || result.error!=='quota') return result;
+    // Quota alone permits bounded retries, each under the original CAS.
+    // Never rerun the transaction (new dice, new exercise or a second grant).
+    const compact=shrinkParentAnalyticsOnQuota(save,id);
+    if (compact!==save) {
+      const retried=attempt(compact);
+      if ('saved' in retried) return {...retried,analytics:'trimmed'};
+      if (retried.error!=='quota') return retried;
+    }
+    const prior=readPilotSave(id,{getItem:()=>expected});
+    const paused=stopParentAnalyticsOnQuota(save,id,prior);
+    if (paused!==save && paused!==compact) {
+      const retried=attempt(paused);
+      return 'saved' in retried ? {...retried,analytics:'paused'} : retried;
+    }
+    return result;
+  }
   return {
-    read:(id:PilotId)=>readPilotSave(id,store),
-    write:(id:PilotId,save:Save)=>persistPilotSave(id,save,store),
-    reset:(id:PilotId)=>resetPilotSave(id,store),
+    read,
+    peek:(id:PilotId)=>readPilotSave(id),
+    commit,
+    write:(id:PilotId,save:Save)=>'saved' in commit(id,save),
+    reset(id:PilotId) {
+      if (isPilotId(id)) {
+        const result=commit(id,newPilotSave(id));
+        if ('saved' in result) return result.saved;
+      }
+    },
   };
 }

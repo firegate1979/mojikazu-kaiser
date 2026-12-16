@@ -2,10 +2,22 @@ import type { Question, Profile } from '../learning/curriculum';
 import type { Lv4 } from '../learning/brainTypes';
 import { adaptQuestionLevel, equivalentQuestion, questionPoolLevel } from '../learning/adaptiveQuestions';
 import { learningFact, learningMode, learningOffer, learningSkill, recordLearning, storeLearningAttempt, learningAttempt,
-  type LearningAttempt, type LearningOutcome } from '../learning/learningEngine';
+  type Guide, type LearningAttempt, type LearningOutcome } from '../learning/learningEngine';
 import { progressLevel, type ProgressTheme } from './progressSettings';
 import type { Save } from './save';
 import type { PilotId } from './pilotProfiles';
+import { analyticsReasonBits, recordParentAnalyticsObservation, type AnalyticsLane, type AnalyticsLevel } from './parentAnalyticsV1';
+
+/** Snapshot display-time context; never infer it from a later parent setting. */
+export type StudyAnalyticsContext={
+  day?:string;
+  source:'board'|'mission'|'practice';
+  guide?:Guide;
+  mode?:string;
+  level?:AnalyticsLevel;
+  lane?:AnalyticsLane;
+  reasons?:number;
+};
 
 export type StudyGateState = { revision:number; misses:number; assisted:boolean; hinting?:boolean; practiceOnly?:boolean };
 export type BoardStudy = { ordinal:number; revision:number; level:Lv4; guide:0|1|2; initialLevel:Lv4; fixed:boolean };
@@ -67,16 +79,35 @@ export function updateStudyAttempt(save:Save,pilot:PilotId,id:string,q:Question,
 }
 
 export function commitStudy(save:Save,pilot:PilotId,id:string,session:string,q:Question,first:boolean,eligible:boolean,
-  level?:Lv4, fixed?:boolean, assisted=false,originalFact?:string):Save {
+  level?:Lv4, fixed?:boolean, assisted=false,originalFact?:string,context?:StudyAnalyticsContext):Save {
   const a=learningAttempt(save.learningEngineV1,id);
   const fact=learningFact(q);
   const recovered=!!a?.variant&&first&&eligible&&fact!==(originalFact??a.fact);
   const outcome:LearningOutcome=!eligible?'practiceOnly':recovered?'recoveredTransfer':
     first&&!assisted&&!a?.assisted&&!a?.misses?'independent':'supported';
-  const learningEngineV1=recordLearning(save.learningEngineV1,{owner:pilot,skill:learningSkill(q),mode:learningMode(q),
-    id,session,fact,level:level??questionLevel(q,save.progressSettings),
-    fixed:fixed??(progressLevel(save.progressSettings,skillTheme(q))!==undefined),outcome});
-  return learningEngineV1===save.learningEngineV1?save:{...save,learningEngineV1};
+  const skill=learningSkill(q),mode=learningMode(q);
+  const askedLevel=level??questionLevel(q,save.progressSettings);
+  const fixedOffer=fixed??(progressLevel(save.progressSettings,skillTheme(q))!==undefined);
+  const old=save.learningEngineV1;
+  const learningEngineV1=recordLearning(old,{owner:pilot,skill,mode,
+    id,session,fact,level:askedLevel,fixed:fixedOffer,outcome});
+  if(!learningEngineV1||learningEngineV1===old)return save;
+  const learned={...save,learningEngineV1};
+  const prior=old?.skills[skill],track=learningEngineV1.skills[skill];
+  if(learningEngineV1.owner!==pilot||learningEngineV1.recent.at(-1)!==id||!track?.lastOutcome||prior===track)return learned;
+  let reasons=context?.reasons??0;
+  if(a?.misses||a?.variant)reasons|=analyticsReasonBits.retry;
+  if(track.lastOutcome==='practiceOnly' && !reasons)reasons|=analyticsReasonBits.unknown;
+  if((track.lastOutcome==='supported'||track.lastOutcome==='recoveredTransfer')&&!reasons)
+    reasons|=analyticsReasonBits.unknown;
+  return recordParentAnalyticsObservation(learned,pilot,{
+    day:context?.day,source:context?.source??(id.startsWith('board:')?'board':id.startsWith('practice:')?'practice':'mission'),
+    kind:skill,level:context?.level??askedLevel,lane:context?.lane??(fixedOffer?'fixed':'auto'),
+    mode:context?.mode??mode,outcome:track.lastOutcome,guide:context?.guide??a?.guide,reasons,fact,session,
+    guideChange:prior&&prior.guide!==track.guide?[prior.guide,track.guide]:undefined,
+    recommendedChange:prior?.autoInitialized&&track.autoInitialized&&prior.recommended!==track.recommended?
+      [prior.recommended,track.recommended]:undefined,
+  });
 }
 
 export function practiceVariant<Q extends Question,T extends {seed:number}>(trial:T,get:(t:T)=>Q,id:string,revision:number): T {

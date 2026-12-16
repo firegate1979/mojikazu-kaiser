@@ -1,3 +1,4 @@
+import { openParentSettings } from './tier1';
 import { expect, test, type Page, type Locator, type TestInfo } from '@playwright/test';
 import { newSave, questionForCognitive, startCognitive, type Save } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
@@ -169,6 +170,7 @@ async function parent(page:Page,info:TestInfo) {
   const [a,b]=(await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
   await page.locator('#gate-answer').fill(String(a*b));
   await page.locator('.gate button').tap();
+  await openParentSettings(page);
   await verifyLayout(page,'settings',true);
   const radar=page.locator('[data-balance] svg.balance-radar');
   await expect(radar.locator('.radar-shape')).toHaveAttribute('points',/^(\S+ ){4}\S+$/);

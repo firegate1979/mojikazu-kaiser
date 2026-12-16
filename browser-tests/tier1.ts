@@ -70,8 +70,24 @@ export async function parent(page: Page) {
   if (!factors || factors.length !== 2) throw Error('Expected parent gate multiplication');
   await gate.locator('#gate-answer').fill(String(Number(factors[0]) * Number(factors[1])));
   await gate.locator('.gate button').press('Enter');
+  return openParentSettings(page);
+}
+
+// v10.1 opens with a read-only summary of both pilots. Existing settings
+// scenarios still exercise the selected child's controls through the real UI.
+export async function openParentSettings(page: Page) {
   const settings = screen(page, 'settings');
+  await expect(settings).toHaveAttribute('data-parent-pilot', 'both');
+  const id = await page.locator('.app').getAttribute('data-active-pilot');
+  if (id !== 'ao' && id !== 'riku') throw Error('Expected active child');
+  await settings.locator('[data-pilot-choice="' + id + '"]').press('Enter');
+  await expect(settings).toHaveAttribute('data-parent-pilot', id);
+  await settings.locator('[data-parent-tab=settings]').press('Enter');
   await expect(settings.locator('[data-parent-progress]')).toBeVisible();
+  for (const name of ['legacy', 'equipment']) {
+    const details = settings.locator('details[data-parent-' + name + ']');
+    if (await details.getAttribute('open') === null) await details.locator(':scope > summary').press('Enter');
+  }
   return settings;
 }
 export async function choosePilot(page: Page, id: PilotId) {

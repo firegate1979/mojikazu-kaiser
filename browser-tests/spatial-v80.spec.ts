@@ -1,3 +1,4 @@
+import { openParentSettings } from './tier1';
 import {lineUpTrain} from './turn-helpers';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
@@ -177,9 +178,7 @@ async function parent(page: Page) {
   if (!factors || factors.length !== 2) throw Error('Expected parent gate multiplication');
   await gate.locator('#gate-answer').fill(String(Number(factors[0]) * Number(factors[1])));
   await gate.locator('.gate button').press('Enter');
-  const settings = screen(page, 'settings');
-  await expect(settings.locator('[data-parent-progress]')).toBeVisible();
-  return settings;
+  return openParentSettings(page);
 }
 async function level(settings: Locator, kind: NewKind, value: ProgressLevel | 'auto') {
   const menu = settings.locator('[data-progress-themes]');
@@ -360,7 +359,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
 test('v8.0 ひらめき：縦横の最短画面で4つの立体入口を同時に押せる', async ({ page }, info) => {
   test.skip(!projectPair.test(info.project.name), '最短画面の実タッチ領域を検証');
   const errors = await prepare(page, empty('ao'), true);
-  await expect(home(page).locator('.version')).toHaveText('3D v10.0');
+  await expect(home(page).locator('.version')).toHaveText('3D v10.1');
   await home(page).locator('.brain-link').tap();
   const menu = screen(page, 'brain');
   const actions = menu.locator('[data-spatial-launch]');

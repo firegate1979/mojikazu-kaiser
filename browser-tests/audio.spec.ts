@@ -1,3 +1,4 @@
+import { openParentSettings } from './tier1';
 import { legacyAudioGift } from './gacha-flow';
 import { trace } from './trace';
 import { solveBrain } from './layout';
@@ -143,7 +144,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v10.0');
+  await expect(q('.version')).toHaveText('3D v10.1');
   await check('.patrol,.menu-grid .tap');
   await expect(q('.home-3d')).toHaveAttribute('data-arena','ocean');
   await expect(q('.stage-picker')).toHaveCount(0);
@@ -283,6 +284,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   const [a, b] = (await q('.gate label').innerText()).match(/[0-9]+/g)!.map(Number);
   await q('#gate-answer').fill(String(a * b));
   await click('.gate button');
+  await openParentSettings(page);
   const rows = q('.settings .toggle-row');
   await expect(rows.first()).toBeVisible();
   for (let i = 0; i < 3; i++) {
@@ -299,7 +301,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
     await slider.scrollIntoViewIfNeeded();
     await expect(slider).toBeInViewport({ ratio: 1 });
   }
-  await click('.audio');
+  await click('[data-parent-sound]');
   if (hasAudio) {
     await expect.poll(() => page.evaluate(() => Reflect.get(window, 'stats').ctx.state)).toBe('suspended');
     const stats = await page.evaluate(() => {
