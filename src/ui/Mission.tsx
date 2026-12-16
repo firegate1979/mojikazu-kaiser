@@ -15,6 +15,8 @@ import { badgeOf } from '../learning/badges';
 import { HapticButton } from './HapticButton';
 import { QBadge } from './QBadge';
 import { TracePad } from './TracePad';
+import { SampleAndWorkspace } from './SampleAndWorkspace';
+import './kana-sample-workspace.css';
 
 function Frame({ value, hint = false, skin = 'belt' }: {
   value: number; hint?: boolean; skin?: 'belt' | 'bit' | 'train';
@@ -192,10 +194,57 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
 
   const inactive = locked || answer;
   const submitting = inactive || hearing || gate.locked;
+  const prompt = <div className="question-bar"><QBadge badge={badgeOf(q)}/></div>;
+  const visualRead = q.kind === 'read' && (q.support || visual || !voiceAllowed);
+  const letter = q.kind === 'read' && <div className="letter-display"
+    aria-hidden={visualRead ? undefined : true} role={visualRead ? 'img' : undefined} aria-label={visualRead ? `みほん ${q.value}` : undefined}>
+    <span>{q.support || visual ? picture(q.value)[0] : '♫'}</span>
+    <strong>{q.support || visual || !voiceAllowed || hint || answer ? q.value : '?'}</strong>
+  </div>;
+  const word = q.kind === 'word' && <div className="word-display" aria-label={q.value}>
+    <div className="word-icon" aria-hidden="true">{q.value==='かいざー'?<MissionOperand3D model="pilot"/>:q.icon}</div>
+    {prompt}
+  </div>;
+  const train = q.kind === 'word' && <div className={`rail word-assembly ${answer ? 'depart' : ''}`}>
+    {[...q.value].map((char, i) => <span className={i < progress ? 'car linked' : i === progress && !answer ? 'car next' : 'car'} key={i}>
+      {i < progress ? char : i === progress ? '？' : '·'}</span>)}
+  </div>;
+  const controls = <div className="mission-controls">
+    {q.kind === 'load' && <HapticButton className={'gold charge-launch' + (!gate.active && lit === q.value ? ' ready' : '')} disabled={submitting} onClick={launchCharge}>
+      🔥 はっしゃ！
+    </HapticButton>}
+    {q.kind !== 'load' && q.kind !== 'trace' && <div className={`choices ${q.options.length < 4 ? 'three' : q.options.length === 5 ? 'five' : 'four'} ${q.kind === 'pods' ? 'pods' : ''}`}>
+      {gate.order<string|number>(q.options).map((option, i) => {
+        const selected = q.kind === 'word' ? q.value[progress] === option : option === q.value;
+        return <HapticButton key={option} className={`choice ${wrong.includes(String(option)) ? 'tried' : ''} ${answer && selected ? 'gold' : ''}`}
+          disabled={submitting || wrong.includes(String(option))} label={q.kind === 'pods' ? `ポッド ${i + 1}` : String(option)}
+          onClick={() => choose(option)}>
+          {q.kind === 'pods' ? <Frame value={Number(option)} hint={!!hint && selected}/> : <>
+            <b>{option}</b>
+          </>}
+        </HapticButton>;
+      })}
+    </div>}
+    <div className="mission-feedback" role="status">
+      {answer ? `⭐ +${bonus}` : visual ? '👀 みて れんしゅう' : hearing ? '👂 きいてね' : hint && q.kind !== 'load' ? '👀' : ''}
+    </div>
+  </div>;
+  const tools = <div className="mission-tools">
+    <HapticButton className="replay full" label="きく" disabled={answer || hearing || gate.hinting} onClick={replay}>🔊</HapticButton>
+    {q.kind === 'trace' && <HapticButton label="かきなおす" disabled={inactive} onClick={() => { gate.support(); setTraceAttempt(attempt => attempt + 1); }}>↶</HapticButton>}
+  </div>;
+  // The existing displayed kana/word is a model; an audio-only question is not.
+  // Never expose listening answers simply to make the exercise look like its visual cousin.
+  const matching = q.kind === 'word' || visualRead;
+  if (matching) return <section className={`mission mission-${q.kind} kana-sample-mission ${answer ? 'is-solved' : ''}`} data-screen={q.kind}>
+    <SampleAndWorkspace className="kana-sample-grid" sample={q.kind === 'word' ? word :
+      <div className="kana-read-model">{prompt}{letter}</div>}
+      workspace={<>{train}{controls}{tools}</>}/>
+  </section>;
   return <section className={`mission mission-${q.kind} ${answer ? 'is-solved' : ''}`} data-screen={q.kind}>
     <div className="mission-body">
       <div className="mission-main">
-        <div className="question-bar"><QBadge badge={badgeOf(q)}/></div>
+        {prompt}
         {q.kind === 'teens' && <div className="ten-panel teens-panel">
           {/* 10 ＋ 6 ＝ ❓: the question mark is on the total, never on one frame (v6.6). */}
           <div className="ten-part"><b>10</b><Frame value={10}/></div><b className="ten-op">＋</b>
@@ -228,43 +277,11 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
           {q.constellation && showStars && !hint ? <Stars value={q.value}/> : <Frame value={q.value} skin={q.skin} hint={!!hint}/>}
         </div>}
         {q.kind === 'pods' && <div className="number-display" aria-hidden="true">{q.value}</div>}
-        {q.kind === 'read' && <div className="letter-display" aria-hidden="true">
-          <span>{q.support || visual ? picture(q.value)[0] : '♫'}</span>
-          <strong>{q.support || visual || !voiceAllowed || hint || answer ? q.value : '?'}</strong>
-        </div>}
-        {q.kind === 'word' && <div className="word-display" aria-label={q.value}>
-          <div className="word-icon">{q.value==='かいざー'?<MissionOperand3D model="pilot"/>:q.icon}</div>
-          <div className={`rail ${answer ? 'depart' : ''}`}>
-            {[...q.value].map((char, i) => <span className={i < progress ? 'car linked' : i === progress && !answer ? 'car next' : 'car'} key={i}>
-              {i < progress ? char : i === progress ? '？' : '·'}</span>)}
-          </div>
-        </div>}
+        {letter}
         {q.kind === 'trace' && <TracePad key={traceAttempt} glyph={q.value} disabled={inactive} onComplete={solve} reducedFx={reduced}/>}
       </div>
-      <div className="mission-controls">
-        {q.kind === 'load' && <HapticButton className={'gold charge-launch' + (!gate.active && lit === q.value ? ' ready' : '')} disabled={submitting} onClick={launchCharge}>
-          🔥 はっしゃ！
-        </HapticButton>}
-        {q.kind !== 'load' && q.kind !== 'trace' && <div className={`choices ${q.options.length < 4 ? 'three' : q.options.length === 5 ? 'five' : 'four'} ${q.kind === 'pods' ? 'pods' : ''}`}>
-          {gate.order<string|number>(q.options).map((option, i) => {
-            const selected = q.kind === 'word' ? q.value[progress] === option : option === q.value;
-            return <HapticButton key={option} className={`choice ${wrong.includes(String(option)) ? 'tried' : ''} ${answer && selected ? 'gold' : ''}`}
-              disabled={submitting || wrong.includes(String(option))} label={q.kind === 'pods' ? `ポッド ${i + 1}` : String(option)}
-              onClick={() => choose(option)}>
-              {q.kind === 'pods' ? <Frame value={Number(option)} hint={!!hint && selected}/> : <>
-                <b>{option}</b>
-              </>}
-            </HapticButton>;
-          })}
-        </div>}
-        <div className="mission-feedback" role="status">
-          {answer ? `⭐ +${bonus}` : visual ? '👀 みて れんしゅう' : hearing ? '👂 きいてね' : hint && q.kind !== 'load' ? '👀' : ''}
-        </div>
-      </div>
-      <div className="mission-tools">
-        <HapticButton className="replay full" label="きく" disabled={answer || hearing || gate.hinting} onClick={replay}>🔊</HapticButton>
-        {q.kind === 'trace' && <HapticButton label="かきなおす" disabled={inactive} onClick={() => { gate.support(); setTraceAttempt(attempt => attempt + 1); }}>↶</HapticButton>}
-      </div>
+      {controls}
+      {tools}
     </div>
   </section>;
 }

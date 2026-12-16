@@ -4,6 +4,8 @@
 // to turn it. 💡: the slot glows → the piece's ghost in the right turn → it is placed for you.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
+import { SampleAndWorkspace } from './SampleAndWorkspace';
+import './ReferenceRounds.css';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { brainLines, lines } from '../audio/lines';
@@ -41,8 +43,14 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
   const step = tangramStep[q.level];
   const wrap = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
-  const [wide, setWide] = useState(() => typeof matchMedia === 'function' && matchMedia('(orientation: landscape)').matches);
-  const B = useMemo(() => tangramBoard(prep, q, wide), [prep, q, wide]);
+  const [layout, setLayout] = useState<'stacked' | 'wide' | 'expanded'>(() =>
+    typeof matchMedia === 'function' && matchMedia('(orientation: landscape)').matches ? 'wide' : 'stacked');
+  const boards = useMemo(() => ({
+    stacked: tangramBoard(prep, q, false),
+    wide: tangramBoard(prep, q, true),
+    expanded: tangramBoard(prep, q, true, 14),
+  }), [prep, q]);
+  const B = boards[layout];
   const slotAt = (s: Slot) => ({ x: s.c.x + B.ox, y: s.c.y + B.oy });
   const [pieces, setPieces] = useState<Piece[]>(() => prep.slots.map((s, k) => ({ k, type: s.type, rot: q.spawn[k], x: B.homes[k].x, y: B.homes[k].y, slot: -1 })));
   const piecesRef = useRef(pieces);
@@ -59,18 +67,25 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
   const said = useRef(false);
 
   const commit = (next: Piece[]) => { piecesRef.current = next; setPieces(next); };
-  // Wide board (shadow left, tray right) when the space is wider than tall.
+  // Fit the actual tray, not the screen aspect ratio: the seven-piece tray can
+  // grow very tall. Keep the layout that gives a larger playable scale.
   useLayoutEffect(() => {
     const el = wrap.current;
     if (!el || typeof ResizeObserver !== 'function') return;
-    const measure = () => { const r = el.getBoundingClientRect(); if (r.width && r.height) setWide(r.width > r.height * 1.15); };
+    const measure = () => {
+      const { width, height } = el.getBoundingClientRect();
+      const scale = (board: typeof B) => Math.min(width / board.w, height / board.h);
+      if (!width || !height) return;
+      const side = scale(boards.expanded) > scale(boards.wide) ? 'expanded' : 'wide';
+      setLayout(scale(boards[side]) > scale(boards.stacked) ? side : 'stacked');
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-  // A new board layout: placed pieces follow their slots, waiting pieces go back to the tray.
-  useEffect(() => {
+  }, [boards]);
+  // Rebase both placed and waiting pieces before painting the new viewBox.
+  useLayoutEffect(() => {
     commit(piecesRef.current.map(pc => pc.slot >= 0 ? { ...pc, ...slotAt(prep.slots[pc.slot]) } : { ...pc, x: B.homes[pc.k].x, y: B.homes[pc.k].y }));
   }, [B]);
 
@@ -214,17 +229,30 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
   const stage = won ? Math.max(q.stage, q.guide ? 1 : hints ? 2 : 3) : q.stage;
   const order = [...pieces].sort((u, v) => Number(u.slot < 0) - Number(v.slot < 0) || Number(u.k === dragging) - Number(v.k === dragging));
   const tray = B.tray;
-  return <section className={`mission brain-mission scan-mission mission-board mission-tangram ${won ? 'is-solved' : ''}`} data-screen="tangram"
+  return <section className={`mission brain-mission reference-round mission-tangram ${won ? 'is-solved' : ''}`} data-screen="tangram"
     data-puzzle={q.puzzle} data-level={q.level} data-guide={q.guide || undefined} data-placed={placed} data-total={total}
-    data-hints={hints} data-won={won || undefined} data-selected={selected} data-wide={wide || undefined}>
-    <div className="mission-body">
-      <div className="mission-controls">
-        <div className="question-bar"><QBadge badge={q.badge}>
-          <span className="board-meter" aria-label="タングラムの きろく">
-            <span data-done={placed === total || undefined}>🧩<small>{placed}/{total}</small></span>
-            <span className="dots-rank" aria-label={`ステージ ${stage}`}>{[1, 2, 3].map(r => <i key={r} data-on={stage >= r || undefined}/>)}</span>
-          </span>
-        </QBadge></div>
+    data-hints={hints} data-won={won || undefined} data-selected={selected} data-wide={layout !== 'stacked' || undefined}>
+    <header className="reference-title">
+      <div className="question-bar"><QBadge badge={q.badge}>
+        <span className="board-meter" aria-label="タングラムの きろく">
+          <span data-done={placed === total || undefined}>🧩<small>{placed}/{total}</small></span>
+          <span className="dots-rank" aria-label={`ステージ ${stage}`}>{[1, 2, 3].map(r => <i key={r} data-on={stage >= r || undefined}/>)}</span>
+        </span>
+      </QBadge></div>
+      <div className="mission-tools tangram-tools">
+        <HapticButton className="replay" label="きく" disabled={won} onClick={() => sound.say(q.voice)}>🔊</HapticButton>
+        <HapticButton className="hint-button" label="ヒント" disabled={won} onClick={askHint}>💡<small>{hints || ''}</small></HapticButton>
+      </div>
+    </header>
+    <SampleAndWorkspace className="tangram-match"
+      sample={
+        // Keep the target visible as it is covered by placed pieces. An opaque
+        // silhouette (no seams or colours) never discloses the decomposition.
+        <svg className="tangram-model" viewBox={`-.2 -.2 ${prep.w+.4} ${prep.h+.4}`} role="img" aria-label={puzzle.name}>
+          {prep.slots.map(s => <polygon key={s.i} points={pts(s.poly)}/>)}
+        </svg>
+      }
+      workspace={
         <div className="board-wrap" ref={wrap}>
           <svg ref={svg} className="board-svg tangram-board" viewBox={`0 0 ${B.w.toFixed(2)} ${B.h.toFixed(2)}`} role="img" aria-label={`タングラム ${puzzle.name}`}
             data-step={step} data-snap={snapRadius[q.level]}
@@ -250,12 +278,8 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
           </svg>
           {won && <span className="board-win" aria-hidden="true">{missionMark(puzzle.icon)}</span>}
         </div>
-        <div className="mission-feedback" role="status">{won ? `⭐ +${bonus}` : ''}</div>
-      </div>
-      <div className="mission-tools tangram-tools">
-        <HapticButton className="replay" label="きく" disabled={won} onClick={() => sound.say(q.voice)}>🔊</HapticButton>
-        <HapticButton className="hint-button" label="ヒント" disabled={won} onClick={askHint}>💡<small>{hints || ''}</small></HapticButton>
-      </div>
-    </div>
+      }
+    />
+    <div className="mission-feedback" role="status">{won ? `⭐ +${bonus}` : ''}</div>
   </section>;
 }

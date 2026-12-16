@@ -1,0 +1,69 @@
+/* Existing kana model is read-only. The letters, train cars and sound
+   controls stay together in the usable, higher contrast panel. */
+.mission.kana-sample-mission { min-inline-size: 0; align-content: start; }
+.kana-sample-grid { --kana-tap: clamp(58px, 9dvh, 88px); }
+.kana-sample-mission .kana-sample-grid .workspace-content {
+  display: grid;
+  grid-template: auto auto / minmax(0, 1fr) auto;
+  align-content: center;
+  padding: 4px;
+  gap: clamp(5px, 1.2dvh, 12px);
+}
+.kana-sample-mission .kana-sample-grid .letter-display,
+.kana-sample-mission .kana-sample-grid .word-display {
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 0;
+  grid-auto-flow: column;
+  justify-content: center;
+  gap: clamp(4px, 1vw, 12px);
+}
+.kana-sample-grid .letter-display strong { font-size: clamp(32px, 8dvh, 58px); }
+.kana-sample-grid .letter-display span { font-size: clamp(19px, 4dvh, 28px); }
+.kana-sample-grid .word-icon { font-size: clamp(19px, 4dvh, 33px); line-height: 1; }
+.kana-sample-grid .word-icon [data-model-operand] { max-inline-size: 42px; max-block-size: 40px; }
+.kana-read-model {
+  display: grid; place-content: center; align-items: center; overflow-wrap: anywhere; gap: 3px;
+}
+.kana-sample-grid :is(.word-display,.kana-read-model) .question-bar {
+  min-inline-size: 0; min-block-size: 0; padding: 0; border: 0;
+  background: none; justify-content: center;
+}
+.kana-sample-grid :is(.word-display,.kana-read-model) .q-badge { gap: 3px; flex-wrap: wrap; font-size: clamp(14px, 2.3vw, 21px); }
+.kana-sample-grid :is(.word-display,.kana-read-model) .q-icon { display: none; }
+.kana-sample-grid .kana-read-model .q-badge { font-size: clamp(11px, 2.4vmin, 14px); }
+.kana-sample-grid .mission-controls { grid-area: 1 / 1 / 2 / -1; align-self: stretch; gap: 5px; }
+.kana-sample-grid .mission-tools { grid-area: 2 / 2; align-self: center; justify-self: end; }
+.kana-sample-grid .mission-tools .tap { min-inline-size: 48px; min-block-size: 48px; }
+.kana-sample-grid .choice.tap { min-inline-size: 0; min-block-size: var(--kana-tap); }
+.mission-word .kana-sample-grid .mission-controls { grid-row: 2; }
+.mission-word .kana-sample-grid .mission-tools { grid-row: 1; }
+.kana-sample-grid .word-assembly { grid-area: 1 / 1; align-self: center; flex-wrap: wrap; padding-inline: 5px; }
+.kana-sample-grid .word-assembly .car { width: clamp(32px, 8vw, 52px); }
+.kana-sample-grid .word-assembly.depart { animation-name: kana-depart; }
+@keyframes kana-depart { 60% { transform: translateY(-3px); filter: drop-shadow(0 0 8px #6bffe9); } }
+@media (orientation: landscape) {
+  .kana-sample-grid .choices.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kana-sample-grid .choices.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .kana-sample-mission .kana-sample-grid .letter-display,
+  .kana-sample-mission .kana-sample-grid .word-display { grid-auto-flow: row; }
+  .kana-sample-grid .choice b { font-size: clamp(24px, 4.5vw, 48px); }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .sample-and-workspace.kana-sample-grid { --kana-tap: 48px; min-block-size: 156px; }
+  .kana-sample-grid .choices { gap: 5px; }
+  .kana-sample-mission .kana-sample-grid .workspace-content { gap: 4px; }
+  .kana-sample-grid .word-assembly .car { max-inline-size: 43px; }
+}
+@media (orientation: portrait) {
+  .kana-read-model { grid-auto-flow: column; gap: 8px; }
+  .content-mission .sample-and-workspace.kana-sample-grid {
+    height: clamp(240px, 54dvh, 470px);
+    --kana-tap: clamp(68px, 12dvh, 96px);
+  }
+}
+@media (max-width: 340px) and (orientation: portrait) {
+  .kana-sample-grid .choices { gap: 6px; }
+}

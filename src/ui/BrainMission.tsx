@@ -1,8 +1,10 @@
 // 🔷 ひらめき questions inside the battle: big shapes, coloured cars with marks, motion,
 // the recorded voice and (v6.6) a pictogram badge per task. Same contract as Mission:
 // onSolve(first, energy) drives the 3D combo and barrier, onMiss() the auto shield.
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
+import { SampleAndWorkspace } from './SampleAndWorkspace';
+import './ReferenceRounds.css';
 import { BoardTurntable } from './BoardTurntable';
 import { ShapeArt } from './ShapeArt';
 export { ShapeArt } from './ShapeArt';
@@ -49,6 +51,23 @@ export function CarArt({ car, slot, className, style }: { car?: string; slot?: b
 function ShapeStage({ q, hint, picked, solved }: {
   q: ShapeQuestion; hint: number; picked: string | undefined; solved: boolean;
 }) {
+  const stage = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (q.task !== 'compose' || !el || typeof ResizeObserver !== 'function') return;
+    // Read the actual card budget, not WebKit's transient pre-rotation CQ units.
+    // Content-box dimensions do not depend on the two frames rendered inside.
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (!width || !height) return;
+      const side = Math.min(width * .39, height * .95, 150);
+      el.style.setProperty('--compose-side', side + 'px');
+      el.style.setProperty('--compose-arrow', Math.min(width * .12, 30) + 'px');
+      el.style.setProperty('--compose-mark', Math.min(side * .58, 60) + 'px');
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [q.task]);
   const tint = picked ? tints[q.options.indexOf(picked) % tints.length] : tints[0];
   const corners = q.task === 'silhouette' ? shapeDefs[parsePart(q.target).shape].corners : [];
   const socket = <div className="brain-socket" data-filled={solved || undefined} data-task={q.task}>
@@ -70,7 +89,7 @@ function ShapeStage({ q, hint, picked, solved }: {
         {solved && picked && <ShapeArt part={picked} fill={tint} className="snap"/>}
       </>}
   </div>;
-  return <div className="brain-stage shape-stage" data-task={q.task}>
+  return <div ref={stage} className="brain-stage shape-stage" data-task={q.task}>
     {q.task === 'compose'
       ? <>
         <div className="compose-preview" data-axis={q.axis} aria-hidden="true">
@@ -189,20 +208,28 @@ function ChoiceMission({ question, onSolve, onMiss, reduced }: Props & { questio
     {solved && scan && <span className="lock-on" aria-hidden="true">🎯</span>}
   </QBadge></div>;
   const feedback = <div className="mission-feedback" role="status">{solved ? `⭐ +${bonus}` : hint ? '👀' : ''}</div>;
-  return <section className={`mission brain-mission mission-${q.kind} ${scan ? 'scan-mission' : ''} ${solved ? 'is-solved' : ''}`} data-screen={q.kind}
+  const tools = <div className="mission-tools">
+    <HapticButton className="replay full" label="きく" disabled={solved || gate.hinting}
+      onClick={() => sound.say(miss.current ? said.current : q.voice)}>🔊</HapticButton>
+  </div>;
+  return <section className={`mission brain-mission mission-${q.kind} ${scan ? 'scan-mission' : 'reference-round'} ${solved ? 'is-solved' : ''}`} data-screen={q.kind}
     data-task={taskOf(q)} data-level={q.level} data-hint={hint || undefined} data-reduced={reduced || undefined}>
-    <div className="mission-body">
-      {!scan && <div className="mission-main">
+    {scan ? <div className="mission-body">
+      <div className="mission-controls">
         {badge}
-        {q.kind === 'shape'
+        <ScanStage q={q} hint={hint} solved={solved}/>
+        <ScanChoices q={q} hint={hint} solved={solved} glow={glow} wrong={wrong} locked={locked || gate.locked} choose={choose}/>
+        {feedback}
+      </div>
+      {tools}
+    </div> : <>
+      <header className="reference-title">{badge}{tools}</header>
+      <SampleAndWorkspace
+        className={q.kind === 'pattern' ? 'pattern-match sample-label-top' : 'shape-match'}
+        sample={q.kind === 'shape'
           ? <ShapeStage q={q} hint={hint} picked={picked} solved={solved}/>
           : <PatternStage q={q} hint={hint} picked={picked} solved={solved}/>}
-      </div>}
-      <div className="mission-controls">
-        {scan
-          ? <>{badge}<ScanStage q={q} hint={hint} solved={solved}/>
-            <ScanChoices q={q} hint={hint} solved={solved} glow={glow} wrong={wrong} locked={locked || gate.locked} choose={choose}/></>
-          : <div className="choices three brain-choices" data-task={q.kind === 'shape' ? q.task : undefined}>
+        workspace={<div className="choices three brain-choices" data-task={q.kind === 'shape' ? q.task : undefined}>
           {q.options.map((option, i) => {
             const correct = option === q.value;
             return <HapticButton key={option} label={`こたえ ${i + 1}`}
@@ -216,12 +243,8 @@ function ChoiceMission({ question, onSolve, onMiss, reduced }: Props & { questio
             </HapticButton>;
           })}
         </div>}
-        {feedback}
-      </div>
-      <div className="mission-tools">
-        <HapticButton className="replay full" label="きく" disabled={solved || gate.hinting}
-          onClick={() => sound.say(miss.current ? said.current : q.voice)}>🔊</HapticButton>
-      </div>
-    </div>
+      />
+      {feedback}
+    </>}
   </section>;
 }

@@ -60,6 +60,7 @@ async function answerPhase(m: Locator, q: StoryQuestion, exposure: 'visual' | 'h
   await expect(m).toHaveAttribute('data-story-level', String(q.level));
   await expect(m.locator('canvas')).toHaveCount(0);
   const panels = m.locator('[data-story-panels]');
+  await expect(m.locator('[data-sample-workspace]')).toHaveCount(exposure === 'visual' ? 1 : 0);
   if (exposure === 'visual') await expect(panels).toBeInViewport({ ratio: .95 });
   else await expect(panels).toHaveCount(0);
   const copy = await m.evaluate(el => [(el as HTMLElement).innerText,
@@ -153,6 +154,51 @@ async function watchAudio(page: Page, q: StoryQuestion) {
   const trace = () => page.evaluate(() => Reflect.get(window, 'storyAudioTrace') as Trace);
   return { ids, trace };
 }
+
+test('v9.6.1 おはなし：絵の練習だけに見本、順番と操作面を分離', async ({ page }) => {
+  const { ao, q } = fixture(4, 'events', false); // widest sequence: introduction, two stops
+  const errors = await prepare(page, ao, true);
+  const m = await openStory(page);
+  await page.addStyleTag({content: `
+    @media (width:844px) { .app { --safe-left:59px; --safe-right:59px; --safe-bottom:21px } }
+    @media (height:844px) and (orientation:portrait) { .app { --safe-top:47px; --safe-bottom:34px } }
+  `});
+  await answerPhase(m, q, 'visual');
+  const sample = m.locator('[data-sample]');
+  const workspace = m.locator('[data-workspace]');
+  await expect(sample.locator('[data-story-panels] .story-frame')).toHaveCount(3);
+  await expect(sample.locator('button')).toHaveCount(0);
+  await expect(controls(workspace)).toHaveCount(3);
+  await tap(choice(workspace, q.answer[0]));
+  await genuineTarget(workspace.locator('[data-story-undo]'));
+  await expect(sample).toBeInViewport({ ratio: .99 });
+  await expect(workspace).toBeInViewport({ ratio: .99 });
+  const layout = await m.evaluate(root => {
+    const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+    const model = box('[data-sample]'), work = box('[data-workspace]');
+    const wide = matchMedia('(orientation:landscape)').matches;
+    const size = (r: DOMRect) => wide ? r.width : r.height;
+    const main = root.closest('main')!;
+    return {
+      overflow: main.scrollHeight - main.clientHeight,
+      ratio: size(model) / (size(model) + size(work)),
+      before: wide ? model.right <= work.left : model.bottom <= work.top,
+      contained: Array.from(root.querySelectorAll('.story-frame, .story-icon, button')).every(el => {
+        const area = el.closest('[data-sample],[data-workspace]');
+        if (!area) return true;
+        const r = el.getBoundingClientRect(), panel = area.getBoundingClientRect();
+        return r.left >= panel.left && r.right <= panel.right && r.top >= panel.top && r.bottom <= panel.bottom;
+      }),
+    };
+  });
+  expect(layout.ratio).toBeCloseTo(.28, 2);
+  expect(layout.before).toBe(true);
+  expect(layout.contained).toBe(true);
+  expect(layout.overflow).toBeLessThanOrEqual(2);
+  await tap(choice(workspace, q.answer[1]));
+  await completed(page, q, 'visual');
+  expect(errors).toEqual([]);
+});
 
 for (const repeat of [false, true]) {
   test('v8.3 実録音：' + (repeat ? '順に積み込み・途中から無料の再生' : '物語の全三文と最後の問いが終わるまで選べない'), async ({ page }, info) => {
@@ -279,7 +325,7 @@ test('v8.3 保護者：自動・手動と聞き直し・絵の記録を二人で
   for (let i = 0; i < 5; i++) ao.storyProgress = recordStoryObservation(ao.storyProgress, 1, i ? 'independent' : 'supported');
   ri.storyProgress = recordStoryObservation(undefined, 3, 'visual');
   const errors = await prepare(page, ao, true, ri);
-  await expect(home(page).locator('.version')).toHaveText('3D v9.6');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.6.1');
   await expect(page.locator('[data-story-observations]')).toHaveCount(0);
   const settings = await parent(page);
   const card = settings.locator('[data-story-observations]');

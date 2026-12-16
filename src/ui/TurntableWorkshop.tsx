@@ -5,6 +5,8 @@ import type { Robot } from '../game/parts';
 import type { BlockHouse, TurntableSpatialQuestion } from '../learning/spatial';
 import { rotateTurntable, rotorHouse, type RotorPose } from '../learning/spatialTurntable';
 import { SpatialPresentation, SpatialSvg } from '../three/SpatialStage3D';
+import { SampleAndWorkspace } from './SampleAndWorkspace';
+import { CargoButton } from './CargoInspection';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { normalizedTurn, useRotorDegrees, useTurnGesture } from './useTurnGesture';
 import './TurntableWorkshop.css';
@@ -20,7 +22,6 @@ const Sample=memo(function Sample({house,label}:{house:BlockHouse;label:string})
   // This is an inert drawing of the required loading, not a second viewport
   // or a list of clickable rotated candidates.
   return <figure className="spatial-reference" data-rotor-reference="">
-    <figcaption>みほん</figcaption>
     <SpatialSvg kind="turntable" house={house} station={house} reduced label={label}/>
   </figure>;
 });
@@ -64,7 +65,7 @@ export function TurntableWorkshop({question:q,robot,stars,reduced,voiceAllowed,p
     onFit(latest.current);
   }
 
-  return <section className="spatial-mission rotor-workshop" data-screen="turntable" data-spatial-kind="turntable"
+  return <section className="spatial-mission spatial-paired rotor-workshop" data-screen="turntable" data-spatial-kind="turntable"
     data-spatial-level={q.level} data-spatial-phase={solved?'reveal':'play'} aria-labelledby={title}>
     <div className="spatial-workbench">
       <div className="spatial-heading">
@@ -76,9 +77,9 @@ export function TurntableWorkshop({question:q,robot,stars,reduced,voiceAllowed,p
             disabled={frozen} onClick={hint}>💡</button>
         </div>
       </div>
-      <div className="spatial-visuals">
-        <figure className="spatial-working">
-          <figcaption>{solved?'ぴったり！':<>{dual?bay+' ':''}☝ まわす</>}</figcaption>
+      <SampleAndWorkspace className="spatial-visuals"
+        sample={<Sample house={required} label={'みほん。'+describe(required)}/>}
+        workspace={<figure className="spatial-working">
           <div className="rotor-surface">
             {staticReveal ? <div className="spatial-presentation" role="img" aria-label={sceneLabel}
               data-spatial-presentation="" data-spatial-renderer="fallback" data-spatial-view="iso" data-spatial-watchdog="">
@@ -91,22 +92,22 @@ export function TurntableWorkshop({question:q,robot,stars,reduced,voiceAllowed,p
               data-rotor-dial="" data-rotor-angle={placed.angle} data-rotor-bay={placed.bay}
               data-dragging={dragging||undefined} disabled={frozen} {...handlers}/>
           </div>
-        </figure>
-        <Sample house={required} label={'みほん。'+describe(required)}/>
-      </div>
+        </figure>}/>
     </div>
     <div className="spatial-controls">
-      {dual && <button type="button" className="rotor-swap" data-rotor-swap="" aria-label="でんしゃを のせかえる"
-        disabled={frozen||dragging} onClick={swap}>
+      {/* After a touch drag on the dial a browser may drop the next
+          compatibility click, so a child's first tap here would be lost. */}
+      {dual && <CargoButton className="rotor-swap" data-rotor-swap="" aria-label="でんしゃを のせかえる"
+        disabled={frozen||dragging} onTap={swap}>
         <b aria-hidden="true">{bay} ⇄ {placed.bay===0?'◆':'●'}</b> のせかえ
-      </button>}
+      </CargoButton>}
       <div className="spatial-actions" role="group" aria-label="むきを かえる">
-        <button type="button" className="spatial-tool" data-rotor-left="" aria-label="ひだりに まわす"
-          disabled={frozen||dragging} onClick={()=>turn(-1)}><b aria-hidden="true">↶</b>ひだり</button>
-        <button type="button" className="spatial-tool" data-rotor-right="" aria-label="みぎに まわす"
-          disabled={frozen||dragging} onClick={()=>turn(1)}><b aria-hidden="true">↷</b>みぎ</button>
-        <button type="button" className="spatial-check" data-rotor-fit="" aria-label="はっしゃ"
-          disabled={frozen||gate.locked||dragging||!placed.moved} onClick={submit}>✓ はっしゃ</button>
+        <CargoButton className="spatial-tool" data-rotor-left="" aria-label="ひだりに まわす"
+          disabled={frozen||dragging} onTap={()=>turn(-1)}><b aria-hidden="true">↶</b>ひだり</CargoButton>
+        <CargoButton className="spatial-tool" data-rotor-right="" aria-label="みぎに まわす"
+          disabled={frozen||dragging} onTap={()=>turn(1)}><b aria-hidden="true">↷</b>みぎ</CargoButton>
+        <CargoButton className="spatial-check" data-rotor-fit="" aria-label="はっしゃ"
+          disabled={frozen||gate.locked||dragging||!placed.moved} onTap={submit}>✓ はっしゃ</CargoButton>
       </div>
       <p className="spatial-feedback" role="status" aria-atomic="true">{feedback}</p>
     </div>

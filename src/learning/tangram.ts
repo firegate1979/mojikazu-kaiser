@@ -188,10 +188,10 @@ export function pieceBox(p: Prepared, type: string, rot: number) {
   const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
   return { minx: Math.min(...xs), miny: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
 }
-export function tangramBoard(p: Prepared, q: Pick<TangramQuestion, 'spawn' | 'order'>, wide: boolean): Board {
+export function tangramBoard(p: Prepared, q: Pick<TangramQuestion, 'spawn' | 'order'>, wide: boolean, minTrayWidth = 0): Board {
   const pad = 0.45, gap = 0.45;
   const fit = fitSize[p.puzzle.lv];
-  const trayW = wide ? Math.max(7.2, fit + 1) : Math.max(11.4, fit + 1.4);
+  const trayW = wide ? Math.max(minTrayWidth, 7.2, fit + 1) : Math.max(11.4, fit + 1.4);
   // Shelf packing of the waiting pieces.
   const homes: { x: number; y: number }[] = new Array(p.slots.length);
   let cx = 0, cy = 0, rowH = 0;

@@ -3,6 +3,9 @@ import { missionVoice } from '../learning/missionVoice';
 import { sound } from '../audio/sound';
 import { parsePart, type Part, type ShapeQuestion } from '../learning/shapes';
 import { useAnswerScaffold } from './AnswerScaffold';
+import { SampleAndWorkspace } from './SampleAndWorkspace';
+import { CargoButton } from './CargoInspection';
+import './ReferenceRounds.css';
 import { ShapeArt } from './ShapeArt';
 import { normalizedTurn, useTurnGesture } from './useTurnGesture';
 import '../board-turntable.css';
@@ -46,6 +49,23 @@ export function BoardTurntable(props: Props) {
 function TurnRound({ question, reduced, voiceAllowed = true, angle, onAngle, practice=false, assisted, onSolve, onMiss }: Props) {
   const gate=useAnswerScaffold();
   const title=useId();
+  const model=useRef<HTMLDivElement>(null);
+  const spinner=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const sampleBox=model.current, dialBox=spinner.current;
+    if(!sampleBox || !dialBox || typeof ResizeObserver!=='function')return;
+    const observer=new ResizeObserver(entries=>{
+      for(const {target,contentRect:{width,height}} of entries){
+        if(!width || !height)continue;
+        const dial=target===dialBox;
+        const side=Math.min(Math.min(width,height)*(dial ? .96 : .84),dial?278:138);
+        (dial?dialBox:sampleBox).style.setProperty('--turntable-side',side+'px');
+      }
+    });
+    observer.observe(sampleBox);
+    observer.observe(dialBox);
+    return ()=>observer.disconnect();
+  },[]);
   const target=parsePart(question.target);
   const step=practice?45:90;
   const mirrorIndex=question.options.indexOf(target.shape+'~m');
@@ -103,7 +123,7 @@ function TurnRound({ question, reduced, voiceAllowed = true, angle, onAngle, pra
     onSolve(first,first && !gate.assisted?4:1);
   }
 
-  return <section className={'mission mission-shape board-turntable'+(practice?' brain-mission':'')+(seated?' is-solved':'')}
+  return <section className={'mission mission-shape board-turntable reference-round'+(practice?' brain-mission':'')+(seated?' is-solved':'')}
     data-screen="shape" data-task="rotate" data-level={question.level} data-turntable="" data-turntable-step={step}
     data-turntable-angle={logical} data-turntable-fit-state={fit}
     data-turntable-motion={reduced ? 'still' : undefined} aria-labelledby={title}>
@@ -111,40 +131,43 @@ function TurnRound({ question, reduced, voiceAllowed = true, angle, onAngle, pra
       <h1 id={title} className="q-badge"><span className="q-icon" aria-hidden="true">🔄</span>
         <span className="q-text">おなじ むきに まわしてね</span></h1>
     </header>
-    <div className="board-turntable-stage">
-      <figure className="board-turntable-figure">
-        <button type="button" className="board-turntable-dial" data-turntable-dial=""
-          title="まわす" aria-label={'パーツ：'+describe(target.shape,logical,reflected)}
-          disabled={frozen} data-dragging={dragging||undefined} {...handlers}>
-          <span className="board-turntable-piece" style={{transform:'rotate('+(visualAngle+(preview??0))+'deg)'}}>
-            <ShapeArt part={target.shape+(reflected?'~m':'')} fill="#ffca49"/>
-          </span>
-        </button>
-        <figcaption>☝ まわす</figcaption>
-      </figure>
-      <span className="board-turntable-arrow" aria-hidden="true">⇢</span>
-      <figure className="board-turntable-figure">
-        <div className="board-turntable-socket" data-turntable-socket="" role="img"
-          aria-label={'わく：'+describe(target.shape,normalizedTurn(target.turn))}>
-          <ShapeArt part={question.target} shadow/>
-          {seated && <ShapeArt part={question.target} fill="#ffca49" className="board-turntable-inserted"/>}
+    <SampleAndWorkspace className="board-turntable-stage"
+      sample={
+        <div ref={model} className="board-turntable-model">
+          <div className="board-turntable-socket" data-turntable-socket="" role="img"
+            aria-label={'わく：'+describe(target.shape,normalizedTurn(target.turn))}>
+            <ShapeArt part={question.target} shadow/>
+            {seated && <ShapeArt part={question.target} fill="#ffca49" className="board-turntable-inserted"/>}
+          </div>
         </div>
-        <figcaption>みほん</figcaption>
-      </figure>
-    </div>
-    <div className="board-turntable-controls" role="group" aria-label="むきを かえる">
-      <button type="button" className="tap board-turntable-turn" aria-label="ひだりに まわす" data-turntable-left=""
-        disabled={frozen||dragging} onClick={()=>turn(-1)}><b aria-hidden="true">↶</b> ひだり</button>
-      <button type="button" className="tap board-turntable-turn" aria-label="みぎに まわす" data-turntable-right=""
-        disabled={frozen||dragging} onClick={()=>turn(1)}><b aria-hidden="true">↷</b> みぎ</button>
-      {dual && <button type="button" className="tap board-turntable-swap" aria-label="パーツを いれかえる" data-turntable-swap=""
-        disabled={frozen||dragging} onClick={()=>{setReflected(v=>!v);setFit('idle');sound.effect('small');}}>
-        <b aria-hidden="true">⇄</b>いれかえ</button>}
-      <button type="button" className="tap gold board-turntable-confirm" aria-label="はめる" data-turntable-fit=""
-        disabled={seated || gate.locked || dragging || (practice&&!moved)} onClick={submit}><b aria-hidden="true">◇</b> はめる</button>
-      {voiceAllowed && <button type="button" className="tap board-turntable-listen" aria-label="きく"
-        disabled={seated} onClick={()=>sound.say(missionVoice(question))}><span aria-hidden="true">🔊</span></button>}
-    </div>
+      }
+      workspace={<div className="board-turntable-work">
+        <div ref={spinner} className="board-turntable-spinner">
+          <button type="button" className="board-turntable-dial" data-turntable-dial=""
+            title="まわす" aria-label={'パーツ：'+describe(target.shape,logical,reflected)}
+            disabled={frozen} data-dragging={dragging||undefined} {...handlers}>
+            <span className="board-turntable-piece" style={{transform:'rotate('+(visualAngle+(preview??0))+'deg)'}}>
+              <ShapeArt part={target.shape+(reflected?'~m':'')} fill="#ffca49"/>
+            </span>
+          </button>
+        </div>
+        <div className="board-turntable-controls" role="group" aria-label="むきを かえる">
+          {/* A browser may drop the first compatibility click after a dial
+              drag; commit touch taps on release so none is lost. */}
+          <CargoButton className="tap board-turntable-turn" aria-label="ひだりに まわす" data-turntable-left=""
+            disabled={frozen||dragging} onTap={()=>turn(-1)}><b aria-hidden="true">↶</b> ひだり</CargoButton>
+          <CargoButton className="tap board-turntable-turn" aria-label="みぎに まわす" data-turntable-right=""
+            disabled={frozen||dragging} onTap={()=>turn(1)}><b aria-hidden="true">↷</b> みぎ</CargoButton>
+          {dual && <CargoButton className="tap board-turntable-swap" aria-label="パーツを いれかえる" data-turntable-swap=""
+            disabled={frozen||dragging} onTap={()=>{setReflected(v=>!v);setFit('idle');sound.effect('small');}}>
+            <b aria-hidden="true">⇄</b>いれかえ</CargoButton>}
+          <CargoButton className="tap gold board-turntable-confirm" aria-label="はめる" data-turntable-fit=""
+            disabled={seated || gate.locked || dragging || (practice&&!moved)} onTap={submit}><b aria-hidden="true">◇</b> はめる</CargoButton>
+          {voiceAllowed && <button type="button" className="tap board-turntable-listen" aria-label="きく"
+            disabled={seated} onClick={()=>sound.say(missionVoice(question))}><span aria-hidden="true">🔊</span></button>}
+        </div>
+      </div>}
+    />
     <div className="board-turntable-feedback" role="status" aria-atomic="true">
       {seated?'ぴったり！':fit==='retry'?(dual?'まわす？ いれかえる？':'もう すこし まわしてみよう'):<>
         <span aria-hidden="true">わくと おなじなら「はめる」</span>

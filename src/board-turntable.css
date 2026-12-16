@@ -1,11 +1,4 @@
 /* Final rail gate: one part on a turntable, one stationary frame. */
-.board-turntable {
-  display: grid;
-  grid-template: 'title' auto 'stage' auto 'controls' auto 'feedback' auto / minmax(0,1fr);
-  align-content: start;
-  gap: 6px;
-  min-width: 0;
-}
 .board-turntable .board-turntable-title {
   grid-area: title;
   min-height: 36px;
@@ -15,40 +8,33 @@
   font-size: clamp(15px,3.8vmin,21px);
   line-height: 1.2;
 }
-.board-turntable-stage {
-  grid-area: stage;
-  display: grid;
-  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
-  gap: clamp(5px,2vmin,12px);
-  align-items: center;
-  padding: 6px 10px;
-  border: 1px solid #4b73a5;
-  border-radius: 16px;
-  background: radial-gradient(90% 110% at 34% 0%,#233d64,#101d34 85%);
+.board-turntable-work {
+  display:grid;
+  grid-template:minmax(0,1fr) auto / minmax(0,1fr);
+  gap:6px;
+  padding:5px;
 }
-.board-turntable-figure {
-  display: grid;
-  justify-items: center;
-  min-width: 0;
-  margin: 0;
-  gap: 3px;
+.board-turntable-spinner,.board-turntable-model {
+  display:grid;
+  grid-template:minmax(0,1fr) / minmax(0,1fr);
+  place-items:center;
+  min-height:0;
+  min-width:0;
 }
-.board-turntable-figure figcaption {
-  color: #f2f8ff;
-  font-size: 12px;
-  font-weight: 850;
-  line-height: 1.2;
-}
+/* Percentage caps use the live slot, even while WebKit is delivering a resize. */
 .board-turntable-dial,.board-turntable-socket {
-  --turntable-size: clamp(68px,19dvh,124px);
   position: relative;
-  width: min(100%,var(--turntable-size));
+  width:min(96%,var(--turntable-side,64px));
+  height:min(96%,var(--turntable-side,64px));
   aspect-ratio: 1;
+  transition-property:none;
   display: grid;
   place-items: center;
 }
 .board-turntable-dial {
   border-radius: 50%;
+  /* Rotating the transparent square carrier must not expand the scroll area. */
+  overflow: clip;
   border: 2px solid #7fdade;
   background: radial-gradient(circle,#345979 0 48%,#234367 49% 69%,#152f50 70%);
   box-shadow: inset 0 0 0 3px #142940,0 3px 0 #0b172e;
@@ -99,15 +85,10 @@
 .board-turntable[data-turntable-fit-state=seated] .board-turntable-piece > svg { visibility: hidden; }
 .board-turntable-inserted { animation: board-turntable-seat .26s ease-out both; }
 @keyframes board-turntable-seat {
-  from { transform: translateX(-38%) scale(.8); opacity: .45; }
+  from { transform: scale(.8); opacity: .45; }
   to { transform: none; opacity: 1; }
 }
-.board-turntable-arrow {
-  font: 800 clamp(22px,5.8vmin,37px)/1 system-ui;
-  color: #bcd8ff;
-}
 .board-turntable-controls {
-  grid-area: controls;
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr)) minmax(0,1.12fr);
   gap: 5px;
@@ -157,30 +138,11 @@
   .board-turntable-piece { transition: none; }
   .board-turntable-inserted { animation: none; }
 }
-@media (orientation: landscape) and (min-width: 740px) {
-  .board-turntable {
-    grid-template: 'title title' auto 'stage controls' minmax(0,1fr)
-      'stage feedback' auto / minmax(0,1.15fr) minmax(0,1fr);
-  }
-  .board-turntable-controls {
-    grid-template-columns: repeat(2,minmax(0,1fr));
-    align-self: center;
-  }
-  .board-turntable-controls:has(.board-turntable-listen) { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .board-turntable-controls:not(:has(.board-turntable-listen)) .board-turntable-confirm { grid-column: 1/-1; }
-  .board-turntable-dial,.board-turntable-socket { --turntable-size: clamp(64px,26dvh,140px); }
-}
-@media (max-height: 400px) and (orientation: landscape) {
-  .board-turntable .board-turntable-title { min-height: 30px; }
-}
 /* The piece itself, not just the arrows, can be tapped or spun. */
 .board-turntable button.board-turntable-dial {
   display:grid; place-items:center; padding:0; cursor:grab;
   touch-action:none; user-select:none; -webkit-user-select:none;
   -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;
-}
-@media (orientation:portrait) {
-  .brain-mission.board-turntable :is(.board-turntable-dial,.board-turntable-socket) {--turntable-size:clamp(68px,22dvh,140px)}
 }
 .board-turntable-piece > svg {filter:drop-shadow(0 2px #a45b15)}
 .board-turntable-dial:focus-visible {outline:3px solid white;outline-offset:2px}
@@ -196,16 +158,24 @@
 .board-turntable-controls:has(.board-turntable-swap) > .tap {display:flex;flex-direction:column;font-size:12px;line-height:1.05}
 .board-turntable-swap b {font-size:20px;line-height:1}
 @media(orientation:landscape) {
-  .mission.board-turntable {grid-template:'title title' auto 'stage controls' minmax(0,1fr)
-    'stage feedback' auto / minmax(0,1.15fr) minmax(0,1fr)}
-  .board-turntable-controls:has(.board-turntable-swap) {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .board-turntable-controls:has(.board-turntable-swap):has(.board-turntable-listen) {grid-template-columns:repeat(2,minmax(0,1fr)) 44px}
+  .board-turntable-work {
+    grid-template:minmax(0,1fr) / minmax(0,1fr) minmax(176px,52%);
+    align-items:stretch;
+  }
+  .board-turntable-work .board-turntable-controls,
+  .board-turntable-controls:has(.board-turntable-swap) {
+    align-self:center;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .board-turntable-controls:not(:has(.board-turntable-swap,.board-turntable-listen)) .board-turntable-confirm { grid-column:1/-1 }
+  .board-turntable-controls:has(.board-turntable-swap):has(.board-turntable-listen) {
+    grid-template-columns:repeat(2,minmax(0,1fr)) 44px;
+  }
   .board-turntable-controls:has(.board-turntable-swap) .board-turntable-listen {grid-column:3;grid-row:1/3}
-  .board-turntable-controls:has(.board-turntable-swap) > .tap {display:flex;flex-direction:row}
-  .board-turntable-controls:has(.board-turntable-swap) .board-turntable-confirm {grid-column:auto}
+  .board-turntable-controls .tap {flex-direction:column;line-height:1.05;font-size:12px}
 }
-@media(orientation:landscape) and (max-height:390px) {
-  .mission.board-turntable {gap:3px}
-  .board-turntable-stage {padding:3px 7px}
-  .board-turntable-dial,.board-turntable-socket {--turntable-size:clamp(64px,23dvh,92px)}
+@media (orientation:landscape) and (max-height:350px) {
+  .board-turntable .question-bar.board-turntable-title {min-height:27px; padding:1px}
+  .board-turntable .board-turntable-controls .tap {min-height:48px}
+  .board-turntable-controls .tap b {font-size:18px}
 }

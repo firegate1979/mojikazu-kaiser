@@ -1,16 +1,10 @@
 /* One movable train faces its stationary model. The transparent dial sits
    above the 3D stage so replacing WebGL with software never steals a drag. */
-.spatial-mission.rotor-workshop .spatial-visuals {
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  height:clamp(138px,min(48vw,31dvh),287px);
-}
 .rotor-workshop .spatial-heading h1 {font-size:clamp(14px,4.6vmin,24px);word-break:normal}
-.rotor-workshop .spatial-working {border-color:#69d6eb}
-.rotor-workshop .spatial-working figcaption {background:#123453}
 .rotor-workshop .rotor-surface {position:relative;isolation:isolate}
 .rotor-workshop .spatial-presentation {
   position:absolute; inset:0; width:100%; height:100%; min-height:0;
-  border:0; border-radius:0;
+  border:0; border-radius:0 0 13px 13px;
 }
 .rotor-workshop button.rotor-dial {
   position:absolute; inset:0; width:100%; height:100%; z-index:2;
@@ -25,17 +19,7 @@
 .rotor-workshop .rotor-swap b {letter-spacing:.13em;color:#b1f1ff}
 .rotor-workshop .spatial-actions {grid-auto-flow:row;grid-template-columns:1fr 1fr 1.25fr}
 .rotor-workshop .spatial-actions button {white-space:nowrap;font-size:clamp(12px,3.3vmin,18px);padding:3px 2px;gap:3px}
-.rotor-workshop[data-spatial-phase="reveal"] .spatial-working {box-shadow:inset 0 0 0 3px #a2f5bf;border-color:#b8ffcf}
-.rotor-workshop[data-spatial-phase="reveal"] .spatial-working figcaption {background:#175045}
 @media(orientation:landscape) {
-  .spatial-mission.rotor-workshop {grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}
-  .spatial-mission.rotor-workshop .spatial-visuals {height:clamp(108px,min(27vw,40dvh),300px)}
-  .rotor-workshop .spatial-controls {align-self:center}
   .rotor-workshop .spatial-actions {grid-template-columns:1fr 1fr}
   .rotor-workshop .spatial-check {grid-column:1/-1}
-  .rotor-workshop .spatial-feedback:empty {min-height:0}
-}
-@media(orientation:landscape) and (max-height:430px) {
-  .spatial-mission.rotor-workshop .spatial-visuals {height:clamp(96px,34dvh,140px)}
-  .spatial-practice .spatial-mission.rotor-workshop .spatial-visuals {height:clamp(112px,40dvh,170px)}
 }

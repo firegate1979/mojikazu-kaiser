@@ -245,8 +245,15 @@ test('v9.3 操作: ブロックの実ドラッグ・外して再設置→列車�
   await expect(reference).toBeInViewport({ratio:.94});
   await expect(work).toBeInViewport({ratio:.94});
   const a=(await reference.boundingBox())!, b=(await work.boundingBox())!;
-  expect(Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)).toBeGreaterThan(Math.min(a.height,b.height)*.7);
-  expect(Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)).toBeLessThan(3);
+  const sideBySide=await page.evaluate(()=>matchMedia('(orientation:landscape)').matches);
+  if(sideBySide) {
+    expect(a.x+a.width).toBeLessThanOrEqual(b.x);
+    expect(Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)).toBeGreaterThan(Math.min(a.height,b.height)*.7);
+  } else {
+    expect(a.y+a.height).toBeLessThanOrEqual(b.y);
+    expect(Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)).toBeGreaterThan(Math.min(a.width,b.width)*.7);
+  }
+  expect(a.width*a.height).toBeLessThan(b.width*b.height);
   const trial=(await stored(page))!.spatialExercises!.bridge!;
   const q=spatialQuestionFor('bridge',trial);
   if(q.kind!=='bridge') throw Error('missing bridge');

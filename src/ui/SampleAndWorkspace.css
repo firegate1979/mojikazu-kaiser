@@ -1,0 +1,85 @@
+/* .app owns the safe insets. Missions can set the stage height to leave room
+   for their own HUD and controls; the split is of that stage, not the screen. */
+.sample-and-workspace {
+  --panel-label:20px;
+  --sample-side:clamp(62px,17vw,76px);
+  display:grid;
+  grid-template:minmax(0,28fr) minmax(0,72fr) / minmax(0,1fr);
+  gap:clamp(5px,1.55vmin,10px);
+  width:100%;
+  height:clamp(224px,42dvh,380px);
+  min-width:0;
+  min-height:0;
+}
+.sample-and-workspace > :is([data-sample],[data-workspace]) {
+  display:grid;
+  grid-template:var(--panel-label) minmax(0,1fr) / minmax(0,1fr);
+  min-width:0;
+  min-height:0;
+  border:1px solid #53d8ef;
+  border-radius:14px;
+  background:radial-gradient(ellipse at 50% 85%,#21415e,#10203b 80%);
+}
+.sample-and-workspace > [data-sample] {
+  border-color:#907957;
+  background:radial-gradient(ellipse at 50% 80%,#373838,#1c293b 80%);
+}
+/* Do not use inert or aria-hidden: the illustration can describe the target
+   for assistive technology. There are no controls in this slot. */
+.sample-and-workspace > [data-sample],
+.sample-and-workspace > [data-sample] *,
+.sample-and-workspace > [data-workspace] > h2 { pointer-events:none }
+.sample-and-workspace > div > h2 {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:4px;
+  margin:0;
+  border-radius:13px 13px 0 0;
+  background:#123c56;
+  color:#baf6ff;
+  font-size:clamp(12px,3.4vmin,15px);
+  line-height:1;
+  white-space:nowrap;
+  font-weight:900;
+}
+.sample-and-workspace > [data-sample] > h2 { color:#ffe8ad; background:#352f35 }
+.sample-and-workspace > div > h2 > svg {
+  width:1.22em;
+  height:1.22em;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:2;
+  stroke-linejoin:round;
+}
+/* No clipping, transforms or new stacking context around the play surface.
+   WebGL and its overlay can share a grid cell and pointer coordinates. */
+.sample-and-workspace :is(.sample-content,.workspace-content) {
+  display:grid;
+  grid-template:minmax(0,1fr) / minmax(0,1fr);
+  min-width:0;
+  min-height:0;
+}
+@media (orientation:portrait) {
+  /* A side label preserves the full height. Small models can opt into
+     centering with --sample-end:var(--sample-side). Long sequences can
+     use sample-label-top to keep every column available. */
+  .sample-and-workspace:not(.sample-label-top) > [data-sample] {
+    grid-template:minmax(0,1fr) / var(--sample-side) minmax(0,1fr);
+  }
+  .sample-and-workspace:not(.sample-label-top) .sample-content { margin-inline-end:var(--sample-end,0px) }
+  .sample-and-workspace:not(.sample-label-top) > [data-sample] > h2 {
+    flex-direction:column;
+    border-radius:13px 0 0 13px;
+    gap:2px;
+  }
+}
+@media (orientation:landscape) {
+  .sample-and-workspace {
+    grid-template:minmax(0,1fr) / minmax(0,28fr) minmax(0,72fr);
+    height:clamp(142px,44dvh,350px);
+  }
+}
+@media (orientation:landscape) and (max-height:430px) {
+  .sample-and-workspace { --panel-label:18px }
+}

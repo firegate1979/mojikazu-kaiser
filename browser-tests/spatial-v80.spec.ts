@@ -360,7 +360,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
 test('v8.0 ひらめき：縦横の最短画面で4つの立体入口を同時に押せる', async ({ page }, info) => {
   test.skip(!projectPair.test(info.project.name), '最短画面の実タッチ領域を検証');
   const errors = await prepare(page, empty('ao'), true);
-  await expect(home(page).locator('.version')).toHaveText('3D v9.6');
+  await expect(home(page).locator('.version')).toHaveText('3D v9.6.1');
   await home(page).locator('.brain-link').tap();
   const menu = screen(page, 'brain');
   const actions = menu.locator('[data-spatial-launch]');

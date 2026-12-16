@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
+import { SampleAndWorkspace } from './SampleAndWorkspace';
 import { sound } from '../audio/sound';
 import { cleanStoryInput, storyInputSolved, type StoryInput } from '../game/storyPractice';
 import { storyJudgement, storyValidSelection, type StoryCard, type StoryQuestion } from '../learning/story';
@@ -188,12 +189,8 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
   const heading=frozen?q.win:gated?phase==='ready'?'おはなしを きこう！':'よく きいてね':prompt(q,answers.length);
   const feedback=error==='reversed'?'🔁 じゅんばんを かえてみよう！':
     error?'💡 もういちど えらんでみよう！':'';
-  return <section className="story-mission" data-screen="story" data-story-mission="" aria-labelledby={title}
-    data-story-phase={phase} data-story-level={q.level} data-story-mode={q.mode}
-    data-story-exposure={input.exposure} data-story-still={still||undefined}>
-    <h1 id={title}>{heading}</h1>
+  const response=<>
     <div className="story-scene">
-      {!gated&&visual&&<Pictures q={q}/>}
       <div className="story-rail">
         <div className="story-train">
           {gated?<span className="story-wave" aria-hidden="true">
@@ -219,6 +216,16 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
         <Icon card={card}/><span>{card.label}</span>
       </button>)}
     </div>}
+  </>;
+  return <section className="story-mission" data-screen="story" data-story-mission="" aria-labelledby={title}
+    data-story-phase={phase} data-story-level={q.level} data-story-mode={q.mode}
+    data-story-exposure={input.exposure} data-story-still={still||undefined}>
+    <h1 id={title}>{heading}</h1>
+    {/* Only picture practice has a model. Never expose a panel during playback
+        or a scored listening attempt, even when replaying from visual mode. */}
+    {!gated&&visual
+      ? <SampleAndWorkspace className="story-match sample-label-top" sample={<Pictures q={q}/>} workspace={response}/>
+      : response}
     <div className="story-feedback" role="status" data-story-error={error}>{feedback}</div>
     <div className="story-tools">
       <button type="button" data-story-replay="" onClick={replay} disabled={!voiceAllowed||phase==='listening'||frozen}>

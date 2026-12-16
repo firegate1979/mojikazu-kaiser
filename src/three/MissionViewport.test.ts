@@ -25,6 +25,29 @@ describe('v9.3 two views in the shared canvas', () => {
     expect(result.art.x).toBeGreaterThan(result.header.x+result.header.width);
   });
 
+  it('positions the shared sheet in screen coordinates without widening either panel', () => {
+    const canvas=document.createElement('canvas');
+    const art=document.createElement('div');
+    const header=document.createElement('div');
+    const pair=document.createElement('div');
+    pair.dataset.sampleWorkspace='';
+    pair.append(art);
+    let offset=0;
+    vi.spyOn(art,'getBoundingClientRect').mockImplementation(()=>rect(42,195-offset,170,148));
+    vi.spyOn(header,'getBoundingClientRect').mockImplementation(()=>rect(80,55-offset,560,64));
+    const split=missionViewport(canvas,art,()=>header);
+    expect(split.measure()).toBe(true);
+    expect(canvas.style.position).toBe('fixed');
+    expect(canvas.style.left).toBe('42px');
+    expect(canvas.style.top).toBe('55px');
+    expect(canvas.style.width).toBe('598px');
+    offset=20;
+    expect(split.measure()).toBe(false);
+    expect(canvas.style.top).toBe('35px');
+    split.dispose();
+    expect(canvas.style.position).toBe('');
+  });
+
   it('clears the gutter, draws exactly twice and restores the full viewport', () => {
     const canvas=document.createElement('canvas');
     const art=document.createElement('div');

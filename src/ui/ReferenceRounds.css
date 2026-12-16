@@ -1,0 +1,131 @@
+/* The HUD (or the rail to its left) retains its own track. Only the area
+   between the prompt and the result is divided into sample and workspace. */
+.battle-mission:has(> .reference-round) {
+  height:100%;
+  min-height:0;
+  grid-template-rows:auto minmax(0,1fr);
+}
+.reference-round:is(.mission,.fold-mission) {
+  display:grid;
+  grid-template:"title" auto "stage" minmax(0,1fr) "feedback" auto / minmax(0,1fr);
+  min-width:0;
+  min-height:0;
+  gap:clamp(4px,1dvh,9px);
+}
+.reference-round > .sample-and-workspace {
+  grid-area:stage;
+  height:100%;
+  --sample-end:var(--sample-side);
+}
+.reference-round > .mission-feedback {
+  display:block;
+  min-height:18px;
+  text-align:center;
+}
+.reference-round .question-bar .q-icon { line-height:1.45 }
+.reference-title { grid-area:title; min-width:0; display:flex; gap:5px }
+.reference-title .question-bar { flex:1; min-width:0; padding:4px }
+.reference-title .mission-tools { flex:none; gap:4px }
+.reference-title .mission-tools .tap { width:50px; gap:0 }
+.mission-tangram .reference-title .q-badge { font-size:clamp(14px,4.1vmin,20px) }
+.mission-tangram .reference-title .board-meter { gap:3px }
+.mission-tangram .reference-title .board-meter > span { padding-inline:3px }
+.mission-tangram .reference-title .hint-button { font-size:20px }
+.tangram-match .sample-content { place-items:center }
+.tangram-match .tangram-model {
+  width:min(85%,134px); height:min(75%,96px); min-width:0; min-height:0;
+  stroke:#ffdf94; fill:#ffdf94; stroke-width:.12; stroke-linejoin:round;
+}
+.tangram-match .workspace-content > .board-wrap {
+  grid-template:minmax(0,1fr) / minmax(0,1fr);
+  border:none;
+  background:none;
+}
+.mission-tangram.is-solved [data-workspace] { border-color:#4dffc3; box-shadow:0 0 18px #4dffc366 }
+
+/* Scale the stimulus and choice art to their actual slots, not the full
+   viewport. The same mission also runs alongside the narrow rail map. */
+.reference-round .sample-and-workspace .sample-content > .brain-stage {
+  grid-area:1/1;
+  min-width:0; min-height:0;
+  padding:4px;
+  container-type:size;
+  background:none;
+  border:none;
+}
+.reference-round .shape-stage .brain-socket { border-radius:16% }
+/* The percentage block size follows the current grid track even when WebKit
+   has not yet invalidated its container-height units after rotating. */
+.reference-round .shape-stage :is(.brain-socket,.compose-preview) {
+  width:auto;
+  height:min(100%,100cqw,160px);
+  aspect-ratio:1;
+}
+/* Keep every column and row within the live sample even before the observer
+   refreshes the square size. No stale viewport or container query lengths. */
+.reference-round .shape-stage[data-task=compose] {
+  display:grid;
+  grid-template:minmax(0,1fr) / min(39%,var(--compose-side,48px)) min(16%,var(--compose-arrow,16px)) min(39%,var(--compose-side,48px));
+  gap:2%;
+  justify-items:center;
+}
+.reference-round .shape-stage[data-task=compose] :is(.compose-preview,.brain-socket,.compose-arrow) {
+  width:100%;
+  min-width:0;
+  transition-property:none;
+}
+.reference-round .shape-stage[data-task=compose] :is(.compose-preview,.brain-socket) {
+  height:min(95%,var(--compose-side,48px));
+}
+.reference-round .shape-stage .compose-arrow {
+  font-size:var(--compose-arrow,16px);
+  text-align:center;
+}
+.reference-round .shape-stage[data-task=compose] .socket-mark { font-size:var(--compose-mark,27px) }
+.reference-round .workspace-content > .brain-choices.three {
+  grid-area:1/1;
+  align-self:center;
+  gap:clamp(5px,1.5vmin,12px);
+  padding:6px;
+  height:min(100%,185px);
+  grid-template-rows:minmax(0,1fr);
+}
+.reference-round .brain-choices .tap.choice {
+  min-height:48px;
+  padding:4px;
+  container-type:size;
+  grid-template:minmax(0,1fr) / minmax(0,1fr);
+}
+.reference-round .brain-choices .brain-option > svg { width:min(98cqw,98cqh); height:min(98cqw,98cqh) }
+.reference-round .brain-option .brain-car { --car:min(75cqw,75cqh,100px) }
+.reference-round .brain-option .brain-car.size-s { --car:min(51cqw,51cqh,68px) }
+.reference-round .brain-option .brain-car.size-l { --car:min(96cqw,96cqh,128px) }
+.reference-round .brain-option .brain-car b { font-size:inherit }
+.reference-round .pattern-stage .brain-track {
+  --unit:min(12cqw,66cqh,58px);
+  padding:3px 2px 6px;
+}
+.reference-round .pattern-stage .brain-track:has(> :nth-child(8)) { --unit:min(10.8cqw,66cqh,48px) }
+.reference-round .pattern-stage .brain-track:has(> :nth-child(10)) { --unit:min(9cqw,66cqh,48px) }
+.reference-round .pattern-stage .brain-track .brain-car { --car:var(--unit); border-radius:21% }
+.reference-round .pattern-stage .brain-track .brain-car.size-s { --car:calc(var(--unit)*.68) }
+.reference-round .pattern-stage .brain-track .brain-car.size-l { --car:calc(var(--unit)*1.28) }
+.reference-round .pattern-stage .brain-track .brain-car.head { border-top-left-radius:60% }
+.reference-round .pattern-stage .brain-track .brain-car.slot { border-width:2px }
+.reference-round .pattern-stage .brain-rail { height:4px }
+/* At phone landscape widths continue on the next line in reading order
+   rather than squashing the nine-car train into 12px-wide symbols. */
+@container (max-width:265px) and (min-height:90px) {
+  .reference-round .pattern-stage .brain-track {
+    --unit:min(21cqw,34cqh);
+    display:grid;
+    grid-template-columns:repeat(4,max-content);
+    justify-items:center;
+    gap:13px 2px;
+  }
+  .reference-round .pattern-stage .brain-track:has(> :nth-child(8)) { --unit:min(19cqw,30cqh) }
+  .reference-round .pattern-stage .brain-track:has(> :nth-child(10)) {
+    --unit:min(18cqw,34cqh);
+    grid-template-columns:repeat(5,max-content);
+  }
+}

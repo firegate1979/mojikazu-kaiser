@@ -12,6 +12,7 @@ import {
 } from '../learning/spatial';
 import { readRotorPose, rotorFits, type RotorPose } from '../learning/spatialTurntable';
 import { CargoButton, useCargoInspection } from './CargoInspection';
+import { SampleAndWorkspace } from './SampleAndWorkspace';
 import { TurntableWorkshop } from './TurntableWorkshop';
 import { SpatialPresentation, SpatialSvg } from '../three/SpatialStage3D';
 import '../spatial.css';
@@ -46,9 +47,8 @@ type Props = {
 };
 
 const themes = {
-  bridge:{icon:'🔧',figure:'☝ はこんで みよう',scene:'はしの つみき'},
-  camera:{icon:'📷',figure:'えきの たてもの',scene:'えきの たてもの'},
-  turntable:{icon:'🔄',figure:'てんしゃだい',scene:'てんしゃだい'},
+  bridge:{icon:'🔧',scene:'はしの つみき'},
+  camera:{icon:'📷',scene:'えきの たてもの'},
   cargo:{icon:'📦',figure:'☝ はこを おすと ✓',scene:'かしゃの はこ'},
 } as const;
 const directions = {
@@ -185,10 +185,6 @@ function SpatialRound({
   const look = q.kind === 'camera' ? current.plane ?? q.plane : undefined;
   const sceneView = q.kind==='cargo' && !solved ? 'front' : q.kind==='camera' && solved ? q.plane : 'iso';
   const cargo = useCargoInspection(q.kind==='cargo'?house:undefined, solved||!!gate.hinting, reduced);
-  const sceneLabel = themes[q.kind].scene+'。'+(q.kind==='cargo' && !solved
-    ? 'ゆびで まわして はこを おそう' : houseDescription(house));
-  const part2 = q.kind==='cargo' && !solved ? {cargoPose:cargo.pose} : {};
-
   function editProgress(next: SpatialMissionProgress) {
     latest.current = next;
     setCurrent(next);
@@ -362,7 +358,31 @@ function SpatialRound({
     </>;
   }
 
-  return <section className="spatial-mission" data-screen={q.kind} data-spatial-kind={q.kind} data-spatial-level={q.level}
+  const sceneLabel = themes[q.kind].scene+'。'+(q.kind==='cargo' && !solved
+    ? 'ゆびで まわして はこを おそう' : houseDescription(house));
+  const part2 = q.kind==='cargo' && !solved ? {cargoPose:cargo.pose} : {};
+
+  const scene = (
+    staticReveal
+      ? <div className="spatial-presentation" role="img" aria-label={sceneLabel} data-spatial-presentation=""
+          data-spatial-renderer="fallback" data-spatial-view={sceneView} data-spatial-watchdog="">
+        <SpatialSvg kind={q.kind} house={house} reduced={true} solved={true}
+          view={sceneView} observerPlane={q.kind==='camera' ? q.plane : undefined} {...part2} className="spatial-presentation-fallback"/>
+      </div>
+      : <SpatialPresentation kind={q.kind} house={house} robot={robot} stars={stars} reduced={reduced} solved={solved}
+          focusCell={solved ? undefined : (q.kind === 'bridge' ? compareCell ?? activeCell : activeCell)}
+          inspectPlane={look} observerPlane={q.kind==='camera' ? q.plane : undefined} view={sceneView} {...part2}
+          onRevealComplete={revealComplete} label={sceneLabel}/>
+  );
+  const shelf = (
+    <div className="spatial-controls">
+      {controls}
+      <p className="spatial-feedback" role="status" aria-atomic="true">
+        {feedback}
+      </p>
+    </div>
+  );
+  return <section className={q.kind==='cargo' ? 'spatial-mission' : 'spatial-mission spatial-paired'} data-screen={q.kind} data-spatial-kind={q.kind} data-spatial-level={q.level}
     data-spatial-phase={solved ? 'reveal' : 'play'} aria-labelledby={title}>
     <div className="spatial-workbench">
       <div className="spatial-heading">
@@ -374,33 +394,25 @@ function SpatialRound({
             disabled={solved || (q.kind==='cargo' && !!gate.hinting)} onClick={hint}>💡</button>
         </div>
       </div>
-      <div className="spatial-visuals" data-bridge-rows={q.kind==='bridge' ? house.rows : undefined}>
-        <figure className="spatial-working">
-          <figcaption>{q.kind==='bridge' && solved?'ぴったり！':q.kind==='camera' && solved?'しゃしん':q.kind==='cargo' && solved?'だん ごとに みよう！':themes[q.kind].figure}</figcaption>
-          {staticReveal
-            ? <div className="spatial-presentation" role="img" aria-label={sceneLabel} data-spatial-presentation=""
-                data-spatial-renderer="fallback" data-spatial-view={sceneView} data-spatial-watchdog="">
-              <SpatialSvg kind={q.kind} house={house} reduced={true} solved={true}
-                view={sceneView} observerPlane={q.kind==='camera' ? q.plane : undefined} {...part2} className="spatial-presentation-fallback"/>
-            </div>
-            : <SpatialPresentation kind={q.kind} house={house} robot={robot} stars={stars} reduced={reduced} solved={solved}
-                focusCell={solved ? undefined : (q.kind === 'bridge' ? compareCell ?? activeCell : activeCell)}
-                inspectPlane={look} observerPlane={q.kind==='camera' ? q.plane : undefined} view={sceneView} {...part2}
-                onRevealComplete={revealComplete} label={sceneLabel}/>}
+      {q.kind==='bridge' ? <SampleAndWorkspace className="spatial-visuals"
+        sample={<figure className="spatial-reference" data-bridge-reference="">
+          <SpatialSvg kind="bridge" house={q.target} focusCell={compareCell} reduced label={'みほん。' + houseDescription(q.target)}/>
+        </figure>}
+        workspace={<figure className="spatial-working" data-bridge-rows={house.rows}>
+          {scene}
           {!solved && bridge.targets}
+        </figure>}/>
+      : q.kind==='camera' ? <SampleAndWorkspace className="spatial-visuals"
+        sample={<figure className="spatial-reference">{scene}</figure>}
+        workspace={shelf}/>
+      : <div className="spatial-visuals">
+        <figure className="spatial-working">
+          <figcaption>{solved ? 'だん ごとに みよう！' : themes.cargo.figure}</figcaption>
+          {scene}
           {!solved && cargo.overlay}
         </figure>
-        {q.kind === 'bridge' && <figure className="spatial-reference" data-bridge-reference="">
-          <figcaption>みほん</figcaption>
-          <SpatialSvg kind="bridge" house={q.target} focusCell={compareCell} reduced={true} label={'みほん。' + houseDescription(q.target)}/>
-        </figure>}
-      </div>
+      </div>}
     </div>
-    <div className="spatial-controls">
-      {controls}
-      <p className="spatial-feedback" role="status" aria-atomic="true">
-        {feedback}
-      </p>
-    </div>
+    {q.kind!=='camera' && shelf}
   </section>;
 }

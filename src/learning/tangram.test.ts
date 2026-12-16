@@ -95,11 +95,11 @@ describe('🧩 タングラム puzzles', () => {
     expect(tangramFit(shield, 'T', 0, shield.slots[1])).toBe('ok');
   });
   it('lays the tray out without overlaps beside or below the shadow, inside the board', () => {
-    for (const p of tangramPuzzles) for (const wide of [false, true]) for (let seed = 0; seed < 4; seed++) {
+    for (const p of tangramPuzzles) for (const [wide, minTrayWidth] of [[false, 0], [true, 0], [true, 14]] as const) for (let seed = 0; seed < 4; seed++) {
       const prep = prepare(p);
       const q = createTangram(p.lv, seeded(seed), new Set(tangramPuzzles.filter(o => o.lv === p.lv && o.id !== p.id).map(o => `tangram:${o.id}`)));
       expect(q.puzzle).toBe(p.id);
-      const B = tangramBoard(prep, q, wide);
+      const B = tangramBoard(prep, q, wide, minTrayWidth);
       const boxes = prep.slots.map((s, i) => {
         const b = pieceBox(prep, s.type, q.spawn[i]);
         return { x0: B.homes[i].x + b.minx, y0: B.homes[i].y + b.miny, x1: B.homes[i].x + b.minx + b.w, y1: B.homes[i].y + b.miny + b.h };

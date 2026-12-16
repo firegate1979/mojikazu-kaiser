@@ -1,28 +1,10 @@
-/* The miniature and the workbench share their camera, floor and axis.
-   Give most space to the manipulable model on narrow phones. */
-.spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows] {
-  grid-template-columns:minmax(min(66%,184px),1.28fr) minmax(0,1fr);
-  height:clamp(145px,min(47vw,27dvh),274px);
-}
-.spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows="1"] {
-  height:clamp(114px,min(37vw,22dvh),228px);
-}
 .spatial-mission[data-spatial-kind=bridge] .spatial-heading h1 {
   font-size:clamp(15px,4.3vmin,24px); text-wrap:balance; word-break:keep-all;
 }
-[data-spatial-kind=bridge] .spatial-working {
-  border-color:#50d9f8; isolation:isolate;
-  grid-template-columns:minmax(0,1fr);
-}
-[data-spatial-kind=bridge] .spatial-working figcaption {color:#abf4ff;background:#13445e;border-radius:13px 13px 0 0}
+/* The art and the complete hit layer occupy exactly the same grid cell. */
+[data-spatial-kind=bridge] .spatial-working { isolation:isolate }
 [data-spatial-kind=bridge] .spatial-working :is(.spatial-presentation,.bridge-hitbox) {
-  grid-area:2/1; border-radius:0 0 13px 13px; border:0;
-}
-[data-spatial-kind=bridge][data-spatial-phase=reveal] .spatial-working {
-  border-color:#b5ffbb; box-shadow:0 0 12px #6dffb380;
-}
-[data-spatial-kind=bridge][data-spatial-phase=reveal] .spatial-working figcaption {
-  color:#ceffcf; background:#136258;
+  grid-area:1/1; border-radius:0 0 13px 13px; border:0;
 }
 .bridge-hitbox {position:relative; z-index:1; container-type:size}
 .bridge-frustum,.bridge-slots {
@@ -77,19 +59,3 @@
   position:absolute; left:6%; bottom:5%; width:88%; height:58%; opacity:.88;
 }
 .bridge-slot[data-height="1"] .bridge-brick {bottom:37%}
-@media (orientation:landscape) {
-  .spatial-mission[data-spatial-kind=bridge] {grid-template-columns:minmax(0,1.55fr) minmax(190px,1fr)}
-  .spatial-mission[data-spatial-kind=bridge] .spatial-controls {align-self:center}
-  .spatial-mission[data-spatial-kind=bridge] .spatial-feedback:empty {min-height:0}
-  .spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows] {
-    height:clamp(140px,min(29vw,42dvh),302px);
-  }
-  .spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows="1"] {
-    height:clamp(110px,min(25vw,37dvh),235px);
-  }
-}
-@media (max-height:400px) {
-  .spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows] {height:143px}
-  .spatial-mission[data-spatial-kind=bridge] .spatial-visuals[data-bridge-rows="1"] {height:110px}
-  .spatial-mission[data-spatial-kind=bridge] .spatial-icon {min-height:44px; width:44px}
-}

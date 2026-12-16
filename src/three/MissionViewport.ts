@@ -20,11 +20,22 @@ export function missionRects(header:Bounds, art:Bounds) {
 export function missionViewport(canvas:HTMLCanvasElement, art:HTMLElement, target:()=>HTMLElement|null) {
   let current:ReturnType<typeof missionRects>|undefined;
   const style = canvas.style;
+  // Only this transparent sheet spans both the narrow model/work panel
+  // and the full HUD. An absolute child would enlarge its panel's overflow
+  // bounds; clipping the panel would instead erase the HUD. The hit layer
+  // stays in normal flow, and both scissor rectangles remain unchanged.
+  const paired = !!art.closest('[data-sample-workspace]');
+  if (paired) style.position='fixed';
   return {
     measure() {
       const head = target();
       if (!head) return false;
-      const layout = missionRects(head.getBoundingClientRect(), art.getBoundingClientRect());
+      const box = art.getBoundingClientRect();
+      const layout = missionRects(head.getBoundingClientRect(), box);
+      if (paired) {
+        layout.left+=box.left;
+        layout.top+=box.top;
+      }
       const resized = !current || current.width!==layout.width || current.height!==layout.height ||
         current.header.width!==layout.header.width || current.header.height!==layout.header.height;
       if (!current || layout.top!==current.top || layout.left!==current.left || resized) {
@@ -58,6 +69,7 @@ export function missionViewport(canvas:HTMLCanvasElement, art:HTMLElement, targe
       }
     },
     dispose() {
+      if (paired) style.removeProperty('position');
       style.removeProperty('width'); style.removeProperty('height');
       style.removeProperty('left'); style.removeProperty('top');
     },

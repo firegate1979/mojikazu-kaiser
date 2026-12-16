@@ -1,5 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
+import { SampleAndWorkspace } from './SampleAndWorkspace';
+import './ReferenceRounds.css';
 import { sound } from '../audio/sound';
 import { cleanTier2Input, tier2Solved, type Tier2Input } from '../game/tier2Practice';
 import { foldCorrect, foldReflection, foldSolution, type FoldPattern, type FoldQuestion } from '../learning/fold';
@@ -241,7 +243,7 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
     };
   },[phase,still,verified]);
 
-  return <section className="fold-mission" data-screen="fold" data-fold-mission="" data-fold-mode={q.mode}
+  return <section className="fold-mission reference-round" data-screen="fold" data-fold-mission="" data-fold-mode={q.mode}
     data-fold-level={q.level} data-fold-axis={q.axis} data-fold-phase={phase} data-fold-verified={verified||undefined}
     data-fold-still={still||undefined} aria-labelledby={title}>
     <header className="fold-title">
@@ -250,17 +252,23 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
         onClick={()=>sound.say(q.voice)}>🔊</button>
       <button type="button" data-fold-hint="" aria-label="ひんと" disabled={frozen} onClick={help}>💡</button>
     </header>
-    <div className="fold-stage" data-compare={still&&verified||undefined}>
-      {still&&verified&&<><Scene q={q} t={0}/><span aria-hidden="true">➜</span></>}
-      <Scene q={q} t={t}/>
-    </div>
-    <div className="fold-choices" role="group" aria-label="えらぼう">
-      {gate.order(q.choices.map((p,i)=>({p,i}))).map(({p,i},position)=><button type="button" key={i} disabled={frozen||gate.locked} data-fold-choice={i}
-        data-retry={!gate.active&&wrong===i||undefined} data-picked={frozen&&i===input.current.choice||undefined}
-        aria-label={(position+1)+'ばん。'+describe(q,p)} onClick={()=>pick(i)}>
-        <Choice q={q} p={p}/>
-      </button>)}
-    </div>
+    <SampleAndWorkspace className="fold-match"
+      sample={
+        <div className="fold-stage" data-compare={still&&verified||undefined}>
+          {still&&verified&&<><Scene q={q} t={0}/><span aria-hidden="true">➜</span></>}
+          <Scene q={q} t={t}/>
+        </div>
+      }
+      workspace={
+        <div className="fold-choices" role="group" aria-label="えらぼう">
+          {gate.order(q.choices.map((p,i)=>({p,i}))).map(({p,i},position)=><button type="button" key={i} disabled={frozen||gate.locked} data-fold-choice={i}
+            data-retry={!gate.active&&wrong===i||undefined} data-picked={frozen&&i===input.current.choice||undefined}
+            aria-label={(position+1)+'ばん。'+describe(q,p)} onClick={()=>pick(i)}>
+            <Choice q={q} p={p}/>
+          </button>)}
+        </div>
+      }
+    />
     <div className="fold-feedback" role="status" aria-atomic="true">
       {verified?q.win:wrong!==undefined?'もういちど みてみよう':hint?q.hint:''}
     </div>
