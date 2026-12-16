@@ -229,7 +229,7 @@ function PilotReset({id,alias,label,onReset}:{id:PilotId;alias:string;label?:str
       <h3 id={title} tabIndex={-1} ref={heading}>「{alias}」を初期化しますか？</h3>
       {label && <p>保護者用の表示名：{label}</p>}
       <p>このパイロットの学習・飛行の記録、パーツ、おなまえ、遊び設定を消します。
-        もう一人のパイロットには影響しません。消した記録は元に戻せません。</p>
+        もう一人のパイロットには影響しません。消した記録は元に戻せません。家族連携中なら、次の同期でクラウドの表示も初期化されます。</p>
       <label className="parent-reset-check"><input type="checkbox" checked={phase==='armed'}
         onChange={event=>{
           if (event.currentTarget.checked) {

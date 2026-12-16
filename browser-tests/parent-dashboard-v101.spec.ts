@@ -162,7 +162,7 @@ async function matrix(root:Locator, name:string, anchor:string) {
 test('v10.1 長押しと掛け算、ふたり・8軸・112セル・7/14日・昼夜の旅は閲覧だけ',async({page,browserName})=>{
   await page.clock.setFixedTime(new Date(date(16)+'T12:00:00+09:00'));
   const errors=await prepare(page,sample(),browserName==='webkit',empty('riku'));
-  await expect(home(page).locator('.version')).toHaveText('3D v10.1');
+  await expect(home(page).locator('.version')).toHaveText('3D v10.2');
   await expect(home(page)).not.toContainText('テスト用Ａ');
   const before=await pilotBytes(page);
   const writes=await page.evaluateHandle(()=>{

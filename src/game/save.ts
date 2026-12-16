@@ -51,6 +51,8 @@ import type { BossId, PatrolBoost } from './wanted';
 import { patrolQualityTier, newPatrolQuality, readPatrolQuality, pendingPatrolProof, commitPatrolQuality, type PatrolProof, type PatrolQuality } from './patrolQualityV91';
 
 export type Save = Profile & {
+  /** Local generation marker, written atomically with an explicit pilot reset. */
+  familyResetV102?:number;
   journeyV1?: JourneyV1;
   /** Runtime guard: never write a partial/unsupported journey back over its original slot. */
   journeyReadOnly?: true;

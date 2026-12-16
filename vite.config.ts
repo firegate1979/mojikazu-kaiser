@@ -38,5 +38,5 @@ export default defineConfig({
       }],
     },
   })],
-  test: { include: ['src/**/*.test.{ts,tsx}'] },
+  test: { include: ['src/**/*.test.{ts,tsx}', 'workers/family-woff/test/**/*.test.ts'] },
 });

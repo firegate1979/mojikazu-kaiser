@@ -36,6 +36,7 @@ import { Pilot } from './ui/Pilot';
 import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, recordBrain, withToday, type Category, type Save, type SugorokuReward, type BoardAngle, isBoardAngle, startJourney, questionsForSugoroku, currentSugorokuQuestion, storeSugorokuMaze, markMoraAttempt, startSpatialPractice, advanceSpatialPractice, saveSpatialPracticeInput, latchSpatialPractice, finishSpatialPractice, storeSugorokuSpatial, syncSugorokuProgress, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { PilotSwitch } from './ui/PilotSwitch';
+import { familySync } from './family/sync';
 import { newPilotSave, pilotSlotSession, readActivePilot, selectPilot, type PilotCommit, type PilotId } from './game/pilotProfiles';
 import { BattleMission } from './ui/BattleMission';
 import { PracticePair } from './three/MissionPair';
@@ -148,7 +149,8 @@ export default function App() {
   const [activePilot, setActivePilot] = useState(readActivePilot);
   const [pilotEpoch, setPilotEpoch] = useState(0);
   const owner = useRef({ id:activePilot, epoch:0 });
-  const [slots] = useState(pilotSlotSession);
+  const [slots] = useState(()=>pilotSlotSession(familySync.committed));
+  useEffect(()=>familySync.listen(),[]);
   const [save, setSave] = useState(() => slots.read(activePilot));
   const saveRef = useRef(save);
   const temporary = useRef<Partial<Record<PilotId, Save>>>({});
@@ -345,7 +347,7 @@ export default function App() {
   function resetOnDevice(id:PilotId):boolean {
     if (!parentIsCurrent() || !parentUnlocked.current || id!==parentRef.current.id) return false;
     // No apparent success if the previous slot was not actually replaced.
-    const result=slots.commit(id,newPilotSave(id));
+    const result=slots.resetCommit(id);
     if ('error' in result) {
       setSaveNotice(saveMessage(result));
       return false;
@@ -1348,7 +1350,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v10.1</small>
+        <small className="version">3D v10.2</small>
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {

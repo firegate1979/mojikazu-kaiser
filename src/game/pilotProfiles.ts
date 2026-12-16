@@ -100,7 +100,7 @@ export function readPilotSave(id: PilotId, storage?: ReadStorage): Save {
   }
 }
 
-export function persistPilotSave(id: PilotId, save: Save, storage?: WriteStorage): boolean {
+function validPilotData(id:PilotId,save:Save):boolean {
   if (!isPilotId(id) || !record(save) || save.journeyReadOnly ||
       (save.learningEngineV1 && save.learningEngineV1.owner!==id) ||
       (save.parentAnalyticsV1 && save.parentAnalyticsV1.owner!==id) ||
@@ -108,6 +108,21 @@ export function persistPilotSave(id: PilotId, save: Save, storage?: WriteStorage
       (save.autoGachaV100 && save.autoGachaV100.owner!==id) || !consistentGacha(save) ||
       (save.journeyV1!==undefined && !readJourney(save.journeyV1,id)) || !consistentJourney(save) ||
       (save.sugoroku?.journeyRide?.eventVersion===1 && !readBoard(save.sugoroku.board))) return false;
+  return true;
+}
+
+/** Never use the gameplay reader's silent "new game" fallback to replace
+ * a family snapshot. This is a read-only check, NOT another session/CAS. */
+export function committedPilot(id:PilotId, raw:string):Save {
+  const candidate:unknown=JSON.parse(raw);
+  if (!suitable(candidate,newPilotSave(id)) ||
+      !Array.isArray(candidate.owned) || !record(candidate.robot) ||
+      !validPilotData(id,candidate as Save)) throw Error('Unreadable pilot');
+  return candidate as Save;
+}
+
+export function persistPilotSave(id: PilotId, save: Save, storage?: WriteStorage): boolean {
+  if (!validPilotData(id,save)) return false;
   try {
     (storage ?? globalThis.localStorage).setItem(pilotSaveKey(id), JSON.stringify(save));
     return true;
@@ -131,7 +146,7 @@ export type PilotCommit =
 /** UI only. A tab that missed another tab's grant, close, or profile reset
  * must reload, not write its old snapshot back over the newer inventory.
  * This is an optimistic stale-write guard, not a multi-device lock. */
-export function pilotSlotSession() {
+export function pilotSlotSession(afterCommit?:(id:PilotId)=>void) {
   const snapshots=new Map<string,string|null>();
   function read(id:PilotId) {
     return readPilotSave(id,{getItem(key) {
@@ -175,6 +190,9 @@ export function pilotSlotSession() {
         }
         snapshots.set(key,value);
       }});
+      // No peek, stale tab, failed quota attempt or in-memory-only state
+      // reaches the observer. It only gets the slot, never a Save object.
+      if (ok && afterCommit) queueMicrotask(()=>afterCommit(id));
       return ok ? {saved:candidate} : failure;
     }
     const result=attempt(save);
@@ -195,16 +213,26 @@ export function pilotSlotSession() {
     }
     return result;
   }
+  function resetCommit(id:PilotId):PilotCommit {
+    if (!isPilotId(id)) return {error:'invalid'};
+    const previous=snapshots.get(pilotSaveKey(id));
+    let epoch=0;
+    if (previous) {
+      // Reset remains available for an otherwise damaged local slot.
+      try { epoch=JSON.parse(previous)?.familyResetV102??0; } catch { /* legacy */ }
+    }
+    if (!Number.isSafeInteger(epoch) || epoch<0 || epoch===Number.MAX_SAFE_INTEGER) epoch=0;
+    return commit(id,{...newPilotSave(id),familyResetV102:epoch+1});
+  }
   return {
     read,
     peek:(id:PilotId)=>readPilotSave(id),
     commit,
     write:(id:PilotId,save:Save)=>'saved' in commit(id,save),
+    resetCommit,
     reset(id:PilotId) {
-      if (isPilotId(id)) {
-        const result=commit(id,newPilotSave(id));
-        if ('saved' in result) return result.saved;
-      }
+      const result=resetCommit(id);
+      if ('saved' in result) return result.saved;
     },
   };
 }

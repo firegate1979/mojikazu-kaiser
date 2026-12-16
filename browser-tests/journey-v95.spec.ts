@@ -82,7 +82,7 @@ test.afterEach(async({page})=>expect(await page.pageErrors()).toEqual([]));
 
 for (const id of middle) test('v9.5 実機の描画方式で表示 '+id,async({page,browserName})=>{
   const errors=await boot(page,{...atFork(id),reducedFx:false},false);
-  await expect(home(page).locator('.version')).toHaveText('3D v10.1');
+  await expect(home(page).locator('.version')).toHaveText('3D v10.2');
   const field=await launchBoard(page);
   await expect(field.locator('[data-rail-stage="3d"],[data-rail-stage=fallback]')).toBeVisible({timeout:25000});
   const svg=browserName==='webkit' && await field.locator('[data-rail-stage=fallback]').isVisible();

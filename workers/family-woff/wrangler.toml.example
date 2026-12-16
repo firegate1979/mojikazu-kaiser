@@ -1,0 +1,26 @@
+# Copy this to wrangler.toml.local. Add private values through encrypted bindings.
+name = "mojikazu-family-woff"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[triggers]
+# 20:00 Asia/Tokyo every day; dispatch also checks the local calendar/time.
+crons = ["0 11 * * *"]
+
+[vars]
+DIGEST_ENABLED = "false"
+PWA_ORIGIN = "https://firegate1979.github.io"
+WOFF_ID = "MiUgLOqdzuNgoWj1VOQYpw"
+# Set WOFF_TENANT_ID, WOFF_CLIENT_ID, WOFF_SECRET, ALLOWED_PARENT_USER_IDS,
+# ALLOWED_CHANNEL_ID, ALLOWED_DOMAIN_ID, BOT_ID, BOT_CLIENT_ID,
+# BOT_SERVICE_ACCOUNT, BOT_CLIENT_SECRET and BOT_PRIVATE_KEY as encrypted bindings.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mojikazu-family-woff"
+database_id = "81313cdd-d0b9-4241-9be4-bce949badbfa"

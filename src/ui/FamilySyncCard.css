@@ -1,0 +1,14 @@
+.pd-family { background:linear-gradient(125deg,var(--pd-tint),#121f38 85%); }
+.pd-family .pd-tag { background:#0e1c31; }
+.pd-family bdi { overflow-wrap:anywhere; }
+.pd-family [role="alert"] { color:#ffdda7; }
+.pd-family .pd-button:disabled { opacity:.65; }
+.pd-family-token {
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap; justify-content:center;
+  padding:14px; border-radius:14px; background:#0b182b;
+}
+.pd-family-token svg { max-width:100%; height:auto; }
+.pd-family-token code {
+  color:var(--pd-accent); font:700 1.4rem/1.35 ui-monospace,monospace;
+  letter-spacing:.12em; text-align:center; user-select:all; -webkit-user-select:all;
+}

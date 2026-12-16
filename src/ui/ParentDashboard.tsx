@@ -9,6 +9,7 @@ import {
 import type { ParentPilotControls } from './Parent';
 import { DomainRadar, Growth, JourneySummary, laneLabel, Milestones, Rhythm } from './ParentCharts';
 import { ActiveFocus, Findings, ThemeDetail, ThemeHeatmap } from './ParentLearning';
+import { FamilySyncCard } from './FamilySyncCard';
 import './ParentDashboard.css';
 
 const tabs={overview:'見守り',learn:'学び',records:'きろく',settings:'設定'} as const;
@@ -205,6 +206,7 @@ export function ParentDashboard({save,pilot,peek,settings}:Props) {
     </> : tab==='settings' ?
       <div className="pd-stack pd-settings">
         <h2><PilotName id={pilot.active} save={save}/>の設定</h2>
+        <FamilySyncCard key={pilot.active} slot={pilot.active}/>
         {settings(target)}
       </div> :
       <Individual key={owner+tab} {...{pilot,save,period,tab,go}}/>}
