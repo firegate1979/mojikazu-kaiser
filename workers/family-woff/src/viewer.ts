@@ -1,3 +1,4 @@
+import { kakeViewerClient, kakeViewerCss } from './kake-viewer';
 // Public bootstrap shell only: all family data requires a verified server session.
 // See https://developers.worksmobile.com/jp/docs/woff-guide and /woff-api.
 // Deliberately independent of React, game storage, PWA routing and its SW.
@@ -18,7 +19,7 @@ function literal(value:unknown) {
   return JSON.stringify(value).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');
 }
 
-export function viewerHtml(woffId:string):Response {
+export function viewerHtml(woffId:string,kakeEnabled=false):Response {
   const nonce=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))));
   const policy=[
     "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'",
@@ -28,14 +29,14 @@ export function viewerHtml(woffId:string):Response {
   const html=`<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102b46"><title>まなびの車窓｜モジカズ・カイザー</title>
-<style nonce="${nonce}">${styles}</style>
+<style nonce="${nonce}">${styles}${kakeViewerCss}</style>
 <script defer src="${sdk}" charset="utf-8" referrerpolicy="no-referrer"></script></head>
 <body><main><header><span aria-hidden="true">✦</span><h1>まなびの車窓</h1><small>保護者用</small></header>
 <p id="status" role="status">LINE WORKS で確認しています…</p>
 <div id="app"></div><noscript>JavaScript が必要です。</noscript></main>
-<script nonce="${nonce}">(function(woffId, domains, themes) {
+<script nonce="${nonce}">(function(woffId, domains, themes, kakeEnabled) {
 ${client}
-})(${literal(woffId)},${literal(domainNames)},${literal(themeInfo)});</script>
+})(${literal(woffId)},${literal(domainNames)},${literal(themeInfo)},${literal(kakeEnabled)});</script>
 </body></html>`;
   return new Response(html,{headers:{
     'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store, max-age=0',
@@ -618,12 +619,15 @@ function guide(){
       node('li','','名前とコードの末尾を確認して承認します。遊ぶ端末のアプリを開いたままにすると、これまでの記録が届きます。'))),
     {'data-onboarding':''});
 }
+${kakeViewerClient}
 function render(){
   if(!live()||!records)return;
-  app.replaceChildren(options({both:'ふたり',...names},owner,k=>{
+  app.replaceChildren(options({both:'ふたり',...names,...(kakeEnabled?{kake:'かけモン'}:{})},owner,k=>{
     owner=k;lane='auto';
+    if(k==='kake'){clearTimeout(refresh);setTimeout(()=>{if(owner==='kake'){if(!kakeRecord)void kakeLoad();else kakeFollow()}},0)}else{clearTimeout(kakeTimer);followFirstUpload();}
     if(document.scrollingElement)document.scrollingElement.scrollTop=0;
-  },'対象','tools'));
+  },'対象',kakeEnabled?'tools kake-tools':'tools'));
+  if(owner==='kake'){app.append(kakeContent(),button('表示を終了',()=>{stop('表示を終了しました。');try{if(window.woff.isInClient())window.woff.closeWindow?.()}catch{}}));return}
   if(needsGuide())app.append(guide());
   else if(owner==='both')app.append(box('pair',summary('ao'),summary('riku')));
   else individual();
@@ -653,8 +657,8 @@ function clear(){
 }
 function stop(message){
   if(closed)return;
-  closed=true;generation++;token='';expires=0;
-  clearTimeout(timer);clearTimeout(refresh);request?.abort();clear();
+  closed=true;generation++;kakeRequestGeneration++;kakeRecord=null;kakeMessage='';token='';expires=0;
+  clearTimeout(timer);clearTimeout(refresh);clearTimeout(kakeTimer);request?.abort();clear();
   notice.textContent=message;
 }
 async function api(path,payload){
@@ -691,7 +695,7 @@ async function api(path,payload){
 const waiting=row=>row.paired&&!row.snapshot&&row.receivedAt==null;
 function followFirstUpload(){
   clearTimeout(refresh);
-  if(closed||document.hidden||!records||!Object.values(records).some(waiting)||performance.now()>=pollUntil)return;
+  if(closed||owner==='kake'||document.hidden||!records||!Object.values(records).some(waiting)||performance.now()>=pollUntil)return;
   refresh=setTimeout(()=>{
     if(document.hidden||!live()||performance.now()>=pollUntil)return;
     if(app.querySelector('dialog'))return followFirstUpload();

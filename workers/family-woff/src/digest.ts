@@ -2,6 +2,7 @@
 // a recipient, token, message or link from a request / from the PWA.
 import { allowedParents, base64url, readJson } from './auth';
 import type { Env } from './types';
+import { kakeInstalled } from './kakemon';
 
 const stopped = Symbol('stop');
 function check(value: unknown): asserts value {
@@ -109,11 +110,18 @@ function flex(woffId: string) {
 
 // active_day is set on a positive learning delta in the *current* pairing
 // and reset epoch, never by a baseline, settings change or mere sync.
-const eligible = `EXISTS (SELECT 1 FROM family_slots s
+const twinEligible = `EXISTS (SELECT 1 FROM family_slots s
   JOIN pair_devices d ON d.id = s.device_id AND d.slot = s.slot
   WHERE d.code_hash IS NULL AND d.expires_at IS NULL AND s.pair_epoch > 0
   AND s.snapshot IS NOT NULL AND s.revision > 0
   AND s.metric_day = s.active_day AND s.active_day = ? AND s.received_at BETWEEN ? AND ?)`;
+
+// Optional sibling evidence is ORed into the SAME claim and pre-send recheck;
+// never launch a second job, change the recipient, or include child data in Flex.
+const kakeEligible = `EXISTS (SELECT 1 FROM kake_slot s JOIN kake_devices d ON d.id=s.device_id
+  WHERE d.code_hash IS NULL AND d.expires_at IS NULL AND s.pair_epoch>0 AND s.revision>0
+  AND s.snapshot IS NOT NULL AND s.metric_day=s.active_day AND s.active_day=?
+  AND s.received_at BETWEEN ? AND ?)`;
 
 export async function runEveningDigest(env: Env, scheduledTime = Date.now()): Promise<string> {
   if (env.DIGEST_ENABLED !== 'true') return 'disabled';
@@ -132,13 +140,17 @@ export async function runEveningDigest(env: Env, scheduledTime = Date.now()): Pr
   const lease = start + 90_000;
   // Only pre-POST work can ever be reclaimed, including after a crashed check.
   // Day is global for this private two-person Worker, NOT per device or child.
+  let kake=false;
+  try { const u=new URL(env.KAKE_PWA_ORIGIN??''); kake=u.protocol==='https:' && u.origin===env.KAKE_PWA_ORIGIN && await kakeInstalled(env.DB); } catch { /* disabled */ }
+  const eligible=kake ? '('+twinEligible+' OR '+kakeEligible+')' : twinEligible;
+  const periods=(now:number)=>(kake ? [day,midnight,now,day,midnight,now] : [day,midnight,now]);
   const reserve = `INSERT INTO daily_digest(day,state,owner,lease_until,updated_at)
     SELECT ?, 'checking', ?, ?, ? WHERE ${eligible}
     ON CONFLICT(day) DO UPDATE SET state='checking', owner=excluded.owner,
       lease_until=excluded.lease_until, updated_at=excluded.updated_at
     WHERE daily_digest.state IN ('checking','deferred') AND daily_digest.lease_until <= excluded.updated_at`;
   try {
-    const claim = await env.DB.prepare(reserve).bind(day, owner, lease, start, day, midnight, start).run();
+    const claim = await env.DB.prepare(reserve).bind(day, owner, lease, start, ...periods(start)).run();
     if (!claim.success || claim.meta.changes !== 1) return 'skipped';
   } catch { return 'deferred'; }
 
@@ -163,7 +175,7 @@ export async function runEveningDigest(env: Env, scheduledTime = Date.now()): Pr
     // irrevocably consume the day, atomically. No POST retries, even on a crash.
     const cas = await env.DB.prepare(`UPDATE daily_digest SET state='posting', updated_at=?
       WHERE day=? AND owner=? AND state='checking' AND lease_until>? AND ${eligible}`)
-      .bind(now, day, owner, now, day, midnight, now).run();
+      .bind(now, day, owner, now, ...periods(now)).run();
     if (!cas.success || cas.meta.changes !== 1) return 'skipped';
     posting = true;
     const sendAt = Date.now();

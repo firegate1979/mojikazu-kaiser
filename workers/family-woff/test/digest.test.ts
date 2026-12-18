@@ -216,3 +216,29 @@ it.each(['timeout', 'non-201', 'no receipt', 'lost DB commit'])('no second POST 
   expect(await run()).toBe('skipped');
   expect(posted).toHaveLength(1);
 });
+
+it('one original neutral Flex for sibling-only evidence or both apps, under the same fixed roster and day CAS',async()=>{
+  env.KAKE_PWA_ORIGIN='https://kake.invalid';
+  db.raw.exec("INSERT INTO kake_devices(id,public_key) VALUES ('kid','fake'); UPDATE kake_slot SET device_id='kid',pair_epoch=1,revision=2,snapshot='{}'");
+  db.raw.prepare('UPDATE kake_slot SET metric_day=?,active_day=?,received_at=?').run(today,today,cron);
+  db.raw.exec("UPDATE family_slots SET active_day=NULL");
+  const {posted}=provider();
+  expect(await run()).toBe('sent');
+  db.raw.prepare('UPDATE family_slots SET active_day=?,metric_day=?,received_at=?').run(today,today,cron);
+  expect(await run()).toBe('skipped');
+  expect(posted).toHaveLength(1);
+  expect(posted[0]).not.toMatch(/kake|kid|ao|riku|しま|正解/);
+});
+it('revocation of the only sibling source during roster check prevents POST',async()=>{
+  env.KAKE_PWA_ORIGIN='https://kake.invalid';
+  db.raw.exec("UPDATE family_slots SET active_day=NULL; INSERT INTO kake_devices(id,public_key) VALUES ('kid','fake'); UPDATE kake_slot SET device_id='kid',pair_epoch=1,revision=2,snapshot='{}'");
+  db.raw.prepare('UPDATE kake_slot SET metric_day=?,active_day=?,received_at=?').run(today,today,cron);
+  const {posted}=provider({onRead:()=>db.raw.exec('UPDATE kake_slot SET device_id=NULL,snapshot=NULL,active_day=NULL')});
+  expect(await run()).toBe('skipped');expect(posted).toHaveLength(0);
+});
+
+it('enabling the origin too early never silences an eligible twin day on a pre-migration DB',async()=>{
+  env.KAKE_PWA_ORIGIN='https://kake.invalid';
+  db.raw.exec('DROP TABLE kake_slot;DROP TABLE kake_nonces;DROP TABLE kake_devices;');
+  const {posted}=provider();expect(await run()).toBe('sent');expect(posted).toHaveLength(1);
+});

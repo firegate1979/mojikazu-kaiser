@@ -1,4 +1,5 @@
 import { AuthFailure, allowedParents, createSession, issueLaunch, launchCookie, requireParent } from './auth';
+import { kakeDevice, kakeInstalled, kakeParent, kakePaths, kakeParents, sweepKake } from './kakemon';
 import { runEveningDigest } from './digest';
 import { deviceRequest, parentDashboard, parentPair, sweep, syncPaths } from './sync';
 import type { Env } from './types';
@@ -6,6 +7,7 @@ import { viewerHtml } from './viewer';
 
 const syncHeaders = ['content-type','x-sync-timestamp','x-sync-nonce','x-sync-signature'];
 const parentRoutes = new Map([
+  ...kakeParents,
   ['/parent-api/v1/session','POST'],
   ['/parent-api/v1/dashboard','GET'],
   ['/parent-api/v1/pair/approve','POST'],
@@ -15,8 +17,9 @@ const parentRoutes = new Map([
 function empty(status: number) {
   return new Response(null, {status});
 }
-function validOrigin(value: string) {
+function validOrigin(value: string | undefined): value is string {
   try {
+    if (!value) return false;
     const url = new URL(value);
     return url.protocol === 'https:' && url.origin === value;
   } catch { return false; }
@@ -32,7 +35,7 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
   if ((path === '/parent/' || path === '/parent') && method === 'GET') {
     if (typeof env.WOFF_ID !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(env.WOFF_ID))
       throw new AuthFailure('E_CONFIG', 503);
-    const page = viewerHtml(env.WOFF_ID);
+    const page = viewerHtml(env.WOFF_ID,validOrigin(env.KAKE_PWA_ORIGIN));
     if (['timestamp', 'nonce', 'signature'].every(name => url.searchParams.has(name))) {
       try {
         const launch = await issueLaunch(request, env);
@@ -46,8 +49,12 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
   }
   // No snapshots, enrollment codes, sessions, or bearer credentials in URLs.
   if (url.search) return empty(400);
-  if (syncPaths.includes(path)) {
-    if (!validOrigin(env.PWA_ORIGIN) || origin !== env.PWA_ORIGIN) return empty(403);
+  const kakeDeviceRoute = kakePaths.includes(path);
+  const kakeParentRoute = kakeParents.some(([p]) => p===path);
+  if ((kakeDeviceRoute || kakeParentRoute) && !validOrigin(env.KAKE_PWA_ORIGIN)) return empty(404);
+  if (syncPaths.includes(path) || kakeDeviceRoute) {
+    const expectedOrigin=kakeDeviceRoute?env.KAKE_PWA_ORIGIN:env.PWA_ORIGIN;
+    if (!validOrigin(expectedOrigin) || origin !== expectedOrigin) return empty(403);
     cors.set('Access-Control-Allow-Origin', origin);
     cors.set('Vary','Origin');
     if (method === 'OPTIONS') {
@@ -62,7 +69,7 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
     if (method !== 'POST') return empty(405);
     if (request.headers.has('authorization') || request.headers.has('cookie')) return empty(403);
     try { allowedParents(env); } catch { return empty(503); }
-    return Response.json(await deviceRequest(request, env, path));
+    return Response.json(await (kakeDeviceRoute ? kakeDevice : deviceRequest)(request, env, path));
   }
 
   // Parent APIs cannot be used from the PWA, even by a paired device.
@@ -78,6 +85,7 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
     }
   }
   await requireParent(request, env);
+  if (kakeParentRoute) return Response.json(await kakeParent(request,env,path));
   if (path === '/parent-api/v1/dashboard') return Response.json(await parentDashboard(env));
   return Response.json(await parentPair(request, env, path === '/parent-api/v1/pair/approve'));
 }
@@ -107,6 +115,9 @@ export default {
   scheduled(event: {cron:string; scheduledTime:number}, env: Env, ctx: {waitUntil(task: Promise<unknown>):void}) {
     if (event.cron !== '0 11 * * *' || !Number.isSafeInteger(event.scheduledTime)) return;
     ctx.waitUntil(sweep(env.DB, Date.now()));
+    // Continue expiry/retention after the feature has been turned off.
+    // A pre-migration DB has no sibling rows to sweep.
+    ctx.waitUntil(kakeInstalled(env.DB).then(yes=>yes?sweepKake(env.DB,Date.now()):undefined));
     ctx.waitUntil(runEveningDigest(env, event.scheduledTime));
   },
 };

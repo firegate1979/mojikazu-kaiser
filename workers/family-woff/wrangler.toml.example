@@ -15,6 +15,8 @@ crons = ["0 11 * * *"]
 [vars]
 DIGEST_ENABLED = "false"
 PWA_ORIGIN = "https://pwa.example.invalid"
+# Add after 0002_kakemon.sql has been applied and the separate PWA is verified.
+# KAKE_PWA_ORIGIN = "https://kakemon.example.invalid"
 WOFF_ID = "REPLACE_WITH_WOFF_ID"
 # Set WOFF_TENANT_ID, WOFF_CLIENT_ID, WOFF_SECRET, ALLOWED_PARENT_USER_IDS,
 # ALLOWED_CHANNEL_ID, ALLOWED_DOMAIN_ID, BOT_ID, BOT_CLIENT_ID,

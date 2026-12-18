@@ -29,11 +29,11 @@ afterEach(()=>{for(const dom of shells.splice(0))dom.window.close()});
 type Options={
   client?:boolean;status?:number;expired?:boolean;missing?:boolean;conflict?:boolean;
   noAccess?:boolean;diagnostic?:string;callback?:boolean;signedLaunch?:boolean;initFailure?:boolean;interrupt?:boolean;
-  serverSkew?:number;freshPair?:boolean;legacy?:boolean;
+  serverSkew?:number;freshPair?:boolean;legacy?:boolean;kake?:boolean;
   os?:string;loggedIn?:boolean;scanDisabled?:boolean;idThrows?:boolean;accessThrows?:boolean;invalidId?:boolean;emptyAccess?:boolean;
 };
 async function launch(options:Options={}){
-  const html=await viewerHtml('demo').text();
+  const html=await viewerHtml('demo',options.kake).text();
   const data=fixture();
   if(options.legacy)delete data.ao.snapshot.cumulative;
   let reads=0;
@@ -42,6 +42,15 @@ async function launch(options:Options={}){
   const scanQR=vi.fn(async()=>({value:'ABCDEFGH'}));
   const login=vi.fn();
   const fetch=vi.fn(async(path:string,init:RequestInit)=>{
+    if(path===prefix+'kake/dashboard'&&options.kake)return Response.json({
+      paired:true,pairEpoch:7,resetEpoch:0,revision:3,commandEpoch:9,receivedAt:Date.now(),command:null,
+      snapshot:{version:1,asOf:today,currentDan:5,
+        islands:[{dan:5,unlocked:true,cleared:true},{dan:6,unlocked:false,cleared:false}],
+        heatmap:[{dan:5,factor:3,level:1,firstTry:3,observed:4}],
+        ops:[{op:'add',level:2,strengths:[{id:'3+4',independent:4,observed:4}],gaps:[]}],
+        days:[{day:today,independent:2,supported:1,observed:3}]},
+    });
+
     if(path===prefix+'session'){
       const issuedAt=Date.now()+(options.serverSkew??0);
       return Response.json(options.status?{code:options.diagnostic,message:'sensitive-provider-info'}:
@@ -385,5 +394,36 @@ describe('WOFF dashboard shell',()=>{
     await vi.waitFor(()=>expect($('#status').textContent).toContain('E_PAIR'));
     expect($('#status').textContent).not.toContain('transport');
     expect(fetch.mock.calls.slice(2).map(([p])=>p)).toEqual([prefix+'pair/approve',prefix+'dashboard']);
+  });
+});
+
+describe('Kakemon in the same authenticated WOFF shell',()=>{
+  it('leaves the twin landing alone and lazily renders the Kakemon projection and reservation',async()=>{
+    const {fetch,tap,doc}=await launch({kake:true,invalidId:false});
+    expect(fetch.mock.calls.map(x=>x[0])).not.toContain(prefix+'kake/dashboard');
+    tap('かけモン');
+    await vi.waitFor(()=>expect(doc.querySelector('.kake-heat tbody')?.children).toHaveLength(19));
+    expect(doc.body.textContent).toContain('現在地：5の島');
+    expect(doc.querySelector('.kake-heat td[title="5 × 3、初答 3 / 4"]')).toBeTruthy();
+    expect(doc.querySelector('select')?.textContent).not.toContain('6の島');
+    tap('次に遊ぶ島を予約');
+    expect(fetch.mock.calls.find(x=>x[0]===prefix+'kake/resume/set')).toBeUndefined();
+    tap('確定する');
+    await vi.waitFor(()=>{
+      const request=fetch.mock.calls.find(x=>x[0]===prefix+'kake/resume/set');
+      expect(JSON.parse(String(request?.[1].body))).toEqual({slot:'kake',dan:5,pairEpoch:7,resetEpoch:0,revision:3,commandEpoch:9});
+    });
+    await vi.waitFor(()=>expect(doc.body.textContent).toContain('端末の反映はまだです'));
+    tap('ふたり');
+    expect(doc.querySelector('.kake-heat')).toBeNull();
+  });
+  it('does not show the unconfigured tab on existing installations',async()=>{
+    const {doc}=await launch();
+    expect(doc.body.textContent).not.toContain('かけモン');
+  });
+  it('never requests the Kakemon data after an unauthorized login',async()=>{
+    const {fetch,doc}=await launch({kake:true,status:403});
+    expect(doc.body.textContent).not.toContain('かけモン');
+    expect(fetch.mock.calls.map(x=>x[0])).not.toContain(prefix+'kake/dashboard');
   });
 });

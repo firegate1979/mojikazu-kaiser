@@ -13,24 +13,24 @@ const clear = `pair_epoch = pair_epoch + 1, reset_epoch = 0, revision = 0, snaps
     etag = NULL, received_at = NULL, metric_day = NULL, observations = NULL,
     boards = NULL, active_day = NULL`;
 
-function reject(status = 400): never { throw new Response(null, { status }); }
+export function reject(status = 400): never { throw new Response(null, { status }); }
 type Fields = Record<string, unknown>;
-function object(value: unknown): value is Fields {
+export function object(value: unknown): value is Fields {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
-function fields(body: Fields, ...names: string[]) {
+export function fields(body: Fields, ...names: string[]) {
   if (Object.keys(body).length !== names.length || names.some(name => !Object.hasOwn(body, name))) reject();
 }
 function slotId(value: unknown): Slot {
   if (value !== 'ao' && value !== 'riku') reject();
   return value;
 }
-function counter(value: unknown) {
+export function counter(value: unknown) {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) reject();
   return value;
 }
 
-async function bodyOf(request: Request, limit = 2048) {
+export async function bodyOf(request: Request, limit = 2048) {
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json' ||
       request.headers.has('content-encoding')) reject(415);
   if (Number(request.headers.get('content-length')) > limit) reject(413);
@@ -53,10 +53,10 @@ async function bodyOf(request: Request, limit = 2048) {
   reject();
 }
 
-async function hash(value: string) {
+export async function hash(value: string) {
   return b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8.encode(value))));
 }
-async function importPublicKey(input: unknown) {
+export async function importPublicKey(input: unknown) {
   if (!object(input) || input.kty !== 'EC' || input.crv !== 'P-256' ||
     typeof input.x !== 'string' || typeof input.y !== 'string' ||
     !/^[\w-]{43}$/.test(input.x) || !/^[\w-]{43}$/.test(input.y) ||

@@ -29,6 +29,7 @@ export function createTestDb(): DB & {raw:DatabaseSync;close():void} {
   const raw=new DatabaseSync(':memory:');
   raw.exec('PRAGMA foreign_keys=ON');
   raw.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'));
+  raw.exec(readFileSync(new URL('../migrations/0002_kakemon.sql',import.meta.url),'utf8'));
   return {
     raw,
     close:()=>raw.close(),
