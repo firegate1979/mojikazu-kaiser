@@ -2,17 +2,23 @@ import type { PilotId } from '../game/pilotProfiles';
 import type { Save } from '../game/save';
 import { foundationModes, foundationStage, newFoundation, type FoundationDomain, type FoundationMode } from '../learning/foundation';
 
+import {kanaLetters} from '../learning/kanaDictionary';
+import {familiarKana, kanaStart} from '../learning/kanaFoundation';
 import {quantityStage, quantityStart} from '../learning/quantity';
 
 const modes:Record<FoundationMode,string>={auto:'じどう',on:'ON',off:'OFF'};
 const domains:Record<FoundationDomain,string>={numbers:'かず',kana:'ひらがな'};
 const outcomes={filled:'装填',independent:'初手ぴったり',short:'不足を修正',spill:'余りを修正',visible:'見えている数を選択',retry:'支援あり','probe-correct':'初手正解',
   'quantity-match':'点と量を照合','quantity-counted':'指差しで数えた','quantity-independent':'初手正解',
+  'kana-explored':'絵と拍の練習','kana-independent':'自力で正解','kana-supported':'支援あり','kana-unavailable':'音なしで練習','kana-compared':'字の形を比較',
   'quantity-repaired':'同じ盤で修正','quantity-loaded':'目標まで装填','quantity-practice':'支援あり'};
 
 export function FoundationCard({owner,save,update}:{owner:PilotId;save:Save;update:(fn:(s:Save)=>Save)=>unknown}) {
   const state=save.foundationV1??newFoundation(owner);
   const last=state.last;
+  const kana=state.kanaProgress??kanaStart;
+  const familiar=familiarKana(kana);
+  const practising=kanaLetters.filter(letter=>kana.letters[letter]&&!familiar.includes(letter));
   return <section className="panel settings" data-foundation-settings={owner}>
     <h2>きそモード</h2>
     {(Object.keys(domains) as FoundationDomain[]).map(domain=><div key={domain}>
@@ -28,6 +34,20 @@ export function FoundationCard({owner,save,update}:{owner:PilotId;save:Save;upda
       <p data-foundation-stage={domain}>{foundationStage(state,domain)}</p>
     </div>)}
     <p data-foundation-stage="quantity">すうじ（かぞえる・数字えらび）：{quantityStage(state.quantity??quantityStart,state.policy.numbers)}</p>
+    <div className="foundation-kana-progress">
+      <p>とくいな字：{familiar.join('・')||'まだありません'}</p>
+      <p>れんしゅう中の字：{practising.join('・')||'まだありません'}</p>
+      <label className="foundation-setting"><span>優先したい字</span>
+        <select aria-label="優先したいひらがな" value={kana.priority[0]??''} onChange={event=>{
+          const priority=kanaLetters.filter(letter=>letter===event.currentTarget.value);
+          update(previous=>{
+            const prior=previous.foundationV1??newFoundation(owner);
+            return {...previous,foundationV1:{...prior,kanaProgress:{...(prior.kanaProgress??kanaStart),priority}}};
+          });
+        }}><option value="">おまかせ</option>{kanaLetters.map(letter=><option key={letter}>{letter}</option>)}</select>
+      </label>
+      {state.lastKana?.lesson.plan.kind==='kana'&&<p>前回：{state.lastKana.lesson.plan.letter} ／ {outcomes[state.lastKana.result]}</p>}
+    </div>
     {last&&<details>
       <summary>前回の基礎課題</summary>
       <p>{last.lesson.source} {last.lesson.fixed?'固定・予約':'じどう'} {last.lesson.initial!==undefined&&

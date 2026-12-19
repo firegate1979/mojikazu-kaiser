@@ -11,6 +11,7 @@ export type MoraMissionProps = {
   question: MoraQuestion;
   voiceAllowed: boolean;
   reduced?: boolean;
+  foundationKana?: boolean;
   assisted?: boolean;
   practiceOnly?: boolean;
   initialStep?: 0|1;
@@ -60,7 +61,7 @@ export function MoraResult({question}:{question:MoraQuestion}) {
 
 const isPictureWord = (value:string):value is MoraWord => Object.hasOwn(moraPictures,value);
 function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false,practiceOnly=false,
-  initialStep=0,onStep,onSolve,onMiss,onPracticeComplete,onPracticeStart,onFirstAssist}:MoraMissionProps) {
+  initialStep=0,foundationKana=false,onStep,onSolve,onMiss,onPracticeComplete,onPracticeStart,onFirstAssist}:MoraMissionProps) {
   // The run ID and the outer key own the question; live save updates must not
   // restart narration or reroll the options for a partially completed chain.
   const q=useRef(question).current;
@@ -91,10 +92,12 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
   const expected=q.task==='chain' ? q.route[step+1] : q.answer;
   const canAnswer=!playable || (heard===step && !reading);
   const activeStep=useRef(step);
+  const early=useRef(false);
+  const canTap=foundationKana || canAnswer;
   useLayoutEffect(()=>{
-    gate.busy(!canAnswer);
+    gate.busy(!canTap);
     return ()=>gate.busy(false);
-  },[canAnswer,gate.busy]);
+  },[canTap,gate.busy]);
 
   const stopReading=useCallback(()=>{
     ++audioToken.current;
@@ -133,6 +136,7 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
           else setUnavailable(true);
           return;
         }
+        if (foundationKana && key==='cue') setHeard(step);
       }
       setHeard(step);
     } catch {
@@ -147,7 +151,7 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
         setReading('');
       }
     }
-  },[playable,head,wanted,q,choices,step,stopReading]);
+  },[playable,head,wanted,q,choices,step,stopReading,foundationKana]);
 
   useLayoutEffect(()=>{
     if (previouslyAssisted) assisted.current=true;
@@ -180,7 +184,7 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
     finished.current=true;
     gate.finish();
     setDone(true);
-    const scored=playable && canAnswer, first=!assisted.current;
+    const scored=playable && (foundationKana ? !early.current : canAnswer), first=!assisted.current;
     if (scored) sound.effect('connect');
     // Save the decision before another screen, tab closure or reload can
     // end this view. The parent owns result and board animations.
@@ -189,14 +193,24 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
   }
 
   function choose(choice:string) {
-    if (finished.current || activeStep.current!==step || !canAnswer || ownsVoice.current || !gate.canAnswer()) return;
+    if (finished.current || activeStep.current!==step || !canTap || (!foundationKana && ownsVoice.current) || !gate.canAnswer()) return;
+    const interrupted=foundationKana && (!playable || heard!==step);
+    if (interrupted && !early.current) {
+      early.current=true;
+      if (!practiced.current) {
+        practiced.current=true;
+        onPracticeStart?.();
+      }
+      gate.practice();
+      setUnavailable(true);
+    }
     stopReading();
     setReading('');
     if (choice!==expected) {
       if (!gate.active && checked===choice) return;
-      gate.wrong();
+      if (!interrupted) gate.wrong();
       assist();
-      if (playable) onMiss();
+      if (playable && !interrupted) onMiss();
       setChecked(choice);
       setFeedback('もういちど きいてみよう');
       return;
@@ -243,16 +257,26 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
       aria-label={q.task==='last' ? 'えらぶ おと' : 'えらぶ え'}>
       {choices.map((choice,index)=>{
         const isWord=isPictureWord(choice), guiding=!gate.active && !playable && choice===expected;
-        return <Tap className="mora-pick" key={choice} label={isWord
+        const action=<Tap className="mora-pick" key={choice} label={isWord
           ? supported ? `${choice}を えらぶ` : `え ${index+1} を えらぶ`
           : `「${choice}」を えらぶ`}
           data-option={choice} data-reading={reading===choice || undefined}
           data-tried={!gate.active && checked===choice || undefined} data-guide={guiding || undefined}
-          disabled={done || !canAnswer || gate.locked} onClick={()=>choose(choice)}>
+          disabled={done || !canTap || gate.locked} onClick={()=>choose(choice)}>
           <span className={isWord ? 'mora-picture' : 'mora-sound'} aria-hidden="true">{isWord ? moraPictures[choice] : choice}</span>
           {supported && isWord && <Parts word={choice} mark="head"/>}
           {guiding && <span className="mora-match" aria-hidden="true">✦</span>}
         </Tap>;
+        return foundationKana && q.task==='last' ? <div key={choice} className="mora-sound-option">
+          {action}
+          <Tap label={`「${choice}」の おとを きく`} disabled={!playable||done} onClick={()=>{
+            stopReading();
+            setReading('');
+            gate.support();
+            assist();
+            sound.say(moraSoundVoice(choice));
+          }}><PlayCue name="listen"/></Tap>
+        </div> : action;
       })}
     </div>
     <p className="mora-feedback" role="status">{done ? '🚉 できた！' : feedback ||

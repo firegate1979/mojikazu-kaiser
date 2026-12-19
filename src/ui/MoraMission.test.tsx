@@ -7,7 +7,7 @@ import { createMora,moraFirst,moraSoundVoice,moraWordVoice,type MoraQuestion } f
 import { sound } from '../audio/sound';
 
 const playback=vi.hoisted(()=>({active:true}));
-vi.mock('../audio/sound',()=>({sound:{get active(){return playback.active;},effect:vi.fn(),unlock:vi.fn(),stopVoice:vi.fn(),sayChecked:vi.fn()}}));
+vi.mock('../audio/sound',()=>({sound:{get active(){return playback.active;},effect:vi.fn(),unlock:vi.fn(),stopVoice:vi.fn(),say:vi.fn(),sayChecked:vi.fn()}}));
 
 const fixture=document.createElement('main');
 let root:ReturnType<typeof createRoot>;
@@ -73,6 +73,30 @@ describe('しりとりの1タップ操作',()=>{
     await click(option(moraFirst(q.word)));
     await click(option(moraFirst(q.word)));
     expect(miss).toHaveBeenCalledTimes(1);
+    await click(option(q.answer));
+    expect(solve).toHaveBeenCalledExactlyOnceWith(false,1);
+  });
+
+  it('きそでは読み上げ中の絵を受け付け、未聴取の回答を練習にする',async()=>{
+    const q=createMora(1,draw);
+    if(q.task!=='first') throw Error('Expected a picture question');
+    vi.mocked(sound.sayChecked).mockImplementationOnce(()=>new Promise(()=>{}));
+    await show(q,{foundationKana:true});
+    expect(option(q.answer).disabled).toBe(false);
+    await click(option(q.answer));
+    expect(practice).toHaveBeenCalledTimes(1);
+    expect(solve).not.toHaveBeenCalled();
+  });
+
+  it('きその語尾札では、それぞれの音だけを再生できる',async()=>{
+    const q=createMora(2,draw);
+    if(q.task!=='last') throw Error('Expected a final sound question');
+    await show(q,{foundationKana:true});
+    const tools=fixture.querySelectorAll('.mora-sound-option button[aria-label$="の おとを きく"]');
+    expect(tools).toHaveLength(2);
+    await click(tools[0] as HTMLElement);
+    expect(sound.say).toHaveBeenCalledWith(moraSoundVoice(q.choices[0]));
+    expect(solve).not.toHaveBeenCalled();
     await click(option(q.answer));
     expect(solve).toHaveBeenCalledExactlyOnceWith(false,1);
   });

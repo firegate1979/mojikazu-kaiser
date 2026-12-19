@@ -2,6 +2,8 @@ import {useEffect, useRef, useState} from 'react';
 import {foundationLines} from '../audio/lines';
 import {sound} from '../audio/sound';
 import {energyPlacement,type FoundationPlan,type FoundationResult} from '../learning/foundation';
+import {KanaMission} from './KanaMission';
+import type {KanaAttempt} from '../learning/kanaFoundation';
 import {HapticButton} from './HapticButton';
 import {NumeralCue, QuantityMission} from './QuantityMission';
 import type {QuantitySupport} from '../learning/quantity';
@@ -11,9 +13,12 @@ import './QuantityMission.css';
 const indices=(count:number)=>Array.from({length:count},(_,i)=>i);
 const Dots=({count}:{count:number})=><span className="energy-dots" aria-hidden="true">{indices(count).map(i=><i key={i}/>)}</span>;
 type Props={plan:FoundationPlan; reduced:boolean; voiceAllowed?:boolean; onSolve:(result:FoundationResult)=>void;
+  kanaAttempt?:KanaAttempt; onKanaAttempt?:(attempt:KanaAttempt)=>void;
   firstChoice?:number; onChoice?:(choice:number)=>void; support?:QuantitySupport; onSupport?:(support:QuantitySupport)=>void};
 
-export function FoundationMission({plan,reduced,onSolve,firstChoice,onChoice,support,onSupport,voiceAllowed=true}:Props) {
+export function FoundationMission({plan,reduced,onSolve,firstChoice,onChoice,support,onSupport,voiceAllowed=true,kanaAttempt,onKanaAttempt}:Props) {
+  if (plan.kind==='kana') return <KanaMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed} onSolve={onSolve}
+    attempt={kanaAttempt} onAttempt={onKanaAttempt}/>;
   if (plan.kind==='fill')
     return <EnergySlot plan={plan} reduced={reduced} onSolve={onSolve} firstChoice={firstChoice} onChoice={onChoice}/>;
   const quantity = plan.kind==='quantity' ? plan : {

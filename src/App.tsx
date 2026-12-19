@@ -1,7 +1,7 @@
 import { AnswerScaffold } from './ui/AnswerScaffold';
 import { FoundationMission } from './ui/FoundationMission';
 import { foundationMode, planLesson, supportedKana, type FoundationResult, type FrozenLesson } from './learning/foundation';
-import { boardFoundationId, boardStudySession, frozenFoundation, rememberFoundationChoice, rememberFoundationSupport, settleFoundation } from './game/foundationSlots';
+import { boardFoundationId, boardStudySession, frozenFoundation, rememberFoundationChoice, rememberFoundationSupport, rememberKanaAttempt, settleFoundation } from './game/foundationSlots';
 import { offeredBoardQuestion, prepareCognitiveFoundation } from './game/save';
 import { adaptQuestionLevel, equivalentQuestion } from './learning/adaptiveQuestions';
 import { learningAttempt, learningFact } from './learning/learningEngine';
@@ -100,7 +100,7 @@ const boardStudyId=(b:BoardRunKey,n:number)=>boardStudySession(b)+':'+n;
 const voiceOwnsPrompt=(q:Question)=>q.kind==='story'||q.kind==='mora'||(q.kind==='read'&&!q.support)||(q.kind==='memory'&&q.task==='heard');
 const sameBoard = (a:BoardRunKey,b:BoardRunKey) => a.v===b.v && a.seed===b.seed && a.atPlay===b.atPlay && a.atDistance===b.atDistance && sameRide(a.journeyRide,b.journeyRide);
 
-const foundationCharge=(result:FoundationResult):1|2 => ['independent','probe-correct','quantity-match','quantity-counted','quantity-independent','quantity-loaded'].includes(result)?2:1;
+const foundationCharge=(result:FoundationResult):1|2 => ['independent','probe-correct','quantity-match','quantity-counted','quantity-independent','quantity-loaded','kana-independent'].includes(result)?2:1;
 
 function saveMessage(result:PilotCommit) {
   if ('error' in result) {
@@ -1000,7 +1000,7 @@ export default function App() {
   function wrapPractice(q:Question,id:string,child:ReactNode) {
     const key='practice:'+id;
     const offer=practiceOffer(save,q,id);
-    return <AnswerScaffold key={key} question={q} guide={offer.guide} initial={stateForStudy(save,key)} onChange={gate=>update(s=>{
+    return <AnswerScaffold key={key} question={q} interleaveAnswer={q.kind==='mora'&&foundationMode(save.foundationV1,activePilot,'kana')!=='off'} guide={offer.guide} initial={stateForStudy(save,key)} onChange={gate=>update(s=>{
       const old=stateForStudy(s,key);
       const before=gate.revision!==old.revision;
       const next=updateStudyAttempt(s,activePilot,key,q,gate,{level:questionLevel(q,s.progressSettings),guide:offer.guide,stage:offer.guide});
@@ -1289,6 +1289,7 @@ export default function App() {
 
   const reduced = save.reducedFx || systemReduced;
   const foundationNumbers=foundationMode(save.foundationV1,activePilot,'numbers')!=='off';
+  const foundationKana=foundationMode(save.foundationV1,activePilot,'kana')!=='off';
   const legacyGuidance=activePilot==='riku'&&!foundationNumbers&&
     foundationMode(save.foundationV1,activePilot,'kana')==='off';
   const awakened = awakenedSet(save.robot);
@@ -1414,7 +1415,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v10.4</small>
+        <small className="version">3D v10.5</small>
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -1566,7 +1567,7 @@ export default function App() {
               return {...next,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(next.cognitiveDaily??0)+Number(s.cognitiveRun.mode==='practice')),
                 cognitiveRun:{...s.cognitiveRun,mode:'answered'}};
             })}/> : wrapPractice(cognitiveQuestion,cognitiveRun.id,<CognitivePuzzle key={cognitiveQuestion.id + '/' + `${cognitiveRun.id}:${cognitiveRun.mode}`} question={cognitiveQuestion} reduced={reduced}
-            voiceAllowed={save.sound && save.voice} assisted={cognitiveRun.assisted || cognitiveRun.moraWrong} practiceOnly={cognitiveRun.unassessed}
+            voiceAllowed={save.sound && save.voice} foundationKana={foundationKana} assisted={cognitiveRun.assisted || cognitiveRun.moraWrong} practiceOnly={cognitiveRun.unassessed}
             onPracticeStart={() => { if (!saveRef.current.cognitiveRun?.unassessed)
               update(s => practiceCognitive(s,cognitiveRun.id)); }}
             onFirstAssist={() => update(s => assistCognitive(s,cognitiveRun.id))}
@@ -1591,7 +1592,8 @@ export default function App() {
           {boardQuestion && boardLength && <BattleMission weaponLevel={pairProps.weaponLevel} arena={boardArena} key={board.v !== 1 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
             lessonKey={boardGateId?boardGateId+':'+(boardRun.study?.revision??0):undefined}
             foundationLesson={boardFoundation?attack=><FoundationMission key={boardFoundation.id} plan={boardFoundation.plan} reduced={reduced} voiceAllowed={save.sound&&save.voice}
-              firstChoice={boardFoundation.firstChoice} support={boardFoundation.support}
+              firstChoice={boardFoundation.firstChoice} support={boardFoundation.support} kanaAttempt={boardFoundation.kanaAttempt}
+              onKanaAttempt={attempt=>update(s=>rememberKanaAttempt(s,boardFoundation.id,attempt))}
               onSupport={support=>update(s=>rememberFoundationSupport(s,'board',boardFoundation.id,support))}
               onChoice={n=>update(s=>rememberFoundationChoice(s,'board',boardFoundation.id,n))}
               onSolve={result=>{
@@ -1599,6 +1601,7 @@ export default function App() {
                 attack(false,foundationCharge(result));
               }}/>:undefined}
             wrapLesson={boardGateId&&!boardFoundation?(child=><AnswerScaffold key={boardGateId} question={boardQuestion}
+              interleaveAnswer={foundationKana&&boardQuestion.kind==='mora'}
               guide={boardRun.study?.guide} initial={boardGate} onChange={g=>boardGateChange(boardRun,board.solved,g)}>{child}</AnswerScaffold>):undefined}
             slotId={boardSlot} ordinal={board.solved} spatialInput={boardRun.spatialInput}
             onSpatialProgress={input=>updateBoardSpatial(boardRun,board.solved,input)} shareInput={boardRun.shareInput}
@@ -1609,7 +1612,7 @@ export default function App() {
             onMazeProgress={boardSlot==='maze' ? p => updateBoardMaze(boardRun,board.solved,p) : undefined}
             turntableAngle={boardRun.turntableAngle} onTurntableAngle={a=>turnBoard(boardRun,board.solved,a)}
             index={boardIndex} segmentLength={boardLength} variant={boardOpponent}
-            robot={robotLook(save)} stars={equippedStars(save)} reduced={reduced} voiceAllowed={save.sound && save.voice} legacyGuidance={legacyGuidance} foundationNumbers={foundationNumbers}
+            robot={robotLook(save)} stars={equippedStars(save)} reduced={reduced} voiceAllowed={save.sound && save.voice} legacyGuidance={legacyGuidance} foundationNumbers={foundationNumbers} foundationKana={foundationKana}
             cognitiveAssisted={boardRun.cognitiveAssisted} onCognitiveAssist={() => markBoardPractice(boardRun,board.solved,'cognitiveAssisted')}
             onCognitiveMiss={() => markBoardPractice(boardRun,board.solved,'cognitiveAssisted')}
             cognitiveUnassessed={boardRun.cognitiveUnassessed} onCognitivePractice={() => markBoardPractice(boardRun,board.solved,'cognitiveUnassessed')}
@@ -1621,11 +1624,12 @@ export default function App() {
           onSolve={result=>{solve(false,foundationCharge(result),0,result);attack(false,foundationCharge(result));}}/>:undefined}
         lessonKey={missionStudyId?missionStudyId+':'+(missionGate?.revision??0):undefined}
         wrapLesson={!missionFoundation&&missionStudyId&&offeredMissionQuestion?(child=><AnswerScaffold key={missionStudyId} question={visibleMissionQuestion}
+          interleaveAnswer={foundationKana&&visibleMissionQuestion.kind==='mora'}
           guide={missionOffer?.guide} initial={missionGate} onChange={g=>update(s=>updateStudyAttempt(s,activePilot,missionStudyId,offeredMissionQuestion,g,
             {level:missionOffer?.level,guide:missionOffer?.guide,stage:missionOffer?.guide}))}>{child}</AnswerScaffold>):undefined}
         awakenedBoss={awakenedBoss(mission.trip)} index={index} variant={mission.variant} robot={robotLook(save)} stars={equippedStars(save)}
         onSolve={(first,charge,slips)=>{if(!missionFoundation)solve(first,charge,slips);}} next={advance} finish={finishBattle} voiceAllowed={save.sound && save.voice}
-        reduced={reduced} legacyGuidance={legacyGuidance} foundationNumbers={foundationNumbers}/>}
+        reduced={reduced} legacyGuidance={legacyGuidance} foundationNumbers={foundationNumbers} foundationKana={foundationKana}/>}
       {screen==='journey-retry' && <section className="stack panel" data-screen="journey-retry">
         <h2 role="alert">きろくを ほぞん できなかったよ</h2>
         <Tap data-receipt-retry="" className="gold" onClick={advanceReceipt}>↻ もういちど</Tap>

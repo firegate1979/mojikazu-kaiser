@@ -16,6 +16,7 @@ import { carColors, colorIds, rhythmUnits, sizeNames } from '../learning/pattern
 import { dotsVoices } from '../learning/dots';
 import { tangramVoices } from '../learning/tangram';
 import { composeVoices } from '../learning/compose';
+import { kanaVoices, kanaMoraVoice } from '../learning/kanaDictionary';
 import { moraVoices } from '../learning/mora';
 import { spatialVoices } from '../learning/spatial';
 import { storyVoices } from '../learning/story';
@@ -85,6 +86,7 @@ export function spokenTexts(): string[] {
   // Short board beats, plus the legacy stop, throw, and full-length step recordings.
   add(...Object.values(foundationLines).filter((line): line is string => typeof line === 'string'));
   for (let n = 1; n <= 9; n++) add(foundationLines.count(n), foundationLines.spare(n), foundationLines.done(n));
+  add(...kanaVoices(), ...vocabulary.flatMap(([word]) => [...word].map(kanaMoraVoice)));
   add(quantityLines.compare, quantityLines.listenForNumber);
   for (let n = 1; n <= 20; n++) add(quantityLines.name(n), quantityLines.count(n), quantityLines.total(n), quantityLines.group(n));
   add(...Object.values(eventCalls), ...diceClipTexts, ...diceTexts, ...composeVoices(), ...moraVoices(), ...spatialVoices(), ...shareVoices(), ...gridMapVoices());

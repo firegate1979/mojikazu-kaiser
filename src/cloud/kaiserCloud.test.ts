@@ -118,13 +118,16 @@ describe('モジカズ・カイザー family cloud', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps v10.4 quantity observations on their original device with the production Worker schema', async () => {
+  it('keeps quantity and kana observations on their original device with the production Worker schema', async () => {
     const cloud = fakeCloud(ORIGIN);
     const a = ipad(cloud), b = ipad(cloud);
     await a.login(); await b.login();
-    const foundationV1 = commitFoundation(newFoundation('ao'), {
+    const quantity = commitFoundation(newFoundation('ao'), {
       id: 'count:1', source: 'count', plan: {kind: 'quantity', task: 'count', value: 4, choices: [3,4,5], dots: 2},
     }, 'ow-session', 'quantity-counted');
+    const foundationV1 = commitFoundation(quantity, {
+      id: 'read:1', source: 'switch', plan: {kind:'kana',stage:'K0',letter:'あ',choices:[],level:0},
+    }, 'ow-session', 'kana-explored');
     a.play('ao', s => recordParentAnalyticsObservation({...s, foundationV1, plays: 1}, 'ao', obs({})));
     expect((await a.client.sync('ao')).state).toBe('synced');
     expect((await b.client.sync('ao')).state).toBe('synced');
@@ -133,6 +136,8 @@ describe('モジカズ・カイザー family cloud', () => {
     expect(doc).not.toHaveProperty('foundationV1');
     expect(b.save('ao').foundationV1?.quantity).toBeUndefined();
     expect(a.save('ao').foundationV1?.quantity).toEqual(foundationV1.quantity);
+    expect(a.save('ao').foundationV1?.kanaProgress?.letters.あ).toEqual({level:1});
+    expect(b.save('ao').foundationV1?.kanaProgress).toBeUndefined();
     const card = kaiserCard(a.save('ao'), 'ao', parentAnalyticsDayNumber(today)!)!;
     expect(readCard('ao', card)).not.toBeNull();
   });

@@ -103,14 +103,15 @@ type Props = {
   guide?: number;
   onChange?: (s:ScaffoldState) => void;
   onVariant?: (revision:number) => void;
+  interleaveAnswer?:boolean;
 };
 
 /** Mount once per logical slot, not per variant. Only answer submissions use
  * this lock. Drawing, positioning, listening and undo are not submissions.
  * Persisted evidence changes synchronously before the parent can advance. */
-export function AnswerScaffold({question,children,initial,guide=0,onChange,onVariant}:Props) {
+export function AnswerScaffold({question,children,initial,guide=0,onChange,onVariant,interleaveAnswer=false}:Props) {
   const [state,setState] = useState<ScaffoldState>(()=>({...idle,...initial}));
-  const [phase,setPhase] = useState<Phase>(state.hinting?'hint':'observing');
+  const [phase,setPhase] = useState<Phase>(state.hinting?'hint':interleaveAnswer?'ready':'observing');
   const [playing,busy] = useState(false);
   const evidence = useRef(state);
   const current = useRef(phase);
@@ -159,13 +160,13 @@ export function AnswerScaffold({question,children,initial,guide=0,onChange,onVar
     const timer = setTimeout(()=>{
       if (current.current!==phase || !alive()) return;
       if (phase==='observing') return transition('ready');
-      transition('observing');
+      transition(interleaveAnswer?'ready':'observing');
       busy(false);
       publish({revision:revision+1,hinting:false});
       callbacks.current.onVariant?.(revision+1);
     },phase==='observing'?observeMs:decomposeMs);
     return ()=>clearTimeout(timer);
-  },[phase,revision,alive,publish,transition]);
+  },[phase,revision,alive,publish,transition,interleaveAnswer]);
 
   // Return a copy even for the original order. Never mutate the saved deck.
   const order = useCallback(<T,>(items:readonly T[]):T[]=>{

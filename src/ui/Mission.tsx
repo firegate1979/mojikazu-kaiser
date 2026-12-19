@@ -5,6 +5,7 @@ import { useAnswerScaffold } from './AnswerScaffold';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { lines } from '../audio/lines';
+import {isKanaLetter, kanaDictionary, kanaLines, kanaMoraVoice} from '../learning/kanaDictionary';
 import { connectCar, frame, numberFeedback, picture, type Question } from '../learning/curriculum';
 import type { CognitiveQuestion } from '../learning/cognitive';
 import type { SpatialQuestion } from '../learning/spatial';
@@ -46,9 +47,10 @@ type Props = {
   reduced: boolean;
   legacyGuidance?:boolean;
   foundationNumbers?:boolean;
+  foundationKana?:boolean;
 };
 
-export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed, reduced, legacyGuidance, foundationNumbers }: Props) {
+export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed, reduced, legacyGuidance, foundationNumbers, foundationKana }: Props) {
   const gate = useAnswerScaffold();
   const listening = gate.active && q.kind==='read' && !q.support;
   const [play,setPlay] = useState(0);
@@ -121,8 +123,10 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     setBonus(energy);
     setAnswer(true);
     setHint(null);
+    const traceLetter = foundationKana && q.kind==='trace' && isKanaLetter(q.value) ? kanaDictionary[q.value] : undefined;
     if (independent) sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
-    if (energy === 4) sound.say('イッパツ・フルチャージ！');
+    if (traceLetter) sound.say(traceLetter.voice.tile);
+    else if (energy === 4) sound.say('イッパツ・フルチャージ！');
     else if (q.kind === 'count' || q.kind === 'pods') sound.say(numberFeedback(q.value));
     onSolve(first, energy);
   }
@@ -206,13 +210,20 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     <span>{q.support || visual ? picture(q.value)[0] : '♫'}</span>
     <strong>{q.support || visual || !voiceAllowed || hint || answer ? q.value : '?'}</strong>
   </div>;
-  const word = q.kind === 'word' && <div className="word-display" aria-label={q.value}>
+  const word = q.kind === 'word' && <div className="word-display" aria-label={foundationKana ? 'ことばの え' : q.value}>
     <div className="word-icon" aria-hidden="true">{q.value==='かいざー'?<MissionOperand3D model="pilot"/>:q.icon}</div>
-    {prompt}
+    {foundationKana ? <p>{kanaLines.word}</p> : prompt}
   </div>;
   const train = q.kind === 'word' && <div className={`rail word-assembly ${answer ? 'depart' : ''}`}>
-    {[...q.value].map((char, i) => <span className={i < progress ? 'car linked' : i === progress && !answer ? 'car next' : 'car'} key={i}>
-      {i < progress ? char : i === progress ? '？' : '·'}</span>)}
+    {[...q.value].map((char, i) => {
+      const car = i < progress ? 'car linked' : i === progress && !answer ? 'car next' : 'car';
+      const content = i < progress ? char : i === progress ? '？' : '·';
+      const mora = char==='ー'?'あ':char;
+      return foundationKana && i>=progress
+        ? <HapticButton className={car+' kana-word-car'} key={i} label={(i+1)+'ばんめの おと'} disabled={!voiceAllowed}
+          onClick={()=>{gate.support();sound.say(kanaMoraVoice(mora));}}>{content}</HapticButton>
+        : <span className={car} key={i}>{content}</span>;
+    })}
   </div>;
   const controls = <div className="mission-controls">
     {q.kind === 'load' && <HapticButton className={'gold charge-launch' + (!gate.active && lit === q.value ? ' ready' : '')} label="はっしゃ！" disabled={submitting} onClick={launchCharge}>

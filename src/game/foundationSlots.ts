@@ -1,3 +1,4 @@
+import {readKanaAttempt, type KanaAttempt} from '../learning/kanaFoundation';
 import {validQuantityChoice, type QuantitySupport} from '../learning/quantity';
 import type { Save, SugorokuRun } from './save';
 import type { PilotId } from './pilotProfiles';
@@ -18,7 +19,8 @@ export function freezeFoundation(save:Save,lane:Lane,id:string,q:Question,source
   const owner=save.journeyV1?.owner ?? save.foundationV1?.owner;
   if(!owner || frozenFoundation(save,lane,id))return save;
   const prior=save.foundationV1;
-  const question = source === 'outfit' && q.kind === 'dots' ? {kind: 'count' as const} : q;
+  const question = source === 'outfit' && q.kind === 'dots' ? {kind: 'count' as const}
+    : source === 'switch' && q.kind === 'mora' ? {kind:'read' as const} : q;
   const plan=planLesson(owner,prior,question,studySeed(id),{
     session, voice:save.sound&&save.voice, autoLevel:offer?.fixed ? undefined : offer?.level,
   });
@@ -33,6 +35,7 @@ export function rememberFoundationChoice(save:Save,lane:Lane,id:string,choice:nu
   const lesson=frozenFoundation(save,lane,id);
   if(!state||!lesson||lesson.firstChoice!==undefined)return save;
   const plan=lesson.plan;
+  if(plan.kind==='kana')return save;
   if(!(plan.kind==='quantity'?validQuantityChoice(plan,choice):plan.choices.includes(choice)))return save;
   return {...save,foundationV1:{...state,lessons:{...state.lessons,[lane]:{...lesson,firstChoice:choice}}}};
 }
@@ -42,6 +45,15 @@ export function rememberFoundationSupport(save:Save,lane:Lane,id:string,support:
   const lesson=frozenFoundation(save,lane,id);
   if(!state||!lesson||lesson.support)return save;
   return {...save,foundationV1:{...state,lessons:{...state.lessons,[lane]:{...lesson,support}}}};
+}
+
+export function rememberKanaAttempt(save:Save,id:string,attempt:KanaAttempt):Save {
+  const state=save.foundationV1;
+  const lesson=frozenFoundation(save,'board',id);
+  if (!state || lesson?.plan.kind!=='kana') return save;
+  const kanaAttempt=readKanaAttempt({...lesson.kanaAttempt,...attempt},lesson.plan);
+  if (!kanaAttempt) return save;
+  return {...save,foundationV1:{...state,lessons:{...state.lessons,board:{...lesson,kanaAttempt}}}};
 }
 
 export function settleFoundation(save:Save,owner:PilotId,lesson:FrozenLesson,session:string,result:FoundationResult):Save {

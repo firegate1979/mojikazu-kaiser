@@ -1015,7 +1015,9 @@ export function commitSugorokuAnswer(save: Save): Save {
   const board = boardReducer(run.board, { type:'solve', index:a.index, slotId:a.slotId });
   if (board === run.board) return { ...save, sugoroku:{ ...run, pending:undefined } };
   let next = { ...withToday(save) };
-  const foundationRound=a.eligible===false&&foundationNumber(question);
+  const kanaRound=save.foundationV1?.lastKana?.lesson.id===boardFoundationId(run);
+  const foundationRound=a.eligible===false&&(foundationNumber(question)||kanaRound||
+    question.kind==='read'&&foundationMode(save.foundationV1,save.journeyV1?.owner,'kana')!=='off');
   if(foundationRound) {
     // The existing eligibility bit survives on v2. A foundation result has no
     // legacy skill evidence, including when a second device settles the board.

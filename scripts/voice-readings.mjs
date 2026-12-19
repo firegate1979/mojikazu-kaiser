@@ -27,6 +27,8 @@ const words = {
   いか: 'イカ', かさ: '傘', うし: '牛', かめ: 'カメ', あし: '足', うさぎ: 'ウサギ', たまご: 'たまご', いちご: 'イチゴ',
   くるま: '車', ひこうき: '飛行機', おにぎり: 'おにぎり',
 };
+const kanaWords = {...words, えび:'エビ', ちず:'地図', まめ:'豆', のり:'海苔', けむし:'毛虫',
+  せみ:'セミ', てがみ:'手紙', にじ:'虹', るす:'留守', ろば:'ロバ', みかん:'ミカン', ふうせんを:'風船を', へり:'ヘリ'};
 const small = 'ぁぃぅぇぉっゃゅょゎゕゖ';
 const katakana = (s) => [...s].map(c => /[ぁ-ゖ]/.test(c) ? String.fromCharCode(c.charCodeAt(0) + 0x60) : c).join('');
 // One quoted letter, read as the letter name (katakana avoids particle readings like は=wa, へ=e).
@@ -51,6 +53,11 @@ const parts = {
 const name = (s) => parts[s] ?? s;
 
 const exact = {
+  'えに さわって、おとを きこう！': '絵に触って、音を聞こう！',
+  'さわって きいて、もういちど おしてね！': '触って聞いて、もう一度押してね！',
+  'おなじ おとの もじは どれ？': '同じ音の文字はどれ？',
+  'ちがう ところを みくらべよう！': '違うところを見比べよう！',
+  'おとを きいて、れんけつ！': '音を聞いて、連結！',
   'みほんと おなじ はしを つくろう！': '見本と同じ橋をつくろう！',
   'いろと たかさを くらべてみよう！': '色と高さを比べてみよう！',
   'ひとりに ひとつ ざせきを みつけよう！':'一人に一つ、座席を見つけよう！',
@@ -442,6 +449,11 @@ Object.assign(exact, {
 });
 
 const patterns = [
+  [/^それは「(.)」。$/u, (m,c) => 'それは、' + letter(c) + '。'],
+  [/^「(.)」は こっち！$/u, (m,c) => letter(c) + 'は、こっち！'],
+  [/^([ぁ-ゖ]+)の「(.)」だね！$/u, (m,w,c) => (kanaWords[w] ?? katakana(w)) + 'の' + letter(c) + 'だね！'],
+  [/^([ぁ-ゖ]+)の さいごは「(.)」だね！$/u, (m,w,c) => '「' + (kanaWords[w] ?? katakana(w)) + '」の最後は、' + letter(c) + 'だね！'],
+  [/^「ー」！$/u, () => 'のばす音！'],
   [/^ほしから ((?:うえ|みぎ|した|ひだり)(?:、(?:うえ|みぎ|した|ひだり)){1,2})、どこに つく？$/, (m, steps) => `星から、${steps}、どこに着く？`],
   [/^(うえ|ひだり)から ([1-4])ばんめは どこ？$/, (m, from, n) => `${from === 'うえ' ? '上' : '左'}から、${order[n]}めは、どこ？`],
   [/^うえから ([1-3])だんめ、ひだりから ([1-3])れつめ！$/, (m, r, c) => `上から、${digitNames[r]}だんめ、左から、${digitNames[c]}れつめ！`],
@@ -608,5 +620,7 @@ export function reading(sentence) {
     const match = sentence.match(pattern);
     if (match) return { ...(isHero ? hero : navigator), text: make(...match) };
   }
+  const kanaPicture = sentence.match(/^(あり|いし|うみ|えび|おに|かに|くま|けむし|こあら|さかな|しか|せみ|そら|たこ|ちず|つき|てがみ|とり|なす|にじ|ぬの|ねこ|のり|はな|ひよこ|ふね|へり|ほし|まめ|みかん|むし|もも|やま|ゆき|よる|りんご|るす|れもん|ろば|わに|ふうせんを|ぱん)。$/u);
+  if (kanaPicture) return {...navigator,text:(kanaWords[kanaPicture[1]] ?? katakana(kanaPicture[1])) + '。'};
   throw new Error('No TTS reading for: ' + sentence);
 }

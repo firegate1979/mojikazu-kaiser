@@ -6,6 +6,7 @@ type Props = {
   question: CognitiveQuestion;
   voiceAllowed: boolean;
   reduced: boolean;
+  foundationKana?: boolean;
   assisted?: boolean;
   initialStep?: 0|1;
   onStep?: (step:1) => void;
@@ -17,9 +18,9 @@ type Props = {
 };
 
 export function CognitivePuzzle({question, onSolve, ...other}: Props) {
-  const {onPracticeComplete, practiceOnly, onPracticeStart, initialStep, onStep, ...shared} = other;
+  const {onPracticeComplete, practiceOnly, onPracticeStart, initialStep, onStep, foundationKana, ...shared} = other;
   return question.kind === 'compose'
     ? <ComposeMission {...shared} question={question} onSolve={onSolve}/>
     : <MoraMission {...shared} question={question} onSolve={onSolve} practiceOnly={practiceOnly} onPracticeStart={onPracticeStart}
-        onPracticeComplete={onPracticeComplete} initialStep={initialStep} onStep={onStep}/>;
+        onPracticeComplete={onPracticeComplete} foundationKana={foundationKana} initialStep={initialStep} onStep={onStep}/>;
 }

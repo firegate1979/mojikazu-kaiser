@@ -3,6 +3,9 @@ import type { Question } from './curriculum';
 import {isQuantityResult, planQuantity, quantityStart, readQuantity, recordQuantity, validQuantityChoice, validQuantityPlan,
   type QuantityContext, type QuantityPlan, type QuantityResult, type QuantitySupport} from './quantity';
 
+import {isKanaResult, kanaStage, kanaStart, kanaTitles, planKana, readKana, readKanaAttempt, recordKana, validKanaPlan,
+  type KanaAttempt, type KanaPlan, type KanaProgress, type KanaResult} from './kanaFoundation';
+
 export const foundationModes = ['auto', 'on', 'off'] as const;
 export type FoundationMode = typeof foundationModes[number];
 export type FoundationDomain = 'numbers' | 'kana';
@@ -12,14 +15,16 @@ type FillResult = 'filled' | 'independent' | 'short' | 'spill' | 'visible' | 're
 type Observation = {session: string; total: number; held: number; result: FillResult};
 export type FoundationPlan =
   | {kind: 'fill'; stage: Exclude<Stage, 'legacy'>; total: number; held: number; choices: number[]; dots: 0 | 1 | 2}
-  | QuantityPlan
+  | QuantityPlan | KanaPlan
   | {kind: 'probe'; probe: Probe; value: number; choices: number[]};
-export type FrozenLesson = {id: string; plan: FoundationPlan; source: string; firstChoice?: number; support?: QuantitySupport; initial?: number; presented?: number; fixed?: boolean};
-export type FoundationResult = FillResult | 'probe-correct' | QuantityResult;
+export type FrozenLesson = {id: string; plan: FoundationPlan; source: string; firstChoice?: number; support?: QuantitySupport; initial?: number; presented?: number; fixed?: boolean; kanaAttempt?: KanaAttempt};
+export type FoundationResult = FillResult | 'probe-correct' | QuantityResult | KanaResult;
 export type FoundationV1 = {
   v: 1; owner: PilotId; policy: Record<FoundationDomain, FoundationMode>;
   stage: Stage; total: number; window: Observation[]; recovery: number;
   coverage: Record<Probe, number[]>; kana: Record<string, number>;
+  kanaProgress?: KanaProgress;
+  lastKana?: {lesson: FrozenLesson; result: KanaResult};
   quantity?: ReturnType<typeof readQuantity>;
   lessons: Partial<Record<'board' | 'practice', FrozenLesson>>;
   last?: {lesson: FrozenLesson; result: FoundationResult};
@@ -48,6 +53,7 @@ export function readFoundation(value: unknown, owner: PilotId | undefined): Foun
   const lesson = (x: FrozenLesson | undefined): FrozenLesson | undefined => {
     if (!x || typeof x.id !== 'string' || x.id.length > 128 || typeof x.source !== 'string' || x.source.length > 48) return;
     const p = x.plan;
+    if (p?.kind === 'kana') return validKanaPlan(p) ? {...x,firstChoice:undefined,support:undefined,kanaAttempt:readKanaAttempt(x.kanaAttempt,p)} : undefined;
     if (!p || !Array.isArray(p.choices) || p.choices.length > 3 || new Set(p.choices).size !== p.choices.length ||
       !p.choices.every(n => integer(n, 1, p.kind === 'quantity' ? 20 : 10))) return;
     const hasChoice = p.kind === 'quantity' ? validQuantityChoice(p,x.firstChoice) : p.choices.includes(x.firstChoice??0);
@@ -70,6 +76,9 @@ export function readFoundation(value: unknown, owner: PilotId | undefined): Foun
       ? [...new Set(raw.coverage![p].filter(n => integer(n, 1, 10)))].slice(0, 10) : []])) as FoundationV1['coverage'],
     kana: Object.fromEntries(Object.entries(raw.kana ?? {}).filter(([k,n]) => /^[ぁ-ゖ]$/u.test(k) && integer(n, 1, 2))),
     lessons: {board: lesson(raw.lessons?.board), practice: lesson(raw.lessons?.practice)},
+    ...(raw.kanaProgress ? {kanaProgress: readKana(raw.kanaProgress)} : {}),
+    lastKana: raw.lastKana?.lesson?.plan?.kind==='kana' && isKanaResult(raw.lastKana.result) && lesson(raw.lastKana.lesson)
+      ? {lesson:lesson(raw.lastKana.lesson)!,result:raw.lastKana.result} : undefined,
     ...(raw.quantity ? {quantity: readQuantity(raw.quantity)} : {}),
     last: lesson(raw.last?.lesson) && (raw.last!.result === 'probe-correct' || isQuantityResult(raw.last!.result) ||
       results.some(result => result === raw.last!.result)) ? {lesson:lesson(raw.last!.lesson)!,result:raw.last!.result} : undefined,
@@ -115,6 +124,13 @@ function shuffle(items: number[], next: () => number) {
 }
 
 export function planLesson(owner: PilotId, state: FoundationV1 | undefined, base: Pick<Question, 'kind'>, seed: number, context?: QuantityContext): FoundationPlan | undefined {
+  if (base.kind === 'read') {
+    const policy = foundationMode(state, owner, 'kana');
+    if (policy === 'off') return;
+    let kanaSeed = (seed ^ 0x4b616e61) >>> 0;
+    return planKana(state?.owner===owner ? state.kanaProgress ?? kanaStart : kanaStart, policy,
+      () => ((kanaSeed = (Math.imul(kanaSeed,1664525)+1013904223)>>>0) / 2 ** 32), context?.session);
+  }
   const policy = foundationMode(state, owner, 'numbers');
   if (policy === 'off' || !foundationNumber(base)) return;
   const current = state ?? newFoundation(owner);
@@ -161,6 +177,12 @@ export function energyPlacement(total: number, held: number, selected: number) {
 export function commitFoundation(state: FoundationV1, lesson: FrozenLesson, session: string, result: FoundationResult): FoundationV1 {
   if (state.last?.lesson.id === lesson.id) return state;
   const plan = lesson.plan;
+  if (plan.kind === 'kana') {
+    if (!isKanaResult(result) || state.lastKana?.lesson.id===lesson.id) return state;
+    return {...state, lastKana:{lesson,result},
+      kanaProgress:recordKana(state.kanaProgress ?? kanaStart,plan,session,result,state.policy.kana)};
+  }
+  if (isKanaResult(result)) return state;
   const s = {...state, last: {lesson, result}};
   if (plan.kind === 'quantity') {
     if (!isQuantityResult(result)) return state;
@@ -213,7 +235,11 @@ export function commitFoundation(state: FoundationV1, lesson: FrozenLesson, sess
 export function foundationStage(state: FoundationV1, domain: FoundationDomain) {
   const policy = state.policy[domain];
   if (policy === 'off') return '通常の出題';
-  if (domain === 'kana') return 'ひらがな：見本つき';
+  if (domain === 'kana') {
+    const levels = Object.values(state.kanaProgress?.letters ?? {}).map(record=>record.level);
+    const stage = kanaStage(Math.min(policy==='on'?2:8,Math.max(0,...levels)));
+    return stage + ' ' + kanaTitles[stage];
+  }
   if (state.stage === 'legacy' && policy === 'auto') return 'あといくつ：10の補数';
   const hint = state.stage === 'A' || state.recovery >= 2 ? '空席装填'
     : policy === 'on' || state.stage === 'B' || state.stage === 'B-fade' ? '点つき予想カード'
