@@ -1,0 +1,452 @@
+// @vitest-environment node
+// v2 cloud save, device login, migration safety and the "played days only"
+// 20:00 report. Real SQLite, real ECDSA/RSA signatures; LINE WORKS is mocked.
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import worker from '../src/index';
+import { runDailyReport } from '../src/v2/digest2';
+import { ALT_TEXT, buildReport, flexMessage, FLEX_LIMIT, type Pending } from '../src/v2/report';
+import type { Env } from '../src/types';
+import { createTestDb, migration } from './sqlite';
+
+const base = 'https://family.invalid';
+const pwa = 'https://pwa.invalid'; // the three PWAs share one GitHub Pages origin
+const iss = 'https://auth.worksmobile.com';
+const enc = new TextEncoder();
+const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64url');
+const digest = (s: string) => createHash('sha256').update(s).digest('base64url');
+let db: ReturnType<typeof createTestDb>;
+let env: Env;
+let time: number;
+const today = '2028-03-10';
+const noonJst = Date.parse(today + 'T12:00:00+09:00');
+
+beforeEach(() => {
+  db = createTestDb({v2: true});
+  time = noonJst;
+  vi.spyOn(Date, 'now').mockImplementation(() => time);
+  vi.stubGlobal('fetch', vi.fn(async () => { throw Error('no network in tests'); }));
+  env = {
+    DB: db, PWA_ORIGIN: pwa, KAKE_PWA_ORIGIN: pwa, IO_PWA_ORIGIN: pwa,
+    WOFF_ID: 'test-woff', WOFF_CLIENT_ID: 'test-app', WOFF_TENANT_ID: 'test-tenant', WOFF_SECRET: 'w'.repeat(40),
+    ALLOWED_PARENT_USER_IDS: 'first,second', ALLOWED_CHANNEL_ID: 'room', ALLOWED_DOMAIN_ID: '31', BOT_ID: '42',
+    BOT_CLIENT_ID: 'bot', BOT_CLIENT_SECRET: 'bot-secret', BOT_SERVICE_ACCOUNT: 'bot@example.invalid', BOT_PRIVATE_KEY: '',
+    DIGEST_ENABLED: 'false',
+  };
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); db.close(); });
+
+type Key = {priv: CryptoKey; pub: JsonWebKey};
+async function newKey(): Promise<Key> {
+  const k = await crypto.subtle.generateKey({name: 'ECDSA', namedCurve: 'P-256'}, false, ['sign', 'verify']);
+  const {kty, crv, x, y} = await crypto.subtle.exportKey('jwk', k.publicKey);
+  return {priv: k.privateKey, pub: {kty, crv, x, y}};
+}
+async function signedPost(path: string, body: object, key: Key, origin = pwa) {
+  const raw = JSON.stringify(body);
+  const stamp = String(Math.floor(Date.now() / 1000)), nonce = b64(randomBytes(18));
+  const sig = new Uint8Array(await crypto.subtle.sign({name: 'ECDSA', hash: 'SHA-256'}, key.priv,
+    enc.encode(['POST', path, stamp, nonce, raw].join('\n'))));
+  return worker.fetch(new Request(base + path, {method: 'POST', body: raw, headers: {
+    'Content-Type': 'application/json', Origin: origin, 'User-Agent': 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)',
+    'X-Sync-Timestamp': stamp, 'X-Sync-Nonce': nonce, 'X-Sync-Signature': b64(sig),
+  }}), env);
+}
+function grant() {
+  const token = b64(randomBytes(32));
+  const binding = digest(JSON.stringify([base, env.WOFF_ID, env.WOFF_CLIENT_ID, env.WOFF_TENANT_ID, ['first', 'second'], env.WOFF_SECRET]));
+  db.raw.prepare('INSERT INTO auth_state(key,value,expires_at) VALUES (?,?,?)')
+    .run('session:' + digest(token), digest('session:' + binding + ':' + token), Math.floor(time / 1000) + 300);
+  return token;
+}
+const parent = (path: string, token: string|null, body?: object) => worker.fetch(new Request(base + '/parent-api/v2/' + path, {
+  method: body ? 'POST' : 'GET', body: body ? JSON.stringify(body) : undefined,
+  headers: {Origin: base, 'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {})},
+}), env);
+
+type Dev = {key: Key; app: string; deviceId: string};
+async function login(app: 'kaiser'|'kake'|'io', token = grant()): Promise<Dev> {
+  const key = await newKey();
+  const start = await signedPost('/sync/v2/login/start', {app, publicKey: key.pub}, key);
+  expect(start.status).toBe(200);
+  const s = await start.json() as {requestId: string; code: string; loginUrl: string};
+  expect(s.code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+  expect(s.loginUrl).toBe(base + '/device-login/start?r=' + s.requestId);
+  const pending = await (await signedPost('/sync/v2/login/status', {app, requestId: s.requestId}, key)).json();
+  expect(pending).toEqual({state: 'pending'});
+  const ok = await parent('login/approve', token, {requestId: s.requestId});
+  expect(ok.status).toBe(200);
+  const st = await (await signedPost('/sync/v2/login/status', {app, requestId: s.requestId}, key)).json() as {state: string; deviceId: string};
+  expect(st.state).toBe('approved');
+  return {key, app, deviceId: st.deviceId};
+}
+const pull = (d: Dev, slot: string, have = {resetEpoch: 0, revision: 0}) =>
+  signedPost('/sync/v2/save/pull', {app: d.app, deviceId: d.deviceId, slot, have}, d.key);
+let seq = 0;
+function push(d: Dev, slot: string, baseRev: number, doc: object, manifest: Record<string, number>, extra: Partial<{resetEpoch: number; baseEpoch: number; cards: unknown[]; view: unknown}> = {}) {
+  return signedPost('/sync/v2/save/push', {app: d.app, deviceId: d.deviceId, slot,
+    base: {resetEpoch: extra.baseEpoch ?? 0, revision: baseRev}, opSeq: ++seq, resetEpoch: extra.resetEpoch ?? 0, schemaV: 1,
+    doc, manifest, cards: extra.cards ?? [], view: extra.view ?? null}, d.key);
+}
+const kakeCard = (day: string, events: number, ind = events) => ({v: 1, day, events, ind, ops: {mul: [events, ind]}, dan: 7, clears: [],
+  strong: [['mul', 7, 8], ['mul', 6, 7]], weak: events > ind ? [['mul', 8, 7, events - ind]] : []});
+const kaiserCard = (day: string, events: number) => ({v: 1, day, events, plays: 2, i: events - 3, t: 1, s: 1, u: 1, p: 0,
+  strong: ['count'], weak: ['mora'], marks: ['independent']});
+const ioCard = (day: string, events: number) => ({v: 1, day, events, sessions: 2, word: 4, feed: 3, peek: 1, words: 9,
+  cats: {animal: 5, food: 3}, feedMax: 2, feedSmooth: 2, prizes: 1, found: 2, repeats: 2});
+
+describe('migration 0003 is additive', () => {
+  it('keeps every existing row of 0001/0002 tables byte-identical and is idempotent', () => {
+    const raw = new DatabaseSync(':memory:');
+    raw.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+    raw.exec(migration('0002_kakemon'));
+    raw.exec(`INSERT INTO pair_devices(id,slot,public_key) VALUES ('aaaaaaaaaaaaaaaaaaaaaaaa','ao','{"k":1}'),('bbbbbbbbbbbbbbbbbbbbbbbb','riku','{"k":2}');
+      UPDATE family_slots SET device_id=CASE slot WHEN 'ao' THEN 'aaaaaaaaaaaaaaaaaaaaaaaa' ELSE 'bbbbbbbbbbbbbbbbbbbbbbbb' END,pair_epoch=3,revision=9,snapshot='{"x":1}',received_at=5;
+      INSERT INTO kake_devices(id,public_key) VALUES ('cccccccccccccccccccccccc','{"k":3}');
+      UPDATE kake_slot SET device_id='cccccccccccccccccccccccc',pair_epoch=2,revision=4,snapshot='{"y":2}';
+      INSERT INTO daily_digest VALUES ('2028-01-01','sent','o',1,2);
+      INSERT INTO auth_state VALUES ('k','v',99);
+      INSERT INTO sync_nonce VALUES ('d','n',1); INSERT INTO kake_nonces VALUES ('d','n',1);`);
+    const tables = ['pair_devices','family_slots','sync_nonce','auth_state','daily_digest','kake_devices','kake_slot','kake_nonces'];
+    const snapshot = () => tables.map(t => JSON.stringify(raw.prepare('SELECT * FROM ' + t + ' ORDER BY 1').all()));
+    const schema = () => JSON.stringify(raw.prepare("SELECT name,sql FROM sqlite_master WHERE name IN (" + tables.map(() => '?').join() + ") ORDER BY name").all(...tables));
+    const before = snapshot(), beforeSchema = schema();
+    raw.exec(migration('0003_cloud_save_and_iokun'));
+    raw.exec(migration('0003_cloud_save_and_iokun'));
+    expect(snapshot()).toEqual(before);
+    expect(schema()).toBe(beforeSchema);
+    expect(raw.prepare('SELECT slot,app,revision FROM save_slots ORDER BY slot').all())
+      .toEqual([{slot: 'ao', app: 'kaiser', revision: 0}, {slot: 'io', app: 'io', revision: 0}, {slot: 'kake', app: 'kake', revision: 0}, {slot: 'riku', app: 'kaiser', revision: 0}]);
+    const text = migration('0003_cloud_save_and_iokun').replace(/--.*$/gm, '');
+    expect(text).not.toMatch(/\b(ALTER|UPDATE|DELETE|DROP|REPLACE)\b/i);
+    for (const stmt of text.split(';').map(s => s.trim()).filter(Boolean))
+      expect(stmt).toMatch(/^(CREATE TABLE IF NOT EXISTS|INSERT OR IGNORE INTO)/);
+    raw.close();
+  });
+  it('answers 404 on v2 routes before 0003 (old database) so PWAs fall back silently', async () => {
+    db.close();
+    db = createTestDb();
+    env.DB = db;
+    const key = await newKey();
+    expect((await signedPost('/sync/v2/login/start', {app: 'kake', publicKey: key.pub}, key)).status).toBe(404);
+    expect((await signedPost('/sync/v2/save/pull', {}, key)).status).toBe(404);
+    env.DB = db = (db.close(), createTestDb({v2: true}));
+    env.CLOUD_SAVE_ENABLED = 'false';
+    expect((await signedPost('/sync/v2/save/pull', {}, key)).status).toBe(404);
+  });
+});
+
+describe('device login through the registered WOFF endpoint', () => {
+  it('redirects the PWA hand-off to the existing WOFF URL only (no new redirect URI)', async () => {
+    const id = 'A'.repeat(24);
+    const r = await worker.fetch(new Request(base + '/device-login/start?r=' + id), env);
+    expect(r.status).toBe(302);
+    expect(r.headers.get('location')).toBe('https://woff.worksmobile.com/woff/test-woff?dl=' + id);
+    expect((await worker.fetch(new Request(base + '/device-login/start?r=bad'), env)).status).toBe(400);
+    expect((await worker.fetch(new Request(base + '/device-login/start?r=' + id + '&x=1'), env)).status).toBe(400);
+  });
+  it('registers only after an allowlisted parent approves; third parties cannot', async () => {
+    const key = await newKey();
+    const s = await (await signedPost('/sync/v2/login/start', {app: 'kake', publicKey: key.pub}, key)).json() as {requestId: string};
+    // No session → 401; forged bearer → 401. Nothing registered.
+    expect((await parent('login/approve', null, {requestId: s.requestId})).status).toBe(401);
+    expect((await parent('login/approve', b64(randomBytes(32)), {requestId: s.requestId})).status).toBe(401);
+    // A LINE WORKS user outside ALLOWED_PARENT_USER_IDS cannot obtain a session at all.
+    const rsa = generateKeyPairSync('rsa', {modulusLength: 2048});
+    const certs = iss + '/oauth2/v2.0/certs/test-tenant';
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === iss + '/test-tenant/.well-known/openid-configuration')
+        return Response.json({issuer: iss, jwks_uri: certs, userinfo_endpoint: iss + '/oauth2/v2.0/userinfo', id_token_signing_alg_values_supported: ['RS256']});
+      if (url === certs) return Response.json({keys: [{...rsa.publicKey.export({format: 'jwk'}), kid: 'k', use: 'sig', alg: 'RS256'}]});
+      throw Error('unexpected');
+    }));
+    const idToken = (sub: string) => {
+      const e = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+      const now = Math.floor(time / 1000);
+      const data = e({alg: 'RS256', kid: 'k', typ: 'JWT'}) + '.' + e({iss, aud: 'test-app', sub, iat: now - 1, exp: now + 600});
+      return data + '.' + sign('RSA-SHA256', Buffer.from(data), rsa.privateKey).toString('base64url');
+    };
+    const session = (sub: string) => worker.fetch(new Request(base + '/parent-api/v1/session', {method: 'POST',
+      headers: {Origin: base, 'Content-Type': 'application/json'}, body: JSON.stringify({idToken: idToken(sub)})}), env);
+    const stranger = await session('stranger');
+    expect(stranger.status).toBe(403);
+    expect(await stranger.json()).toEqual({code: 'E_ALLOWLIST'});
+    const ok = await session('second');
+    expect(ok.status).toBe(200);
+    const {session: token} = await ok.json() as {session: string};
+    expect(db.raw.prepare('SELECT COUNT(*) AS n FROM sync_devices').get()).toEqual({n: 0});
+    expect((await parent('login/approve', token, {requestId: s.requestId})).status).toBe(200);
+    const st = await (await signedPost('/sync/v2/login/status', {app: 'kake', requestId: s.requestId}, key)).json() as {deviceId: string};
+    expect(st.deviceId).toMatch(/^[\w-]{24}$/);
+    // Wrong key cannot poll somebody else's request.
+    const other = await newKey();
+    expect((await signedPost('/sync/v2/login/status', {app: 'kake', requestId: s.requestId}, other)).status).toBe(401);
+  });
+  it('accepts the 8-character code fallback and rejects a start not signed by its own key', async () => {
+    const key = await newKey(), wrong = await newKey();
+    expect((await signedPost('/sync/v2/login/start', {app: 'io', publicKey: key.pub}, wrong)).status).toBe(401);
+    const s = await (await signedPost('/sync/v2/login/start', {app: 'io', publicKey: key.pub}, key)).json() as {requestId: string; code: string};
+    const token = grant();
+    const overview = await (await parent('overview', token)).json() as {logins: {requestId: string; hint: string; label: string}[]};
+    expect(overview.logins).toEqual([expect.objectContaining({requestId: s.requestId, hint: s.code.slice(-3), label: 'ipad'})]);
+    expect((await parent('login/approve', token, {code: s.code})).status).toBe(200);
+    expect((await parent('login/approve', token, {code: s.code})).status).toBe(409);
+  });
+  it('keeps 16 devices per app side by side; a 17th is refused without touching the others', async () => {
+    const token = grant();
+    const devices: Dev[] = [];
+    for (let i = 0; i < 16; i++) devices.push(await login('kaiser', token));
+    expect((await push(devices[0], 'ao', 0, {plays: 1}, {plays: 1})).status).toBe(200);
+    const key = await newKey();
+    const s = await (await signedPost('/sync/v2/login/start', {app: 'kaiser', publicKey: key.pub}, key)).json() as {requestId: string};
+    const full = await parent('login/approve', token, {requestId: s.requestId});
+    expect(full.status).toBe(409);
+    expect(await full.json()).toEqual({code: 'E_FULL'});
+    for (const d of devices) {
+      const r = await (await pull(d, 'ao')).json() as {revision: number; doc: unknown};
+      expect(r).toMatchObject({revision: 1, doc: {plays: 1}});
+    }
+    // Revoking one frees a seat and leaves the other 15 and the save intact.
+    expect((await parent('device/revoke', token, {deviceId: devices[3].deviceId})).status).toBe(200);
+    expect((await pull(devices[3], 'ao')).status).toBe(403);
+    expect((await parent('login/approve', token, {requestId: s.requestId})).status).toBe(200);
+    expect((await pull(devices[4], 'ao')).status).toBe(200);
+    // Devices are per app and per slot set: a kaiser device cannot touch kake/io.
+    expect((await pull(devices[0], 'kake')).status).toBe(403);
+  });
+  it('upgrades an already paired v1 device without a new login, never clearing v1 data', async () => {
+    const key = await newKey();
+    db.raw.prepare('INSERT INTO pair_devices(id,slot,public_key) VALUES (?,?,?)').run('v'.repeat(24), 'riku', JSON.stringify(key.pub));
+    db.raw.exec(`UPDATE family_slots SET device_id='${'v'.repeat(24)}',pair_epoch=1,revision=5,snapshot='{"keep":1}',received_at=1 WHERE slot='riku'`);
+    const before = JSON.stringify(db.raw.prepare('SELECT * FROM family_slots').all());
+    const up = await signedPost('/sync/v2/upgrade', {app: 'kaiser', legacyDeviceId: 'v'.repeat(24), legacySlot: 'riku'}, key);
+    expect(await up.json()).toEqual({deviceId: 'v'.repeat(24)});
+    const again = await signedPost('/sync/v2/upgrade', {app: 'kaiser', legacyDeviceId: 'v'.repeat(24), legacySlot: 'riku'}, key);
+    expect(again.status).toBe(200);
+    const dev = {key, app: 'kaiser', deviceId: 'v'.repeat(24)};
+    expect((await pull(dev, 'ao')).status).toBe(200); // v2 devices serve both twins
+    expect(JSON.stringify(db.raw.prepare('SELECT * FROM family_slots').all())).toBe(before);
+    const stranger = await newKey();
+    expect((await signedPost('/sync/v2/upgrade', {app: 'kaiser', legacyDeviceId: 'v'.repeat(24), legacySlot: 'riku'}, stranger)).status).toBe(401);
+    expect((await signedPost('/sync/v2/upgrade', {app: 'kake', legacyDeviceId: 'v'.repeat(24), legacySlot: 'kake'}, key)).status).toBe(403);
+  });
+  it('refuses a device request from another origin', async () => {
+    const d = await login('io');
+    expect((await signedPost('/sync/v2/save/pull', {app: 'io', deviceId: d.deviceId, slot: 'io', have: {resetEpoch: 0, revision: 0}}, d.key, 'https://evil.invalid')).status).toBe(403);
+  });
+});
+
+describe('save CAS, regression guard and history', () => {
+  it('serializes two devices: the CAS loser has zero side effects', async () => {
+    const token = grant();
+    const a = await login('kake', token), b = await login('kake', token);
+    expect((await push(a, 'kake', 0, {medals: 3}, {totalMedals: 3}, {cards: [kakeCard(today, 3)]})).status).toBe(200);
+    const snapshot = () => JSON.stringify(['save_slots','save_parts','save_history','activity_days','slot_views']
+      .map(t => db.raw.prepare('SELECT * FROM ' + t + ' ORDER BY 1').all()));
+    const before = snapshot();
+    const lost = await push(b, 'kake', 0, {medals: 9}, {totalMedals: 9}, {cards: [kakeCard(today, 9)]});
+    expect(lost.status).toBe(409);
+    expect(await lost.json()).toEqual({code: 'E_CONFLICT'});
+    expect(snapshot()).toBe(before);
+    const r = await (await pull(b, 'kake')).json() as {revision: number; doc: {medals: number}; applied: number};
+    expect(r.revision).toBe(1);
+    expect(r.doc.medals).toBe(3);
+    expect(r.applied).toBe(0); // b's opSeq never landed
+    const ra = await (await pull(a, 'kake')).json() as {applied: number};
+    expect(ra.applied).toBeGreaterThan(0); // a can detect its own landed push after a lost ACK
+    expect((await push(b, 'kake', 1, {medals: 12}, {totalMedals: 12})).status).toBe(200);
+    expect(db.raw.prepare("SELECT revision,reason FROM save_history WHERE slot='kake'").all()).toEqual([{revision: 1, reason: 'push'}]);
+  });
+  it('rejects a decreasing monotone metric (E_REGRESS) but accepts a parent reset epoch', async () => {
+    const d = await login('io');
+    expect((await push(d, 'io', 0, {opened: 5}, {opened: 5, sessions: 9})).status).toBe(200);
+    const bad = await push(d, 'io', 1, {opened: 4}, {opened: 4, sessions: 9});
+    expect(bad.status).toBe(409);
+    expect(await bad.json()).toEqual({code: 'E_REGRESS'});
+    expect((await push(d, 'io', 1, {opened: 5}, {sessions: 9})).status).toBe(409); // missing key counts as 0
+    const reset = await push(d, 'io', 1, {opened: 0}, {opened: 0}, {resetEpoch: 1});
+    expect(reset.status).toBe(200);
+    expect(db.raw.prepare("SELECT reason FROM save_history WHERE slot='io'").all()).toEqual([{reason: 'pre-reset'}]);
+    // An older generation can no longer write.
+    expect(await (await push(d, 'io', 2, {opened: 9}, {opened: 9}, {baseEpoch: 1, resetEpoch: 0})).json()).toEqual({code: 'E_EPOCH'});
+  });
+  it('validates cards and views strictly; never stores photos or free text', async () => {
+    const d = await login('io');
+    const badCard = {...ioCard(today, 4), nickname: 'x'};
+    expect((await push(d, 'io', 0, {opened: 1}, {}, {cards: [badCard]})).status).toBe(400);
+    const photo = 'data:image/jpeg;base64,' + 'A'.repeat(30 * 1024);
+    expect((await push(d, 'io', 0, {photo}, {})).status).toBe(413);
+    const view = {version: 1, asOf: today, opened: 3, words: {w_dog: 2, w_photo: 1}, feed: {1: 1, 2: 0, 3: 0, 4: 0},
+      levels: {word: 1, feed: 1, peek: 1}, kinds: {word: 1, feed: 1, peek: 0}, days: []};
+    expect((await push(d, 'io', 0, {opened: 3}, {}, {view})).status).toBe(400);
+    const {w_photo: _, ...words} = view.words;
+    expect((await push(d, 'io', 0, {opened: 3}, {}, {view: {...view, words}, cards: [ioCard(today, 4)]})).status).toBe(200);
+    expect(db.raw.prepare("SELECT events FROM activity_days WHERE slot='io'").get()).toEqual({events: 4});
+  });
+});
+
+describe('20:00 JST report (played days only)', () => {
+  let pem: string;
+  beforeAll(async () => {
+    const pair = await crypto.subtle.generateKey({name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1])}, true, ['sign', 'verify']);
+    pem = '-----BEGIN PRIVATE KEY-----\n' + Buffer.from(await crypto.subtle.exportKey('pkcs8', pair.privateKey)).toString('base64') + '\n-----END PRIVATE KEY-----';
+  });
+  const cronAt = (day: string, minute = 0) => Date.parse(day + 'T11:' + String(minute).padStart(2, '0') + ':00Z');
+  const room = 'https://www.worksapis.com/v1.0/bots/42/channels/room';
+  function provider() {
+    const calls: string[] = [], posted: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      calls.push(url);
+      if (url === 'https://auth.worksmobile.com/oauth2/v2.0/token') return Response.json({token_type: 'Bearer', access_token: 'mock', scope: 'bot.message'});
+      if (url === room) return Response.json({channelId: 'room', domainId: 31, channelType: {type: 'MULTI_USERS'}});
+      if (url.startsWith(room + '/members?')) return Response.json({members: ['first', 'second']});
+      if (url === room + '/messages') { posted.push(String(init.body)); return Response.json({messageId: 'm1'}, {status: 201}); }
+      throw Error('unexpected');
+    }));
+    return {calls, posted};
+  }
+  const card = (slot: string, day: string, c: object, events: number) => db.raw.prepare(`INSERT INTO activity_days
+    (slot,day,device_id,reset_epoch,events,notified_events,card,first_at,updated_at) VALUES (?,?,'merged',0,?,0,?,1,1)
+    ON CONFLICT(slot,day,device_id) DO UPDATE SET events=excluded.events,card=excluded.card`).run(slot, day, events, JSON.stringify(c));
+  beforeEach(() => { env.DIGEST_ENABLED = 'true'; env.BOT_PRIVATE_KEY = pem; });
+
+  it('makes zero LINE WORKS requests (fetch 0 times) and no digest row when nobody played', async () => {
+    const {calls} = provider();
+    time = cronAt(today);
+    expect(await runDailyReport(env, cronAt(today))).toBe('nothing');
+    for (const m of [10, 20]) { time = cronAt(today, m); expect(await runDailyReport(env, cronAt(today, m))).toBe('nothing'); }
+    expect(calls).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(0);
+    expect(db.raw.prepare('SELECT COUNT(*) AS n FROM daily_digest').get()).toEqual({n: 0});
+    // Also through the scheduled entry point (all three cron minutes).
+    const waits: Promise<unknown>[] = [];
+    for (const m of [0, 10, 20]) {
+      time = cronAt(today, m);
+      worker.scheduled({cron: '0,10,20 11 * * *', scheduledTime: cronAt(today, m)}, env, {waitUntil: p => waits.push(p)});
+    }
+    await Promise.all(waits);
+    expect(fetch).toHaveBeenCalledTimes(0);
+  });
+  it('sends one Flex with only the children who played (neutral altText, ≤12KB)', async () => {
+    const {posted} = provider();
+    card('io', today, ioCard(today, 8), 8);
+    time = cronAt(today);
+    expect(await runDailyReport(env, cronAt(today))).toBe('sent');
+    expect(posted).toHaveLength(1);
+    const msg = JSON.parse(posted[0]);
+    expect(msg.content.altText).toBe(ALT_TEXT);
+    expect(enc.encode(posted[0]).byteLength).toBeLessThanOrEqual(FLEX_LIMIT);
+    const text = JSON.stringify(msg);
+    expect(text).toContain('いおくん');
+    expect(text).not.toContain('お姉ちゃん');
+    expect(text).not.toContain('あお（');
+    expect(text).toContain('📈 きょうの進度');
+    expect(text).toContain('🌟');
+    expect(text).toContain('🌱 のびしろ（これから）');
+    expect(text).not.toMatch(/不得意|まちがい/);
+    expect(msg.content.contents.footer.contents[0].action).toEqual({type: 'uri',
+      label: '📊 まなびの車窓（4人の詳細グラフ）を開く', uri: 'https://woff.worksmobile.com/woff/test-woff'});
+    // Idempotent: the 20:10 / 20:20 triggers never post again.
+    time = cronAt(today, 10);
+    expect(await runDailyReport(env, cronAt(today, 10))).toBe('nothing');
+    expect(posted).toHaveLength(1);
+  });
+  it('lists all four in fixed order with progress, strengths and growth', async () => {
+    const {posted} = provider();
+    card('io', today, ioCard(today, 8), 8);
+    card('riku', today, kaiserCard(today, 12), 12);
+    card('ao', today, kaiserCard(today, 10), 10);
+    card('kake', today, kakeCard(today, 36, 32), 36);
+    time = cronAt(today);
+    expect(await runDailyReport(env, cronAt(today))).toBe('sent');
+    const body = JSON.parse(posted[0]);
+    const texts: string[] = body.content.contents.body.contents.filter((c: {type: string}) => c.type === 'text').map((c: {text: string}) => c.text);
+    const titles = texts.filter(t => /（(かけモン|モジカズ・カイザー|いおくんのパンやさん)）$/.test(t));
+    expect(titles).toEqual(['🗡️ お姉ちゃん（かけモン）', '🚀 あお（モジカズ・カイザー）', '🚀 りく（モジカズ・カイザー）', '🍞 いおくん（いおくんのパンやさん）']);
+    expect(texts[1]).toBe('きょうは お姉ちゃん・あお・りく・いおくん が がんばりました！');
+    expect(texts.join('\n')).toContain('36問（自力 89%）');
+    expect(texts.join('\n')).toContain('8×7（4回つまずき）');
+    expect(enc.encode(posted[0]).byteLength).toBeLessThanOrEqual(FLEX_LIMIT);
+  });
+  it('puts 20:30 play into the next day as a dated night line, never mixing numbers', async () => {
+    const {posted} = provider();
+    card('kake', today, kakeCard(today, 20, 18), 20);
+    time = cronAt(today);
+    expect(await runDailyReport(env, cronAt(today))).toBe('sent');
+    // 20:30 JST the same evening: 10 more answers, 9 independent.
+    card('kake', today, kakeCard(today, 30, 27), 30);
+    const next = '2028-03-11';
+    time = cronAt(next);
+    expect(await runDailyReport(env, cronAt(next))).toBe('sent');
+    const second = JSON.stringify(JSON.parse(posted[1]));
+    expect(second).toContain('🌙 きのう（3/10）の夜のぶん：＋10問（自力 9）');
+    expect(second).not.toContain('📈 きょうの進度');
+    expect(second).toContain('きのうの夜の ぶんを おとどけします。');
+    // Next day with both: today's numbers stay separate from the night line.
+    card('kake', next, kakeCard(next, 12, 12), 12);
+    card('kake', today, kakeCard(today, 31, 28), 31);
+    const third = '2028-03-12';
+    time = cronAt(third);
+    card('kake', third, kakeCard(third, 5, 5), 5);
+    expect(await runDailyReport(env, cronAt(third))).toBe('sent');
+    const t = JSON.stringify(JSON.parse(posted[2]));
+    expect(t).toContain('📈 きょうの進度：5問（自力 100%）');
+    expect(t).toContain('🌙 きのう（3/11）の夜のぶん：＋12問');
+    expect(t).toContain('🌙 きのう（3/10）の夜のぶん：＋1問');
+  });
+  it('retries at 20:10 only after a pre-POST transient failure', async () => {
+    card('ao', today, kaiserCard(today, 10), 10);
+    const {posted} = provider();
+    const ok = fetch;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, {status: 503})));
+    time = cronAt(today);
+    expect(await runDailyReport(env, cronAt(today))).toBe('deferred');
+    vi.stubGlobal('fetch', ok);
+    time = cronAt(today, 10) + 120_000;
+    expect(await runDailyReport(env, cronAt(today, 10))).toBe('sent');
+    expect(posted).toHaveLength(1);
+  });
+  it('does not send when the room has a third member', async () => {
+    card('ao', today, kaiserCard(today, 10), 10);
+    const {posted} = provider();
+    const base0 = fetch as unknown as (u: string, i: RequestInit) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) =>
+      url.startsWith(room + '/members?') ? Response.json({members: ['first', 'second', 'third']}) : base0(url, init)));
+    time = cronAt(today);
+    expect(await runDailyReport(env, cronAt(today))).toBe('blocked');
+    expect(posted).toHaveLength(0);
+  });
+  it('keeps the serialized Flex under 12KB even with very long sections', () => {
+    const many: Pending[] = [];
+    for (const slot of ['kake', 'ao', 'riku', 'io'] as const)
+      for (const day of [today, '2028-03-09', '2028-03-08'])
+        many.push({slot, day, events: 50, notified: day === today ? 0 : 10,
+          card: (slot === 'kake' ? kakeCard(day, 50, 30) : slot === 'io' ? ioCard(day, 50) : kaiserCard(day, 50)) as never, notifiedCard: null});
+    const body = flexMessage(buildReport(today, many, () => true), 'test-woff');
+    expect(enc.encode(body).byteLength).toBeLessThanOrEqual(FLEX_LIMIT);
+    expect(JSON.parse(body).content.altText).toBe(ALT_TEXT);
+  });
+});
+
+describe('WOFF overview', () => {
+  it('shows five tabs worth of data: devices, logins, saves, io view and tonight\'s report', async () => {
+    const token = grant();
+    const io = await login('io', token);
+    const view = {version: 1, asOf: today, opened: 4, words: {w_dog: 5, w_car: 1}, feed: {1: 3, 2: 2, 3: 0, 4: 0},
+      levels: {word: 1, feed: 2, peek: 1}, kinds: {word: 3, feed: 2, peek: 1},
+      days: [{day: today, sessions: 2, word: 3, feed: 2, peek: 1, words: 2, asleep: false}]};
+    expect((await push(io, 'io', 0, {opened: 4}, {opened: 4}, {view, cards: [ioCard(today, 8)]})).status).toBe(200);
+    const o = await (await parent('overview', token)).json() as {devices: unknown[]; io: {snapshot: unknown}; report: {state: string; report: {sections: {slot: string}[]}}};
+    expect(o.devices).toHaveLength(1);
+    expect(o.io.snapshot).toEqual(view);
+    expect(o.report.state).toBe('scheduled');
+    expect(o.report.report.sections.map(s => s.slot)).toEqual(['io']);
+    const page = await worker.fetch(new Request(base + '/parent/'), env);
+    const html = await page.text();
+    expect(html).toContain('"いお"'.slice(1, -1));
+    expect(html).toMatch(/,true,true\);<\/script>/);
+  });
+});

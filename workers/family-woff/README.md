@@ -96,3 +96,61 @@ Web Crypto・LINE WORKS通信モックを使用します。実際のiOS／Androi
 - テスト用の別環境で、両保護者の表示、第三者拒否、署名初回同期、予約の競合・再配達・期限を確認する。学習端末の保護者画面で発行したコードは手元でだけ照合し、承認後は端末を前面で開いて最初の集計を送る。閉じたiPhone/iPadへの同期を保証しない。端末から受領を返すまでは、予約を「反映済み」と扱わない。
 - JST 20:00の既存ジョブだけが一日一通を送る。通知内容は従来の中立文と固定WOFFリンクのまま。かけモン側の初回集計、設定変更、予約操作は学習通知の起点ではない。
 - 切り戻しは最初に `KAKE_PWA_ORIGIN` を外して新機能だけを停止。既存データを守るため、全体のD1復元や追加テーブル削除を切り戻しの第一手にしない。停止はクラウドの集計を削除する操作ではない。削除する場合は停止前に保護者の連携解除を使う。
+
+## v2：4人の家族クラウドセーブ＋やった日だけの日次レポート（自動化アーキテクト向け手順）
+
+内容（コード側は実装・ローカル試験済み。本番の D1 適用と deploy は以下の手順で管理者が行う）
+
+- 3 アプリ（かけモン＝お姉ちゃん、モジカズ・カイザー＝あお／りく、いおくんのパンやさん＝いお）のセーブを `save_slots`（枠 kake / ao / riku / io）に統合。端末は起動・前面復帰・「つづきから」「はっしん」「パイロット選択」「ぼうけんへ」で先に pull し、3 方向マージ（増える値は和集合・最大、回数と通貨は各端末の増減を加算、設定と適応状態は新しい活動側）してから開始。1 問・1 周・1 バトル・ホームに戻るたびに push。リビジョン CAS（`commit_id` 付きバッチ。負けた側は副作用ゼロ）、`E_REGRESS`（累計が減る文書を拒否）、保護者リセット世代、置き換え前の 10 版・35 日の `save_history`。
+- 端末ログイン：PWA の保護者画面「🔑 LINE WORKS で家族クラウドにログイン」→ `/device-login/start?r=…` が既存 WOFF（`/parent/`）へ 302 → 許可済み保護者 2 名が「この端末をログインする」を 1 タップ。**新しいリダイレクト URI・Developer Console の変更は不要**。8 文字コード／QR の追加も可能（追加のみ）。1 アプリ最大 16 台、他端末・データを消さない。v1 で連携済みの端末は鍵をそのまま `sync_devices` へ自動移行。
+- 日次レポート：JST 20:00、その日に未通知のプレイがある子だけを 1 通の Flex（≤12KB、altText「きょうの まなびレポートが届きました」、📈進度・🌟得意・🌱のびしろ、ボタン「📊 まなびの車窓（4人の詳細グラフ）を開く」）。誰も遊んでいない日は LINE WORKS API 呼び出し 0 回。20 時以降のプレイは翌日の通知に「🌙 きのう（M/D）の夜のぶん」として分けて載る。20:10・20:20 の cron は POST 前の失敗時だけ再試行（POST 後の結果不明は再送しない既存の規律を維持）。
+- WOFF『まなびの車窓』：ふたり／あお／りく／かけモン／いお の 5 タブ、きょうのレポート予告、端末とログイン（承認・拒否・コード追加・解除）。いおタブ＝40 語マップ、パン 1〜3 こ、あそびの好み、14 日カレンダー、賞品 11、おうちでのヒント。写真は端末の IndexedDB のみで送信なし。
+- 旧 Worker（0003 未適用）のままでも新 PWA は v2 経路の 404 を受けて端末内だけで動く（クラッシュ・データ消失なし）。
+
+### 1. D1 マイグレーション 0003（既存データ無変更）
+
+`migrations/0003_cloud_save_and_iokun.sql` は `CREATE TABLE IF NOT EXISTS` と `INSERT OR IGNORE` だけ（インデックスも作らない）。既存の `family_slots`・`pair_devices`・`kake_*`・`auth_state`・`daily_digest` などの定義と行は変更しない。
+
+```sh
+cd workers/family-woff
+# 1) 事前に Time Travel の bookmark を控える（戻し用。復元は最終手段）
+npx wrangler d1 time-travel info mojikazu-family-woff --config wrangler.toml.local
+# 2) ローカルの合成 DB で先に確認（0001 → 0002 → 0003 の順。npm run test:family-worker と同じ内容）
+npx wrangler d1 execute DB --local --file migrations/0003_cloud_save_and_iokun.sql --config wrangler.toml.local
+# 3) 本番 D1 へ 0003 だけを追加適用（schema.sql を再適用しない）
+npx wrangler d1 execute DB --remote --file migrations/0003_cloud_save_and_iokun.sql --config wrangler.toml.local
+# 4) 確認：既存行数が変わっていないこと、新テーブル 9 個と save_slots の 4 行（ao / io / kake / riku）
+npx wrangler d1 execute DB --remote --config wrangler.toml.local --command "SELECT slot FROM save_slots ORDER BY slot"
+```
+
+### 2. Worker の設定と配備
+
+`wrangler.toml.local`（未追跡）に次を追加・変更する。**Secrets の追加・変更はなし**（既存の WOFF／Bot／許可 ID をそのまま使う）。
+
+| 項目 | 値 |
+| --- | --- |
+| `[triggers] crons` | `["0,10,20 11 * * *"]`（20:00 本送信＋20:10／20:20 の POST 前失敗の再試行） |
+| `IO_PWA_ORIGIN` | `"https://firegate1979.github.io"`（3 PWA 共通の Pages オリジン。いおタブもこれで表示） |
+| `CLOUD_SAVE_ENABLED` | 省略または `"true"`。`"false"` で v2 経路を 404 にして即停止（PWA は端末内のみで継続） |
+| `DIGEST_DETAIL` | 省略または `"full"`（4 人の進度・得意・のびしろ）。`"neutral"` で従来の中立文 |
+| 既存 | `PWA_ORIGIN`・`KAKE_PWA_ORIGIN`・`WOFF_ID`・`DIGEST_ENABLED` などは変更不要 |
+
+```sh
+cd workers/family-woff
+npm run build:family-worker --prefix ../..   # 型チェック＋バンドル確認
+npx wrangler deploy --config wrangler.toml.local
+```
+
+配備順は「0003 適用 → Worker 配備」。PWA は先に公開済みでもよい（旧 Worker では 404 → 端末内のみ）。
+
+### 3. 配備後の確認（実データを送らない範囲）
+
+- WOFF を両保護者で開き直し、5 タブと「端末とログイン」が出ること。第三者アカウントは 403。
+- 各 PWA の保護者画面で「🔑 LINE WORKS で家族クラウドにログイン」→ 承認 → 「✅ ログイン済み」。別の iPad でも同じ操作をし、片方で遊んだ進み具合がもう片方の起動時に反映されること。
+- 20:00 前に WOFF の「きょうのレポート（予告）」で内容を確認。遊んでいない日は送信されない。
+
+### 4. 停止・切り戻し
+
+- 日次の詳細だけ止める：`DIGEST_DETAIL="neutral"`。通知全体を止める：`DIGEST_ENABLED="false"`。
+- クラウドセーブを止める：`CLOUD_SAVE_ENABLED="false"`（端末側の記録は消えない）。
+- 0003 のテーブルは削除しない。版の巻き戻しが必要なら `save_history`（35 日）から管理者が該当版を確認する。

@@ -25,11 +25,14 @@ class Prepared implements Statement {
 }
 
 /** Execute real SQLite with deployed schema; no Cloudflare/LINE WORKS accounts. */
-export function createTestDb(): DB & {raw:DatabaseSync;close():void} {
+export const migration=(name:'0002_kakemon'|'0003_cloud_save_and_iokun')=>
+  readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8');
+export function createTestDb(options:{v2?:boolean}={}): DB & {raw:DatabaseSync;close():void} {
   const raw=new DatabaseSync(':memory:');
   raw.exec('PRAGMA foreign_keys=ON');
   raw.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'));
-  raw.exec(readFileSync(new URL('../migrations/0002_kakemon.sql',import.meta.url),'utf8'));
+  raw.exec(migration('0002_kakemon'));
+  if (options.v2) raw.exec(migration('0003_cloud_save_and_iokun'));
   return {
     raw,
     close:()=>raw.close(),

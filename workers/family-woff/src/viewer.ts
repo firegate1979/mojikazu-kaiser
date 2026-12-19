@@ -1,4 +1,5 @@
 import { kakeViewerClient, kakeViewerCss } from './kake-viewer';
+import { cloudViewerClient, cloudViewerCss } from './v2/cloud-viewer';
 // Public bootstrap shell only: all family data requires a verified server session.
 // See https://developers.worksmobile.com/jp/docs/woff-guide and /woff-api.
 // Deliberately independent of React, game storage, PWA routing and its SW.
@@ -19,7 +20,7 @@ function literal(value:unknown) {
   return JSON.stringify(value).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');
 }
 
-export function viewerHtml(woffId:string,kakeEnabled=false):Response {
+export function viewerHtml(woffId:string,kakeEnabled=false,flags:{v2:boolean;io:boolean}={v2:false,io:false}):Response {
   const nonce=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))));
   const policy=[
     "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'",
@@ -29,14 +30,14 @@ export function viewerHtml(woffId:string,kakeEnabled=false):Response {
   const html=`<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102b46"><title>まなびの車窓｜モジカズ・カイザー</title>
-<style nonce="${nonce}">${styles}${kakeViewerCss}</style>
+<style nonce="${nonce}">${styles}${kakeViewerCss}${cloudViewerCss}</style>
 <script defer src="${sdk}" charset="utf-8" referrerpolicy="no-referrer"></script></head>
 <body><main><header><span aria-hidden="true">✦</span><h1>まなびの車窓</h1><small>保護者用</small></header>
 <p id="status" role="status">LINE WORKS で確認しています…</p>
 <div id="app"></div><noscript>JavaScript が必要です。</noscript></main>
-<script nonce="${nonce}">(function(woffId, domains, themes, kakeEnabled) {
+<script nonce="${nonce}">(function(woffId, domains, themes, kakeEnabled, cloudV2, ioEnabled) {
 ${client}
-})(${literal(woffId)},${literal(domainNames)},${literal(themeInfo)},${literal(kakeEnabled)});</script>
+})(${literal(woffId)},${literal(domainNames)},${literal(themeInfo)},${literal(kakeEnabled)},${literal(flags.v2)},${literal(flags.io)});</script>
 </body></html>`;
   return new Response(html,{headers:{
     'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store, max-age=0',
@@ -52,7 +53,7 @@ const domainNames = {
   quantities:'数と数量', language:'ことばと文字', discrimination:'見分ける', reasoning:'きまりと推理',
   geometry:'形と立体', position:'位置と道順', memory:'記憶と聞き取り', coordination:'手と目の協応',
 } as const;
-const themeInfo = {
+export const themeInfo = {
   count:      ['quantities','数える','積み木を二つと三つ置き、「合わせていくつ？」と数えてみましょう。'],
   pods:       ['quantities','数字と個数','紙に数字を書いて、その数だけ積み木を集めてみましょう。'],
   load:       ['quantities','ぴったりの数','箱におもちゃを三つ入れて、「ちょうどになった？」と確かめましょう。'],
@@ -620,14 +621,19 @@ function guide(){
     {'data-onboarding':''});
 }
 ${kakeViewerClient}
+${cloudViewerClient}
 function render(){
   if(!live()||!records)return;
-  app.replaceChildren(options({both:'ふたり',...names,...(kakeEnabled?{kake:'かけモン'}:{})},owner,k=>{
+  app.replaceChildren(options({both:'ふたり',...names,...(kakeEnabled?{kake:'かけモン'}:{}),...(ioEnabled?{io:'いお'}:{})},owner,k=>{
     owner=k;lane='auto';
     if(k==='kake'){clearTimeout(refresh);setTimeout(()=>{if(owner==='kake'){if(!kakeRecord)void kakeLoad();else kakeFollow()}},0)}else{clearTimeout(kakeTimer);followFirstUpload();}
     if(document.scrollingElement)document.scrollingElement.scrollTop=0;
-  },'対象',kakeEnabled?'tools kake-tools':'tools'));
-  if(owner==='kake'){app.append(kakeContent(),button('表示を終了',()=>{stop('表示を終了しました。');try{if(window.woff.isInClient())window.woff.closeWindow?.()}catch{}}));return}
+  },'対象',kakeEnabled||ioEnabled?'tools kake-tools':'tools'));
+  const report=reportCard(),devices=devicesPanel();
+  if(report)app.append(report);
+  const quit=()=>button('表示を終了',()=>{stop('表示を終了しました。');try{if(window.woff.isInClient())window.woff.closeWindow?.()}catch{}});
+  if(owner==='kake'){app.append(kakeContent());if(devices)app.append(devices);app.append(quit());return}
+  if(owner==='io'){app.append(ioContent());if(devices)app.append(devices);add(app,box('row',button('記録を更新',()=>void update()),quit()));return}
   if(needsGuide())app.append(guide());
   else if(owner==='both')app.append(box('pair',summary('ao'),summary('riku')));
   else individual();
@@ -638,6 +644,7 @@ function render(){
     stop('表示を終了しました。');
     try{if(window.woff.isInClient())window.woff.closeWindow?.()}catch{}
   });
+  if(devices)app.append(devices);
   add(app,pairing(),box('row',button('記録を更新',()=>void update()),leave),
     note('学習端末から届いた時点の集計です。最新の記録がないときは端末側で同期を確認してください。出題設定は学習端末で変更します。'));
 }
@@ -671,7 +678,7 @@ async function api(path,payload){
     const headers={Accept:'application/json'};
     if(payload)headers['Content-Type']='application/json';
     if(path!=='session')headers.Authorization='Bearer '+token;
-    const response=await fetch('/parent-api/v1/'+path,{
+    const response=await fetch((path.startsWith('v2/')?'/parent-api/':'/parent-api/v1/')+path,{
       method:payload?'POST':'GET',headers,body:payload?JSON.stringify(payload):undefined,
       mode:'same-origin',credentials:path==='session'?'same-origin':'omit',redirect:'error',cache:'no-store',signal:ctl.signal,
       referrer:location.origin+'/',referrerPolicy:'strict-origin'
@@ -726,6 +733,8 @@ async function update(action,payload,background=false){
     }
     if(!live()||seq!==generation)return;
     const result=await api('dashboard');
+    if(!live()||seq!==generation)return;
+    await cloudLoad();
     if(!live()||seq!==generation)return;
     for(const key of ['ao','riku']){
       const row=result[key];

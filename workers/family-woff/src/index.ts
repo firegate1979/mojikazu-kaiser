@@ -4,16 +4,32 @@ import { runEveningDigest } from './digest';
 import { deviceRequest, parentDashboard, parentPair, sweep, syncPaths } from './sync';
 import type { Env } from './types';
 import { viewerHtml } from './viewer';
+import { anyAppOrigin, appOrigin, cloudEnabled, sweepV2, v2Device, v2DevicePaths, v2Installed, v2Parent, v2ParentRoutes, v2View } from './v2/cloud';
+import { isSnapshot as isTwinSnapshot } from '../../../src/familyProjection';
+import { isSnapshot as isKakeSnapshot } from './kakemon-schema';
+import { reportMinutes, reportPreview, runDailyReport } from './v2/digest2';
 
 const syncHeaders = ['content-type','x-sync-timestamp','x-sync-nonce','x-sync-signature'];
-const parentRoutes = new Map([
+const parentRoutes = new Map<string,string>([
   ...kakeParents,
+  ...v2ParentRoutes,
   ['/parent-api/v1/session','POST'],
   ['/parent-api/v1/dashboard','GET'],
   ['/parent-api/v1/pair/approve','POST'],
   ['/parent-api/v1/pair/revoke','POST'],
 ]);
 
+type Legacy = {paired:boolean; snapshot:unknown; receivedAt:number|null} & Record<string,unknown>;
+/** Multi-device v2 views supersede the single-device v1 projection when newer. */
+async function preferV2<T extends Legacy>(env: Env, slot: 'ao'|'riku'|'kake', row: T): Promise<T> {
+  if (!cloudEnabled(env) || !await v2Installed(env.DB)) return row;
+  const v2 = await v2View(env.DB, slot);
+  if (!v2) return row;
+  const valid = v2.snapshot !== null && (slot === 'kake' ? isKakeSnapshot(v2.snapshot) : isTwinSnapshot(v2.snapshot));
+  const newer = valid && (row.receivedAt === null || !row.snapshot || (v2.receivedAt ?? 0) > row.receivedAt);
+  return {...row, paired: row.paired || v2.devices > 0, cloudDevices: v2.devices,
+    ...(newer ? {snapshot: v2.snapshot, receivedAt: v2.receivedAt} : {})};
+}
 function empty(status: number) {
   return new Response(null, {status});
 }
@@ -35,7 +51,8 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
   if ((path === '/parent/' || path === '/parent') && method === 'GET') {
     if (typeof env.WOFF_ID !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(env.WOFF_ID))
       throw new AuthFailure('E_CONFIG', 503);
-    const page = viewerHtml(env.WOFF_ID,validOrigin(env.KAKE_PWA_ORIGIN));
+    const v2 = cloudEnabled(env) && await v2Installed(env.DB);
+    const page = viewerHtml(env.WOFF_ID,validOrigin(env.KAKE_PWA_ORIGIN),{v2,io:v2&&!!appOrigin(env,'io')});
     if (['timestamp', 'nonce', 'signature'].every(name => url.searchParams.has(name))) {
       try {
         const launch = await issueLaunch(request, env);
@@ -47,8 +64,38 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
     }
     return page;
   }
+  // Device login hand-off: a PWA opens this with its pending request ID and
+  // lands in the already registered WOFF (/parent/), where an allowlisted
+  // parent approves it. The ID is not a credential (approval needs a parent
+  // session; status needs the device's own signature).
+  if (path === '/device-login/start' && method === 'GET') {
+    const r = url.searchParams.get('r') ?? '';
+    if ([...url.searchParams.keys()].some(k => k !== 'r') || !/^[\w-]{24}$/.test(r) ||
+        typeof env.WOFF_ID !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(env.WOFF_ID)) return empty(400);
+    return new Response(null, {status: 302, headers: {Location: 'https://woff.worksmobile.com/woff/' + env.WOFF_ID + '?dl=' + r}});
+  }
   // No snapshots, enrollment codes, sessions, or bearer credentials in URLs.
   if (url.search) return empty(400);
+  if (v2DevicePaths.includes(path)) {
+    if (!cloudEnabled(env) || !await v2Installed(env.DB)) return empty(404);
+    if (!anyAppOrigin(env, origin)) return empty(403);
+    cors.set('Access-Control-Allow-Origin', origin!);
+    cors.set('Vary','Origin');
+    if (method === 'OPTIONS') {
+      const headers = request.headers.get('access-control-request-headers') ?? '';
+      if (request.headers.get('access-control-request-method') !== 'POST' ||
+          (headers && headers.split(',').some(name => !syncHeaders.includes(name.toLowerCase().trim())))) return empty(403);
+      cors.set('Access-Control-Allow-Methods','POST');
+      cors.set('Access-Control-Allow-Headers',syncHeaders.join(', '));
+      cors.set('Access-Control-Max-Age','300');
+      return empty(204);
+    }
+    if (method !== 'POST') return empty(405);
+    if (request.headers.has('authorization') || request.headers.has('cookie')) return empty(403);
+    return v2Device(request, env, path);
+  }
+  const v2ParentRoute = v2ParentRoutes.some(([p]) => p === path);
+  if (v2ParentRoute && (!cloudEnabled(env) || !await v2Installed(env.DB))) return empty(404);
   const kakeDeviceRoute = kakePaths.includes(path);
   const kakeParentRoute = kakeParents.some(([p]) => p===path);
   if ((kakeDeviceRoute || kakeParentRoute) && !validOrigin(env.KAKE_PWA_ORIGIN)) return empty(404);
@@ -85,8 +132,15 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
     }
   }
   await requireParent(request, env);
-  if (kakeParentRoute) return Response.json(await kakeParent(request,env,path));
-  if (path === '/parent-api/v1/dashboard') return Response.json(await parentDashboard(env));
+  if (v2ParentRoute) return v2Parent(request, env, path, () => reportPreview(env));
+  if (kakeParentRoute) {
+    const result = await kakeParent(request,env,path);
+    return Response.json(path.endsWith('/dashboard') ? await preferV2(env, 'kake', result as Legacy) : result);
+  }
+  if (path === '/parent-api/v1/dashboard') {
+    const board = await parentDashboard(env);
+    return Response.json({ao: await preferV2(env, 'ao', board.ao), riku: await preferV2(env, 'riku', board.riku)});
+  }
   return Response.json(await parentPair(request, env, path === '/parent-api/v1/pair/approve'));
 }
 
@@ -113,11 +167,20 @@ export default {
     return response;
   },
   scheduled(event: {cron:string; scheduledTime:number}, env: Env, ctx: {waitUntil(task: Promise<unknown>):void}) {
-    if (event.cron !== '0 11 * * *' || !Number.isSafeInteger(event.scheduledTime)) return;
-    ctx.waitUntil(sweep(env.DB, Date.now()));
-    // Continue expiry/retention after the feature has been turned off.
-    // A pre-migration DB has no sibling rows to sweep.
-    ctx.waitUntil(kakeInstalled(env.DB).then(yes=>yes?sweepKake(env.DB,Date.now()):undefined));
-    ctx.waitUntil(runEveningDigest(env, event.scheduledTime));
+    if (!['0,10,20 11 * * *', '0 11 * * *'].includes(event.cron) || !Number.isSafeInteger(event.scheduledTime)) return;
+    const minute = new Date(event.scheduledTime).getUTCMinutes();
+    if (!reportMinutes.includes(minute)) return;
+    if (minute === 0) {
+      ctx.waitUntil(sweep(env.DB, Date.now()));
+      // Continue expiry/retention after the feature has been turned off.
+      // A pre-migration DB has no sibling rows to sweep.
+      ctx.waitUntil(kakeInstalled(env.DB).then(yes=>yes?sweepKake(env.DB,Date.now()):undefined));
+      ctx.waitUntil(v2Installed(env.DB).then(yes=>yes?sweepV2(env.DB,Date.now()):undefined));
+    }
+    // v2 (after 0003): watermark report, 20:00 with 20:10/20:20 pre-POST retries.
+    // Before 0003 or with cloud save off: the unchanged neutral v1 digest at 20:00.
+    ctx.waitUntil(v2Installed(env.DB).then(yes => yes && cloudEnabled(env)
+      ? runDailyReport(env, event.scheduledTime)
+      : minute === 0 ? runEveningDigest(env, event.scheduledTime) : undefined));
   },
 };

@@ -19,6 +19,9 @@ export interface Env {
   DB: DB;
   PWA_ORIGIN: string;
   KAKE_PWA_ORIGIN?: string; // Additive opt-in; enable only after migration 0002.
+  IO_PWA_ORIGIN?: string; // Additive opt-in; enable only after migration 0003.
+  CLOUD_SAVE_ENABLED?: string; // 'false' turns the v2 cloud-save routes off (404).
+  DIGEST_DETAIL?: string; // 'full' (default) or 'neutral' (legacy text-only Flex).
   WOFF_ID: string;
   WOFF_SECRET: string;
   WOFF_TENANT_ID: string;

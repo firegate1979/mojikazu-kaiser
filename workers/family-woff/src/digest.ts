@@ -4,7 +4,7 @@ import { allowedParents, base64url, readJson } from './auth';
 import type { Env } from './types';
 import { kakeInstalled } from './kakemon';
 
-const stopped = Symbol('stop');
+export const stopped = Symbol('stop');
 function check(value: unknown): asserts value {
   if (!value) throw stopped;
 }
@@ -14,7 +14,7 @@ function record(value: unknown): value is Record<string, unknown> {
 const opaqueId = /^[A-Za-z0-9_-]{1,128}$/;
 const positiveId = /^[1-9]\d{0,18}$/;
 
-function settings(env: Env) {
+export function settings(env: Env) {
   const parents = allowedParents(env);
   check([env.WOFF_ID, env.WOFF_CLIENT_ID, env.WOFF_TENANT_ID, env.BOT_CLIENT_ID, env.ALLOWED_CHANNEL_ID]
     .every(id => typeof id === 'string' && opaqueId.test(id)));
@@ -27,7 +27,7 @@ function settings(env: Env) {
 }
 
 // No user consent tokens, redirects, refresh-token persistence or raw provider errors.
-function request(url: string, init: RequestInit) {
+export function request(url: string, init: RequestInit) {
   return fetch(url, { ...init, redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(6000) });
 }
 async function preflight(url: string, init: RequestInit) {
@@ -38,7 +38,7 @@ async function preflight(url: string, init: RequestInit) {
 }
 
 // Service Account auth-jwt: a separate, bot.message-only ClientApp.
-async function authorization(env: Env) {
+export async function authorization(env: Env) {
   const pem = env.BOT_PRIVATE_KEY.replace(/\\n/g, '\n').trim()
     .match(/^-----BEGIN PRIVATE KEY-----([\s\S]+)-----END PRIVATE KEY-----$/);
   check(pem);
@@ -65,7 +65,7 @@ async function authorization(env: Env) {
   return 'Bearer ' + token.access_token;
 }
 
-async function verifyRoom(env: Env, room: string, parents: string[], headers: HeadersInit) {
+export async function verifyRoom(env: Env, room: string, parents: string[], headers: HeadersInit) {
   const info = await preflight(room, { headers });
   check(info.channelId === env.ALLOWED_CHANNEL_ID && Number.isSafeInteger(info.domainId) &&
     String(info.domainId) === env.ALLOWED_DOMAIN_ID && record(info.channelType) &&
@@ -93,7 +93,7 @@ async function verifyRoom(env: Env, room: string, parents: string[], headers: He
   check(pending.size === 0);
 }
 
-function flex(woffId: string) {
+export function flex(woffId: string) {
   return JSON.stringify({ content: {
     type: 'flex', altText: '更新があります',
     contents: { type: 'bubble', body: {

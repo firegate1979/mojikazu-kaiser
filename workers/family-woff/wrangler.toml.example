@@ -9,14 +9,22 @@ preview_urls = false
 enabled = false
 
 [triggers]
-# 20:00 Asia/Tokyo every day; dispatch also checks the local calendar/time.
-crons = ["0 11 * * *"]
+# 20:00 Asia/Tokyo every day (+ 20:10 / 20:20 retries that only run after a
+# failure before any POST). Dispatch also checks the local calendar/time.
+crons = ["0,10,20 11 * * *"]
 
 [vars]
 DIGEST_ENABLED = "false"
 PWA_ORIGIN = "https://pwa.example.invalid"
 # Add after 0002_kakemon.sql has been applied and the separate PWA is verified.
 # KAKE_PWA_ORIGIN = "https://kakemon.example.invalid"
+# v2 family cloud save + いおくんのパンやさん (after migrations/0003 is applied).
+# All three PWAs are served from this one GitHub Pages origin.
+IO_PWA_ORIGIN = "https://firegate1979.github.io"
+# "false" turns the v2 save routes off (PWAs fall back to device-only play).
+CLOUD_SAVE_ENABLED = "true"
+# "full" = 📈進度 / 🌟得意 / 🌱のびしろ per child; "neutral" = the old neutral text.
+DIGEST_DETAIL = "full"
 WOFF_ID = "REPLACE_WITH_WOFF_ID"
 # Set WOFF_TENANT_ID, WOFF_CLIENT_ID, WOFF_SECRET, ALLOWED_PARENT_USER_IDS,
 # ALLOWED_CHANNEL_ID, ALLOWED_DOMAIN_ID, BOT_ID, BOT_CLIENT_ID,

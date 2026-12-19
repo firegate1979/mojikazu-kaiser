@@ -21,7 +21,9 @@ import { acknowledgeGate, isNightUnlocked, journeyMap, migrateIdleJourney, nextW
 import { arenaFor, worldFor, worlds, type WorldId } from './game/worlds';
 import { stageFor, places, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { beforePlay, bindKaiserCloud, cloudLoading, kaiserCloud } from './cloud/kaiserCloud';
+import { CloudLoading } from './cloud/ui';
 import { sound } from './audio/sound';
 import { diceClipTexts, eventCalls } from './audio/diceClips';
 import { missionVoice } from './learning/missionVoice';
@@ -37,7 +39,7 @@ import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedS
 import { HapticButton as Tap } from './ui/HapticButton';
 import { PilotSwitch } from './ui/PilotSwitch';
 import { familySync } from './family/sync';
-import { newPilotSave, pilotSlotSession, readActivePilot, selectPilot, type PilotCommit, type PilotId } from './game/pilotProfiles';
+import { newPilotSave, pilotSaveKey, pilotSlotSession, readActivePilot, selectPilot, type PilotCommit, type PilotId } from './game/pilotProfiles';
 import { BattleMission } from './ui/BattleMission';
 import { PracticePair } from './three/MissionPair';
 import { CognitivePuzzle } from './ui/CognitivePuzzle';
@@ -149,8 +151,10 @@ export default function App() {
   const [activePilot, setActivePilot] = useState(readActivePilot);
   const [pilotEpoch, setPilotEpoch] = useState(0);
   const owner = useRef({ id:activePilot, epoch:0 });
-  const [slots] = useState(()=>pilotSlotSession(familySync.committed));
+  // Every committed slot write (1 question / lap / battle) goes to the v1 report link and the family cloud.
+  const [slots] = useState(()=>pilotSlotSession(id=>{familySync.committed(id);kaiserCloud.committed(id);}));
   useEffect(()=>familySync.listen(),[]);
+  const loadingCloud = useSyncExternalStore(cloudLoading.subscribe, cloudLoading.get);
   const [save, setSave] = useState(() => slots.read(activePilot));
   const saveRef = useRef(save);
   const temporary = useRef<Partial<Record<PilotId, Save>>>({});
@@ -285,6 +289,28 @@ export default function App() {
     cognitiveBack.current='brain';
     setGuide('');
   }
+
+  // Family cloud: another iPad's progress replaces a pilot only when it is
+  // calm (not being played, or the title / home of the active pilot), through
+  // the same CAS session as every game write.
+  useEffect(()=>{
+    bindKaiserCloud({
+      safe: id => !temporary.current[id] && !retryPoint.current &&
+        (id!==owner.current.id || liveScreen.current==='title' || liveScreen.current==='home'),
+      apply: (id, merged, token) => {
+        if (localStorage.getItem(pilotSaveKey(id))!==token) return false;
+        slots.read(id);
+        const result=slots.commit(id,merged);
+        if (!('saved' in result)) return false;
+        if (id===owner.current.id) { saveRef.current=result.saved; setSave(result.saved); }
+        return true;
+      },
+    });
+    return kaiserCloud.listen();
+  },[slots]);
+  const calmScreen = screen==='title' || screen==='home';
+  useEffect(()=>{ if (calmScreen) void kaiserCloud.syncAll('home'); },[calmScreen]);
+  const pickPilot = (id:PilotId) => { if (id!==activePilot) beforePlay(id,()=>changePilot(id)); };
 
   function changePilot(id:PilotId) {
     if (!isCurrentPilot() || liveScreen.current!==screen || id===activePilot || (screen!=='title' && screen!=='home')) return;
@@ -1311,6 +1337,7 @@ export default function App() {
   const fromHirameki=screen==='spatial-practice'||screen==='share-practice'||screen==='gridmap-practice'||screen==='story-practice'||screen==='tier2-practice';
   return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
     {saveNotice && <div className="pilot-save-notice" role="status">{saveNotice}</div>}
+    <CloudLoading show={loadingCloud}/>
     {screen !== 'title' && screen !== 'finish' && <header className="topbar">
       <div className="top-left">
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
@@ -1329,8 +1356,8 @@ export default function App() {
       {screen === 'title' && <section className="title-screen" data-screen="title">
         <div className="title-head"><h1>モジカズ<span>・</span><br/>カイザー</h1></div>
         <Stage save={save} reduced={reduced}/>
-        <PilotSwitch active={activePilot} onSelect={changePilot} placement="title"/>
-        <Tap className="gold launch full" onClick={() => { sound.unlock(); go('home', 'ロケットで しゅつどう！'); }}>🚀 はっしん！</Tap>
+        <PilotSwitch active={activePilot} onSelect={pickPilot} placement="title"/>
+        <Tap className="gold launch full" onClick={() => { sound.unlock(); beforePlay(activePilot,()=>go('home', 'ロケットで しゅつどう！')); }}>🚀 はっしん！</Tap>
       </section>}
       {screen === 'home' && <section className="home-screen" data-screen="home">
         <div className="home-hero">
@@ -1339,8 +1366,8 @@ export default function App() {
             mode={save.sugorokuReward?'reward':pendingGate?'gate':boardRun?'resume':'frontier'}/>
         </div>
         <div className="home-actions">
-          <PilotSwitch active={activePilot} onSelect={changePilot} placement="home"/>
-          <Tap className="gold patrol full" onClick={startSugoroku}><span className="action-icon">🚀</span>しゅつどう！</Tap>
+          <PilotSwitch active={activePilot} onSelect={pickPilot} placement="home"/>
+          <Tap className="gold patrol full" onClick={()=>beforePlay(activePilot,startSugoroku)}><span className="action-icon">🚀</span>しゅつどう！</Tap>
           <div className="menu-grid">
             <Tap className="blue" onClick={openNumbers}><span>🔢</span>かず</Tap>
             <Tap className="purple" onClick={openLetters}><span>✏️</span>もじ</Tap>
