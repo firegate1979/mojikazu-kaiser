@@ -3,37 +3,26 @@ import {foundationLines} from '../audio/lines';
 import {sound} from '../audio/sound';
 import {energyPlacement,type FoundationPlan,type FoundationResult} from '../learning/foundation';
 import {HapticButton} from './HapticButton';
+import {NumeralCue, QuantityMission} from './QuantityMission';
+import type {QuantitySupport} from '../learning/quantity';
 import './FoundationMission.css';
+import './QuantityMission.css';
 
 const indices=(count:number)=>Array.from({length:count},(_,i)=>i);
 const Dots=({count}:{count:number})=><span className="energy-dots" aria-hidden="true">{indices(count).map(i=><i key={i}/>)}</span>;
-type Props={plan:FoundationPlan; reduced:boolean; onSolve:(result:FoundationResult)=>void; firstChoice?:number; onChoice?:(choice:number)=>void};
+type Props={plan:FoundationPlan; reduced:boolean; voiceAllowed?:boolean; onSolve:(result:FoundationResult)=>void;
+  firstChoice?:number; onChoice?:(choice:number)=>void; support?:QuantitySupport; onSupport?:(support:QuantitySupport)=>void};
 
-export function FoundationMission({plan,reduced,onSolve,firstChoice,onChoice}:Props) {
-  return plan.kind==='fill'
-    ? <EnergySlot plan={plan} reduced={reduced} onSolve={onSolve} firstChoice={firstChoice} onChoice={onChoice}/>
-    : <QuantityCheck plan={plan} onSolve={onSolve} firstChoice={firstChoice} onChoice={onChoice}/>;
-}
-
-function QuantityCheck({plan,onSolve,firstChoice,onChoice}:Omit<Props,'plan'|'reduced'>&{plan:Extract<FoundationPlan,{kind:'probe'}>}) {
-  const [tried,setTried]=useState<number[]>(firstChoice===undefined?[]:[firstChoice]);
-  const done=useRef(false);
-  const wrong=useRef(firstChoice!==undefined && firstChoice!==plan.value);
-  const inverse=plan.probe==='numberToObject';
-  const prompt=inverse ? foundationLines.findQuantity : foundationLines.findNumeral;
-  useEffect(()=>{sound.say(prompt);},[prompt]);
-  return <section className="energy-panel" data-energy-step="probe">
-    <div className="energy-question"><h2>{prompt}</h2><Listen line={prompt}/></div>
-    <div className="energy-target">{inverse ? plan.value : <Dots count={plan.value}/>}</div>
-    <div className="energy-actions">{plan.choices.map(n=><HapticButton className="energy-card" key={n} label={String(n)}
-      disabled={n!==plan.value&&tried.includes(n)} onClick={()=>{
-        if(done.current)return;
-        onChoice?.(n);
-        if(n!==plan.value){wrong.current=true;setTried(xs=>[...xs,n]);sound.say(foundationLines.again);return;}
-        done.current=true;
-        onSolve(wrong.current?'retry':'probe-correct');
-      }}>{inverse?<Dots count={n}/>:n}</HapticButton>)}</div>
-  </section>;
+export function FoundationMission({plan,reduced,onSolve,firstChoice,onChoice,support,onSupport,voiceAllowed=true}:Props) {
+  if (plan.kind==='fill')
+    return <EnergySlot plan={plan} reduced={reduced} onSolve={onSolve} firstChoice={firstChoice} onChoice={onChoice}/>;
+  const quantity = plan.kind==='quantity' ? plan : {
+    kind:'quantity' as const, task:'count' as const, value:plan.value, choices:plan.choices, dots:0 as const,
+    probe:plan.probe==='ten' ? 'objectToNumber' as const : plan.probe,
+  };
+  return <QuantityMission plan={quantity} reduced={reduced} voiceAllowed={voiceAllowed} firstChoice={firstChoice}
+    onChoice={onChoice} support={support} onSupport={onSupport}
+    onSolve={result=>onSolve(plan.kind==='quantity' ? result : result==='quantity-independent' ? 'probe-correct' : 'retry')}/>;
 }
 
 function Listen({line}:{line:string}) {
@@ -162,7 +151,7 @@ function EnergySlot({plan,reduced,onSolve,firstChoice,onChoice}:Omit<Props,'plan
       {found&&!reveal&&<HapticButton className="energy-feed" label="コアを いれる"
         onClick={()=>tapHole(indices(total).find(i=>i>=held&&!filled.current.includes(i))??held)}>＋ <i/> </HapticButton>}
       {!found&&phase==='ready'&&choices.map(n=><HapticButton className="energy-card" key={n} data-energy-choice={n} label={String(n)}
-        disabled={stage==='C2'&&!shutter} onClick={()=>choose(n)}>{n}{dots>0&&<span className="energy-cue" data-dots={dots}><Dots count={n}/></span>}</HapticButton>)}
+        disabled={stage==='C2'&&!shutter} onClick={()=>choose(n)}><NumeralCue value={n} dots={dots} rows={Math.ceil(Math.max(...choices)/5)}/></HapticButton>)}
       {phase==='spill'&&<div className="energy-tray" aria-label="あまった コア">
         {indices(spill).map(i=><HapticButton key={i} className="energy-spill" data-example={repairs.current>=2&&i===0||undefined} label="あまりを もどす" onClick={putBack}><i/></HapticButton>)}
       </div>}

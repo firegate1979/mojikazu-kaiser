@@ -582,6 +582,21 @@ for (const [i, count] of ['いっこ','にこ','さんこ','よんこ','ごこ',
 }
 for (const count of ['よん','ご','ろく','なな','はち','きゅう']) exact[count + '！'] ??= count + '！';
 
+Object.assign(exact, {
+  'よーん！': 'よーん！',
+  'ならべて くらべよう！': '並べて比べよう！',
+  'きこえた かずを えらぼう！': '聞こえた数を選ぼう！',
+});
+const teenReadings = ['じゅういち','じゅうに','じゅうさん','じゅうよん','じゅうご','じゅうろく','じゅうなな','じゅうはち','じゅうきゅう'];
+const singleReadings = ['いち','に','さん','よん','ご','ろく','なな','はち','きゅう'];
+for (const name of [...singleReadings, 'じゅう', ...teenReadings, 'にじゅう']) exact[name + '！'] ??= name + '！';
+for (const [i, name] of teenReadings.entries())
+  exact['じゅう と ' + singleReadings[i] + ' で、' + name + '！'] = 'じゅう と ' + singleReadings[i] + ' で、' + name + '！';
+exact['じゅう と じゅう で、にじゅう！'] = 'じゅうとじゅうで、にじゅう！';
+const quantityCounters = ['いっこ','にこ','さんこ','よんこ','ごこ','ろっこ','ななこ','はっこ','きゅうこ'];
+for (const count of [...quantityCounters, 'じゅっこ', ...quantityCounters.map(count => 'じゅう' + count), 'にじゅっこ'])
+  exact['ぜんぶで ' + count + '！'] = 'ぜんぶで、' + count + '！';
+
 export function reading(sentence) {
   if (['ビューン！','ラッキー！','つるん！','ぷくぷく！','くるくる！','ゴーゴー！','ぺこり！'].includes(sentence))
     return { ...navigator, rate: '+25%', text: sentence };

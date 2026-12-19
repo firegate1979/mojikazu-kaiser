@@ -1,6 +1,6 @@
 import { foundationMode, foundationNumber, readFoundation } from '../learning/foundation';
 import type { FoundationV1 } from '../learning/foundation';
-import {boardFoundationId,freezeFoundation} from './foundationSlots';
+import {boardFoundationId,boardStudySession,freezeFoundation} from './foundationSlots';
 import { readLearningEngine, learningOffer, type LearningEngineV1 } from '../learning/learningEngine';
 import { readWanted, type WantedProgress } from './wanted';
 import { boardStudyQuestion, readBoardStudy, studyOffer, studySeed, type BoardStudy } from './studyV90';
@@ -923,7 +923,7 @@ export function prepareBoardStudy(save:Save):Save {
   const base=offeredBoardQuestion(save,run,true);
   if(!base)return save;
   const offer=studyOffer(save,base,run.profile.progressSettings);
-  const state=freezeFoundation(save,'board',boardFoundationId(run),base,currentBoardChallenge(run.board)?.slotId??'station',offer);
+  const state=freezeFoundation(save,'board',boardFoundationId(run),base,currentBoardChallenge(run.board)?.slotId??'station',offer,boardStudySession(run));
   if(!run.learningVersion || run.study)return state;
   return {...state,sugoroku:{...run,study:{ordinal:run.board.solved,revision:0,
     level:offer.level,initialLevel:offer.initialLevel,guide:offer.guide,fixed:offer.fixed}}};

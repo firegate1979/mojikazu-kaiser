@@ -45,9 +45,10 @@ type Props = {
   voiceAllowed: boolean;
   reduced: boolean;
   legacyGuidance?:boolean;
+  foundationNumbers?:boolean;
 };
 
-export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed, reduced, legacyGuidance }: Props) {
+export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed, reduced, legacyGuidance, foundationNumbers }: Props) {
   const gate = useAnswerScaffold();
   const listening = gate.active && q.kind==='read' && !q.support;
   const [play,setPlay] = useState(0);
@@ -282,7 +283,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
         </div>}
         {q.kind === 'pods' && <div className="number-display" aria-hidden="true">{q.value}</div>}
         {letter}
-        {q.kind === 'trace' && <TracePad key={traceAttempt} glyph={q.value} disabled={inactive} onComplete={solve} reducedFx={reduced}/>}
+        {q.kind === 'trace' && <TracePad key={traceAttempt} glyph={q.value} disabled={inactive} onComplete={solve} reducedFx={reduced} quantityLink={foundationNumbers}/>}
       </div>
       {controls}
       {tools}

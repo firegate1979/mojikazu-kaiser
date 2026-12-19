@@ -17,6 +17,20 @@ export const foundationLines = {
   done: (n: number) => counters[n] + ' いれたら まんたん！ あと ' + counters[n] + ' だったね',
 };
 
+const teenNames = ['じゅういち','じゅうに','じゅうさん','じゅうよん','じゅうご','じゅうろく','じゅうなな','じゅうはち','じゅうきゅう','にじゅう'];
+const namesToTwenty = [...numberNames, ...teenNames];
+const quantityCounter = (n: number) => counters[n] || (n === 20 ? 'にじゅっこ' : 'じゅう' + counters[n - 10]);
+
+export const quantityLines = {
+  compare: 'ならべて くらべよう！',
+  listenForNumber: 'きこえた かずを えらぼう！',
+  name: (n: number) => namesToTwenty[n] + '！',
+  count: (n: number) => n <= 3 ? foundationLines.count(n) : n === 4 ? 'よーん！' : namesToTwenty[n] + '！',
+  total: (n: number) => 'ぜんぶで ' + quantityCounter(n) + '！',
+  group: (n: number): string => n <= 10 ? lines.numberFeedback(n)
+    : n === 20 ? 'じゅう と じゅう で、にじゅう！' : 'じゅう と ' + numberNames[n - 10] + ' で、' + namesToTwenty[n] + '！',
+};
+
 export const lines = {
   dock: (setName: string) =>
     `きょうの エネルギー 100パーセント！ あしたは『${setName}セット』の スペシャルとっきゅうびんが くるよ！ おやすみ〜！`,

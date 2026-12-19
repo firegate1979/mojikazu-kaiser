@@ -40,6 +40,7 @@ import { BoardTurntable } from './BoardTurntable';
 type Props = {
   legacyGuidance?:boolean;
   lessonKey?:string; wrapLesson?:(child:ReactNode)=>ReactNode;
+  foundationNumbers?: boolean;
   foundationLesson?:(attack: (first:boolean, energy:1|2|4)=>void)=>ReactNode;
   arena: Arena;
   spatialInput?:SpatialInput; onSpatialProgress?:(p:SpatialInput)=>void;
@@ -58,7 +59,7 @@ type Props = {
 };
 type Phase = 'question' | 'attack' | 'ready' | 'charge' | 'beam';
 
-export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, weaponLevel=1, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice, onCognitiveMiss, slotId, ordinal, mazeProgress, onMazeProgress, turntableAngle, onTurntableAngle, spatialInput, onSpatialProgress, shareInput, onShareProgress, gridMapInput, onGridMapProgress, storyInput, onStoryProgress, tier2Input, onTier2Progress, lessonKey, wrapLesson, foundationLesson, legacyGuidance }: Props) {
+export function BattleMission({ arena, segmentLength, awakenedBoss, question, index, variant, robot, stars, weaponLevel=1, reduced, voiceAllowed, onSolve, next, finish, cognitiveAssisted, onCognitiveAssist, cognitiveUnassessed, onCognitivePractice, onCognitiveMiss, slotId, ordinal, mazeProgress, onMazeProgress, turntableAngle, onTurntableAngle, spatialInput, onSpatialProgress, shareInput, onShareProgress, gridMapInput, onGridMapProgress, storyInput, onStoryProgress, tier2Input, onTier2Progress, lessonKey, wrapLesson, foundationLesson, legacyGuidance, foundationNumbers }: Props) {
   const move = missionMoves[index];
   const awakened = awakenedSet(robot);
   const total = segmentLength ?? (isBoss(variant) ? 5 : 4);
@@ -210,7 +211,7 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
       ? <BrainMission key={lessonKey??index} question={question} voiceAllowed={voiceAllowed} onSolve={attack} onMiss={guard} reduced={reduced}
           mazeProgress={mazeProgress} onMazeProgress={onMazeProgress}/>
       : <Mission key={lessonKey??index} question={question} onSolve={attack} onMiss={guard} onLoadMiss={guard}
-        voiceAllowed={voiceAllowed} reduced={reduced} legacyGuidance={legacyGuidance}/>;
+        voiceAllowed={voiceAllowed} reduced={reduced} legacyGuidance={legacyGuidance} foundationNumbers={foundationNumbers}/>;
   const special = phase === 'ready' || phase === 'charge' || phase === 'beam';
   return <MissionActors.Provider value={{robot,stars,weaponLevel,variant}}>
   <SplitMission.Provider value={!special&&isSpatial(question)?{...duel,header}:null}>

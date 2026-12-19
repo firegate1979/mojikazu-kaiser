@@ -23,11 +23,12 @@ type Drawing = {
 };
 const freshDrawing = (): Drawing => ({ stroke: 0, next: 0, sparks: [] });
 
-export function TracePad({ glyph, disabled, onComplete, reducedFx }: { glyph: string; disabled: boolean; onComplete: () => void; reducedFx: boolean }) {
+export function TracePad({ glyph, disabled, onComplete, reducedFx, quantityLink }: { glyph: string; disabled: boolean; onComplete: () => void; reducedFx: boolean; quantityLink?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [paths] = useState(() => strokes[glyph].map(prepare));
   const drawing = useRef(freshDrawing());
   const [stroke, setStroke] = useState(0);
+  const quantity = quantityLink && /^(?:[1-9]|10)$/.test(glyph) ? Number(glyph) : 0;
 
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d');
@@ -148,11 +149,23 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx }: { glyph: st
         });
         ctx.globalAlpha = 1;
       }
+      if (quantity) {
+        const fraction = (state.stroke + (active ? state.next / active.points.length : 0)) / paths.length;
+        const lit = Math.floor(fraction * quantity);
+        const slots = quantity > 5 ? 10 : 5;
+        for (let i = 0; i < slots; i++) {
+          const x = 50 - (slots - 1) * 4 + i * 8 + (slots === 10 ? (i >= 5 ? 2 : -2) : 0);
+          ctx.beginPath();
+          ctx.arc(x, 95, 2.6, 0, 2 * Math.PI);
+          ctx.fillStyle = i < lit ? '#ffe089' : i < quantity ? '#5f7aa8' : '#2c4166';
+          ctx.fill();
+        }
+      }
       if (active || state.sparks.length) frame = requestAnimationFrame(render);
     };
     frame = requestAnimationFrame(render);
     return () => { cancelAnimationFrame(frame); sound.stopLaser(); };
-  }, [paths, reducedFx]);
+  }, [paths, reducedFx, quantity]);
 
   function position(event: PointerEvent<HTMLCanvasElement>, rect: DOMRect): Point {
     return [(event.clientX - rect.left) * 100 / rect.width, (event.clientY - rect.top) * 100 / rect.height];

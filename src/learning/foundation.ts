@@ -1,5 +1,7 @@
 import type { PilotId } from '../game/pilotProfiles';
 import type { Question } from './curriculum';
+import {isQuantityResult, planQuantity, quantityStart, readQuantity, recordQuantity, validQuantityChoice, validQuantityPlan,
+  type QuantityContext, type QuantityPlan, type QuantityResult, type QuantitySupport} from './quantity';
 
 export const foundationModes = ['auto', 'on', 'off'] as const;
 export type FoundationMode = typeof foundationModes[number];
@@ -10,13 +12,15 @@ type FillResult = 'filled' | 'independent' | 'short' | 'spill' | 'visible' | 're
 type Observation = {session: string; total: number; held: number; result: FillResult};
 export type FoundationPlan =
   | {kind: 'fill'; stage: Exclude<Stage, 'legacy'>; total: number; held: number; choices: number[]; dots: 0 | 1 | 2}
+  | QuantityPlan
   | {kind: 'probe'; probe: Probe; value: number; choices: number[]};
-export type FrozenLesson = {id: string; plan: FoundationPlan; source: string; firstChoice?: number; initial?: number; presented?: number; fixed?: boolean};
-export type FoundationResult = FillResult | 'probe-correct';
+export type FrozenLesson = {id: string; plan: FoundationPlan; source: string; firstChoice?: number; support?: QuantitySupport; initial?: number; presented?: number; fixed?: boolean};
+export type FoundationResult = FillResult | 'probe-correct' | QuantityResult;
 export type FoundationV1 = {
   v: 1; owner: PilotId; policy: Record<FoundationDomain, FoundationMode>;
   stage: Stage; total: number; window: Observation[]; recovery: number;
   coverage: Record<Probe, number[]>; kana: Record<string, number>;
+  quantity?: ReturnType<typeof readQuantity>;
   lessons: Partial<Record<'board' | 'practice', FrozenLesson>>;
   last?: {lesson: FrozenLesson; result: FoundationResult};
 };
@@ -45,8 +49,11 @@ export function readFoundation(value: unknown, owner: PilotId | undefined): Foun
     if (!x || typeof x.id !== 'string' || x.id.length > 128 || typeof x.source !== 'string' || x.source.length > 48) return;
     const p = x.plan;
     if (!p || !Array.isArray(p.choices) || p.choices.length > 3 || new Set(p.choices).size !== p.choices.length ||
-      !p.choices.every(n => integer(n, 1, 10))) return;
-    const normalized={...x,firstChoice:p.choices.includes(x.firstChoice??0)?x.firstChoice:undefined};
+      !p.choices.every(n => integer(n, 1, p.kind === 'quantity' ? 20 : 10))) return;
+    const hasChoice = p.kind === 'quantity' ? validQuantityChoice(p,x.firstChoice) : p.choices.includes(x.firstChoice??0);
+    const normalized={...x,firstChoice:hasChoice?x.firstChoice:undefined,
+      ...(x.support==='counted'||x.support==='hint'?{support:x.support}:{support:undefined})};
+    if (p.kind === 'quantity' && validQuantityPlan(p)) return normalized;
     if (p.kind === 'probe' && probes.includes(p.probe) && p.choices.length >= 2 && p.choices.includes(p.value)) return normalized;
     if (p.kind === 'fill' && stages.includes(p.stage) && integer(p.total, 3, 10) && integer(p.held, 1, p.total - 1) &&
       integer(p.dots, 0, 2) && (p.stage === 'A' ? p.choices.length === 0 : p.choices.length >= 2 && p.choices.includes(p.total - p.held))) return normalized;
@@ -63,12 +70,14 @@ export function readFoundation(value: unknown, owner: PilotId | undefined): Foun
       ? [...new Set(raw.coverage![p].filter(n => integer(n, 1, 10)))].slice(0, 10) : []])) as FoundationV1['coverage'],
     kana: Object.fromEntries(Object.entries(raw.kana ?? {}).filter(([k,n]) => /^[ぁ-ゖ]$/u.test(k) && integer(n, 1, 2))),
     lessons: {board: lesson(raw.lessons?.board), practice: lesson(raw.lessons?.practice)},
-    last: lesson(raw.last?.lesson) && (raw.last!.result === 'probe-correct' || results.includes(raw.last!.result)) ? raw.last : undefined,
+    ...(raw.quantity ? {quantity: readQuantity(raw.quantity)} : {}),
+    last: lesson(raw.last?.lesson) && (raw.last!.result === 'probe-correct' || isQuantityResult(raw.last!.result) ||
+      results.some(result => result === raw.last!.result)) ? {lesson:lesson(raw.last!.lesson)!,result:raw.last!.result} : undefined,
   };
 }
 
 export const foundationNumber = (q: Pick<Question, 'kind'>) =>
-  q.kind === 'compose' || q.kind === 'complement' || q.kind === 'load' || q.kind === 'teens';
+  q.kind === 'compose' || q.kind === 'complement' || q.kind === 'load' || q.kind === 'teens' || q.kind === 'count' || q.kind === 'pods';
 
 export function supportedKana(q: Question | undefined, owner: PilotId, state?: FoundationV1): Question | undefined {
   const policy = foundationMode(state, owner, 'kana');
@@ -105,16 +114,20 @@ function shuffle(items: number[], next: () => number) {
   return items;
 }
 
-export function planLesson(owner: PilotId, state: FoundationV1 | undefined, base: Pick<Question, 'kind'>, seed: number): FoundationPlan | undefined {
+export function planLesson(owner: PilotId, state: FoundationV1 | undefined, base: Pick<Question, 'kind'>, seed: number, context?: QuantityContext): FoundationPlan | undefined {
   const policy = foundationMode(state, owner, 'numbers');
   if (policy === 'off' || !foundationNumber(base)) return;
   const current = state ?? newFoundation(owner);
   let {stage} = current;
   const {total,recovery} = current;
-  if (stage === 'legacy' && policy === 'auto') return;
   seed = (seed ^ 0x536c6f74) >>> 0;
   const next = () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0) / 2 ** 32);
-  const probe = !recovery && policy === 'auto' ? missingProbe(current) : undefined;
+  const quantity = current.quantity ?? quantityStart;
+  if (base.kind === 'count' || base.kind === 'pods' || base.kind === 'load' || (base.kind === 'teens' && stage === 'legacy'))
+    return planQuantity(quantity, policy, base, next, context);
+  if (stage === 'legacy' && policy === 'auto') return;
+  const probe = !recovery && policy === 'auto' && (!context?.session || context.session !== quantity.lastProbeSession)
+    ? missingProbe(current) : undefined;
   if (probe) {
     const value = probe.value;
     return {kind: 'probe', ...probe, choices: shuffle(value === 10 ? [8,9,10] : value > 3 ? [value-2,value-1,value] : [1,2,3], next)};
@@ -149,8 +162,25 @@ export function commitFoundation(state: FoundationV1, lesson: FrozenLesson, sess
   if (state.last?.lesson.id === lesson.id) return state;
   const plan = lesson.plan;
   const s = {...state, last: {lesson, result}};
+  if (plan.kind === 'quantity') {
+    if (!isQuantityResult(result)) return state;
+    const quantity = recordQuantity(state.quantity ?? quantityStart, state.policy.numbers, plan, session, result);
+    if (plan.probe === 'objectToNumber' || plan.probe === 'numberToObject')
+      s.coverage = {...s.coverage, [plan.probe]: quantity.coverage[plan.probe].reduce(
+        (covered, n) => covered.includes(n) ? covered : [...covered, n], s.coverage[plan.probe])};
+    return {...s, quantity};
+  }
+  if (isQuantityResult(result)) return state;
   if (plan.kind === 'probe') {
-    if (result === 'probe-correct') s.coverage = {...s.coverage, [plan.probe]: [...new Set([...s.coverage[plan.probe],plan.value])]};
+    const quantity = state.quantity ?? quantityStart;
+    s.quantity = {...quantity, lastProbeSession: session};
+    if (result === 'probe-correct') {
+      s.coverage = {...s.coverage, [plan.probe]: [...new Set([...s.coverage[plan.probe],plan.value])]};
+      if (plan.probe !== 'ten') {
+        const direction = plan.probe;
+        s.quantity.coverage = {...quantity.coverage, [direction]: [...new Set([...quantity.coverage[direction], plan.value])]};
+      }
+    }
   } else {
     const practice = plan.stage === 'A';
     const recover = state.recovery;

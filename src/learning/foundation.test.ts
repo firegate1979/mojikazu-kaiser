@@ -19,7 +19,7 @@ it.each([1,4,4073])('blocks abstract complements for seed %i at every mandatory/
       const started=prepareBoardStudy({...base,sugoroku:{...final,study:{ordinal:final.board.solved,revision,level:3,initialLevel:3,guide:0,fixed}}});
       expect(frozenFoundation(started,'board',boardFoundationId(final))?.plan).toMatchObject({kind:'fill',stage:'A',total:3});
     }
-    for (const kind of ['load','compose','complement','teens'] as const)
+    for (const kind of ['compose','complement','teens'] as const)
       expect(planLesson('ao',initial,{kind},seed)).toMatchObject({kind:'fill',stage:'A',total:3});
     const practice=prepareCognitiveFoundation(startCognitive(base,'compose',()=>0));
     expect(frozenFoundation(practice,'practice',practice.cognitiveRun?.id)?.plan).toMatchObject({kind:'fill',stage:'A',total:3});

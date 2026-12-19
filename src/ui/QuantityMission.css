@@ -1,0 +1,134 @@
+.quantity-panel {
+  --cell: clamp(48px, min(14vw, 11dvh), 68px);
+  --gap: 4px;
+  width: min(100%, 640px);
+  border-radius: 16px;
+  row-gap: 6px;
+}
+.quantity-panel .quantity-board {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 0;
+}
+.five-frame {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px;
+  border: 2px solid #688ca8;
+  border-radius: 15px;
+  background: #23384d;
+}
+.five-frame[data-frame-total] {
+  border-color: #ffe07e;
+  box-shadow: 0 0 10px #ffcc64a6;
+}
+.five-group {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, var(--cell));
+  gap: var(--gap);
+  padding: 2px;
+  border-radius: 9px;
+}
+.five-group[data-five-band]::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--cell) + 4px);
+  border-radius: inherit;
+  background: #b87924;
+}
+.five-group[data-ten] {
+  outline: 2px solid #f9c366;
+  background: #845922;
+}
+.quantity-panel .frame-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--cell);
+  height: var(--cell);
+  min-width: var(--cell);
+  min-height: var(--cell);
+  margin: 0;
+  padding: 0;
+  border: 1px solid #6c899d;
+  border-radius: 9px;
+  box-shadow: none;
+  background: #587488;
+  color: #172836;
+}
+.frame-cell[data-core], .frame-cell[data-lit] { background: #193752; }
+.frame-cell[data-ring] { border: 2px dashed #ffe49a; }
+.quantity-panel [data-ring][data-lit] { border-style: solid; border-color: #ffe49a; }
+.quantity-panel .frame-core {
+  display: grid;
+  place-items: center;
+  inline-size: calc(var(--cell) * .72);
+  block-size: calc(var(--cell) * .72);
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 28%, #defbff, #69d7ff 24%, #287cbb 64%, #18335e 90%);
+  box-shadow: 0 0 5px #42c9ff;
+  font-weight: 900;
+  font-size: 1rem;
+}
+.frame-cell[data-order] .frame-core, .frame-cell[data-lit] .frame-core {
+  background: radial-gradient(circle at 38% 28%, #fff9d2, #ffe28a 28%, #ef9e2a 65%, #975516 90%);
+  box-shadow: 0 0 7px #ffd16c;
+}
+.frame-cell[data-last-count] .frame-core { animation: core-count .26s ease-out; }
+@keyframes core-count { 40% { scale: 1.18; } }
+[data-flash] .frame-cell[data-core]:nth-child(even) .frame-core { transform: translateY(-14%) scale(.81); }
+[data-flash] .frame-cell[data-core]:nth-child(odd) .frame-core { transform: translateY(13%) scale(.92); }
+.numeral-cue { display: grid; justify-items: center; gap: 2px; font-size: 1.6rem; line-height: 1; }
+.numeral-cue b { font-variant-numeric: tabular-nums; }
+.mini-five-frame {
+  display: grid;
+  grid-template-columns: repeat(5, 7px);
+  gap: 2px;
+  padding: 2px;
+  border-radius: 4px;
+  background: #182b42;
+  transition: opacity .2s;
+}
+.mini-five-frame i { width: 7px; height: 7px; border-radius: 3px; background: #62768d; }
+.mini-five-frame i[data-dot] { background: #ffe099; }
+.numeral-cue[data-cue-level="1"] .mini-five-frame { opacity: .35; }
+.quantity-choices:focus-within [data-cue-level="1"] .mini-five-frame { opacity: .5; }
+.compare-choice {
+  padding: 4px 6px;
+  border: 1px solid #fbc672;
+  border-radius: 8px;
+  background: #302f49;
+}
+.quantity-panel .quantity-choices { gap: 5px; }
+.quantity-panel .quantity-launch { font-size: 1rem; padding-inline: 14px; }
+.load-readout { font-weight: 800; font-variant-numeric: tabular-nums; }
+.quantity-ear { font-size: 2rem; }
+@media (max-height: 430px) and (orientation: landscape) {
+  .quantity-panel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 5px;
+  }
+  .quantity-panel .quantity-board { grid-area: 2 / 1; }
+  .quantity-panel .energy-actions { grid-area: 2 / 2; }
+  .five-group { --gap: 2px; }
+  .quantity-panel .energy-card { padding-inline: 4px; }
+}
+@media (max-width: 740px) and (orientation: landscape) {
+  .quantity-panel { grid-template-columns: minmax(0, 1fr); }
+  .quantity-panel .quantity-board, .quantity-panel .energy-actions { grid-area: auto; }
+}
+@media (max-height: 350px) and (orientation: landscape) {
+  .battle-mission:has(.quantity-panel) { --battle-height: 54px; gap: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quantity-panel .mini-five-frame { transition: none; }
+}

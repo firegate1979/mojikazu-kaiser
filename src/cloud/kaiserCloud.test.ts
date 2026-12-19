@@ -10,6 +10,7 @@ import { kaiserAdapter, kaiserCard, REPORT_SKILLS } from './kaiserCloud';
 import { committedPilot, newPilotSave, pilotSaveKey, type PilotId } from '../game/pilotProfiles';
 import type { Save } from '../game/save';
 import { parentAnalyticsDayNumber, recordParentAnalyticsCompletion, recordParentAnalyticsObservation, type AnalyticsObservation } from '../game/parentAnalyticsV1';
+import { commitFoundation, newFoundation } from '../learning/foundation';
 import { themeInfo } from '../../workers/family-woff/src/viewer';
 import { readCard } from '../../workers/family-woff/src/v2/report';
 
@@ -115,6 +116,25 @@ describe('モジカズ・カイザー family cloud', () => {
     expect((await a.client.sync('riku')).state).toBe('synced');
     expect(await a.client.status()).toMatchObject({device: 'active', legacy: true});
     vi.unstubAllGlobals();
+  });
+
+  it('keeps v10.4 quantity observations on their original device with the production Worker schema', async () => {
+    const cloud = fakeCloud(ORIGIN);
+    const a = ipad(cloud), b = ipad(cloud);
+    await a.login(); await b.login();
+    const foundationV1 = commitFoundation(newFoundation('ao'), {
+      id: 'count:1', source: 'count', plan: {kind: 'quantity', task: 'count', value: 4, choices: [3,4,5], dots: 2},
+    }, 'ow-session', 'quantity-counted');
+    a.play('ao', s => recordParentAnalyticsObservation({...s, foundationV1, plays: 1}, 'ao', obs({})));
+    expect((await a.client.sync('ao')).state).toBe('synced');
+    expect((await b.client.sync('ao')).state).toBe('synced');
+    const doc = cloud.slots.get('ao')?.doc;
+    expect(doc).toMatchObject({plays: 1});
+    expect(doc).not.toHaveProperty('foundationV1');
+    expect(b.save('ao').foundationV1?.quantity).toBeUndefined();
+    expect(a.save('ao').foundationV1?.quantity).toEqual(foundationV1.quantity);
+    const card = kaiserCard(a.save('ao'), 'ao', parentAnalyticsDayNumber(today)!)!;
+    expect(readCard('ao', card)).not.toBeNull();
   });
 
   it('builds a daily card the Worker report accepts (skills, marks, no names)', () => {

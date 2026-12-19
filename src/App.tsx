@@ -1,7 +1,7 @@
 import { AnswerScaffold } from './ui/AnswerScaffold';
 import { FoundationMission } from './ui/FoundationMission';
 import { foundationMode, planLesson, supportedKana, type FoundationResult, type FrozenLesson } from './learning/foundation';
-import { boardFoundationId, frozenFoundation, rememberFoundationChoice, settleFoundation } from './game/foundationSlots';
+import { boardFoundationId, boardStudySession, frozenFoundation, rememberFoundationChoice, rememberFoundationSupport, settleFoundation } from './game/foundationSlots';
 import { offeredBoardQuestion, prepareCognitiveFoundation } from './game/save';
 import { adaptQuestionLevel, equivalentQuestion } from './learning/adaptiveQuestions';
 import { learningAttempt, learningFact } from './learning/learningEngine';
@@ -96,12 +96,11 @@ import {advanceTier2Practice,finishTier2Practice,latchTier2Practice,saveTier2Pra
 type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'|'journeyRide'>;
-const boardStudySession=(b:BoardRunKey)=>'board:'+b.seed.toString(36)+':'+b.atPlay;
 const boardStudyId=(b:BoardRunKey,n:number)=>boardStudySession(b)+':'+n;
 const voiceOwnsPrompt=(q:Question)=>q.kind==='story'||q.kind==='mora'||(q.kind==='read'&&!q.support)||(q.kind==='memory'&&q.task==='heard');
 const sameBoard = (a:BoardRunKey,b:BoardRunKey) => a.v===b.v && a.seed===b.seed && a.atPlay===b.atPlay && a.atDistance===b.atDistance && sameRide(a.journeyRide,b.journeyRide);
 
-const foundationCharge=(result:FoundationResult):1|2 => result==='independent'||result==='probe-correct'?2:1;
+const foundationCharge=(result:FoundationResult):1|2 => ['independent','probe-correct','quantity-match','quantity-counted','quantity-independent','quantity-loaded'].includes(result)?2:1;
 
 function saveMessage(result:PilotCommit) {
   if ('error' in result) {
@@ -1275,7 +1274,10 @@ export default function App() {
     [displayMissionQuestion,activePilot,save.foundationV1?.policy.kana]);
   const missionFoundation=useMemo<FrozenLesson|undefined>(()=>{
     if(!missionBase||!missionStudyId)return;
-    const plan=planLesson(activePilot,save.foundationV1,missionBase,studySeed(missionStudyId));
+    const plan=planLesson(activePilot,save.foundationV1,missionBase,studySeed(missionStudyId),{
+      session:mission?.learningSession, voice:save.sound&&save.voice,
+      autoLevel:missionOffer?.fixed?undefined:missionOffer?.level,
+    });
     if(plan)return {id:missionStudyId,plan,source:missionBase.kind,
       initial:missionOffer?.initialLevel,presented:missionOffer?.level,fixed:missionOffer?.fixed};
   },[missionBase,missionStudyId,activePilot,missionOffer]);
@@ -1286,7 +1288,8 @@ export default function App() {
   const todayRuns = save.day === dayKey() ? save.todayRuns : 0;
 
   const reduced = save.reducedFx || systemReduced;
-  const legacyGuidance=activePilot==='riku'&&foundationMode(save.foundationV1,activePilot,'numbers')==='off'&&
+  const foundationNumbers=foundationMode(save.foundationV1,activePilot,'numbers')!=='off';
+  const legacyGuidance=activePilot==='riku'&&!foundationNumbers&&
     foundationMode(save.foundationV1,activePilot,'kana')==='off';
   const awakened = awakenedSet(save.robot);
   const reward = result?.drops[capsuleIndex];
@@ -1411,7 +1414,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v10.3</small>
+        <small className="version">3D v10.4</small>
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -1587,8 +1590,9 @@ export default function App() {
           dispatch={action => dispatchSugoroku(boardRun,action)} onFinish={() => finishSugorokuBoard(boardRun)}>
           {boardQuestion && boardLength && <BattleMission weaponLevel={pairProps.weaponLevel} arena={boardArena} key={board.v !== 1 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
             lessonKey={boardGateId?boardGateId+':'+(boardRun.study?.revision??0):undefined}
-            foundationLesson={boardFoundation?attack=><FoundationMission key={boardFoundation.id} plan={boardFoundation.plan} reduced={reduced}
-              firstChoice={boardFoundation.firstChoice}
+            foundationLesson={boardFoundation?attack=><FoundationMission key={boardFoundation.id} plan={boardFoundation.plan} reduced={reduced} voiceAllowed={save.sound&&save.voice}
+              firstChoice={boardFoundation.firstChoice} support={boardFoundation.support}
+              onSupport={support=>update(s=>rememberFoundationSupport(s,'board',boardFoundation.id,support))}
               onChoice={n=>update(s=>rememberFoundationChoice(s,'board',boardFoundation.id,n))}
               onSolve={result=>{
                 recordSugorokuAnswer(boardRun,board.solved,boardSlot,false,foundationCharge(result),0,false,result);
@@ -1605,7 +1609,7 @@ export default function App() {
             onMazeProgress={boardSlot==='maze' ? p => updateBoardMaze(boardRun,board.solved,p) : undefined}
             turntableAngle={boardRun.turntableAngle} onTurntableAngle={a=>turnBoard(boardRun,board.solved,a)}
             index={boardIndex} segmentLength={boardLength} variant={boardOpponent}
-            robot={robotLook(save)} stars={equippedStars(save)} reduced={reduced} voiceAllowed={save.sound && save.voice} legacyGuidance={legacyGuidance}
+            robot={robotLook(save)} stars={equippedStars(save)} reduced={reduced} voiceAllowed={save.sound && save.voice} legacyGuidance={legacyGuidance} foundationNumbers={foundationNumbers}
             cognitiveAssisted={boardRun.cognitiveAssisted} onCognitiveAssist={() => markBoardPractice(boardRun,board.solved,'cognitiveAssisted')}
             onCognitiveMiss={() => markBoardPractice(boardRun,board.solved,'cognitiveAssisted')}
             cognitiveUnassessed={boardRun.cognitiveUnassessed} onCognitivePractice={() => markBoardPractice(boardRun,board.solved,'cognitiveUnassessed')}
@@ -1613,7 +1617,7 @@ export default function App() {
             next={() => advanceSugorokuAnswer(boardRun,board.solved,boardSlot)} finish={() => advanceSugorokuAnswer(boardRun,board.solved,boardSlot)}/>}
         </SugorokuBoard>}
       {screen === 'mission' && mission && visibleMissionQuestion && <BattleMission weaponLevel={pairProps.weaponLevel} arena={mission.arena} key={mission.id} question={visibleMissionQuestion}
-        foundationLesson={missionFoundation?attack=><FoundationMission key={missionFoundation.id} plan={missionFoundation.plan} reduced={reduced}
+        foundationLesson={missionFoundation?attack=><FoundationMission key={missionFoundation.id} plan={missionFoundation.plan} reduced={reduced} voiceAllowed={save.sound&&save.voice}
           onSolve={result=>{solve(false,foundationCharge(result),0,result);attack(false,foundationCharge(result));}}/>:undefined}
         lessonKey={missionStudyId?missionStudyId+':'+(missionGate?.revision??0):undefined}
         wrapLesson={!missionFoundation&&missionStudyId&&offeredMissionQuestion?(child=><AnswerScaffold key={missionStudyId} question={visibleMissionQuestion}
@@ -1621,7 +1625,7 @@ export default function App() {
             {level:missionOffer?.level,guide:missionOffer?.guide,stage:missionOffer?.guide}))}>{child}</AnswerScaffold>):undefined}
         awakenedBoss={awakenedBoss(mission.trip)} index={index} variant={mission.variant} robot={robotLook(save)} stars={equippedStars(save)}
         onSolve={(first,charge,slips)=>{if(!missionFoundation)solve(first,charge,slips);}} next={advance} finish={finishBattle} voiceAllowed={save.sound && save.voice}
-        reduced={reduced} legacyGuidance={legacyGuidance}/>}
+        reduced={reduced} legacyGuidance={legacyGuidance} foundationNumbers={foundationNumbers}/>}
       {screen==='journey-retry' && <section className="stack panel" data-screen="journey-retry">
         <h2 role="alert">きろくを ほぞん できなかったよ</h2>
         <Tap data-receipt-retry="" className="gold" onClick={advanceReceipt}>↻ もういちど</Tap>
