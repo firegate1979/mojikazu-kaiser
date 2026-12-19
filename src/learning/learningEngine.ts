@@ -13,7 +13,7 @@ export type LearningAttempt = {
 };
 export type LearningEvent = {
   owner:PilotId; skill:string; id:string; session:string; fact:string; mode?:string;
-  level:number; fixed?:boolean; outcome:LearningOutcome; variant?:number;
+  level:number; fixed?:boolean; legacy?:boolean; outcome:LearningOutcome; variant?:number;
 };
 type Counts = Record<LearningOutcome, number>;
 type Evidence = {session:string; fact:string; outcome:Exclude<LearningOutcome,'practiceOnly'>};
@@ -216,8 +216,17 @@ function updateRecommendation(s:LearningTrack,e:LearningEvent,outcome:Evidence['
   // A pre-generated Board card may be out of step with newer practice.
   // Keep observations, but only the expected rung can move the ladder.
   if (actual!==level(s.recommended-(prior?1:0))) return;
+  const guidedFailure = s.struggleFact;
   updateLadder(s,fact,outcome);
-  if (!prior) s.window=[...s.window,{session,fact,outcome}].slice(-5);
+  if (!prior || (e.legacy===false && !success(outcome))) s.window=[...s.window,{session,fact,outcome}].slice(-5);
+  if (e.legacy===false && prior && !success(outcome) && s.recommended>1 && s.window.length>=2) {
+    const [previous,current]=s.window.slice(-2);
+    if (!success(previous.outcome) && previous.fact!==current.fact && guidedFailure===previous.fact) {
+      adjust(s,-1,session);
+      s.guide=2;
+      return;
+    }
+  }
   if (s.changedSession===session) return;
   if (prior===2 && s.guide===1 && s.recommended>1) {
     const struggles=s.window.filter(e=>!success(e.outcome));

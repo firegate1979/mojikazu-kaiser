@@ -11,6 +11,7 @@ import { pilotInfo, type PilotId } from '../game/pilotProfiles';
 import type { Tier2Kind, Tier2Mode, Tier2Observations } from '../game/tier2Practice';
 import type { Lv4 } from '../learning/brainTypes';
 import type { Question } from '../learning/curriculum';
+import { FoundationCard } from './FoundationCard';
 import { ParentDashboard, type SettingsTarget } from './ParentDashboard';
 import { PilotSwitch } from './PilotSwitch';
 import { ParentJourney } from './ParentJourney';
@@ -857,9 +858,11 @@ export function Parent(props:ParentProps) {
   if (!pilot?.peek || import.meta.env.VITE_PARENT_DASHBOARD==='off') {
     return <section className="stack parent" data-screen="settings" data-parent-pilot={pilot?.active}>
       <h1>おうちのひと</h1>
+      {pilot&&<FoundationCard owner={pilot.active} save={save} update={props.update}/>}
       <ParentSettings {...props} switcher/>
     </section>;
   }
   return <ParentDashboard save={save} pilot={pilot} peek={pilot.peek}
+    foundation={<FoundationCard owner={pilot.active} save={save} update={props.update}/>}
     settings={target=><ParentSettings {...props} switcher={false} target={target}/>}/>;
 }

@@ -344,6 +344,17 @@ b1920627ff46	ja-JP-NanamiNeural	あと 6まい！	あと、ろくまい！
 26fd666bd5ab	ja-JP-NanamiNeural	あと 9こ！	あと、きゅうこ！
 f5e51a4116fe	ja-JP-NanamiNeural	あと いくつで 10？	あと、いくつで、じゅう？
 7851e196df73	ja-JP-NanamiNeural	あと いくつで つりあう？	あといくつで、釣り合う？
+81f5f42ad020	ja-JP-NanamiNeural	あと いくつで まんたん？	あといくつで、満タン？
+24d2458a351d	ja-JP-NanamiNeural	あと いくつ？	あといくつ？
+dcfebf02e6a3	ja-JP-NanamiNeural	あと いっこ だったね	あと、いっこだったね。
+56b6e2d0bd45	ja-JP-NanamiNeural	あと きゅうこ だったね	あと、きゅうこだったね。
+04de360822b2	ja-JP-NanamiNeural	あと ごこ だったね	あと、ごこだったね。
+978b1b5ff6c4	ja-JP-NanamiNeural	あと さんこ だったね	あと、さんこだったね。
+1f134061020a	ja-JP-NanamiNeural	あと ななこ だったね	あと、ななこだったね。
+1460d85cd5ae	ja-JP-NanamiNeural	あと にこ だったね	あと、にこだったね。
+574288f3c6f8	ja-JP-NanamiNeural	あと はっこ だったね	あと、はっこだったね。
+0f557d21d3cb	ja-JP-NanamiNeural	あと よんこ だったね	あと、よんこだったね。
+bd8da44f92c4	ja-JP-NanamiNeural	あと ろっこ だったね	あと、ろっこだったね。
 da8d3f4453ba	ja-JP-NanamiNeural	あなが でてきたね！	穴が出てきたね！
 be958aaec355	ja-JP-NanamiNeural	あまった にもつは しゃこに いれよう！	余った荷物は、車庫に入れよう！
 e170da4e0b19	ja-JP-NanamiNeural	ありの「あ」は どれかな？	アリの「ア」は、どれかな？
@@ -351,6 +362,7 @@ e170da4e0b19	ja-JP-NanamiNeural	ありの「あ」は どれかな？	アリの�
 ad04d6d3f92a	ja-JP-NanamiNeural	ぃの「ぃ」は どれかな？	小さい「イ」は、どれかな？
 d70a8606d469	ja-JP-NanamiNeural	い、そうび！	「イ」、装備！
 d1056b173722	ja-JP-NanamiNeural	いいね！	いいね！
+22f6d6451f3e	ja-JP-NanamiNeural	いくつ あるかな？	いくつあるかな？
 9c3d871f94e6	ja-JP-NanamiNeural	いしの「い」は どれかな？	石の「イ」は、どれかな？
 f1ce8aa7a707	ja-JP-NanamiNeural	いす。	椅子。
 5d04aa502db0	ja-JP-NanamiNeural	いち が でた！	いち が でた！
@@ -373,6 +385,7 @@ ade500c90c90	ja-JP-NanamiNeural	いちばん ながいのは どれ？	一番長
 6954bd641fb9	ja-JP-NanamiNeural	いちばん みじかいのは どれ？	一番短いのは、どれ？
 bd765a160f19	ja-JP-NanamiNeural	いち！	いち！
 27c6e7286c65	ja-JP-NanamiNeural	いっきに パワーアップ！	一気に、パワーアップ！
+6d4854bec80e	ja-JP-NanamiNeural	いっこ いれたら まんたん！	いっこ入れたら、満タン！
 de555002c09a	ja-JP-NanamiNeural	いっしょに はめたよ！	一緒に、はめたよ！
 eb7f40fd7dae	ja-JP-NanamiNeural	いっしょに やろう！	一緒にやろう！
 2f98234d2a6b	ja-JP-NanamiNeural	いつつの おだんごを くるりと まわすよ。	五つのおだんごを、くるりと回すよ。
@@ -396,6 +409,7 @@ e821863a2e2c	ja-JP-NanamiNeural	いろごとに かぞえよう！	いろごと�
 c3ea5d23a31e	ja-JP-NanamiNeural	いわだ！	岩だ！
 2946b27c4302	ja-JP-NanamiNeural	いわの ドラムで ぽこぽこ えんそう！	岩のドラムで、ぽこぽこ演奏！
 670b63608343	ja-JP-NanamiNeural	いわを かたづけたよ！	岩を片付けたよ！
+cbf2fdc4df34	ja-JP-NanamiNeural	いーち！	いーち！
 5ad6fece1af9	ja-JP-NanamiNeural	ぅ、そうび！	小さい「ウ」、装備！
 3698791194f2	ja-JP-NanamiNeural	ぅの「ぅ」は どれかな？	小さい「ウ」は、どれかな？
 198d1ddfa550	ja-JP-NanamiNeural	う、そうび！	「ウ」、装備！
@@ -516,6 +530,8 @@ a681f7ed1ef4	ja-JP-NanamiNeural	きちへ おかえり！	基地へ、おかえ�
 cee42fca4faa	ja-JP-NanamiNeural	きの「き」は どれかな？	木の「キ」は、どれかな？
 10f81c84dd45	ja-JP-NanamiNeural	きのこ。	きのこ。
 31014870760a	ja-JP-NanamiNeural	きみの ライバルだ！	君のライバルだ！
+527f53a24902	ja-JP-NanamiNeural	きゅうこ あまったね	きゅうこ余ったね。
+6471dd4459e4	ja-JP-NanamiNeural	きゅうこ いれたら まんたん！	きゅうこ入れたら、満タン！
 f79677c75c81	ja-JP-NanamiNeural	きゅう！	きゅう！
 3d7e4ccd5db6	ja-JP-NanamiNeural	きょうの エネルギー 100パーセント！	今日のエネルギー、百パーセント！
 45a8a7d8c8ad	ja-JP-NanamiNeural	きょうは ここまで、また あそぼうね！	今日はここまで、また遊ぼうね！
@@ -550,10 +566,13 @@ b52572d82361	ja-JP-NanamiNeural	げ、そうび！	「ゲ」、装備！
 2411a2c15680	ja-JP-NanamiNeural	こあらの「こ」は どれかな？	コアラの「コ」は、どれかな？
 60cd2bd7658b	ja-JP-NanamiNeural	こうてつアームだ！	鋼鉄アームだ！
 602755a0ceca	ja-JP-NanamiNeural	こおり！	氷！
+d4f0943c0b78	ja-JP-NanamiNeural	ここ、あいてるよ	ここ、空いてるよ。
 b6f7d6c2ca0d	ja-JP-NanamiNeural	ここから つづきを はしろう！	ここから、続きを走ろう！
 4d35102dbb2f	ja-JP-NanamiNeural	ここで とまるよ！	ここで止まるよ！
+2b45e4981743	ja-JP-NanamiNeural	ここに、いれて！	ここに、いれて！
 3d42c6786230	ja-JP-NanamiNeural	ここは いち ます すすむよ！	ここは、1マス進むよ！
 250664e753f2	ja-JP-NanamiNeural	ここは に ます すすむよ！	ここは、2マス進むよ！
+3d14d7fa4d66	ja-JP-NanamiNeural	この かずは どれ？	この数はどれ？
 37380db729ca	ja-JP-NanamiNeural	この むきで はまるよ！	この向きで、はまるよ！
 d99c59568e4e	ja-JP-NanamiNeural	ご が でた！	ご が でた！
 72b2fe175961	ja-JP-NanamiNeural	ご と いち で、ろく！	ごと、いちで、ろく！
@@ -564,6 +583,8 @@ d701b14a9d23	ja-JP-NanamiNeural	ご と に で、なな！	ごと、にで、�
 dd9de51c4d29	ja-JP-NanamiNeural	ご ます！	ご ます！
 81519c4c1d6f	ja-JP-NanamiNeural	ご、そうび！	「ゴ」、装備！
 f02c5f2f876c	ja-JP-NanamiNeural	ご。	ご！
+d61460843e89	ja-JP-NanamiNeural	ごこ あまったね	ごこ余ったね。
+0908fa91ed69	ja-JP-NanamiNeural	ごこ いれたら まんたん！	ごこ入れたら、満タン！
 d4913fb9be3c	ja-JP-NanamiNeural	ごこ！	ごこ！
 9365450a0ffa	ja-JP-NanamiNeural	ごはんの「ご」は どれかな？	ご飯の「ゴ」は、どれかな？
 9b4428bf7e80	ja-JP-NanamiNeural	ごりょうずつ つながる かみなり とっきゅう！	五両ずつつながる、雷特急！
@@ -597,8 +618,11 @@ e18ec3e64ca2	ja-JP-NanamiNeural	さきに コアを とってこよう！	先に
 3deaff41beeb	ja-JP-NanamiNeural	さん ます！	さん ます！
 d55073fe6e56	ja-JP-NanamiNeural	さん。	さん！
 82e34d77d32e	ja-JP-NanamiNeural	さんかく ふたつで どれに なる？	三角ふたつで、どれになる？
+9745ed6a50a6	ja-JP-NanamiNeural	さんこ あまったね	さんこ余ったね。
+a175da1b226b	ja-JP-NanamiNeural	さんこ いれたら まんたん！	さんこ入れたら、満タン！
 a1472f308423	ja-JP-NanamiNeural	さんこ！	さんこ！
 a290d674f149	ja-JP-NanamiNeural	さん！	さん！
+a34ad53b353b	ja-JP-NanamiNeural	さーん！	さーん！
 9d336811b208	ja-JP-NanamiNeural	ざ、そうび！	「ザ」、装備！
 058fa885b868	ja-JP-NanamiNeural	ざせきは たりるかな？	座席は足りるかな？
 03bd32f63da2	ja-JP-NanamiNeural	ざの「ざ」は どれかな？	「ザ」は、どれかな？
@@ -801,6 +825,8 @@ aedfbac6833a	ja-JP-NanamiNeural	どれに なる？	どれになる？
 6fa91a4e3c4c	ja-JP-NanamiNeural	なかまを タップ！	仲間を、タップ！
 ddcb7cb07002	ja-JP-NanamiNeural	なす。	なす。
 f042fe49863c	ja-JP-NanamiNeural	なすの「な」は どれかな？	ナスの「ナ」は、どれかな？
+8fc5097e9bba	ja-JP-NanamiNeural	ななこ あまったね	ななこ余ったね。
+8a79241e46b0	ja-JP-NanamiNeural	ななこ いれたら まんたん！	ななこ入れたら、満タン！
 32040fdb1249	ja-JP-NanamiNeural	なな！	なな！
 bb14d1b62b59	ja-JP-NanamiNeural	なにが できるかな？	何が、できるかな？
 3fc35823c597	ja-JP-NanamiNeural	なにを もっていたかな？	何を持っていたかな？
@@ -809,10 +835,13 @@ bb14d1b62b59	ja-JP-NanamiNeural	なにが できるかな？	何が、できる�
 190b8947d9dd	ja-JP-NanamiNeural	に ます！	に ます！
 a3b61ba0eebc	ja-JP-NanamiNeural	に、そうび！	「ニ」、装備！
 889e433fb115	ja-JP-NanamiNeural	に。	に！
+b32cf027609d	ja-JP-NanamiNeural	にこ あまったね	にこ余ったね。
+143b13c38a80	ja-JP-NanamiNeural	にこ いれたら まんたん！	にこ入れたら、満タン！
 2a17af5bda0d	ja-JP-NanamiNeural	にこ！	にこ！
 5e6493b873ec	ja-JP-NanamiNeural	にじの レールで ぎんがを ひとっとび！	虹のレールで、銀河をひとっ飛び！
 0901af695726	ja-JP-NanamiNeural	にじの 光線で まちを まもるよ。	虹の光線で、街を守るよ。
 105284085712	ja-JP-NanamiNeural	にんじんの「に」は どれかな？	ニンジンの「ニ」は、どれかな？
+dfdc65cba7cf	ja-JP-NanamiNeural	にー！	にー！
 42b15d37a756	ja-JP-NanamiNeural	に！	に！
 8d51e6bc2102	ja-JP-NanamiNeural	ぬ、そうび！	「ヌ」、装備！
 e095ae479c5a	ja-JP-NanamiNeural	ぬいぐるみの「ぬ」は どれかな？	ぬいぐるみの「ヌ」は、どれかな？
@@ -834,6 +863,8 @@ a987bebe7e5b	ja-JP-NanamiNeural	はしが なおったよ！	橋が直ったよ�
 e4ffb377fee8	ja-JP-NanamiNeural	はじめの ひかりを おいかけて はしるよ。	始まりの光を、追いかけて走るよ。
 c1151be1f97b	ja-JP-NanamiNeural	はたに つく やじるしは どれ？	旗に着く矢印は、どれ？
 9cb3d282c8cd	ja-JP-NanamiNeural	はち！	はち！
+1ce2bcd96b5f	ja-JP-NanamiNeural	はっこ あまったね	はっこ余ったね。
+5c75ba28f129	ja-JP-NanamiNeural	はっこ いれたら まんたん！	はっこ入れたら、満タン！
 ec88ef2225b8	ja-JP-KeitaNeural	はっしゃ オーライ！	発車、オーライ！
 1f79efb6335e	ja-JP-NanamiNeural	はなの えきに いきました。	花の駅に行きました。
 9922844812ac	ja-JP-NanamiNeural	はなの「は」は どれかな？	花の「ハ」は、どれかな？
@@ -876,6 +907,7 @@ f7cc6901bd91	ja-JP-NanamiNeural	ひっさつ、ウルトラきょだいか こ�
 d2c4325910a0	ja-JP-NanamiNeural	ひっさつ、シンカ超特急ぎり！	必殺、シンカ超特急斬り！
 02d156cb4c21	ja-JP-NanamiNeural	ひっさつ、ゼニス・バスターレイ！	必殺、ゼニス・バスターレイ！
 cdb6fe42c562	ja-JP-NanamiNeural	ひっさつ、ライジング・カイザーキック！	必殺、ライジング・カイザーキック！
+392b90e31047	ja-JP-NanamiNeural	ひとつ あまったね	ひとつ余ったね。
 cda7eb4a84a0	ja-JP-NanamiNeural	ひとつずつ じゅんばんに わけてみよう！	一つずつ順番に分けてみよう！
 5873279c9977	ja-JP-NanamiNeural	ひとつずつ はたまで たどろう！	ひとつずつ、旗までたどろう！
 cf805e230b6f	ja-JP-NanamiNeural	ひとつだけ ちがうのは どれ？	ひとつだけ違うのは、どれ？
@@ -1040,6 +1072,7 @@ cf3b7c1dba67	ja-JP-NanamiNeural	めがね。	メガネ。
 47046174ab66	ja-JP-NanamiNeural	も、そうび！	「モ」、装備！
 be0fcd8d6e3d	ja-JP-NanamiNeural	もう いちど かぞえて みよう！	もう いちど かぞえて みよう！
 a7d3dabcd83b	ja-JP-NanamiNeural	もういちど いうよ！	もう一度、言うよ！
+a723cd1c385a	ja-JP-NanamiNeural	もういちど えらぼう！	もう一度選ぼう！
 af4763336559	ja-JP-NanamiNeural	もういちど ひかるよ！	もう一度、光るよ！
 3b0cd7f4bc33	ja-JP-NanamiNeural	もじの 車両を つないで、しゅっぱつ！	文字の車両をつないで、出発！
 cd6b10efad9e	ja-JP-NanamiNeural	もじを えらぼう！	文字を、選ぼう！
@@ -1077,6 +1110,8 @@ b76fabb82a5d	ja-JP-NanamiNeural	よるの「よ」は どれかな？	夜の「�
 640402d7de55	ja-JP-NanamiNeural	よん が でた！	よん が でた！
 09f294041983	ja-JP-NanamiNeural	よん ます！	よん ます！
 37b13f2e71ef	ja-JP-NanamiNeural	よん。	よん！
+9d599b54b601	ja-JP-NanamiNeural	よんこ あまったね	よんこ余ったね。
+0d4c589b759a	ja-JP-NanamiNeural	よんこ いれたら まんたん！	よんこ入れたら、満タン！
 e07438c02b16	ja-JP-NanamiNeural	よんこ！	よんこ！
 f1ad80b2907c	ja-JP-NanamiNeural	よん！	よん！
 6fd3c236855c	ja-JP-NanamiNeural	ら、そうび！	「ラ」、装備！
@@ -1103,6 +1138,8 @@ a9535a362d44	ja-JP-NanamiNeural	ろく ます！	ろく ます！
 14a63764c192	ja-JP-NanamiNeural	ろく。	ろく！
 be2ef42a5d38	ja-JP-NanamiNeural	ろく！	ろく！
 2da6794f8b12	ja-JP-NanamiNeural	ろけっとの「ろ」は どれかな？	ロケットの「ロ」は、どれかな？
+b17e25f2f343	ja-JP-NanamiNeural	ろっこ あまったね	ろっこ余ったね。
+ed866a477b3f	ja-JP-NanamiNeural	ろっこ いれたら まんたん！	ろっこ入れたら、満タン！
 6f94914e1d85	ja-JP-NanamiNeural	ゎ、そうび！	小さい「ワ」、装備！
 95b25212531e	ja-JP-NanamiNeural	ゎの「ゎ」は どれかな？	小さい「ワ」は、どれかな？
 48cdacd7c325	ja-JP-NanamiNeural	わ、そうび！	「ワ」、装備！

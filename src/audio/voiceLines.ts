@@ -1,6 +1,6 @@
 // Enumerates every sentence the app can speak. Used by the voice pack generator
 // and by tests that prove each one has a recorded clip.
-import { brainLines, diceTexts, lines, pilotTexts, sugorokuLines } from './lines';
+import { brainLines, diceTexts, foundationLines, lines, pilotTexts, sugorokuLines } from './lines';
 import { splitSpeech } from './voiceText';
 import { diceClipTexts, eventCalls } from './diceClips';
 import { createMission, digits, kana, picture, ranks, voiced, vocabulary } from '../learning/curriculum';
@@ -83,6 +83,8 @@ export function spokenTexts(): string[] {
   // The same prompts, hints and confirmations in free play and Board v3.
   add(...storyVoices(), ...balanceVoices(), ...foldVoices());
   // Short board beats, plus the legacy stop, throw, and full-length step recordings.
+  add(...Object.values(foundationLines).filter((line): line is string => typeof line === 'string'));
+  for (let n = 1; n <= 9; n++) add(foundationLines.count(n), foundationLines.spare(n), foundationLines.done(n));
   add(...Object.values(eventCalls), ...diceClipTexts, ...diceTexts, ...composeVoices(), ...moraVoices(), ...spatialVoices(), ...shareVoices(), ...gridMapVoices());
   const awakened = sets.map(awakenedName);
   for (const series of sets) add(lines.dock(series.name));

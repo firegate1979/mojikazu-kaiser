@@ -37,7 +37,7 @@ it('has exactly one non-empty MP3 per manifest entry', () => {
     // MPEG frame sync or an ID3 tag.
     expect(head[0] === 0xff && (head[1] & 0xe0) === 0xe0 || head.toString('latin1') === 'ID3', path).toBe(true);
   }
-});
+}, 30000);
 
 it('records every sentence the app can say', () => {
   const sentences = voiceSentences();

@@ -212,7 +212,7 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
         : letterLevel===1 ? starterKana : letterLevel===2 ? kana : letterLevel===3 ? [...kana.slice(starterKana.length),...voiced] : voiced;
       const value = pick(pool, char => (nameKana.includes(char) && (line === 0 || review) && (plays === 0 || (profile.read[char] ?? 0) < 2) ? 6 : 0) + 3 -
         (profile.read[char] ?? (known.has(char) ? 1 : 0)) * 2);
-      const support = letterLevel!==undefined ? letterLevel<=2 : (profile.read[value] ?? (known.has(value) ? 1 : 0)) < 2;
+      const support = letterLevel!==undefined ? letterLevel<=2 : (profile.read[value] ?? 0) < 2;
       const near = letterLevel===4 && closeKana[value] ? [closeKana[value]] : [];
       const alternatives=letterLevel===undefined ? [...new Set([...pool,...kana])] : pool;
       const options = shuffle([value,...near,...shuffle(alternatives.filter(ch=>ch!==value && !near.includes(ch)),rng)
@@ -303,7 +303,7 @@ const expandedPairs = [
 ] as const satisfies readonly (readonly [FlexibleStation,FlexibleStation])[];
 
 export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,line:number,cognitive?:CognitiveDeck,
-  spatialVersion:BoardSpatialVersion|boolean=false,spatialAuto?:BoardSpatialLevels):BoardV3Deck {
+  spatialVersion:BoardSpatialVersion|boolean=false,spatialAuto?:BoardSpatialLevels,legacyRescue=true):BoardV3Deck {
   // `true` is the old in-process API for the v7.9 policy (marker 1).
   // Keep older policies' private streams and draws verbatim.
   const policy=spatialVersion===true ? 1 : spatialVersion===false ? 0 : spatialVersion;
@@ -391,7 +391,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
     const family=spatialEnabled ? choices[Math.floor(rescueRoll*choices.length)] : 'compose';
     if(family==='shape') return useBrain('shape','rescue',2);
     if(family==='scan') return useBrain((['compare','order','odd'] as const)[Math.floor(scanRoll*3)],'rescue',2);
-    return cognitiveGames.compose.create(composeLevel ?? 3,random.rescue);
+    return cognitiveGames.compose.create(composeLevel ?? (legacyRescue ? 3 : cognitive?.compose ?? 1),random.rescue);
   };
   const maze=useBrain('maze','maze',(brain['maze:1'] ?? 0)>=2 ? 2 : 1);
   if(maze.kind==='maze') maze.rings??=(brain[`maze:${maze.level}`] ?? 0)>=1 ? 'soft' : 'bright';

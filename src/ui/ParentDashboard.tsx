@@ -20,6 +20,7 @@ export type SettingsTarget={theme:ProgressTheme; scope:string; journey?:never}|{
 type Props={
   save:Save; pilot:ParentPilotControls; peek:(id:PilotId)=>Save;
   settings:(target?:SettingsTarget)=>ReactNode;
+  foundation?:ReactNode;
 };
 
 function PilotName({id,save}:{id:PilotId;save:Save}) {
@@ -143,7 +144,7 @@ function Individual({save,pilot,period,tab,go}:Pick<Props,'save'|'pilot'> & {
   </>;
 }
 
-export function ParentDashboard({save,pilot,peek,settings}:Props) {
+export function ParentDashboard({save,pilot,peek,settings,foundation}:Props) {
   const [both,setBoth]=useState(true);
   const [period,setPeriod]=useState<DashboardPeriod>(14);
   const [tab,setTab]=useState<Tab>('overview');
@@ -196,6 +197,7 @@ export function ParentDashboard({save,pilot,peek,settings}:Props) {
         <button type="button" key={key} data-parent-tab={key} aria-current={key===tab?'page':undefined}
           disabled={both && key!=='overview'} onClick={()=>go(key)}>{tabs[key]}</button>)}
     </nav>
+    {!both&&tab!=='records'&&foundation}
     {both ? <>
       <p className="pd-note">名前を選ぶと、学び・きろく・設定が開きます。遊んでいるパイロットは変わりません。</p>
       <div className="pd-pair" data-parent-together="">

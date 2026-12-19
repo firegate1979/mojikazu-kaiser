@@ -48,7 +48,7 @@ function example(q:Question): Cue {
     case 'complement': return ['●●●○○','→','○○','あきを かぞえよう'];
     case 'teens': return ['10','＋','●●','10の つぎから'];
     case 'compose': return q.level===4 ? ['●●｜●●','→','●｜●●●','わけかたを かえよう'] :
-      q.level===3 ? ['●●','＋','🚪？','ぜんぶから ひいてみよう'] :
+      q.level===3 ? ['●●○○','→','●●●●','あいた ところを うめよう'] :
       ['●'.repeat(q.parts[0]),'＋','▲'.repeat(q.parts[1]),'いろごとに かぞえよう'];
     case 'share': return q.level===4 ? ['●●●●','→','🚃●● 🚃●●','ひとつずつ くばろう'] : ['● ●','↓ ↓','□ □','ひとりに ひとつ'];
     case 'read': return ['👂','→','👀','おとと かたちを くらべよう'];

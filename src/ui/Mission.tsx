@@ -44,9 +44,10 @@ type Props = {
   onLoadMiss?: () => void;
   voiceAllowed: boolean;
   reduced: boolean;
+  legacyGuidance?:boolean;
 };
 
-export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed, reduced }: Props) {
+export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed, reduced, legacyGuidance }: Props) {
   const gate = useAnswerScaffold();
   const listening = gate.active && q.kind==='read' && !q.support;
   const [play,setPlay] = useState(0);
@@ -131,6 +132,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     onMiss();
     if (gate.active) {
       sound.effect('hint');
+      if(!legacyGuidance)sound.say(message);
       return;
     }
     setHint(message);
@@ -183,11 +185,12 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     gate.wrong();
     onLoadMiss?.();
     miss.current = true;
+    const message = lit < q.value ? lines.more(q.value - lit) : lines.fewer(lit - q.value);
     if (gate.active) {
       sound.effect('hint');
+      if(!legacyGuidance)sound.say(message);
       return;
     }
-    const message = lit < q.value ? lines.more(q.value - lit) : lines.fewer(lit - q.value);
     setHint(message);
     sound.effect('hint');
     sound.say(message);

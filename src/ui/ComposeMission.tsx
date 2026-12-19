@@ -172,7 +172,7 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
       </div>
       {q.level === 3 && disclosed
         ? <p className="compose-result" role="status">{q.parts[0]} + {q.parts[1]} = {q.total}</p>
-        : q.level === 3 && hinted
+        : q.level === 3 && (hinted || gate.guide > 0)
           ? <div className="compose-spaces" role="img" aria-label={'ぜんぶで ' + q.total + ' こ。あいている ところを かぞえよう'}>
             {Array.from({ length: q.total }, (_, i) =>
               <i key={i} data-space={i < q.parts[q.hidden === 0 ? 1 : 0] ? 'filled' : 'empty'}/>)}

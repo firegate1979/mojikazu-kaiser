@@ -2,6 +2,21 @@
 // generator (voiceLines.ts) can enumerate exactly what the app will say.
 export const numberNames = ['ぜろ','いち','に','さん','よん','ご','ろく','なな','はち','きゅう','じゅう'];
 
+const counters = ['','いっこ','にこ','さんこ','よんこ','ごこ','ろっこ','ななこ','はっこ','きゅうこ','じゅっこ'];
+export const foundationLines = {
+  insert: 'ここに、いれて！',
+  predict: 'あと いくつで まんたん？',
+  hidden: 'あと いくつ？',
+  exact: 'ぴったり！',
+  open: 'ここ、あいてるよ',
+  findNumeral: 'いくつ あるかな？',
+  findQuantity: 'この かずは どれ？',
+  again: 'もういちど えらぼう！',
+  count: (n: number) => ['','いーち！','にー！','さーん！'][n] ?? numberNames[n] + '！',
+  spare: (n: number) => n === 1 ? 'ひとつ あまったね' : counters[n] + ' あまったね',
+  done: (n: number) => counters[n] + ' いれたら まんたん！ あと ' + counters[n] + ' だったね',
+};
+
 export const lines = {
   dock: (setName: string) =>
     `きょうの エネルギー 100パーセント！ あしたは『${setName}セット』の スペシャルとっきゅうびんが くるよ！ おやすみ〜！`,

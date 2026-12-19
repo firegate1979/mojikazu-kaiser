@@ -1,3 +1,6 @@
+import { foundationMode, foundationNumber, readFoundation } from '../learning/foundation';
+import type { FoundationV1 } from '../learning/foundation';
+import {boardFoundationId,freezeFoundation} from './foundationSlots';
 import { readLearningEngine, learningOffer, type LearningEngineV1 } from '../learning/learningEngine';
 import { readWanted, type WantedProgress } from './wanted';
 import { boardStudyQuestion, readBoardStudy, studyOffer, studySeed, type BoardStudy } from './studyV90';
@@ -68,6 +71,7 @@ export type Save = Profile & {
   parentFocusV101?: ParentFocus;
   /** Optional label for a parent on this device, separate from the learner's kana name. */
   parentPilotLabel?: string;
+  foundationV1?: FoundationV1;
   sugoroku?: SugorokuRun;
   sugorokuReward?: SugorokuReward;
   stagePick?: {id: StageId; day: string};
@@ -234,6 +238,7 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
     const sanitized:Save = withToday({
       ...defaults, ...value, name, robot, owned, journeyV1, journeyReadOnly:undefined,
       wanted:value.wanted===undefined?undefined:readWanted(value.wanted),
+      foundationV1:readFoundation(value.foundationV1,privateOwner),
       learningEngineV1:readLearningEngine(value.learningEngineV1,privateOwner),
       parentAnalyticsV1:readParentAnalyticsBranch(value.parentAnalyticsV1,privateOwner),
       parentAnalyticsLimitedV1:privateOwner && value.parentAnalyticsLimitedV1===true?true:undefined,
@@ -490,7 +495,11 @@ export function redoCognitive(save:Save):Save {
   const run=save.cognitiveRun;
   if(run?.mode!=='answered' || run.moraRetired) return save;
   const serial=Math.max(validSerial(save.cognitiveSerial),validSerial(save.cognitiveResume?.serial),run.serial)+1;
-  return {...save,cognitiveSerial:serial,cognitiveRun:{...run,mode:'redo',serial,id:practiceId(run.kind,serial),unassessed:undefined,moraStep:undefined,moraWrong:undefined}};
+  const id=practiceId(run.kind,serial);
+  const foundation=save.foundationV1;
+  const lesson=foundation?.lessons.practice;
+  return {...save,...(foundation&&lesson?.id===run.id?{foundationV1:{...foundation,lessons:{...foundation.lessons,
+    practice:{...lesson,id,firstChoice:undefined}}}}:{}),cognitiveSerial:serial,cognitiveRun:{...run,mode:'redo',serial,id,unassessed:undefined,moraStep:undefined,moraWrong:undefined}};
 }
 export function advanceCognitive(save:Save,random=Math.random):Save {
   const today=withToday(save), run=today.cognitiveRun;
@@ -869,12 +878,12 @@ export function startJourney(save:Save, owner:PilotId, random=Math.random, reque
 }
 type GeneratedDeck = ReturnType<typeof createBoardV3Deck>;
 const boardDeckCache = new WeakMap<DeckProfile,{key:string;deck:GeneratedDeck}>();
-function modernDeck(run:SugorokuRun):GeneratedDeck {
+function modernDeck(run:SugorokuRun,legacyRescue=true):GeneratedDeck {
   const d=run.cognitiveDeck, line=station(run.atDistance).line;
-  const key=[run.seed,run.atPlay,line,d?.compose,d?.mora,d?.voice,run.spatialVersion,run.spatialAuto?.bridge,run.spatialAuto?.camera,run.spatialAuto?.turntable,run.spatialAuto?.cargo,run.spatialAuto?.share,run.spatialAuto?.gridMap,run.spatialAuto?.story,run.spatialAuto?.balance,run.spatialAuto?.fold].join(':');
+  const key=[legacyRescue,run.seed,run.atPlay,line,d?.compose,d?.mora,d?.voice,run.spatialVersion,run.spatialAuto?.bridge,run.spatialAuto?.camera,run.spatialAuto?.turntable,run.spatialAuto?.cargo,run.spatialAuto?.share,run.spatialAuto?.gridMap,run.spatialAuto?.story,run.spatialAuto?.balance,run.spatialAuto?.fold].join(':');
   const prior=boardDeckCache.get(run.profile);
   if(prior?.key===key) return prior.deck;
-  const deck=createBoardV3Deck({ ...run.profile, name:'', focus:'patrol' },run.atPlay,seededRng(run.seed),line,d,run.spatialVersion,run.spatialAuto);
+  const deck=createBoardV3Deck({ ...run.profile, name:'', focus:'patrol' },run.atPlay,seededRng(run.seed),line,d,run.spatialVersion,run.spatialAuto,legacyRescue);
   boardDeckCache.set(run.profile,{key,deck});
   return deck;
 }
@@ -887,24 +896,36 @@ export function questionsForSugoroku(run: SugorokuRun) {
     station(run.atDistance).line,run.board.v,run.cognitiveDeck);
 }
 /** The rendered prompt and the commit use the same stable slot, independent of skipped detours. */
-export function currentSugorokuQuestion(run:SugorokuRun, baseline=false) {
+export function currentSugorokuQuestion(run:SugorokuRun, baseline=false, legacyRescue=true) {
   if(run.board.phase!=='question') return;
   if(run.board.v===3) {
     const slot=currentBoardChallenge(run.board)?.slotId;
     if(!slot)return;
-    const q=modernDeck(run)[slot];
+    const q=modernDeck(run,legacyRescue)[slot];
     return baseline? q:boardStudyQuestion(q,run.study,studySeed(run.seed+':'+slot),
       {...run.profile,name:'',focus:'patrol'});
   }
   return questionsForSugoroku(run)[run.board.solved];
 }
+export function offeredBoardQuestion(save:Save,run:SugorokuRun,baseline=false) {
+  const owner=save.journeyV1?.owner;
+  return currentSugorokuQuestion(run,baseline,foundationMode(save.foundationV1,owner,'numbers')==='off');
+}
+export function prepareCognitiveFoundation(save:Save):Save {
+  const run=save.cognitiveRun;
+  if(run?.kind!=='compose'||run.mode==='answered')return save;
+  const q=questionForCognitive(run)!;
+  return freezeFoundation(save,'practice',run.id,q,'compose',{initialLevel:run.level,level:run.level,fixed:run.forcedLevel!==undefined});
+}
 export function prepareBoardStudy(save:Save):Save {
   const run=save.sugoroku;
-  if(!run?.learningVersion||run.study||run.pending||run.board.phase!=='question')return save;
-  const base=currentSugorokuQuestion(run,true);
+  if(!run||run.pending||run.board.phase!=='question')return save;
+  const base=offeredBoardQuestion(save,run,true);
   if(!base)return save;
   const offer=studyOffer(save,base,run.profile.progressSettings);
-  return {...save,sugoroku:{...run,study:{ordinal:run.board.solved,revision:0,
+  const state=freezeFoundation(save,'board',boardFoundationId(run),base,currentBoardChallenge(run.board)?.slotId??'station',offer);
+  if(!run.learningVersion || run.study)return state;
+  return {...state,sugoroku:{...run,study:{ordinal:run.board.solved,revision:0,
     level:offer.level,initialLevel:offer.initialLevel,guide:offer.guide,fixed:offer.fixed}}};
 }
 export function storeSugorokuMaze(run:SugorokuRun,progress:MazeProgress):SugorokuRun {
@@ -985,7 +1006,7 @@ export function commitSugorokuAnswer(save: Save): Save {
   const run = save.sugoroku;
   if (!run || !run.pending) return save;
   const a = run.pending;
-  const question = currentSugorokuQuestion(run);
+  const question = offeredBoardQuestion(save,run);
   if(!question||(question.kind==='share'&&!shareInputSolved(question,run.shareInput))||
     (question.kind==='gridMap'&&!gridMapInputSolved(question,run.gridMapInput))||
     (question.kind==='story'&&!storyInputSolved(question,run.storyInput))||
@@ -994,7 +1015,11 @@ export function commitSugorokuAnswer(save: Save): Save {
   const board = boardReducer(run.board, { type:'solve', index:a.index, slotId:a.slotId });
   if (board === run.board) return { ...save, sugoroku:{ ...run, pending:undefined } };
   let next = { ...withToday(save) };
-  if(question.kind==='share') {
+  const foundationRound=a.eligible===false&&foundationNumber(question);
+  if(foundationRound) {
+    // The existing eligibility bit survives on v2. A foundation result has no
+    // legacy skill evidence, including when a second device settles the board.
+  } else if(question.kind==='share') {
     next.shareProgress=recordShareObservation(next.shareProgress,question.level,
       a.first&&!a.slips&&!run.shareInput?.assisted&&!run.shareInput?.wrong);
   } else if(question.kind==='gridMap') {
@@ -1026,7 +1051,10 @@ export function commitSugorokuAnswer(save: Save): Save {
     const field = question.kind === 'trace' ? 'trace' : typeof question.value === 'number' ? 'numbers' : 'read';
     const key = question.kind === 'complement' ? 'to10-' + question.value : String(question.value);
     const map = next[field], mastery = map[key] ?? 0;
-    next = { ...next, [field]:{ ...map, [key]:Math.min(2, mastery + Number(a.first || !mastery)) } };
+    const owner=save.journeyV1?.owner;
+    const domain=field==='read'||field==='trace'&&typeof question.value==='string'&&!/^\d+$/.test(question.value)?'kana':'numbers';
+    const legacy=owner==='riku'&&foundationMode(save.foundationV1,owner,domain)==='off';
+    if(a.first||legacy) next = { ...next, [field]:{ ...map, [key]:Math.min(2, mastery + 1) } };
     if (!run.learningVersion && (question.kind === 'count' || question.kind === 'pods') && question.value > 0) {
       const q = next.quick[key] ?? { seen:0, fast:0 };
       next = { ...next, quick:{ ...next.quick, [key]:{ seen:q.seen+1, fast:q.fast+Number(a.charge===4) } } };

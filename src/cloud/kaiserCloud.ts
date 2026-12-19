@@ -18,7 +18,7 @@ import { device } from '../family/store';
 export const FAMILY_ORIGIN = 'https://mojikazu-family-woff.kichijoji-osaki-clinic.workers.dev';
 const ORIGIN = (import.meta as {env?: Record<string, string|undefined>}).env?.VITE_FAMILY_SYNC_ORIGIN ?? FAMILY_ORIGIN;
 /** Device-only (never uploaded, never overwritten): sound, the kana name, the parent's label. */
-export const KAISER_LOCAL = ['sound', 'voice', 'bgmOn', 'seOn', 'bgm', 'se', 'reducedFx', 'name', 'parentPilotLabel', 'journeyReadOnly'] as const;
+export const KAISER_LOCAL = ['sound', 'voice', 'bgmOn', 'seOn', 'bgm', 'se', 'reducedFx', 'name', 'parentPilotLabel', 'journeyReadOnly', 'foundationV1'] as const;
 
 const cell = (base: string): Rules => [
   ...(['independent', 'recoveredTransfer', 'supported', 'unresolved', 'practiceOnly'] as const).map(k => [base + '.counts.' + k, 'add'] as const),
@@ -100,7 +100,10 @@ export function kaiserAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = 
       const id = slot as PilotId;
       const raw = storage.getItem(pilotSaveKey(id));
       if (raw === null) return {doc: null, token: null};
-      try { return {doc: committedPilot(id, raw) as unknown as Doc, token: raw}; } catch { return {doc: null, token: raw}; }
+      try {
+        const {foundationV1: _foundation, ...doc} = committedPilot(id, raw);
+        return {doc: doc as unknown as Doc, token: raw};
+      } catch { return {doc: null, token: raw}; }
     },
     write(slot, doc, token) {
       const id = slot as PilotId;
@@ -112,7 +115,7 @@ export function kaiserAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = 
       const next = {...merged} as Record<string, unknown>;
       for (const k of KAISER_LOCAL) {
         if (local && (local as Record<string, unknown>)[k] !== undefined) next[k] = (local as Record<string, unknown>)[k];
-        else if (!local) delete next[k];
+        else if (!local || k==='foundationV1') delete next[k];
       }
       return hooks.apply(id, next as Save, token);
     },

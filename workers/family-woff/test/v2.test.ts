@@ -6,6 +6,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
+import { kaiserAdapter } from '../../../src/cloud/kaiserCloud';
+import { newPilotSave,pilotSaveKey } from '../../../src/game/pilotProfiles';
+import { newFoundation } from '../../../src/learning/foundation';
+import { recordParentAnalyticsObservation } from '../../../src/game/parentAnalyticsV1';
 import { runDailyReport } from '../src/v2/digest2';
 import { ALT_TEXT, buildReport, flexMessage, FLEX_LIMIT, type Pending } from '../src/v2/report';
 import type { Env } from '../src/types';
@@ -96,6 +100,36 @@ const kaiserCard = (day: string, events: number) => ({v: 1, day, events, plays: 
   strong: ['count'], weak: ['mora'], marks: ['independent']});
 const ioCard = (day: string, events: number) => ({v: 1, day, events, sessions: 2, word: 4, feed: 3, peek: 1, words: 9,
   cats: {animal: 5, food: 3}, feedMax: 2, feedSmooth: 2, prizes: 1, found: 2, repeats: 2});
+
+it('accepts the v10.3 app document, view and daily cards with the production v2 schema', async () => {
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(noonJst);
+  try {
+    const dev=await login('kaiser');
+    for (const id of ['ao','riku'] as const) {
+      const local=recordParentAnalyticsObservation({...newPilotSave(id),foundationV1:newFoundation(id)},id,{
+        kind:'count',outcome:'independent',day:today,source:'mission',level:1,lane:'auto',mode:'count',fact:'three',session:'s',
+      });
+      const raw=JSON.stringify(local);
+      let restored:typeof local|undefined;
+      const app=kaiserAdapter({safe:()=>true,apply:(_,s)=>{restored=s;return true;}},
+        {getItem:k=>k===pilotSaveKey(id)?raw:null},pwa);
+      const {doc,token}=app.read(id);
+      expect(doc).not.toBeNull();
+      expect(doc).not.toHaveProperty('foundationV1');
+      const cards=app.cards(id,doc!);
+      expect(cards).toHaveLength(1);
+      const receipt=await push(dev,id,0,doc!,app.manifest(doc!),{cards,view:app.view(id,doc!)});
+      expect(receipt.status).toBe(200);
+      const cloud=await (await pull(dev,id)).json() as {doc:NonNullable<typeof doc>};
+      expect(cloud.doc).not.toHaveProperty('foundationV1');
+      expect(app.write(id,cloud.doc,token)).toBe(true);
+      expect(restored?.foundationV1).toEqual(local.foundationV1);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 describe('migration 0003 is additive', () => {
   it('keeps every existing row of 0001/0002 tables byte-identical and is idempotent', () => {

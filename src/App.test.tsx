@@ -7,7 +7,10 @@ import { completeMission, makeSugorokuRun, newSave, saveKey as legacySingleSaveK
 import { activePilotKey, newPilotSave, persistPilotSave, pilotSaveKey, readActivePilot, readPilotSave } from './game/pilotProfiles';
 import { analyticsCellKey, parentAnalyticsDayNumber, readParentAnalytics } from './game/parentAnalyticsV1';
 import { reserveFocus } from './game/parentFocusV101';
-const persist=(save:Save) => persistPilotSave('ao',save);
+import { newFoundation } from './learning/foundation';
+// These historical flows exercise the legacy answer widget mocked below.
+const legacyFoundation={...newFoundation('ao'),policy:{numbers:'off',kana:'off'} as const};
+const persist=(save:Save) => persistPilotSave('ao',{...save,foundationV1:save.foundationV1??legacyFoundation});
 const readSave=() => readPilotSave('ao');
 import { worldOrder } from './game/worlds';
 import { progression } from './game/progressionV91';
@@ -80,6 +83,7 @@ function click(text: string) {
 }
 
 function startApp() {
+  if(localStorage.getItem(pilotSaveKey('ao'))===null)persist(newPilotSave('ao'));
   act(() => root.render(<App />));
   click('はっしん！');
 }
@@ -379,7 +383,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v10.2.1');
+    expect(container.textContent).toContain('3D v10.3');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);

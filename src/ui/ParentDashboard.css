@@ -52,6 +52,13 @@
   display:inline-block; padding:2px 9px; font-size:.81rem; border-radius:20px;
   font-weight:700; border:1px solid var(--pd-rule); color:var(--pd-accent);
 }
+[data-foundation-settings] .foundation-setting {
+  display: grid;
+  grid-template-columns: 5em minmax(0,1fr);
+  align-items: center;
+  gap: .5em;
+}
+[data-foundation-settings] .foundation-setting select { min-width: 0; }
 .pd-head {
   display:grid; gap:10px; align-items:center; grid-template-columns:minmax(0,1fr) auto;
 }
