@@ -573,7 +573,7 @@ describe('20:00 JST report (played days only)', () => {
     expect(text).toContain('🌱 のびしろ（これから）');
     expect(text).not.toMatch(/不得意|まちがい/);
     expect(msg.content.contents.footer.contents[0].action).toEqual({type: 'uri',
-      label: '📊 まなびの車窓（4人の詳細グラフ）を開く', uri: 'https://woff.worksmobile.com/woff/test-woff'});
+      label: '📊 まなびの車窓を開く', uri: 'https://woff.worksmobile.com/woff/test-woff'});
     // Idempotent: the 20:10 / 20:20 triggers never post again.
     time = cronAt(today, 10);
     expect(await runDailyReport(env, cronAt(today, 10))).toBe('nothing');
@@ -692,6 +692,7 @@ describe('production LINE WORKS response shapes + manual send', () => {
   const seed = () => { put('ao', kaiserCard(today, 105)); put('riku', kaiserCard(today, 104)); put('io', io2(75)); put('kake', kakeCard(today, 58, 50)); };
   const notified = () => Object.fromEntries((db.raw.prepare("SELECT slot,events,notified_events FROM activity_days ORDER BY slot").all() as {slot: string; events: number; notified_events: number}[])
     .map(r => [r.slot, r.events === r.notified_events]));
+  const manualState = () => (db.raw.prepare('SELECT state FROM daily_digest WHERE day=?').get('manual:' + today) as {state: string}|undefined)?.state;
   const stateOf = () => (db.raw.prepare('SELECT state FROM daily_digest WHERE day=?').get(today) as {state: string}|undefined)?.state;
   beforeEach(() => { env.DIGEST_ENABLED = 'true'; env.BOT_PRIVATE_KEY = pem; });
 
@@ -724,7 +725,7 @@ describe('production LINE WORKS response shapes + manual send', () => {
     const posted = real();
     expect(await sendReportNow(env, time)).toBe('sent');
     expect(posted).toHaveLength(1);
-    expect(stateOf()).toBe('sent');
+    expect(manualState()).toBe('sent');
     expect(notified()).toEqual({ao: true, io: true, kake: true, riku: true});
     expect(await sendReportNow(env, time)).toBe('nothing');
     // New play after a sent day never re-sends.
@@ -738,7 +739,7 @@ describe('production LINE WORKS response shapes + manual send', () => {
     const posted = real();
     for (const st of ['uncertain', 'posting', 'sent']) {
       db.raw.prepare('DELETE FROM daily_digest').run();
-      db.raw.prepare("INSERT INTO daily_digest(day,state,owner,lease_until,updated_at) VALUES (?,?,'x',0,0)").run(today, st);
+      db.raw.prepare("INSERT INTO daily_digest(day,state,owner,lease_until,updated_at) VALUES (?,?,'x',0,0)").run('manual:' + today, st);
       expect(await sendReportNow(env, time)).toBe('skipped');
     }
     expect(posted).toHaveLength(0);
@@ -757,6 +758,117 @@ describe('production LINE WORKS response shapes + manual send', () => {
     expect(await ok.json()).toEqual({result: 'sent'});
     expect(posted).toHaveLength(1);
     expect(await (await parent('digest/send', grant(), {})).json()).toEqual({result: 'nothing'});
+  });
+  function postStatus(status: number) {
+    const posted: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      if (url === 'https://auth.worksmobile.com/oauth2/v2.0/token') return Response.json({access_token: accessToken,
+        refresh_token: 'r'.repeat(64), expires_in: 86400, scope: 'bot.message', token_type: 'Bearer'});
+      if (url === room) return Response.json({channelId: 'room', channelType: {type: 'MULTI_USERS'}, domainId: 31, title: 'family'});
+      if (url.startsWith(room + '/members?')) return Response.json({members: ['first', 'second'], responseMetaData: {nextCursor: null}});
+      if (url === room + '/messages') { posted.push(String(init.body)); return new Response('{"code":"BAD"}', {status}); }
+      throw Error('unexpected ' + url);
+    }));
+    return posted;
+  }
+  const watermarks = () => (db.raw.prepare("SELECT slot,notified_events n FROM activity_days ORDER BY slot").all() as {slot: string; n: number}[]).map(r => r.n);
+  it('HTTP 400 on POST is a definite rejection: watermark restored, blocked + numeric status only', async () => {
+    seed();
+    time = Date.parse(today + 'T20:00:00+09:00');
+    postStatus(400);
+    expect(await runDailyReport(env, time)).toBe('blocked:400');
+    expect(stateOf()).toBe('blocked');
+    expect(watermarks()).toEqual([0, 0, 0, 0]);
+    expect((db.raw.prepare('SELECT COUNT(*) c FROM digest_items').get() as {c: number}).c).toBe(0);
+    for (const st of [401, 403, 404, 422]) {
+      db.raw.prepare('DELETE FROM daily_digest').run();
+      postStatus(st);
+      expect(await runDailyReport(env, time)).toBe('blocked:' + st);
+      expect(watermarks()).toEqual([0, 0, 0, 0]);
+    }
+    // 5xx / 429 stay uncertain and keep the watermark consumed (never re-sent).
+    for (const st of [500, 502, 503]) {
+      db.raw.prepare('DELETE FROM daily_digest').run();
+      postStatus(st);
+      expect(await runDailyReport(env, time)).toBe('uncertain');
+      expect(notified()).toEqual({ao: true, io: true, kake: true, riku: true});
+      db.raw.prepare("UPDATE activity_days SET notified_events=0").run();
+    }
+  });
+  it('after a 400 the manual retry sends once with 201', async () => {
+    seed();
+    time = Date.parse(today + 'T20:00:00+09:00');
+    postStatus(400);
+    expect(await sendReportNow(env, time)).toBe('blocked:400');
+    const posted = real();
+    expect(await sendReportNow(env, time)).toBe('sent');
+    expect(posted).toHaveLength(1);
+    expect(stateOf()).toBeUndefined(); // cron slot untouched
+  });
+  it('a morning manual send never blocks the 20:00 JST cron, which sends only the new play', async () => {
+    const yesterday = new Date(Date.parse(today + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+    db.raw.prepare(`INSERT INTO activity_days(slot,day,device_id,reset_epoch,events,notified_events,card,first_at,updated_at)
+      VALUES ('ao',?,'merged',0,105,0,?,1,1)`).run(yesterday, JSON.stringify(kaiserCard(yesterday, 105)));
+    time = Date.parse(today + 'T04:47:00+09:00');
+    let posted = real();
+    expect(await sendReportNow(env, time)).toBe('sent');
+    expect(posted).toHaveLength(1);
+    expect(stateOf()).toBeUndefined();
+    put('riku', kaiserCard(today, 104));
+    time = Date.parse(today + 'T20:00:00+09:00');
+    expect(await runDailyReport(env, time)).toBe('sent');
+    expect(posted).toHaveLength(2);
+    expect(stateOf()).toBe('sent');
+    expect(posted[1]).not.toContain('"ao"');
+  });
+  it('forceDay re-sends a consumed earlier day once and frees an uncertain cron slot', async () => {
+    const yesterday = new Date(Date.parse(today + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+    db.raw.prepare(`INSERT INTO activity_days(slot,day,device_id,reset_epoch,events,notified_events,card,first_at,updated_at)
+      VALUES ('ao',?,'merged',0,105,105,?,1,1)`).run(yesterday, JSON.stringify(kaiserCard(yesterday, 105)));
+    db.raw.prepare("INSERT INTO daily_digest(day,state,owner,lease_until,updated_at) VALUES (?,'uncertain','x',0,0)").run(today);
+    db.raw.prepare("INSERT INTO digest_items(digest_day,slot,card_day,device_id,events_upto) VALUES (?,'ao',?,'merged',105)").run(today, yesterday);
+    time = Date.parse(today + 'T09:00:00+09:00');
+    const posted = real();
+    expect(await sendReportNow(env, time, 'bad')).toBe('invalid-day');
+    expect(await sendReportNow(env, time, today)).toBe('invalid-day');
+    expect(await sendReportNow(env, time, yesterday)).toBe('sent');
+    expect(posted).toHaveLength(1);
+    expect(stateOf()).toBeUndefined();
+    expect(await sendReportNow(env, time, yesterday)).toBe('skipped');
+    expect(posted).toHaveLength(1);
+  });
+  it('Flex lint: labels 1-20 chars, non-empty texts, #RRGGBB only, <12KB, no unsupported props', () => {
+    const many: Pending[] = [
+      {slot: 'ao', day: today, events: 105, notified: 0, card: kaiserCard(today, 105), notifiedCard: null},
+      {slot: 'riku', day: today, events: 104, notified: 0, card: kaiserCard(today, 104), notifiedCard: null},
+      {slot: 'kake', day: today, events: 58, notified: 0, card: kakeCard(today, 58, 50), notifiedCard: null},
+    ];
+    for (const report of [buildReport(today, many, () => true), buildReport(today, [], () => true)]) {
+      const json = flexMessage(report, 'test-woff');
+      expect(enc.encode(json).byteLength).toBeLessThan(FLEX_LIMIT);
+      const msg = JSON.parse(json);
+      expect(Object.keys(msg)).toEqual(['content']);
+      expect(msg.content.type).toBe('flex');
+      expect([...msg.content.altText].length).toBeGreaterThan(0);
+      expect([...msg.content.altText].length).toBeLessThanOrEqual(400);
+      const walk = (n: any) => {
+        if (Array.isArray(n)) return n.forEach(walk);
+        if (!n || typeof n !== 'object') return;
+        if (n.type === 'text') { expect(typeof n.text).toBe('string'); expect(n.text.trim().length).toBeGreaterThan(0); }
+        if (n.action) {
+          expect([...n.action.label].length).toBeGreaterThanOrEqual(1);
+          expect([...n.action.label].length).toBeLessThanOrEqual(20);
+          expect(n.action.uri).toMatch(/^https:\/\//);
+        }
+        for (const k of ['color', 'backgroundColor']) if (k in n) expect(n[k]).toMatch(/^#[0-9a-fA-F]{6}$/);
+        expect(['bubble', 'box', 'text', 'separator', 'button', 'uri']).toContain(n.type);
+        expect('size' in n && n.type === 'bubble').toBe(false);
+        Object.values(n).forEach(walk);
+      };
+      walk(msg.content.contents);
+      expect(json).not.toMatch(/#[0-9a-fA-F]{8}\b/);
+      expect(json).not.toContain('"text":""');
+    }
   });
   it('resolves all 120 io words', () => {
     expect(ioCatalog).toHaveLength(120);

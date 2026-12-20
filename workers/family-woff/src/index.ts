@@ -132,7 +132,14 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
     }
   }
   await requireParent(request, env);
-  if (path === '/parent-api/v2/digest/send') return Response.json({result: await sendReportNow(env)});
+  if (path === '/parent-api/v2/digest/send') {
+    let forceDay: string|undefined;
+    try {
+      const body = await request.json() as {forceDay?: unknown};
+      if (typeof body?.forceDay === 'string') forceDay = body.forceDay;
+    } catch { /* no body = plain send-now */ }
+    return Response.json({result: await sendReportNow(env, Date.now(), forceDay)});
+  }
   if (v2ParentRoute) return v2Parent(request, env, path, () => reportPreview(env));
   if (kakeParentRoute) {
     const result = await kakeParent(request,env,path);

@@ -99,7 +99,7 @@ export function readCard(slot: SlotId, v: unknown): Card|null {
   return v as unknown as IoCard;
 }
 
-export type Pending = {slot: SlotId; day: string; events: number; notified: number; card: Card; notifiedCard: Card|null};
+export type Pending = {slot: SlotId; day: string; events: number; notified: number; card: Card; notifiedCard: Card|null; rawNotified?: number; rawNotifiedCard?: string|null};
 export type Section = {slot: SlotId; title: string; lines: {kind: 'progress'|'strong'|'grow'|'night'; text: string}[]};
 export type Report = {day: string; headline: string; sections: Section[]};
 
@@ -318,15 +318,15 @@ function bubble(report: Report, woffUrl: string, drop: Set<string>) {
     contents.push({type: 'separator', margin: 'lg'});
     contents.push({type: 'text', text: s.title, weight: 'bold', size: 'md', margin: 'md', wrap: true});
     for (const l of s.lines) {
-      if (drop.has(l.kind)) continue;
+      if (drop.has(l.kind) || !l.text.trim()) continue;
       contents.push({type: 'text', text: l.text, size: 'sm', wrap: true, margin: 'sm', color: l.kind === 'night' ? '#486076' : '#152f47'});
     }
   }
   return {
-    type: 'bubble', size: 'mega',
+    type: 'bubble',
     body: {type: 'box', layout: 'vertical', spacing: 'sm', contents},
     footer: {type: 'box', layout: 'vertical', contents: [
-      {type: 'button', style: 'primary', color: '#006b62', action: {type: 'uri', label: '📊 まなびの車窓（4人の詳細グラフ）を開く', uri: woffUrl}},
+      {type: 'button', style: 'primary', color: '#006b62', action: {type: 'uri', label: '📊 まなびの車窓を開く', uri: woffUrl}},
     ]},
   };
 }

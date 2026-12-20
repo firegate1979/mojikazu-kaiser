@@ -84,7 +84,7 @@ async function sendReportNow(){
   let message='';
   try{
     const r=await api('v2/digest/send',{});
-    message=r.result==='sent'?'LINE WORKS へ送信しました。':r.result==='nothing'?'送信するあたらしい記録はありません。':
+    message=String(r.result).startsWith('blocked:')?'LINE WORKS が送信を受け付けませんでした（未送信です。記録は残っています）。':r.result==='sent'?'LINE WORKS へ送信しました。':r.result==='nothing'?'送信するあたらしい記録はありません。':
       r.result==='skipped'?'すでに送信済みか、送信中です（二重には送りません）。':'今は送信できませんでした。少し待ってからもう一度ためしてください。';
   }catch{message='今は送信できませんでした。少し待ってからもう一度ためしてください。'}
   finally{busy=false}

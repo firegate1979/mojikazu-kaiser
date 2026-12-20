@@ -72,6 +72,12 @@ export async function receiptState(response: Response) {
   return 'sent';
 }
 
+/** Definite client-side rejections: LINE WORKS refused the request, nothing reached the room. */
+export const rejectedStatuses = [400, 401, 403, 404, 422];
+export function rejectedStatus(response: Response): number|null {
+  return !response.redirected && rejectedStatuses.includes(response.status) ? response.status : null;
+}
+
 export async function verifyRoom(env: Env, room: string, parents: string[], headers: HeadersInit) {
   const info = await preflight(room, { headers });
   check(info.channelId === env.ALLOWED_CHANNEL_ID && Number.isSafeInteger(info.domainId) &&
