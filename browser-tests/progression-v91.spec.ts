@@ -1,3 +1,4 @@
+import { breakPlate, winFight } from './direct-fight';
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { battleStats, consumeBoost, grantPatrol, progression, redeemVoucher, voucherChoices } from '../src/game/progressionV91';
 import { partCatalog } from '../src/game/parts';
@@ -21,7 +22,6 @@ const saved = async (page: Page, pilot: 'ao'|'riku' = 'ao') => {
 };
 const ledger = async (page: Page, pilot: 'ao'|'riku' = 'ao') => progression(await saved(page,pilot));
 const plays = (page: Page) => home(page).locator('.patrol');
-const currentTarget = (root: Locator, action: string) => root.locator('[data-action-v9="'+action+'"]');
 
 async function capture(page: Page, name: string) {
   if (process.env.MK_SHOTS && test.info().project.name === 'chromium-390x844') {
@@ -101,19 +101,11 @@ async function endBattle(page: Page, tier: number) {
   await expect(screen(page,'capsule')).toHaveCount(0);
   await kanaOnly(tray(page));
 }
-async function reflectThenStrike(pilot: Locator, bonus: boolean) {
-  const ap=Number(await pilot.getAttribute('data-ap'));
-  const before=Number(await pilot.getAttribute('data-hp'));
-  const armor=(await pilot.getAttribute('data-armor'))==='true';
-  await expect(pilot).toHaveAttribute('data-v90-phase','reflect',{timeout:16500});
-  await currentTarget(pilot,'guard').tap();
-  await expect(pilot).toHaveAttribute('data-v90-phase','weak');
-  const left=Number(await pilot.getAttribute('data-hp'));
-  expect(left).toBe(Math.max(armor?Math.min(12,before):0,before-ap));
+async function breakWithBoost(pilot: Locator, bonus: boolean) {
   await expect(pilot).toHaveAttribute('data-weak-bonus',String(bonus));
-  await expect(pilot).toHaveAttribute('data-ready','true');
-  await currentTarget(pilot,'weak').tap();
-  await expect(pilot).toHaveAttribute('data-hp',String(Math.max(0,left-(ap+8+Number(bonus)))));
+  const before=Number(await pilot.getAttribute('data-hp'));
+  await breakPlate(pilot);
+  expect(Number(await pilot.getAttribute('data-hp'))).toBeLessThan(before);
   await expect(pilot).toHaveAttribute('data-weak-bonus','false');
 }
 
@@ -135,8 +127,8 @@ test('v9.1 全6・実際の10問から初期チャージ2と最初の弱点だ�
   await expect(pilot).toHaveAttribute('data-charge','2');
   await expect(pilot).toHaveAttribute('data-hp','74');
   await pilot.locator('[data-assist=together]').tap();
-  await reflectThenStrike(pilot,true);
-  await reflectThenStrike(pilot,false);
+  await breakWithBoost(pilot,true);
+  await breakWithBoost(pilot,false);
   await endBattle(page,2);
   await expect(tray(page)).toContainText('ひらめき');
   await capture(page,'hirameki-core-bonus');
@@ -154,7 +146,7 @@ test('v9.1 通常は3巡、保留した初回券を格納庫から選んで3Dで
   const ao=atGoal(previousPatrol(previousPatrol(empty('ao'))));
   expect(progression(ao)).toMatchObject({patrols:2,stamps:2,vouchers:0});
   const errors=await prepare(page,ao,browserName==='webkit',empty('riku'));
-  await expect(home(page).locator('.version')).toHaveText('3D v10.2');
+  await expect(home(page).locator('.version')).toHaveText('3D v11.0');
   const pilot=await finish(page);
   await expect(pilot).toHaveAttribute('data-charge','0');
   await endBattle(page,0);
@@ -213,7 +205,7 @@ test('v9.1 2巡目に初撃破。券は1枚だけ、専用コア+2を二重確�
   const errors=await prepare(page,ao,browserName==='webkit');
   const pilot=await finish(page);
   expect(await ledger(page)).toMatchObject({vouchers:0,redeemed:1,patrols:5,stamps:2});
-  await reflectThenStrike(pilot,false);
+  await winFight(pilot);
   await expect(pilot).toHaveAttribute('data-v90-phase','won');
   await endBattle(page,0);
   expect(await ledger(page)).toMatchObject({bossDefeated:true,vouchers:1,redeemed:1,stamps:0});
@@ -243,7 +235,7 @@ test('v9.1 保護者が加速オフ。2巡目撃破でも券は増えず、も�
   expect((await ledger(page,'riku')).acceleration).toBe(true);
   await returnToHome(page);
   const pilot=await finish(page);
-  await reflectThenStrike(pilot,false);
+  await winFight(pilot);
   await endBattle(page,0);
   expect(await ledger(page)).toMatchObject({xp:8,cores:2,patrols:2,stamps:2,vouchers:0,bossDefeated:true,acceleration:false});
   expect(errors).toEqual([]);
@@ -312,7 +304,7 @@ test('v9.1 整備の3本の矢印、実コア消費と発光、AP7で74を倒し
   await expect(pilot).toHaveAttribute('data-shield-ms',String(after.shield));
   await expect(pilot).toHaveAttribute('data-charge-step',String(after.charge));
   await pilot.locator('[data-assist=together]').tap();
-  for(let n=0;n<4;n++) await reflectThenStrike(pilot,false);
+  await winFight(pilot);
   await expect(pilot).toHaveAttribute('data-v90-phase','won');
   expect((await saved(page)).wanted).toMatchObject({hp:0,defeated:true});
   expect(await ledger(page)).toMatchObject({patrols:2,cores:0,redeemed:0});

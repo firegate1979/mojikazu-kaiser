@@ -1,3 +1,4 @@
+import { winFight } from './direct-fight';
 import { openParentSettings } from './tier1';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { newSave } from '../src/game/save';
@@ -105,7 +106,7 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
     if (m.text().includes('3D renderer restart') || m.type() === 'error') errors.push(m.text());
   });
   await start(page, 49);
-  await expect(page.locator('.version')).toHaveText('3D v10.2');
+  await expect(page.locator('.version')).toHaveText('3D v11.0');
   const click = (selector: string) => press(page.locator(selector));
   await click('.map-link');
   await click('.route-map > .gold');
@@ -196,19 +197,11 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
   // battle uses its armored mecha, never an automatic finishing beam.
   const pilot = page.locator('.pilot');
   await expect(pilot).toHaveAttribute('data-card','15');
-  await expect(pilot).toHaveAttribute('data-limit','35');
+  await expect(pilot).toHaveAttribute('data-limit','45');
   await expect(pilot).toHaveAttribute('data-hp','74');
-  await layout(page,'.pilot-pad .tap,.pilot-top .tap');
+  await layout(page,'.pilot-top .tap');
   await click('[data-assist=together]');
-  for (let round=0;round<5;round++) {
-    await step(page,5400);
-    await expect(pilot).toHaveAttribute('data-v90-phase','reflect');
-    await click('[data-action-v9=guard]');
-    if (await pilot.getAttribute('data-v90-phase')==='won') break;
-    await step(page,750);
-    await click('[data-action-v9=weak]');
-    if (await pilot.getAttribute('data-v90-phase')==='won') break;
-  }
+  await winFight(pilot,ms=>step(page,ms));
   await expect(pilot).toHaveAttribute('data-hp','0');
   await step(page,2600);
   await expect(page.locator('.pilot-3d')).toHaveAttribute('data-cue','explode');

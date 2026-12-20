@@ -1,3 +1,4 @@
+import { winFight } from './direct-fight';
 import { expect, test, type Page } from '@playwright/test';
 import { consumeBoost, grantPatrol, progression, redeemVoucher, voucherChoices } from '../src/game/progressionV91';
 import { readWanted } from '../src/game/wanted';
@@ -98,9 +99,7 @@ test('v9.3 格納庫から直接倒してもガチャ・券は付かない。完
   const hangar=screen(page,'hangar');
   await hangar.locator('[data-wanted-notice] .tap').tap();
   const fight=screen(page,'pilot');
-  await expect(fight).toHaveAttribute('data-v90-phase','reflect',{timeout:25000});
-  await fight.locator('[data-action-v9=guard]').tap();
-  await fight.locator('[data-action-v9=weak]').tap();
+  await winFight(fight);
   await expect(fight).toHaveAttribute('data-v90-phase','won');
   await expect(fight.locator('[data-only] canvas[data-reward-model=machine]')).toHaveCount(0);
   await expect(fight.locator('[data-stamp-lit=true]')).toHaveCount(0);

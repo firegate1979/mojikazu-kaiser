@@ -1,3 +1,4 @@
+import { winFight } from './direct-fight';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { newSave } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
@@ -70,7 +71,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
     expect(b.height).toBeGreaterThanOrEqual(47);
     expect(b.bottom).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   }
-  await expect(page.locator('.version')).toHaveText('3D v10.2');
+  await expect(page.locator('.version')).toHaveText('3D v11.0');
   await shot('home');
 
   await press(page.locator('.brain-link'));
@@ -148,7 +149,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
   expect(errors).toEqual([]);
 });
 
-test('v9.1 route repeat mixes ひらめき, then 36 HP, ring, reflect, star, victory, no free capsule', async ({ page }, info) => {
+test('v9.1 route repeat mixes ひらめき, then 36 HP, auto guard, direct combo, victory, no free capsule', async ({ page }, info) => {
   test.setTimeout(150000);
   const { errors, shot, recorded } = await boot(page, info, { reducedFx: true, focus: 'read', sound: true, voice: false });
   await press(page.locator('.map-link'));
@@ -180,29 +181,17 @@ test('v9.1 route repeat mixes ひらめき, then 36 HP, ring, reflect, star, vic
   const pilot = screen(page, 'pilot');
   await expect(pilot).toBeVisible({ timeout: 10000 });
   const card = await pilot.getAttribute('data-card');
-  await expect(pilot).toHaveAttribute('data-limit', '30');
+  await expect(pilot).toHaveAttribute('data-limit', '45');
   await expect(pilot).toHaveAttribute('data-hp', '36');
-  await expect(pilot.locator('.fuel')).toHaveAttribute('style', /--battle: 30s/);
-  const outside = await pilot.locator('.pilot-pad .tap, .pilot-top .tap').evaluateAll((taps) => taps
+  await expect(pilot.locator('.fuel')).toHaveAttribute('style', /--battle: 45s/);
+  const outside = await pilot.locator('.pilot-top .tap').evaluateAll((taps) => taps
     .map((t) => t.getBoundingClientRect())
     .filter((r) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.height < 47));
   expect(outside).toEqual([]);
-  // Assisted windows wait for both distinct inputs. Neither step is autoplay.
+  await expect(pilot).toHaveAttribute('data-foe','tele',{timeout:10000});
+  await shot('pilot-warning');
   await press(pilot.locator('[data-assist=together]'));
-  for (let cycle=0;cycle<3;cycle++) {
-    await expect(pilot).toHaveAttribute('data-v90-phase','reflect',{timeout:12000});
-    await expect(pilot.locator('.pilot-pad[data-warn] .defend.pulse')).toBeVisible();
-    if (!cycle) await shot('pilot-warning');
-    const before=Number(await pilot.getAttribute('data-hp'));
-    await press(pilot.locator('[data-action-v9=guard]'));
-    expect(Number(await pilot.getAttribute('data-hp'))).toBeLessThan(before);
-    if (await pilot.getAttribute('data-v90-phase')==='won') break;
-    await expect(pilot).toHaveAttribute('data-enemy','stun',{timeout:4000});
-    await expect(pilot).toHaveAttribute('data-ready','true');
-    if (!cycle) await shot('pilot-ready');
-    await press(pilot.locator('[data-action-v9=weak]'));
-    if (await pilot.getAttribute('data-v90-phase')==='won') break;
-  }
+  await winFight(pilot);
   await expect(pilot).toHaveAttribute('data-hp','0');
   await expect(pilot).toHaveAttribute('data-v90-phase','won');
   await expect(pilot).toHaveAttribute('data-cue','purify',{timeout:5000});

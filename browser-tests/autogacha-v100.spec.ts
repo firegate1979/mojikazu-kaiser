@@ -1,3 +1,4 @@
+import { stage, winFight } from './direct-fight';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { newShareExercise, shareQuestionFor } from '../src/game/sharePractice';
 import { shareClassification } from '../src/learning/share';
@@ -147,7 +148,7 @@ function prize(save: Save) {
   return item;
 }
 
-test('v10.0 最後の問題→合体→反射・弱点→自動ガチャ→装備→再起動→開門',async ({page,browserName}) => {
+test('v10.0 最後の問題→合体→ダイレクト格闘→自動ガチャ→装備→再起動→開門',async ({page,browserName}) => {
   test.setTimeout(320000);
   const cpu = browserName==='webkit';
   const start = startJourney({...dressed(),wanted:readWanted({hp:12})},'ao',()=>.583);
@@ -155,20 +156,18 @@ test('v10.0 最後の問題→合体→反射・弱点→自動ガチャ→装�
   const sibling = await stored(page,'riku');
   await look(page,start,cpu,'home');
   const field = await launchBoard(page);
-  await expect(field.locator('[data-answer-scaffold]')).toHaveAttribute('data-phase','ready');
+  await expect(field.locator('.energy-panel[data-energy-phase=ready], [data-answer-scaffold][data-phase=ready]')).toBeVisible();
   await look(page,start,cpu,'study');
   await solveBoard(field,browserName,async () => {throw Error('unexpected final question');});
   await expect(field).toHaveAttribute('data-phase','complete');
   await look(page,start,cpu,'rail');
   const pilot = await claim(field); // two goal events; theater skipped through its real control
   await pilot.locator('[data-assist=together]').tap();
-  await expect(pilot).toHaveAttribute('data-v90-phase','reflect',{timeout:18000});
+  await expect(pilot).toHaveAttribute('data-limit','45');
+  await expect(stage(pilot)).toBeVisible();
   await look(page,start,cpu,'battle');
-  await matrix(pilot,'guard','[data-assist], [data-action-v9=guard], .pilot-top .tap',cpu,44);
-  await pilot.locator('[data-action-v9=guard]').tap();
-  await expect(pilot).toHaveAttribute('data-v90-phase','weak');
-  await page.waitForTimeout(880);
-  await pilot.locator('[data-action-v9=weak]').tap();
+  await matrix(pilot,'fight','[data-assist], .pilot-top .tap',cpu,44);
+  await winFight(pilot);
   // No press to finish the battle, turn the machine, or open the capsule.
   const tray = await receipt(page);
   const save = (await stored(page))!;
@@ -177,7 +176,9 @@ test('v10.0 最後の問題→合体→反射・弱点→自動ガチャ→装�
   const day = analytics.days[parentAnalyticsDayNumber(save.day)!];
   expect(day.board).toBe(1);
   expect(day.mission).toBe(0);
-  expect(Object.values(day.counts).reduce((total,count)=>total+count,0)).toBe(1);
+  // The foundation gate stores practice in its own ledger.
+  expect(Object.values(day.counts).reduce((total,count)=>total+count,0)).toBe(0);
+  expect(save.foundationV1).toBeDefined();
   expect(analytics.milestones.filter(m=>m.kind==='world' && m.worldId==='ocean')).toHaveLength(1);
   expect(save.wanted).toMatchObject({defeated:true,hp:0});
   await expect(tray).toHaveAttribute('data-item',item.key);

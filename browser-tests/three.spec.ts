@@ -1,3 +1,4 @@
+import { tapStage } from './direct-fight';
 import { test, expect } from '@playwright/test';
 import { newSave } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
@@ -108,12 +109,12 @@ test('WebGL2 無効でも格納庫とテスト操縦は遊べる', async ({ page
     return count;
   });
   expect(painted).toBeGreaterThan(200);
-  await page.locator('.pilot-pad .red').tap();
+  await tapStage(page.locator('.pilot'));
   await expect(page.locator('.pilot')).toHaveAttribute('data-action', 'attack');
   expect(errors).toEqual([]);
 });
 
-test('3D操縦 8種のアタックとファンネル', async ({ page }, info) => {
+test('3D操縦 4段チェインとファンネル', async ({ page }, info) => {
   test.skip(!info.project.name.endsWith('390x844'), '代表サイズで全武器の攻撃を確認');
   test.setTimeout(180000);
   const errors: string[] = [];
@@ -139,27 +140,14 @@ test('3D操縦 8種のアタックとファンネル', async ({ page }, info) =>
     await page.locator('.test-trigger').tap();
     const gl = page.locator('canvas.pilot-3d[data-memory]');
     await expect(gl).toBeVisible({ timeout: 15000 });
-    const moves = await gl.evaluateHandle(canvas => {
-      const moves: string[] = [];
-      const observer = new MutationObserver(() => {
-        moves.push(canvas.getAttribute('data-move')!);
-        if (moves.length === 6) observer.disconnect();
-      });
-      observer.observe(canvas, {attributes:true,attributeFilter:['data-move']});
-      return moves;
-    });
-    const red = page.locator('.pilot-pad .red');
-    await red.tap();
-    await expect(gl).toHaveAttribute('data-action', 'attack');
-    await red.evaluate(async button => {
-      for (let n=0; n<5; n++) {
-        (button.querySelector('input') ?? button as HTMLElement).click();
-        await new Promise(resolve => setTimeout(resolve,45));
-      }
-    });
-    await expect.poll(() => moves.jsonValue(),{timeout:12000}).toEqual(['high','axe','dive','rush','spin','weapon']);
-    await moves.dispose();
-    await expect(gl).toHaveAttribute('data-action', 'idle');
+    const pilot=page.locator('.pilot');
+    for(const [i,height] of (['mid','high','low','mid'] as const).entries()) {
+      await tapStage(pilot,height);
+      await expect(pilot).toHaveAttribute('data-chain',String(i+1));
+      await expect(gl).toHaveAttribute('data-weapon-visible','true');
+      await expect(pilot).toHaveAttribute('data-impact',String(i+1));
+      await expect(gl).toHaveAttribute('data-action','idle');
+    }
     await page.locator('.pilot-top .tap').tap();
   }
   expect(errors).toEqual([]);
@@ -264,6 +252,6 @@ test('0×0の格納庫は表示サイズ確定後に初期化し、操縦中のW
   });
   await expect(page.locator('.pilot-3d:not([data-lost])')).toHaveAttribute('data-renderer','webgl');
   await expect(page.locator('.pilot-scene,.startup,.render-retry')).toHaveCount(0);
-  await page.locator('.pilot-pad .red').tap();
+  await tapStage(page.locator('.pilot'));
   await expect(pilot).toHaveAttribute('data-action','attack');
 });

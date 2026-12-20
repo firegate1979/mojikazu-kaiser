@@ -3,7 +3,7 @@ import { newSave, makeSugorokuRun } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
 import { newBoard, boardReducer } from '../src/game/sugoroku';
 
-test('10問目の途中から復帰し、3D合体と30秒操縦・カプセルへ一度だけ進む', async ({page}) => {
+test('10問目の途中から復帰し、3D合体と45秒操縦・カプセルへ一度だけ進む', async ({page}) => {
   const initial={...newSave(),sound:false,reducedFx:true};
   const run={...makeSugorokuRun(initial,()=>.4,undefined,2),board:newBoard(1)};
   let board=run.board;
@@ -32,7 +32,7 @@ test('10問目の途中から復帰し、3D合体と30秒操縦・カプセル�
   await skip.evaluate(el=>(el.querySelector('input')??el as HTMLElement).click());
   const pilot=page.locator('[data-screen="pilot"]');
   await expect(pilot).toBeVisible();
-  expect(await pilot.locator('.fuel').evaluate(el=>(el as HTMLElement).style.getPropertyValue('--battle'))).toBe('30s');
+  expect(await pilot.locator('.fuel').evaluate(el=>(el as HTMLElement).style.getPropertyValue('--battle'))).toBe('45s');
   await pilot.getByLabel('カプセルへ').click();
   await expect(page.locator('[data-screen="capsule"]')).toBeVisible();
   await expect.poll(()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).distance,saveKey)).toBe(1);

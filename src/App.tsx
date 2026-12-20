@@ -9,6 +9,7 @@ import { commitStudy, practiceVariant, stateForStudy, questionLevel, studyOffer,
 import { acknowledgeParentAnalyticsGate, prepareBoardStudy } from './game/save';
 import { analyticsReasonBits, noteParentAnalyticsDay } from './game/parentAnalyticsV1';
 import { cancelFocus, readFocus, reserveFocus, settlePracticeFocus, withPracticeFocus, type FocusKind } from './game/parentFocusV101';
+import { FIGHT_SECONDS } from './game/fight';
 import { wantedTarget, type BossId, type PatrolBoost, type WantedProgress } from './game/wanted';
 import { WantedRosterV92 } from './ui/WantedRosterV92';
 import { battleStats, consumeBoost, progression } from './game/progressionV91';
@@ -152,7 +153,10 @@ function connection(gate:PendingGate, ready:Save):JourneyTour | undefined {
   return gate.to===nextWorld(ready,gate.tour) ? gate.tour??'day' : undefined;
 }
 
+const battleControlKey = 'mojikazu-kaiser:battle-controls';
+
 export default function App() {
+  const [classicBattle, setClassicBattle] = useState(() => localStorage.getItem(battleControlKey) === 'classic');
   const [activePilot, setActivePilot] = useState(readActivePilot);
   const [pilotEpoch, setPilotEpoch] = useState(0);
   const owner = useRef({ id:activePilot, epoch:0 });
@@ -1343,7 +1347,7 @@ export default function App() {
         night={!test&&!direct&&boardReward?.journeyRide?.tour==='night'}
         save={save} reduced={reduced} test={test} trip={test||direct ? here : mission!.trip!}
         forceWanted={direct} wantedBossId={!test&&!direct&&boardReward?boardReward.wantedBossId??1:undefined}
-        patrolSeconds={mission?.sugoroku && !test && !direct ? 30 : undefined}
+        classic={classicBattle} patrolSeconds={mission?.sugoroku && !test && !direct ? classicBattle ? 30 : FIGHT_SECONDS : undefined}
         onBattleComplete={boardReward?.qualityTier!==undefined?latchBattleEnd:undefined}
         patrolBoost={boost} rideStar={!test&&!direct?boardReward?.rideStar:undefined}
         onRideStarSpent={(nextBoost,wanted)=>{if(!test&&!direct)updatePatrolBattle(wanted,nextBoost,true);}}
@@ -1419,7 +1423,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v10.6</small>
+        <small className="version">3D v11.0</small>
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -1780,7 +1784,10 @@ export default function App() {
         {card !== undefined && <View><Zukan3D card={card} unlocked={save.collected.includes(card)} reduced={reduced}
           close={() => { setCard(undefined); sound.stopVoice(); sound.effect('small'); }}/></View>}
       </section>}
-      {screen === 'parent' && <Parent save={parentView.save} update={updateInspectedPilot} reduced={parentView.save.reducedFx||systemReduced}
+      {screen === 'parent' && <Parent classicBattle={classicBattle} onBattleControl={classic => {
+        localStorage.setItem(battleControlKey,classic ? 'classic' : 'direct');
+        setClassicBattle(classic);
+      }} save={parentView.save} update={updateInspectedPilot} reduced={parentView.save.reducedFx||systemReduced}
         pilot={{active:parentView.id,onSelect:inspectPilot,onReset:resetOnDevice,peek:peekPilot,
           onUnlock:()=>{if(parentIsCurrent()) parentUnlocked.current=true;},
           onLock:()=>{

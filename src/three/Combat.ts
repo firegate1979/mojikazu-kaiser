@@ -1,6 +1,7 @@
+import type { Height } from '../game/fight';
 import type { Move } from '../anim/moves';
 import { P, type Robot3D } from './Robot3D';
-import { ease, seg, TAU } from './geometry';
+import { ease, lerp, seg, TAU } from './geometry';
 
 const wind = { ...P.guard, waist: [0,-.8,0], hipR: [1.36,0,.24], knR: [-1.94,0,0], anR: [.55,0,0] };
 const kick = { ...P.dash, waist: [0,-.56,.18], chest: [-.42,.2,.32], neck: [.26,.4,0],
@@ -73,4 +74,31 @@ export function combat(move: Move, kind: ReturnType<typeof Robot3D>['kind'], u: 
   const scale = reduced ? .28 : 1;
   return { pose, joint, reach, advance, height: height * scale,
     yaw: reduced ? 0 : yaw, pitch: reduced ? 0 : pitch, roll: roll * scale };
+}
+
+const cut = [
+  [P.saberUp, P.saberDown],
+  [P.saberDown, P.saberUp],
+  [P.guard, P.saberSide],
+  [P.saberSide, P.thrust],
+] as const;
+
+export function directCombat(height: Height, combo: number, u: number, contact: number, reduced: boolean) {
+  const index = (combo - 1) % cut.length;
+  const [windup, middle] = cut[index];
+  const hit = height === 'high' ? { ...dive, shR:P.saberDown.shR, elR:P.saberDown.elR }
+    : height === 'low' ? { ...P.saberSide, hipL:[.5,0,-.2], knL:[-.85,0,0], waist:[.23,-.4,0] }
+    : middle;
+  const blend = u <= contact ? ease(seg(u,contact * .36,contact)) : ease(seg(u,contact + .12,1));
+  const start = u <= contact ? windup : hit;
+  const end = u <= contact ? hit : P.land;
+  const pose = Object.fromEntries(Object.keys(P.idle).map(joint => {
+    const a = (start as Record<string,number[]>)[joint] ?? [0,0,0];
+    const b = (end as Record<string,number[]>)[joint] ?? [0,0,0];
+    return [joint,a.map((value,axis) => lerp(value,b[axis],blend))];
+  }));
+  const hop = height === 'high' ? Math.sin(Math.PI * u) * (reduced ? .8 : 2.6) : 0;
+  const sweep = height === 'low' ? 1.05 : index === 2 ? 1.25 : .45;
+  return { pose, joint:'weapon', reach:height === 'low' ? 2.7 : 3.3, advance:0,
+    height:hop, yaw:reduced ? 0 : sweep * Math.sin(Math.PI * u), pitch:0, roll:0 };
 }

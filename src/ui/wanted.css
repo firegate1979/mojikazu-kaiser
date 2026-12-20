@@ -131,3 +131,43 @@
   .pilot-v90 .pilot-call .enemy-status {gap:3px;font-size:11px}
   .pilot-v90 .pilot-call .enemy-bars {min-width:13px}
 }
+
+.pilot.pilot-direct {
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr);
+}
+.pilot.pilot-direct:has(.wanted-summary) { grid-template-rows:auto minmax(0,1fr) auto }
+.pilot-direct .wanted-summary { grid-area:auto; flex-direction:row; padding:5px }
+.pilot-direct .pilot-stage {
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-touch-callout:none;
+}
+.pilot-direct .pilot-stage:has(.wanted-choose) .flight-zone { bottom:0 }
+.pilot-direct .pilot-special {
+  position:absolute;
+  z-index:3;
+  top:calc(var(--hud) + 8px);
+  right:8px;
+  width:clamp(52px,20vmin,104px);
+  aspect-ratio:1;
+  padding:0;
+  font-size:clamp(29px,10vmin,52px);
+  border:2px solid #fff5a7;
+  border-radius:28%;
+  background:radial-gradient(#fff6bc,#f2bf62 45%,#c1632d);
+  box-shadow:0 0 12px #ffe388;
+}
+.app:not([data-reduced]) .pilot-direct .pilot-special { animation:signal .85s ease-in-out infinite alternate }
+.pilot-direct .pilot-flash {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:#fff5c9;
+  opacity:.2;
+}
+
+.pilot-direct .pilot-plates [data-wear="1"] { color:#ffd88a }
+.pilot-direct .pilot-plates :is([data-wear="2"],[data-wear="3"]) { color:#ff9862 }
+.pilot-direct .pilot-plates [data-open=true] { color:#d0edff }

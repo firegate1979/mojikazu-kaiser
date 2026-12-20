@@ -1,3 +1,4 @@
+import { tapStage } from './direct-fight';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { newSave } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
@@ -110,7 +111,7 @@ async function layout(page: Page, selector: string) {
   expect(bad).toEqual([]);
 }
 
-test('Phase 5 daily stages, transformation and impacts', async ({page},info) => {
+test('Daily stages, direct attacks and land impacts', async ({page},info) => {
   test.setTimeout(600000);
   const errors: string[] = [];
   page.on('pageerror',e => errors.push(e.message));
@@ -124,7 +125,7 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
     await expect(canvas).toHaveAttribute('data-renderer',/webgl|bloom/);
   };
   const stats = () => page.evaluate(() => Reflect.get(window,'stats'));
-  await expect(page.locator('.version')).toHaveText('3D v10.2');
+  await expect(page.locator('.version')).toHaveText('3D v11.0');
   await page.screenshot({path:info.outputPath('home.png'),scale:'css'});
   await layout(page,'.home-hero canvas,.home-actions .patrol,.home-actions .menu-grid .tap');
   const ids = [...stageIds,'dark-orbit'];
@@ -169,21 +170,16 @@ test('Phase 5 daily stages, transformation and impacts', async ({page},info) => 
     await step(page,index===0 ? 5500 : 2600);
     await step(page,index===0 ? 1800 : 1000);
     await frame('pilot',id);
-    await layout(page,'.pilot-pad .tap,.pilot-top .tap,.pilot-3d');
+    await layout(page,'.pilot-top .tap,.pilot-3d');
     const pilot = page.locator('.pilot-3d');
     await step(page,2700);
     if (info.project.name.endsWith('390x844')) await page.screenshot({path:info.outputPath(id+'.png'),scale:'css'});
-    await click('.pilot-pad .red');
-    await step(page,30);
-    await step(page,590);
-    await expect(pilot).toHaveAttribute('data-impact','land');
+    await tapStage(page.locator('.pilot'),'high');
     await step(page,220);
-    await click('.pilot-pad .purple');
-    await step(page,30);
-    await step(page,525);
-    await expect(pilot).toHaveAttribute('data-impact','ram');
-    await step(page,560);
-    await expect(pilot).toHaveAttribute('data-impact','fall');
+    await expect(pilot).toHaveAttribute('data-weapon-visible','true');
+    await expect(page.locator('.pilot')).toHaveAttribute('data-impact','1');
+    await step(page,450);
+    await expect(pilot).toHaveAttribute('data-impact','land');
     await click('.pilot-top .tap');
     await click('.back');
     await step(page,100);
@@ -235,12 +231,10 @@ test('30 full stage round trips with reduced effects', async ({page},info) => {
     await expect(canvas).toHaveAttribute('data-arena',stageIds[pick]);
     await expect(canvas).toHaveAttribute('data-renderer','webgl');
     if (i < 7) {
-      await press(page.locator('.pilot-pad .purple'));
-      await step(page,40);
-      await step(page,540);
-      await expect(canvas).toHaveAttribute('data-impact','ram');
-      await step(page,550);
-      await expect(canvas).toHaveAttribute('data-impact','fall');
+      await tapStage(page.locator('.pilot'),'low');
+      await step(page,240);
+      await expect(canvas).toHaveAttribute('data-weapon-visible','true');
+      await expect(page.locator('.pilot')).toHaveAttribute('data-impact','1');
     }
     await press(page.locator('.pilot-top .tap'));
     await step(page,100);
@@ -268,7 +262,7 @@ test('Published bundle and ocean patrol', async ({page},info) => {
   expect(js.status()).toBe(200);
   console.log(info.project.name, js.url(), js.status());
   await press(page.locator('.launch'));
-  await expect(page.locator('.version')).toHaveText('3D v10.2');
+  await expect(page.locator('.version')).toHaveText('3D v11.0');
   await scenery(page,1);
   await press(page.locator('.map-link'));
   await press(page.locator('.patrol'));

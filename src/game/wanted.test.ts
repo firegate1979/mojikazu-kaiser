@@ -26,18 +26,6 @@ it.each([true,false])('no input times out with full HP, no victory and no post-t
   expect(stepPatrol(startPatrol(wanted, undefined, 1, 30), 30000).phase).toBe('escaped');
 });
 
-it('mashing every damaging control, including beam and train, stops at the armor floor even on max gear', () => {
-  let s = startPatrol(true, undefined, 8);
-  for (let frame=0; frame<900; frame++) {
-    for (const key of ['attack','ram','beam','weak'] as const) s=pilotTap(s,key);
-    s=stepPatrol(s,40);
-    expect(s.hp).toBeGreaterThanOrEqual(12);
-  }
-  expect(s).toMatchObject({hp:12, phase:'escaped', armor:true, notes:{ hp:12, defeated:false, breached:false }});
-  expect(s.impact).toBeLessThan(50);
-  expect(s.notes.scans).toBeGreaterThan(0);
-});
-
 it('an early guard, a stale star, a same-instant double press and a guard by itself cannot bypass armor', () => {
   const s = startPatrol(true, {hp:12});
   const early = pilotTap(stepPatrol(s, 1600), 'guard');

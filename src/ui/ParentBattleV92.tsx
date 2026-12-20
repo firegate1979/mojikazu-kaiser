@@ -78,9 +78,9 @@ export function ParentBattleV92({save,pilot,names}:{save:Save;pilot?:PilotId;nam
     <LearningNotes {...{save,pilot,names}}/>
     <div data-parent-battle="">
       <h3 id={id+'-battle'}>操縦バトル</h3>
-      <p>予告を見て盾で返した回数と、弱点をとらえた回数です。</p>
+      <p>攻撃を返した回数と、装甲を外した回数です。クラシックの弱点攻撃も含みます。</p>
       <table aria-labelledby={id+'-battle'}>
-        <thead><tr><th scope="col">モード</th><th scope="col">盾反射</th><th scope="col">弱点見切り</th></tr></thead>
+        <thead><tr><th scope="col">モード</th><th scope="col">攻撃を返した</th><th scope="col">装甲破壊</th></tr></thead>
         <tbody>{modes.map(([mode,label])=>{
           const {reflect,weak}=observations[mode];
           return <tr key={mode} data-battle-mode={mode}>
@@ -90,7 +90,7 @@ export function ParentBattleV92({save,pilot,names}:{save:Save;pilot?:PilotId;nam
           </tr>;
         })}</tbody>
       </table>
-      <p>予告から各成功までで最も手厚いモードに記録します。試し斬りとモード不明の記録は除きます。「—」は記録なしです。</p>
+      <p>成功時の支援モードに記録します。試し斬りとモード不明の記録は除きます。「—」は記録なしです。</p>
     </div>
   </section>;
 }

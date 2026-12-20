@@ -232,40 +232,40 @@ describe('旧カプセルと新しいフィニッシュ', () => {
 
 describe('そうじゅう', () => {
   const tick = (ms:number) => act(()=>vi.advanceTimersByTime(ms));
-  it('連打では一度しか打てず、間を取れば次の技へ進む', () => {
+  it('ステージ端の複数指タップが即座に始まり、先行入力が次段につながる', () => {
     reachMovie('しゅつどう');
     click('スキップ');
     const pilot = container.querySelector<HTMLElement>('.pilot')!;
-    for (let i=0;i<6;i++) click('アタック');
-    expect(pilot.dataset).toMatchObject({move:'high',action:'attack',combo:'1',hp:'34'});
-    tick(820);
-    click('アタック');
-    expect(pilot.dataset).toMatchObject({move:'axe',action:'attack',combo:'2',hp:'32'});
+    const stage=pilot.querySelector('.pilot-stage')!;
+    for (let i=0;i<6;i++) act(()=>stage.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientY:-10})));
+    expect(pilot.dataset).toMatchObject({zone:'high',action:'attack',combo:'1',hp:'36'});
+    tick(240);
+    expect(pilot.dataset).toMatchObject({combo:'2',hp:'35'});
+    expect(pilot.querySelector('.pilot-pad,.pilot-ring')).toBeNull();
   });
 
-  it('予告後の盾と別の星入力でHPが削れ、長期路線の記録は残る', ()=>{
+  it('怪獣の予告後は自動ガードで、長期路線の記録は残る', ()=>{
     reachMovie('しゅつどう');
     click('スキップ');
     const pilot=container.querySelector<HTMLElement>('[data-screen="pilot"]')!;
-    expect(pilot.dataset).toMatchObject({limit:'30',hp:'36'});
-    click('いっしょに');
-    tick(2600);
-    expect(pilot.dataset.v90Phase).toBe('reflect');
-    click('まもる');
-    expect(pilot.dataset).toMatchObject({v90Phase:'weak',counters:'1',hp:'32'});
-    tick(400);
-    act(()=>pilot.querySelector<HTMLButtonElement>('[data-action-v9="weak"]')!.click());
-    expect(pilot.dataset.hp).toBe('20');
+    expect(pilot.dataset).toMatchObject({limit:'45',hp:'36'});
+    tick(4520);
+    expect(pilot.dataset.foe).toBe('tele');
+    tick(1160);
+    expect(pilot.dataset).toMatchObject({foe:'strike',hp:'36'});
+    act(()=>pilot.querySelector('.pilot-stage')!.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true})));
+    tick(160);
+    expect(Number(pilot.dataset.hp)).toBeLessThan(36);
     click('ごほうびへ');
     expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
     expect(readSave()).toMatchObject({distance:1,stamps:1,plays:1});
   });
 
-  it('30秒放置は自動勝利にならず、すぐ基地へ戻れる', ()=>{
+  it('45秒放置は自動勝利にならず、すぐ基地へ戻れる', ()=>{
     reachMovie('しゅつどう');
     click('スキップ');
     const pilot=container.querySelector<HTMLElement>('[data-screen="pilot"]')!;
-    tick(30100);
+    tick(45100);
     expect(pilot.dataset).toMatchObject({v90Phase:'escaped',hp:'36'});
     expect(pilot.dataset.enemy).not.toBe('down');
     expect(pilot.dataset.action).not.toBe('beam');
@@ -383,7 +383,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v10.6');
+    expect(container.textContent).toContain('3D v11.0');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -537,11 +537,11 @@ describe('てつどう すごろく', () => {
     reloadPilot();
     expect(hud()).toMatchObject({charge:String(charge+1),rideStar:'true'});
     if(mode==='beam'||mode==='starOnlyRetry') {
-      for(let i=0;i<4-charge;i++) {click('アタック');act(()=>vi.advanceTimersByTime(820));}
+      for(let i=0;i<4-charge;i++) {act(()=>container.querySelector('.pilot-stage')!.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true})));act(()=>vi.advanceTimersByTime(820));}
       expect(hud().charge).toBe('5');
       const writes=vi.spyOn(Storage.prototype,'setItem');
       if(!charge)writes.mockImplementationOnce(()=>{throw Error('quota')});
-      click('フルビーム');
+      click('ひっさつわざ');
       if (!charge) {
         expect(readSave().sugorokuReward?.rideStar).toBe(true);
         expect(container.querySelector('[data-board-retry]')).toBeTruthy();
@@ -554,7 +554,7 @@ describe('てつどう すごろく', () => {
       reloadPilot();
       expect(hud()).toMatchObject({charge:'0',weakBonus:String(weakBonus),hp});
     } else if(mode==='escape') {
-      act(()=>vi.advanceTimersByTime(31000));
+      act(()=>vi.advanceTimersByTime(45100));
       expect(hud().v90Phase).toBe('escaped');
     } else click('ごほうびへ');
     expect(readSave().sugorokuReward?.rideStar).toBeUndefined();
@@ -1221,7 +1221,7 @@ describe('v10: one completed Board, one presentation',()=>{
   it('escape pays once before the animation, auto-launches, and survives cap, reload and failed equip',()=>{
     resume();
     expect(container.querySelector('[data-screen=pilot]')).toBeTruthy();
-    act(()=>vi.advanceTimersByTime(30300));
+    act(()=>vi.advanceTimersByTime(45300));
     const earned=readSave(), drop=earned.sugorokuReward!.drops[0];
     expect(drop).toMatchObject({category:'weapon',isNew:true,rarity:'rainbow'});
     expect(earned.owned).toContain(drop.key);

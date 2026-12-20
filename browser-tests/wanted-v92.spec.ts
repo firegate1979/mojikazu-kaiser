@@ -1,3 +1,4 @@
+import { breakPlate, tapStage, winFight } from './direct-fight';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readWanted, wantedEntries } from '../src/game/wanted';
 import { recordLearning } from '../src/learning/learningEngine';
@@ -7,7 +8,6 @@ const hangar = (p: Page) => screen(p, 'hangar');
 const pilot = (p: Page) => screen(p, 'pilot');
 const dummy = (p: Page) => screen(p, 'target-dummy');
 const notice = (p: Page) => hangar(p).locator('[data-wanted-notice]');
-const control = (p: Page, action: string) => pilot(p).locator('[data-action-v9="'+action+'"]');
 const practice = (p: Page, action: string) => dummy(p).locator('[data-dummy-action="'+action+'"]');
 const both = async (p: Page) => [await stored(p), await stored(p,'riku')];
 
@@ -21,7 +21,7 @@ async function hitbox(loc: Locator) {
   expect(Math.min(box.w,box.h), String(loc)).toBeGreaterThanOrEqual(43.8);
 }
 async function open(page: Page) {
-  await expect(home(page).locator('.version')).toHaveText('3D v10.2');
+  await expect(home(page).locator('.version')).toHaveText('3D v11.0');
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();
   await expect(notice(page)).toBeVisible();
   expect(await hangar(page).innerText()).not.toMatch(/\p{Script=Han}/u);
@@ -34,16 +34,8 @@ async function challenge(page: Page, id: number, hp: number) {
   await expect(field).toHaveAttribute('data-boss-id',String(id));
   await expect(field).toHaveAttribute('data-max-hp',String([74,88,104][id-1]));
   await expect(field).toHaveAttribute('data-hp',String(hp));
-  await expect(field).toHaveAttribute('data-armor','true');
+  await expect(field.locator('.pilot-pad,.pilot-ring')).toHaveCount(0);
   return field;
-}
-async function reflect(page: Page) {
-  await expect(pilot(page)).toHaveAttribute('data-v90-phase','reflect',{timeout:20000});
-  await hitbox(control(page,'guard'));
-  await control(page,'guard').tap();
-  await expect(pilot(page)).toHaveAttribute('data-v90-phase','weak');
-  await expect(pilot(page)).toHaveAttribute('data-ready','true');
-  await hitbox(control(page,'weak'));
 }
 async function medals(page: Page, count: number) {
   await hangar(page).locator('[data-dummy-open]').tap();
@@ -75,9 +67,9 @@ async function capture(page: Page, name: string) {
   if (process.env.MK_SHOTS) await page.screenshot({path:process.env.MK_SHOTS+'/v92-'+test.info().project.name+'-'+name+'.png'});
 }
 
-// No clock override: exercise a real guard and star, leave, then remount
+// Exercise a real plate break, leave, then remount
 // from local storage before inspecting the opponent a second time.
-test('v9.2 反射と星で装甲が外れ、再読込しても同じ部品がない。観察と記念章は本人だけ',async({page,browserName})=>{
+test('v9.2 連撃で装甲が外れ、再読込しても同じ部品がない。観察と記念章は本人だけ',async({page,browserName})=>{
   test.setTimeout(165000);
   const cpu=browserName==='webkit';
   const ao=empty('ao');
@@ -104,12 +96,8 @@ test('v9.2 反射と星で装甲が外れ、再読込しても同じ部品がな
     expect(gpu).toMatch(/Direct3D11|D3D11/i);
     expect(gpu).not.toMatch(/SwiftShader|Basic Render|WARP/i);
   }
-  await reflect(page);
-  await expect(field).toHaveAttribute('data-hp','46');
-  await armor(page,0,cpu);
   await capture(page,'before');
-  await control(page,'weak').tap();
-  await expect(field).toHaveAttribute('data-hp','34');
+  await breakPlate(field);
   await armor(page,1,cpu);
   if(!cpu) {
     await expect(field.locator('canvas[data-boss-id]')).toHaveAttribute('data-armor-flight','1');
@@ -120,14 +108,17 @@ test('v9.2 反射と星で装甲が外れ、再読込しても同じ部品がな
   }
   expect(await field.innerText()).not.toMatch(/\p{Script=Han}/u);
   await expect(field.locator('canvas[data-boss-id]')).toHaveAttribute('data-armor-flight','0');
+  await expect(field).toHaveAttribute('data-action','idle');
+  const hp=Number(await field.getAttribute('data-hp'));
+  expect(hp).toBeLessThan(50);
   await field.locator('.pilot-top .tap').first().tap();
-  await expect(notice(page).locator('[data-hearts]')).toHaveAttribute('data-hearts','34');
+  await expect(notice(page).locator('[data-hearts]')).toHaveAttribute('data-hearts',String(hp));
   await expect(notice(page).locator('[data-smoke]')).toBeVisible();
-  expect((await stored(page))?.wanted).toMatchObject({hp:34,partBreakBits:1,defeated:false});
+  expect((await stored(page))?.wanted).toMatchObject({hp,partBreakBits:1,defeated:false});
   await page.reload({waitUntil:'domcontentloaded'});
   await enter(page);
   await open(page);
-  await challenge(page,1,34);
+  await challenge(page,1,hp);
   await armor(page,1,cpu);
   await expect(field.locator('canvas[data-boss-id]')).toHaveAttribute('data-armor-flight','0');
   await capture(page,'rematch');
@@ -139,7 +130,7 @@ test('v9.2 反射と星で装甲が外れ、再読込しても同じ部品がな
   await expect(notes.locator('[data-zpd-support]')).toContainText('1項目');
   await notes.locator('[data-adaptive-observations] summary').tap();
   await expect(notes.locator('[data-adaptive-skill=cargo]')).toContainText('一緒に考える');
-  await expect(notes.locator('[data-battle-mode=together] td')).toHaveText(['1回','1回']);
+  await expect(notes.locator('[data-battle-mode=together] td')).toHaveText(['—','1回']);
   for(const mode of ['normal','slow']) await expect(notes.locator('[data-battle-mode='+mode+'] td')).toHaveText(['—','—']);
   await notes.locator('[data-parent-battle]').scrollIntoViewIfNeeded();
   if(process.env.MK_SHOTS && test.info().project.name==='chromium-390x844') {
@@ -168,7 +159,7 @@ async function roster(page: Page, active: number) {
   await expect(notice(page).locator('.tap')).toHaveCount(active===4?0:1);
 }
 
-test('v9.2 実戦で4武器の弱点アクションを確認し第2号へ進む',async({page,browserName})=>{
+test('v9.2 実戦で4武器を表示し第2号へ進む',async({page,browserName})=>{
   test.setTimeout(155000);
   const cpu=browserName==='webkit';
   const ao=empty('ao');
@@ -177,19 +168,23 @@ test('v9.2 実戦で4武器の弱点アクションを確認し第2号へ進む'
   ao.wanted=readWanted({hp:66,mode:'together'});
   const errors=await prepare(page,ao,cpu,empty('riku'));
   await open(page);
+  let hp=66;
   for(const [i,kind] of ['sword','lance','drill','cannon'].entries()) {
     await hangar(page).locator('[data-category-tab=weapon]').tap();
     await hangar(page).locator('.part-grid .tap').nth(i).tap();
-    const field=await challenge(page,1,66-i*16);
+    const field=await challenge(page,1,hp);
     await expect(field).toHaveAttribute('data-weapon-class',kind);
-    await reflect(page);
-    await control(page,'weak').tap();
-    await expect(field).toHaveAttribute('data-weak-action',kind);
-    if (!cpu) await expect(field.locator('canvas[data-boss-id]')).toHaveAttribute('data-weak-action',kind);
-    await expect(field).toHaveAttribute('data-hp',String([50,34,18,0][i]));
-    await armor(page,[1,3,7,7][i],cpu);
-    if(i===3) await field.locator('[data-v90-exit]').tap();
-    else await field.locator('.pilot-top .tap').first().tap();
+    await tapStage(field,'high');
+    await expect(field.locator('canvas[data-boss-id]')).toHaveAttribute('data-weapon-visible','true');
+    await expect(field).toHaveAttribute('data-impact','1');
+    await expect(field).toHaveAttribute('data-action','idle');
+    if(i===3) {
+      await winFight(field);
+      await field.locator('[data-v90-exit]').tap();
+    } else {
+      hp=Number(await field.getAttribute('data-hp'));
+      await field.locator('.pilot-top .tap').first().tap();
+    }
   }
   await roster(page,2);
   const next=await challenge(page,2,88);
@@ -211,31 +206,12 @@ test('v9.2 初期装備で順に解放。二号・三号は満タンから実戦
     const field=await challenge(page,id,[12,88,104][id-1]);
     await expect(field).toHaveAttribute('data-ap','4');
     await expect(field).toHaveAttribute('data-part-break-bits','0');
-    let sorties=1, pairs=0;
-    for(let i=0;i<10;i++) {
-      await page.clock.fastForward(5400);
-      await expect(field).toHaveAttribute('data-v90-phase',/reflect|escaped/);
-      const hp=Number(await field.getAttribute('data-hp'));
-      if(await field.getAttribute('data-v90-phase')==='escaped') {
-        expect(hp).toBeGreaterThan(0);
-        expect(++sorties).toBeLessThanOrEqual(2);
-        await field.locator('[data-v90-exit]').tap();
-        await challenge(page,id,hp);
-        continue;
-      }
-      await reflect(page);
-      await control(page,'weak').tap();
-      const after=Math.max(0,Math.max(hp-4,pairs===0?12:0)-12);
-      await expect(field).toHaveAttribute('data-hp',String(after));
-      const bits=[1,3,7][Math.min(2,pairs++)];
-      await expect(field).toHaveAttribute('data-part-break-bits',String(bits));
-      if(!after) break;
-    }
+    await winFight(field,ms=>page.clock.fastForward(ms));
     await expect(field).toHaveAttribute('data-v90-phase','won');
     await field.locator('[data-v90-exit]').tap();
     const rows=wantedEntries((await stored(page))?.wanted);
     expect(rows.slice(0,id).map(row=>row.hp)).toEqual(Array(id).fill(0));
-    expect(rows[id-1].partBreakBits).toBe(id===1?1:7);
+    if(id>1) expect(rows[id-1].partBreakBits).toBe(7);
   }
   await roster(page,4);
   await medals(page,3);

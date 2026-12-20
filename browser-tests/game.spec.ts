@@ -1,3 +1,4 @@
+import { tapStage } from './direct-fight';
 import { openParentSettings } from './tier1';
 import { openGacha } from './gacha-flow';
 import { trace, tracePaths } from './trace';
@@ -90,7 +91,7 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   const pilot = screen(page,'pilot');
   await expect(pilot).toBeVisible();
   const checkPilot = async () => {
-    for (const control of await pilot.locator('.pilot-top, .pilot-stage, .pilot-pad .tap, .pilot-call').all()) {
+    for (const control of await pilot.locator('.pilot-top, .pilot-stage, .pilot-call').all()) {
       await expect(control).toBeInViewport({ratio:.99});
       expect(await control.evaluate(n=>n.scrollWidth<=n.clientWidth+1 && n.scrollHeight<=n.clientHeight+1)).toBe(true);
     }
@@ -98,53 +99,23 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   await checkPilot();
   const gl=pilot.locator('canvas.pilot-3d');
   await expect(gl).toHaveAttribute('data-memory',/\d+,\d+/,{timeout:15000});
-  const field = pilot.locator('.flight-zone');
-  const box = (await field.boundingBox())!;
-  await field.tap({position:{x:box.width*.42,y:box.height*.8}});
-  await expect(pilot).toHaveAttribute('data-action','dash');
-  await expect(gl).toHaveAttribute('data-action','dash');
-  await pilot.locator('.flight-zone').tap({position:{x:60,y:24}});
-  await expect(pilot).toHaveAttribute('data-action','jump');
-  {
-    await expect(gl).toHaveAttribute('data-action','jump');
-    await expect(gl).toHaveAttribute('data-action','idle');
-    await shot('city');
-    await pilot.locator('.pilot-pad .red').tap();
-    await expect(gl).toHaveAttribute('data-action','attack');
+  await expect(pilot.locator('.pilot-pad,.pilot-ring')).toHaveCount(0);
+  for(const [i,height] of (['low','high','mid','mid'] as const).entries()) {
+    await tapStage(pilot,height);
+    await expect(pilot).toHaveAttribute('data-zone',height);
+    await expect(pilot).toHaveAttribute('data-chain',String(i+1));
+    await expect(gl).toHaveAttribute('data-weapon-visible','true');
+    await expect(pilot).toHaveAttribute('data-impact',String(i+1));
+    await expect(pilot).toHaveAttribute('data-action','idle');
   }
-  await expect(pilot).toHaveAttribute('data-action','attack');
-  await expect(gl).toHaveAttribute('data-action','idle');
-  await pilot.locator('[data-assist=together]').tap();
-  await expect(pilot).toHaveAttribute('data-v90-phase','reflect',{timeout:10000});
-  await tap(page,'まもる');
-  await expect(gl).toHaveAttribute('data-action','guard');
+  await shot('city');
+  await expect(pilot).toHaveAttribute('data-foe','strike',{timeout:10000});
   await shot('barrier');
-  await expect(pilot).toHaveAttribute('data-counters','1');
-  await expect(pilot).toHaveAttribute('data-ready','true');
-  await pilot.locator('[data-action-v9=weak]').tap();
-  await expect(pilot).toHaveAttribute('data-armor','false');
-  await expect(pilot).toHaveAttribute('data-action','idle');
-  await pilot.locator('[data-assist=normal]').tap();
-  await tap(page,'トレイン');
-  await expect(gl).toHaveAttribute('data-action','ram');
-  await expect(pilot).toHaveAttribute('data-action','idle');
-  await expect(gl).toBeInViewport({ratio:.99});
-  await shot('train');
-  await tap(page,'ロボ');
-  await expect(pilot).toHaveAttribute('data-form','robot');
-  {
-    await expect(gl).toHaveAttribute('data-action','unfold');
-    await expect(gl).toHaveAttribute('data-action','idle');
-  }
-  {
-    await tap(page,'ビーム');
-    // The beam is no longer a time-based or auto-finishing attack.
-    expect(Number(await pilot.getAttribute('data-hp'))).toBeGreaterThan(0);
-  }
-  await expect(pilot).toHaveAttribute('data-action','beam');
-  await expect(gl).toHaveAttribute('data-action','beam');
+  await tapStage(pilot);
+  await expect(pilot.locator('.pilot-special')).toBeVisible();
+  await pilot.locator('.pilot-special').tap();
+  await expect(pilot).toHaveAttribute('data-special-hit','true');
   await shot('pilot');
-  await expect(pilot).toHaveAttribute('data-action','idle');
   await tap(page,'⏭️');
   await expect(screen(page,'finish')).toBeVisible();
   await tap(page,'きち');
@@ -1414,7 +1385,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('3D v10.2');
+    await expect(page.locator('.version')).toHaveText('3D v11.0');
     await check('home','.home-hero canvas');
     await tap(page,'えきで れんしゅう');
     await tap(page,'しゅつどう');

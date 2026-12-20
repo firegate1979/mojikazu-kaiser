@@ -1,3 +1,4 @@
+import { breakPlate } from './direct-fight';
 import { legacyAudioGift } from './gacha-flow';
 import { trace } from './trace';
 import { solveBrain } from './layout';
@@ -103,7 +104,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     return;
   }
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('3D v10.2');
+  await expect(q('.version')).toHaveText('3D v11.0');
   await click('.patrol');
   await expect(q('.sg-board')).toBeVisible();
   await hear('すごろく: 鉄道パトロール');
@@ -161,11 +162,8 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await expect(q('html')).toHaveAttribute('data-music', 'pilot', { timeout: 30000 });
   await hear('pilot start');
   await click('[data-assist=together]');
-  await expect(q('.pilot')).toHaveAttribute('data-v90-phase','reflect',{ timeout: 25000 });
-  await hear('enemy special warning');
-  await click('[data-action-v9=guard]');
-  await expect(q('.pilot')).toHaveAttribute('data-ready', 'true', { timeout: 22000 });
-  await hear('weak point ready');
+  await breakPlate(q('.pilot'));
+  await hear('armor break');
   await click('.pilot-top .tap');
   await expect(q('[data-screen=finish]')).toBeVisible();
   await hear('mission clear');

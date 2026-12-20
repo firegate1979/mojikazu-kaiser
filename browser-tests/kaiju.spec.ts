@@ -1,3 +1,4 @@
+import { tapStage, winFight } from './direct-fight';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { newSave } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
@@ -54,21 +55,13 @@ async function checkFrame(page: Page, cue: string) {
 async function finishByPlaying(page:Page) {
   const pilot = page.locator('.pilot');
   await press(pilot.locator('[data-assist=together]'));
-  for (let round = 0; round < 5 && await pilot.getAttribute('data-v90-phase') !== 'won'; round++) {
-    await step(page,5400);
-    await expect(pilot).toHaveAttribute('data-v90-phase','reflect');
-    await press(pilot.locator('[data-action-v9=guard]'));
-    if (await pilot.getAttribute('data-v90-phase') === 'won') break;
-    await step(page,750);
-    await expect(pilot).toHaveAttribute('data-ready','true');
-    await press(pilot.locator('[data-action-v9=weak]'));
-  }
+  await winFight(pilot,ms=>step(page,ms));
   await expect(pilot).toHaveAttribute('data-v90-phase','won');
   await expect(pilot).toHaveAttribute('data-hp','0');
 }
 for (const distance of [22, 12, 29, 19, 39]) {
   const spec = kaijuFor(station(distance).enemy);
-  test('怪獣 ' + spec.rig + ' 反射・気絶・とどめ・浄化（1戦1体）', async ({ page }, info) => {
+  test('怪獣 ' + spec.rig + ' 自動ガード・連撃・とどめ・浄化（1戦1体）', async ({ page }, info) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
@@ -81,42 +74,19 @@ for (const distance of [22, 12, 29, 19, 39]) {
     const pilot = page.locator('.pilot');
     await checkFrame(page, 'spawn');
     await expect(gl).toHaveAttribute('data-rig', spec.rig);
-    await expect(pilot).toHaveAttribute('data-limit', spec.form ? '35' : '30');
+    await expect(pilot).toHaveAttribute('data-limit', '45');
     await step(page, 600);
     await checkFrame(page, 'roar');
     await expect(pilot).toHaveAttribute('data-hp',spec.form ? '74':'36');
-    await step(page,480);
+    await step(page,3850);
     await checkFrame(page,'charge');
-    await expect(pilot).toHaveAttribute('data-v90-phase','warning');
-    await step(page,790);
-    await checkFrame(page,'fire');
-    await expect(pilot).toHaveAttribute('data-v90-phase','reflect');
-    const alert = page.locator('.enemy-alert');
-    await expect(alert).toHaveAttribute('data-special', spec.special.label);
-    await expect(page.locator('.pilot-pad[data-warn] .defend.pulse')).toBeVisible();
-    for (const el of await page.locator('.enemy-alert,.enemy-status,.pilot-pad .tap,.pilot-3d').all()) {
-      await expect(el).toBeInViewport({ ratio: 0.99 });
-      expect(await el.evaluate((n) => n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1)).toBeTruthy();
-    }
-    const box = (await gl.boundingBox())!;
-    const band = (await alert.boundingBox())!;
-    expect(band.y + band.height).toBeLessThanOrEqual(box.y + 1);
-    if (distance === 39) await page.screenshot({ path: info.outputPath('warning.png'), scale: 'css' });
-    await press(page.locator('.defend .blue'));
-    await step(page,160);
-    await checkFrame(page,'block');
-    await expect(pilot).toHaveAttribute('data-hp',spec.form ? '70' : '32');
-    await step(page,650);
-    await checkFrame(page,'stun');
-    await expect(pilot.locator('.pilot-pad .gold.charged')).toBeVisible();
-    await press(page.locator('[data-action-v9=weak]'));
-    await step(page,200);
-    await checkFrame(page,'knock');
-    await expect(pilot).toHaveAttribute('data-armor','false');
-    await expect(pilot).toHaveAttribute('data-hp',spec.form ? '58' : '20');
-    await step(page,800);
-    await checkFrame(page,'attack');
-    await expect(pilot).toHaveAttribute('data-normal',spec.attacks[0]);
+    await expect(pilot).toHaveAttribute('data-foe','tele');
+    await step(page,1120);
+    await expect(pilot).toHaveAttribute('data-foe','strike');
+    await expect(pilot).toHaveAttribute('data-hp',spec.form ? '74' : '36');
+    await tapStage(pilot,'high');
+    await step(page,220);
+    await expect(pilot).toHaveAttribute('data-impact','1');
     await finishByPlaying(page);
     await step(page,50);
     await checkFrame(page, 'down');
@@ -180,7 +150,7 @@ test('怪獣と格納庫への30往復', async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-test('v9.0 みているあいだだけすすむ・まもるとほし・じかんぎれでにげる', async ({ page }, info) => {
+test('v9.0 みているあいだだけすすむ・自動ガード・時間切れでも残りHPを保持', async ({ page }, info) => {
   test.skip(!info.project.name.endsWith('375x560'));
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -188,24 +158,23 @@ test('v9.0 みているあいだだけすすむ・まもるとほし・じかん
   await start(page,14);
   await press(page.locator('.test-trigger'));
   const pilot=page.locator('.pilot');
-  await expect(pilot).toHaveAttribute('data-limit','35');
-  await step(page,1400);
-  await expect(pilot).toHaveAttribute('data-v90-phase','warning');
+  await expect(pilot).toHaveAttribute('data-limit','45');
+  await step(page,4550);
+  await expect(pilot).toHaveAttribute('data-foe','tele');
   await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
-  await step(page,40000);
+  await step(page,50000);
   await expect(pilot).toHaveAttribute('data-paused','true');
-  await expect(pilot).toHaveAttribute('data-v90-phase','warning');
+  await expect(pilot).toHaveAttribute('data-foe','tele');
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-  await step(page,850);
-  await press(pilot.locator('[data-action-v9=guard]'));
-  await step(page,200);
-  await checkFrame(page,'block');
-  await step(page,610);
-  await checkFrame(page,'stun');
-  await expect(pilot).toHaveAttribute('data-hp','70');
-  await step(page,34000);
+  await step(page,1180);
+  await expect(pilot).toHaveAttribute('data-foe','strike');
+  await tapStage(pilot);
+  await step(page,220);
+  const hp=await pilot.getAttribute('data-hp');
+  expect(Number(hp)).toBeLessThan(74);
+  await step(page,42000);
   await expect(pilot).toHaveAttribute('data-v90-phase','escaped');
-  await expect(pilot).toHaveAttribute('data-hp','70');
+  await expect(pilot).toHaveAttribute('data-hp',hp!);
   await expect(pilot).toHaveAttribute('data-action','idle');
   await expect(pilot.locator('.kaiju-card')).toHaveCount(0);
   await press(page.locator('.pilot-top .tap'));

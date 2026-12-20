@@ -201,9 +201,15 @@ export async function solveBoard(field: Locator, browserName: string, solveLesso
   const slot = currentBoardChallenge(prev.board)?.slotId;
   if (!slot) throw Error('Missing stable board slot');
   const idx = prev.board.solved;
-  if (prev.learningVersion) await expect(field.locator('[data-answer-scaffold]')).toHaveAttribute('data-phase', 'ready');
+  const energy=field.locator('.energy-panel');
+  const foundationLoad=await energy.isVisible();
+  if (prev.learningVersion && !foundationLoad) await expect(field.locator('[data-answer-scaffold]')).toHaveAttribute('data-phase', 'ready');
   const solved = async () => (await run(page)).board.solved === idx + 1;
-  if (q.kind === 'share' || q.kind === 'gridMap' || q.kind === 'story' || q.kind === 'balance' || q.kind === 'fold') {
+  if (foundationLoad) {
+    const slots=energy.locator('[data-energy-slot=empty]');
+    const missing=await slots.count();
+    for(let i=0;i<missing;i++) await slots.first().tap();
+  } else if (q.kind === 'share' || q.kind === 'gridMap' || q.kind === 'story' || q.kind === 'balance' || q.kind === 'fold') {
     await solveLesson(q);
   } else if (q.kind === 'turntable' || q.kind === 'cargo') {
     const mission = field.locator('.spatial-mission[data-spatial-kind="' + q.kind + '"]');

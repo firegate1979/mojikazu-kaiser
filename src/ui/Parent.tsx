@@ -637,9 +637,9 @@ function ProgressPanel({save,update,alias,target}:{save:Save;update:SaveUpdate;a
   </section>;
 }
 
-type ParentProps = {save:Save; update:SaveUpdate; pilot?:ParentPilotControls; reduced?:boolean};
+type ParentProps = {save:Save; update:SaveUpdate; pilot?:ParentPilotControls; reduced?:boolean; classicBattle?:boolean; onBattleControl?:(classic:boolean)=>void};
 
-function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,target}:
+function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,target,classicBattle,onBattleControl}:
   ParentProps & {switcher:boolean; target?:SettingsTarget}) {
   const today=withToday(save), areas=balance(save);
   const paid=progression(save), stats=battleStats(save);
@@ -659,6 +659,12 @@ function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,targe
         update(previous => ({ ...previous, bgm: Number(event.target.value) }))}/></label>
       <label>効果音の音量 <input type="range" min="0" max="1" step=".05" value={save.se} onChange={event =>
         update(previous => ({ ...previous, se: Number(event.target.value) }))}/></label>
+      {onBattleControl && <label className="toggle-row">バトル操作
+        <select value={classicBattle ? 'classic' : 'direct'} onChange={event => onBattleControl(event.target.value === 'classic')}>
+          <option value="direct">ダイレクト格闘</option>
+          <option value="classic">クラシック</option>
+        </select>
+      </label>}
       <label className="toggle-row">エフェクトひかえめ<input type="checkbox" checked={save.reducedFx} onChange={event =>
         update(previous => ({ ...previous, reducedFx: event.target.checked }))}/></label>
       <label>1日のミッション上限<select value={save.limit} onChange={event =>

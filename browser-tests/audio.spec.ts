@@ -1,3 +1,4 @@
+import { tapStage } from './direct-fight';
 import { openParentSettings } from './tier1';
 import { legacyAudioGift } from './gacha-flow';
 import { trace } from './trace';
@@ -144,7 +145,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('3D v10.2');
+  await expect(q('.version')).toHaveText('3D v11.0');
   await check('.patrol,.menu-grid .tap');
   await expect(q('.home-3d')).toHaveAttribute('data-arena','ocean');
   await expect(q('.stage-picker')).toHaveCount(0);
@@ -232,16 +233,11 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await expect(q('.theater')).toHaveAttribute('data-participated','true');
   await music('pilot');
   await expect(q('.pilot-3d')).toHaveAttribute('data-arena', stageIds[layoutIndex]);
-  await check('.pilot-pad .tap,.pilot-top .tap');
-  await click('.pilot-pad .red');
-  await expect(q('.pilot')).toHaveAttribute('data-combo','1');
-  await click('[data-assist=together]');
-  await expect(q('.pilot')).toHaveAttribute('data-v90-phase','reflect',{timeout:12000});
-  await click('.defend .blue');
-  await expect(q('.pilot')).toHaveAttribute('data-counters','1');
-  await expect(q('.pilot')).toHaveAttribute('data-ready','true');
-  await click('[data-action-v9=weak]');
-  await expect(q('.pilot')).toHaveAttribute('data-armor','false');
+  await check('.pilot-top .tap');
+  await tapStage(q('.pilot'));
+  await expect(q('.pilot')).toHaveAttribute('data-impact','1');
+  await expect(q('.pilot')).toHaveAttribute('data-foe','tele',{timeout:10000});
+  await expect(q('.pilot')).toHaveAttribute('data-foe','strike');
   await music('pilot');
   // Practice does not issue a patrol reward. Resume a pre-v10 paid gift
   // to exercise the same automatic machine, its sounds and its controls.

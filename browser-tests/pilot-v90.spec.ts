@@ -1,3 +1,4 @@
+import { breakPlate, stage, tapStage, winFight } from './direct-fight';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { completeSugoroku, makeSugorokuRun, type Save } from '../src/game/save';
 import { boardReducer } from '../src/game/sugoroku';
@@ -15,7 +16,6 @@ function nextPatrol(save: Save): Save {
 }
 
 const choice = (battle:Locator, mode:'slow'|'together'|'normal') => battle.locator('[data-assist="'+mode+'"]');
-const action = (battle:Locator, input:'attack'|'guard'|'weak') => battle.locator('[data-action-v9="'+input+'"]');
 const leave = (battle:Locator) => battle.locator('.pilot-top .tap').first();
 
 async function available(target:Locator) {
@@ -34,32 +34,18 @@ async function start(page:Page, hp:number) {
   await home(page).locator('.patrol').tap();
   const battle = screen(page, 'pilot');
   await expect(battle).toHaveAttribute('data-wanted','true');
-  await expect(battle).toHaveAttribute('data-armor','true');
+  await expect(battle.locator('.pilot-pad,.pilot-ring')).toHaveCount(0);
   await expect(battle).toHaveAttribute('data-hp',String(hp));
-  await expect(battle).toHaveAttribute('data-limit','30');
+  await expect(battle).toHaveAttribute('data-limit','45');
   await available(leave(battle));
   return battle;
 }
 async function breakthrough(battle:Locator, initial:number) {
   await choice(battle,'together').tap();
   await expect(battle).toHaveAttribute('data-mode','together');
-  await expect(battle).toHaveAttribute('data-v90-phase','reflect',{timeout:16000});
-  await available(action(battle,'guard'));
-  if(process.env.MK_SHOTS && test.info().project.name==='chromium-375x667' && initial===74)
-    await battle.page().screenshot({path:process.env.MK_SHOTS+'/v90-wanted-boss-reflect.png'});
-  await action(battle,'guard').tap();
-  await expect(battle).toHaveAttribute('data-v90-phase','weak');
-  await expect(battle).toHaveAttribute('data-armor','true');
-  const afterReflect = Number(await battle.getAttribute('data-hp'));
-  expect(afterReflect).toBeGreaterThanOrEqual(12);
-  if (initial > 12) expect(afterReflect).toBeLessThan(initial);
-  // A separate deliberate tap after the reflection animation, not a double tap.
-  await battle.page().waitForTimeout(880);
-  await available(action(battle,'weak'));
-  await action(battle,'weak').tap();
-  await expect(battle).toHaveAttribute('data-armor','false');
+  await breakPlate(battle);
   const hp=Number(await battle.getAttribute('data-hp'));
-  expect(hp).toBeLessThan(afterReflect);
+  expect(hp).toBeLessThan(initial);
   return hp;
 }
 async function exitToCapsule(page:Page, battle:Locator) {
@@ -69,7 +55,7 @@ async function exitToCapsule(page:Page, battle:Locator) {
   expect(save?.sugorokuReward?.phase).toBe('capsule');
   return save!;
 }
-test('v9.0 しめいてはい：反射→星→手動帰還・残りHPでの再戦、別パイロットへ移さない',async({page})=>{
+test('v9.0 しめいてはい：タップで装甲破壊→手動帰還・残りHPでの再戦、別パイロットへ移さない',async({page})=>{
   test.setTimeout(140000);
   const riku=nextPatrol(empty('riku'));
   const ao=nextPatrol(empty('ao'));
@@ -77,7 +63,7 @@ test('v9.0 しめいてはい：反射→星→手動帰還・残りHPでの再�
   const battle=await start(page,74);
   await choice(battle,'slow').tap();
   await expect(battle).toHaveAttribute('data-mode','slow');
-  await expect(battle).toHaveAttribute('data-v90-phase','warning',{timeout:10000});
+  await expect(battle).toHaveAttribute('data-foe','tele',{timeout:10000});
   await expect(battle).toHaveAttribute('data-hp','74');
   const hp=await breakthrough(battle,74);
   expect(hp).toBeGreaterThan(0);
@@ -96,7 +82,7 @@ test('v9.0 しめいてはい：反射→星→手動帰還・残りHPでの再�
   const again=screen(page,'pilot');
   await expect(again).toHaveAttribute('data-wanted','true');
   await expect(again).toHaveAttribute('data-hp',String(hp));
-  await expect(again).toHaveAttribute('data-armor','true');
+  await expect(again).toHaveAttribute('data-part-break-bits',String(persisted.wanted?.partBreakBits));
   await expect(again).toHaveAttribute('data-mode','together');
   await leave(again).tap();
   await expect(screen(page,'hangar')).toBeVisible();
@@ -111,18 +97,14 @@ test('v9.0 しめいてはい：反射→星→手動帰還・残りHPでの再�
   expect(errors).toEqual([]);
 });
 
-test('v9.0 時間切れ：装甲の下限を連打で越えず、逃走後も残りHP・報酬を保持',async({page})=>{
+test('v9.0 時間切れ：一撃のあと時間切れでも残りHP・報酬を保持',async({page})=>{
   test.setTimeout(130000);
   const ao=nextPatrol({...empty('ao'),wanted:readWanted({hp:13})});
   const errors=await prepare(page,ao,page.context().browser()?.browserType().name()==='webkit');
   const battle=await start(page,13);
-  await available(action(battle,'attack'));
-  await action(battle,'attack').tap();
+  await available(stage(battle));
+  await tapStage(battle);
   await expect(battle).toHaveAttribute('data-hp','12');
-  await page.waitForTimeout(1030);
-  await action(battle,'attack').tap();
-  await expect(battle).toHaveAttribute('data-hp','12');
-  // Wall-clock play, no fake RAF/timers or direct mutation of the battle.
   await expect(battle).toHaveAttribute('data-v90-phase','escaped',{timeout:72000});
   await expect(battle).toHaveAttribute('data-hp','12');
   await expect(battle.locator('.kaiju-card')).toHaveCount(0);
@@ -139,21 +121,21 @@ test('v9.0 時間切れ：装甲の下限を連打で越えず、逃走後も残
     await page.screenshot({path:process.env.MK_SHOTS+'/v90-boss-rematch-hp.png'});
   await notice.getByLabel('こうてつアームに いく').tap();
   await expect(battle).toHaveAttribute('data-hp','12');
-  expect(await breakthrough(battle,12)).toBe(0);
+  await winFight(battle);
   await expect(battle).toHaveAttribute('data-v90-phase','won');
   await expect.poll(async()=>(await stored(page))?.wanted).toMatchObject({hp:0,defeated:true});
   expect((await stored(page))?.sugorokuReward).toEqual(end.sugorokuReward);
   expect(errors).toEqual([]);
 });
 
-test('v9.0 最後の装甲：反射だけでは倒さず、弱点をねらって自分で決着',async({page,browserName})=>{
+test('v9.0 HP12 から中段タップで撃破',async({page,browserName})=>{
   test.setTimeout(110000);
   const ao=nextPatrol({...empty('ao'),wanted:readWanted({hp:12})});
   const errors=await prepare(page,ao,browserName==='webkit');
   const battle=await start(page,12);
-  expect(await breakthrough(battle,12)).toBe(0);
+  await winFight(battle);
   await expect(battle).toHaveAttribute('data-v90-phase','won');
-  await expect.poll(async()=>(await stored(page))?.wanted).toMatchObject({hp:0,breached:true,defeated:true});
+  await expect.poll(async()=>(await stored(page))?.wanted).toMatchObject({hp:0,defeated:true});
   await exitToCapsule(page,battle);
   expect(errors).toEqual([]);
 });
@@ -185,5 +167,48 @@ test('v9.0 格納庫：縦・短横・タブレットの部品と再戦ボタン
   await leave(screen(page,'pilot')).tap();
   await expect(hangar).toBeVisible();
   expect((await stored(page))?.sugorokuReward).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('v11 D3D11 連撃・全段武器・装甲飛散・縦横の表示',async({page,browserName},info)=>{
+  test.skip(!info.project.name.endsWith('390x844') && !info.project.name.endsWith('844x390'));
+  test.setTimeout(90000);
+  const cpu=browserName==='webkit';
+  const ao=nextPatrol({...empty('ao'),reducedFx:cpu});
+  const errors=await prepare(page,ao,cpu);
+  const fight=await start(page,74);
+  const canvas=fight.locator('canvas.pilot-3d');
+  await expect(canvas).toHaveAttribute('data-renderer',cpu?'cpu':/webgl|bloom/);
+  if (!cpu && process.platform==='win32' && !process.env.CI) {
+    const renderer=await canvas.evaluate((node:HTMLCanvasElement)=>{
+      const gl=node.getContext('webgl2')!;
+      return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')!.UNMASKED_RENDERER_WEBGL);
+    });
+    console.log(renderer);
+    expect(renderer).toMatch(/Radeon.*780M.*(?:Direct3D11|D3D11)/i);
+  }
+  await expect(stage(fight)).toBeInViewport({ratio:.99});
+  expect(await stage(fight).evaluate(el=>document.documentElement.scrollWidth<=innerWidth &&
+    el.getBoundingClientRect().bottom<=innerHeight+1)).toBe(true);
+  const capture=process.env.MK_SHOTS && info.project.name==='chromium-390x844';
+  for(const [i,height] of (['mid','high','low','mid'] as const).entries()) {
+    await tapStage(fight,height);
+    await expect(fight).toHaveAttribute('data-zone',height);
+    await expect(fight).toHaveAttribute('data-chain',String(i+1));
+    await expect(canvas).toHaveAttribute('data-weapon-visible','true');
+    await expect(fight).toHaveAttribute('data-impact',String(i+1));
+    if(i===3 && capture) await page.screenshot({path:process.env.MK_SHOTS+'/mojikazu-v110-direct-fight-combo.png'});
+    await expect(fight).toHaveAttribute('data-action','idle');
+  }
+  await breakPlate(fight);
+  if(!cpu) {
+    await expect(canvas).toHaveAttribute('data-armor-flight','1');
+    if(capture) await page.screenshot({path:process.env.MK_SHOTS+'/mojikazu-v110-armor-break.png'});
+  }
+  await fight.locator('[data-assist=together]').tap();
+  await winFight(fight);
+  const end=await exitToCapsule(page,fight);
+  expect(end.wanted).toMatchObject({hp:0,partBreakBits:7,defeated:true});
+  expect(end.sugorokuReward?.drops).toHaveLength(1);
   expect(errors).toEqual([]);
 });

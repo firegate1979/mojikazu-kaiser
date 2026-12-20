@@ -13,7 +13,8 @@ import { KaijuFx } from './KaijuFx';
 import { ground, kaijuFor } from '../game/kaiju';
 import { age, sceneCue, warning, type Enemy } from '../game/enemyAI';
 import type { Action } from '../ui/Pilot';
-import { combat } from './Combat';
+import { combat, directCombat } from './Combat';
+import { heightBands, type Bands, type Height } from '../game/fight';
 import type { Move } from '../anim/moves';
 import { mount, useSurface } from './Stage3D';
 import { Robot3D, P, morph, buildTrain, animateFlames } from './Robot3D';
@@ -37,11 +38,12 @@ type Snapshot = {
   partBreakBits?: number;
   weaponClass?: WeaponClass;
   weakAge?: number;
+  direct?: { height?: Height; finish: boolean; contact?: number; age: number; hitAge: number; stopped: boolean };
 };
-type Props = { arena: Arena; night?: boolean; onImpact: (word: string) => void; reduced: boolean; robot: Robot; stars: number; weaponLevel?: number; state: Snapshot; pick: RefObject<PickTarget> };
+type Props = { arena: Arena; night?: boolean; onImpact: (word: string) => void; reduced: boolean; robot: Robot; stars: number; weaponLevel?: number; state: Snapshot; pick?: RefObject<PickTarget>; projection?: RefObject<Bands | null> };
 const world = (o: THREE.Object3D) => o.getWorldPosition(V());
 
-export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, stars, weaponLevel = 1, state, pick }: Props) {
+export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, stars, weaponLevel = 1, state, pick, projection }: Props) {
   const { canvas, host, id, recovery } = useSurface('pilot-3d', robot, stars);
   const latest = useRef(state);
   useLayoutEffect(() => {
@@ -106,7 +108,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             wasTrain = false;
           const ray = new THREE.Raycaster(),
             groundPlane = new THREE.Plane(V(0, 1, 0), -stage.floorY);
-          pick.current = (x, y) => {
+          if (pick) pick.current = (x, y) => {
             const box = screen.getBoundingClientRect();
             ray.setFromCamera(
               new THREE.Vector2(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2),
@@ -120,7 +122,8 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
           };
           cleanup(() => {
             armor?.dispose();
-            pick.current = null;
+            if (pick) pick.current = null;
+            if (projection) projection.current = null;
           });
           rig.update(0, 1, P.idle);
           const look = V(),
@@ -147,7 +150,8 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               e.act === 'dodge' || (e.airborne && !e.guard && (warning(e) || (e.act === 'attack' && ground(e.attack))));
             const pushing = e.act === 'push';
             boss.g.position.set(1.6 * Math.sin(now * 0.55), stage.altitude(now + 1), -12 + Math.cos(now * 0.4));
-            boss.update(now, dt, e, home, reduced, arena === 'sky');
+            const jointDt = !reduced && s.direct?.stopped && impact === s.foe.impact ? 0 : dt;
+            boss.update(now, jointDt, e, home, reduced, arena === 'sky');
             if (armor) {
               // The save and HUD update on acceptance. Only new animated
               // parts wait until contact; a restored suit is already bare.
@@ -187,13 +191,13 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               started = now;
               exploded = false;
               volley = 0;
-              from.copy(home);
+              from.copy(s.direct && !first ? unit.position : home).setY(0);
               wasTrain = train.group.visible && !first;
               if (action === 'ram')
                 track = stage.rail(home.clone(), target.clone().addScaledVector(direction, -4.2));
             }
             const elapsed = now - started,
-              u = seg(elapsed * 1000, 0, s.duration || 1),
+              u = seg(s.direct ? s.direct.age + (e.now - s.foe.now) * 1000 : elapsed * 1000, 0, s.duration || 1),
               arc = Math.sin(PI * u);
             let pose: Record<string, number[]> = P.idle,
               thrust = arena === 'sky' ? 1.1 : .26,
@@ -202,12 +206,12 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             let fold = s.train ? 1 : 0;
             let yaw = Math.atan2(-direction.x, -direction.z);
             const firing = action === 'beam' || action === 'victory';
-            const strike = action === 'attack' ? combat(s.move, rig.kind, u, reduced) : null;
-            const armed = !!strike && s.move === 'weapon';
+            const strike = action === 'attack' ? (s.direct?.height ? directCombat(s.direct.height, s.combo, u,
+              (s.direct.contact ?? 125) / s.duration, reduced) : combat(s.move, rig.kind, u, reduced)) : null;
+            const armed = !!strike && (s.direct || s.move === 'weapon');
             const melee = !armed || (rig.kind !== 'cannon' && rig.kind !== 'cross');
             const pos = unit.position.copy(home);
             rig.hover.rotation.set(strike?.pitch ?? 0, strike?.yaw ?? 0, strike?.roll ?? 0);
-            rig.J.weapon.visible = !strike || armed;
             if (action === 'dash') {
               pos.lerpVectors(from, goal, ease(u));
               pos.y = arc * 1.6;
@@ -224,7 +228,11 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               fov = 64;
             } else if (strike) {
               pose = strike.pose;
-              pos.lerp(target.clone().addScaledVector(direction, -strike.reach).setY(0), strike.advance);
+              if (s.direct) {
+                const contact = (s.direct.contact ?? 125) / s.duration;
+                pos.copy(from).lerp(target.clone().addScaledVector(direction, -strike.reach).setY(0), ease(seg(u,0,contact)));
+                pos.lerp(home,ease(seg(u,contact + .24,1)));
+              } else pos.lerp(target.clone().addScaledVector(direction, -strike.reach).setY(0), strike.advance);
               pos.y = strike.height;
               thrust = 1.12;
               fov = 58;
@@ -258,7 +266,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               thrust = 1.35;
             }
             if (guarding || pushing) {
-              pose = P.guard;
+              if (!s.direct || !strike) pose = P.guard;
               if (pushing) pos.addScaledVector(direction, -1.35 * Math.sin(PI * seg(age(e), 0, e.special ? 1.45 : 0.48)));
             } else if (dodging) {
               pose = P.tuck;
@@ -272,7 +280,9 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             if (action !== 'ram') pos.y += stage.altitude(now);
             unit.rotation.y = yaw;
             morph(rig, train, fold);
-            rig.update(reduced ? 0 : now, dt, pose, thrust, action === 'attack' ? 32 : 14);
+            const weaponVisible = String(rig.root.visible && rig.J.weapon.visible);
+            if (screen.dataset.weaponVisible !== weaponVisible) screen.dataset.weaponVisible = weaponVisible;
+            rig.update(reduced ? 0 : now, jointDt, pose, thrust, action === 'attack' ? 32 : 14);
             animateFlames(train.fx.flames, now, thrust);
             rig.fx.coreMat.emissiveIntensity = action === 'charge' ? 3 + s.power * 1.55 : 2.4;
             const center = pos.clone().add(V(0, 1.85 - fold * 0.8, 0));
@@ -367,7 +377,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             shell.material.uniforms.uTime.value = now;
             shell.material.uniforms.uHit.value = reduced ? 0 : flash * 0.4;
             shell.material.uniforms.uAlpha.value = 0.08 + s.shield * 0.045;
-            barrier.visible = action === 'guard' || guarding;
+            barrier.visible = action === 'guard' || guarding || (!!s.direct && pushing);
             barrier.position.copy(center);
             barrier.rotation.y = now * 0.6;
             barrier.material.uniforms.uTime.value = now;
@@ -384,7 +394,8 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               .addScaledVector(direction, -(fold ? 10 : 6) * narrow)
               .addScaledVector(side, fold ? 3 : focus ? 6 : 4.6)
               .add(V(0, fold ? 3.7 : 2.3, 0));
-            if (!reduced && action === 'attack' && melee) {
+            if (s.direct?.height === 'high') offset.y -= .75 * arc;
+            if (!reduced && action === 'attack' && melee && (!s.direct || s.direct.finish)) {
               offset.addScaledVector(side, 4.6 * arc).addScaledVector(direction, 3 * arc);
             }
             if (action === 'ram') offset.addScaledVector(side, 4 * arc);
@@ -431,10 +442,31 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
                 );
               }
               camera.translateZ(back);
-              camera.position.y += shake * Math.sin(now * 63);
-              camera.position.x += shake * Math.cos(now * 35);
+              if (s.direct && s.direct.hitAge < 140) {
+                const t = s.direct.hitAge / 140;
+                const displacement = Math.sin(t * TAU) * (1 - t) * (reduced ? .035 : s.direct.finish ? .12 : .07);
+                if (s.direct.height === 'mid') camera.translateX(displacement);
+                else camera.translateY(displacement);
+              } else if (!s.direct) {
+                camera.position.y += shake * Math.sin(now * 63);
+                camera.position.x += shake * Math.cos(now * 35);
+              }
             }
 
+            if (projection && screen.parentElement) {
+              const stageBox = screen.closest('.pilot-stage')?.getBoundingClientRect();
+              if (stageBox?.height) {
+                camera.updateMatrixWorld();
+                const box = screen.getBoundingClientRect();
+                const neck = world(boss.J.neck ?? boss.J.head).add(V(0,-.35,0)).project(camera);
+                const knees = boss.J.knL && boss.J.knR
+                  ? world(boss.J.knL).lerp(world(boss.J.knR),.5).add(V(0,.3,0))
+                  : boss.g.position.clone().lerp(target,.45);
+                knees.project(camera);
+                const y = (projected: number) => (box.top - stageBox.top + box.height * (1 - projected) / 2) / stageBox.height;
+                projection.current = heightBands(y(neck.y),y(knees.y),(target.clone().project(camera).x + 1) / 2);
+              }
+            }
             pink.position.copy(target).add(V(0, 1, 3));
             stage.update(now,dt,screen.height,camera.fov,pos,boss.g.position);
             fx.update(dt, screen.height, camera.fov);
@@ -447,7 +479,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
         'stage',
         reduced, arena, undefined, night,
       ),
-    [id, stars, weaponLevel, pick, recovery, reduced, arena, onImpact, night],
+    [id, stars, weaponLevel, pick, projection, recovery, reduced, arena, onImpact, night],
   );
   return <>
     <div ref={host} style={{ display: 'contents' }} />
