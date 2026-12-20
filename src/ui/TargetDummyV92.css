@@ -84,3 +84,14 @@ dialog.v92-dummy::backdrop {background:#020913d9}
   .v92-medals {grid-template-columns:repeat(4,1fr);padding-top:4px}
   .v92-medals [data-medal] {display:flex;justify-content:center;align-items:center;gap:3px}
 }
+@media (orientation:landscape) and (max-height:360px) {
+  dialog.v92-dummy {height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 18px)}
+  .v92-bay {height:100%;grid-template-rows:auto auto minmax(0,1fr) auto}
+  .v92-bay .pilot.pilot-direct {
+    grid-template-columns:minmax(154px,.34fr) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);
+    height:100%;
+  }
+  .v92-bay .pilot-top {align-self:start}
+  .v92-bay .pilot.pilot-v90 .pilot-stage {--hud:42px}
+}
