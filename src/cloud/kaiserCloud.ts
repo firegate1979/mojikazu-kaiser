@@ -8,8 +8,12 @@
 // backs up the other). Remote changes for the pilot being played are applied
 // only on the title / home screens.
 import { CloudSave, type CloudAdapter, type Doc } from './client';
-import type { Rules } from './merge3';
-import { committedPilot, isPilotId, pilotIds, pilotSaveKey, type PilotId } from '../game/pilotProfiles';
+import { deepEqual, merge3, stripLocal, type Rules } from './merge3';
+import { newFoundation, readFoundation, type FoundationV1 } from '../learning/foundation';
+import { kanaLetters } from '../learning/kanaDictionary';
+import { readFoundationDays } from '../learning/foundationReport';
+import { foundationDomains, readFoundationCommands, type FoundationCommands } from '../learning/foundationRemote';
+import { committedPilot, newPilotSave, isPilotId, pilotIds, pilotSaveKey, type PilotId } from '../game/pilotProfiles';
 import type { Save } from '../game/save';
 import { parentAnalyticsDayLabel, parentAnalyticsDayNumber, parseAnalyticsCellKey, readParentAnalytics, type AnalyticsCounts } from '../game/parentAnalyticsV1';
 import { projectFamily } from '../family/project';
@@ -18,13 +22,43 @@ import { device } from '../family/store';
 export const FAMILY_ORIGIN = 'https://mojikazu-family-woff.kichijoji-osaki-clinic.workers.dev';
 const ORIGIN = (import.meta as {env?: Record<string, string|undefined>}).env?.VITE_FAMILY_SYNC_ORIGIN ?? FAMILY_ORIGIN;
 /** Device-only (never uploaded, never overwritten): sound, the kana name, the parent's label. */
-export const KAISER_LOCAL = ['sound', 'voice', 'bgmOn', 'seOn', 'bgm', 'se', 'reducedFx', 'name', 'parentPilotLabel', 'journeyReadOnly', 'foundationV1'] as const;
+export const KAISER_LOCAL = ['sound', 'voice', 'bgmOn', 'seOn', 'bgm', 'se', 'reducedFx', 'name', 'parentPilotLabel', 'journeyReadOnly'] as const;
 
 const cell = (base: string): Rules => [
   ...(['independent', 'recoveredTransfer', 'supported', 'unresolved', 'practiceOnly'] as const).map(k => [base + '.counts.' + k, 'add'] as const),
   [base + '.last', 'max'],
 ];
+const numberState = ({stage,total,window,recovery,coverage,quantity,last}: FoundationV1) =>
+  ({stage,total,window,recovery,coverage,quantity,last});
+const numberRules: Rules = [['state','lww']];
+const foundationRules: Rules = [
+  ['policy.*','lww'], ['kanaProgress.letters.*','lww'], ['kanaProgress.priority','lww'],
+  ['kanaProgress.recent','lww'], ['kanaProgress.turn','lww'], ['kanaProgress.lastReview','lww'], ['lastKana','lww'],
+  ['remote.*','max'], ['review.*','lww'], ['days.*.events','add'], ['days.*.*','union'],
+];
+function mergeFoundation(shadow:unknown, local:unknown, remote:unknown, preferLocal:boolean) {
+  const id = (local as FoundationV1).owner;
+  const l = readFoundation(local,id), r = readFoundation(remote,id), s = readFoundation(shadow,id);
+  if (!l || !r) return l ?? r;
+  const numeric = merge3(s && {state:numberState(s)}, {state:numberState(l)}, {state:numberState(r)},
+    {rules:numberRules,preferLocal}).state;
+  const next = merge3(s,l,r,{rules:foundationRules,preferLocal});
+  next.policy = {...next.policy};
+  for (const domain of foundationDomains) {
+    const a = l.remote?.[domain] ?? 0, b = r.remote?.[domain] ?? 0;
+    if (a !== b) next.policy[domain] = a > b ? l.policy[domain] : r.policy[domain];
+  }
+  const conflict = (base:unknown, a:unknown, b:unknown) =>
+    !deepEqual(a,b) && !deepEqual(base,a) && !deepEqual(base,b);
+  const numbers = !!s && conflict(numberState(s),numberState(l),numberState(r));
+  const kana = s && kanaLetters.find(k => conflict(s.kanaProgress?.letters[k],l.kanaProgress?.letters[k],r.kanaProgress?.letters[k]));
+  const review = numbers || kana ? {...next.review,...(numbers ? {numbers:true} : {}),...(kana ? {kana} : {})} : next.review;
+  return {...next,...numeric,review,days:readFoundationDays(next.days),lessons:undefined};
+}
+
 export const kaiserRules: Rules = [
+  ['foundationV1',mergeFoundation], ['foundationV1.lessons','local'],
+  ['foundationV1.days.*.events','add'],
   ...KAISER_LOCAL.map(k => [k, 'local'] as const),
   ['familyResetV102', 'max'], ['playSettingsVersion', 'max'],
   ['owned', 'union'], ['collected', 'union'], ['seenStages', 'union'], ['known', 'union'],
@@ -69,12 +103,13 @@ export const REPORT_SKILLS = new Set(['count', 'pods', 'load', 'complement', 'te
 export function kaiserCard(save: Save, id: PilotId, dayNumber: number) {
   const a = readParentAnalytics(save.parentAnalyticsV1, id);
   const d = a?.days[dayNumber];
-  if (!a || !d) return null;
-  const [i, t, s, u, p] = outcomes.map(k => d.counts[k] ?? 0);
-  const events = i + t + s + u + p;
+  const [i, t, s, u, p] = outcomes.map(k => d?.counts[k] ?? 0);
+  const day = parentAnalyticsDayLabel(dayNumber);
+  const foundation = save.foundationV1?.days?.[day];
+  const events = i + t + s + u + p + (foundation?.events ?? 0);
   if (!events) return null;
   const bySkill = new Map<string, AnalyticsCounts>();
-  for (const [key, c] of Object.entries(d.cells)) {
+  for (const [key, c] of Object.entries(d?.cells ?? {})) {
     const k = parseAnalyticsCellKey(key);
     if (!k || k.lane !== 'auto' || !REPORT_SKILLS.has(k.kind)) continue;
     const sum = bySkill.get(k.kind) ?? {independent: 0, recoveredTransfer: 0, supported: 0, unresolved: 0, practiceOnly: 0};
@@ -87,13 +122,34 @@ export function kaiserCard(save: Save, id: PilotId, dayNumber: number) {
   const weak = rows.filter(r => !strong.includes(r.kind) && (r.unresolved >= 1 || r.supported + r.unresolved >= 2))
     .sort((x, y) => y.unresolved - x.unresolved || (y.supported + y.unresolved) - (x.supported + x.unresolved) || (x.kind < y.kind ? -1 : 1))
     .slice(0, 2).map(r => r.kind);
-  const got = [...new Set(a.milestones.filter(m => m.day === dayNumber && marks.has(m.kind)).map(m => m.kind))].slice(0, 4);
-  return {v: 1, day: parentAnalyticsDayLabel(dayNumber), events, plays: (d.mission ?? 0) + (d.board ?? 0),
-    i, t, s, u, p, strong, weak, marks: got};
+  const got = [...new Set((a?.milestones ?? []).filter(m => m.day === dayNumber && marks.has(m.kind)).map(m => m.kind))].slice(0, 4);
+  return {v: 1, day, events, plays: (d?.mission ?? 0) + (d?.board ?? 0),
+    i, t, s, u, p, strong, weak, marks: got, ...(foundation ? {foundation} : {})};
 }
 
+const kaiserEpoch = (d: {familyResetV102?:unknown}) => Number(d.familyResetV102) || 0;
 type Hooks = {safe: (id: PilotId) => boolean; apply: (id: PilotId, save: Save, token: string|null) => boolean};
-export function kaiserAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = globalThis.localStorage, origin = ORIGIN): CloudAdapter {
+function applyCommands(save: Save, id: PilotId, commands: FoundationCommands): Save {
+  const current = save.foundationV1;
+  const remote = {...current?.remote};
+  const policy = {...(current ?? newFoundation(id)).policy};
+  let changed = false;
+  for (const domain of foundationDomains) {
+    const command = commands[domain];
+    if (!command || command.revision <= (remote[domain] ?? 0)) continue;
+    remote[domain] = command.revision;
+    policy[domain] = command.mode;
+    changed = true;
+  }
+  return changed ? {...save, foundationV1:{...(current ?? newFoundation(id)),policy,remote}} : save;
+}
+
+const pendingCommands: Partial<Record<PilotId,FoundationCommands>> = {};
+export const applyKaiserFoundationCommands = (save: Save, id: PilotId) =>
+  pendingCommands[id] ? applyCommands(save,id,pendingCommands[id]) : save;
+
+export function kaiserAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = globalThis.localStorage, origin = ORIGIN,
+  received?: (id:PilotId, commands:FoundationCommands) => void): CloudAdapter {
   return {
     app: 'kaiser', slots: pilotIds, schemaV: 1, rules: kaiserRules,
     read(slot) {
@@ -101,7 +157,7 @@ export function kaiserAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = 
       const raw = storage.getItem(pilotSaveKey(id));
       if (raw === null) return {doc: null, token: null};
       try {
-        const {foundationV1: _foundation, ...doc} = committedPilot(id, raw);
+        const doc = committedPilot(id, raw);
         return {doc: doc as unknown as Doc, token: raw};
       } catch { return {doc: null, token: raw}; }
     },
@@ -115,11 +171,24 @@ export function kaiserAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = 
       const next = {...merged} as Record<string, unknown>;
       for (const k of KAISER_LOCAL) {
         if (local && (local as Record<string, unknown>)[k] !== undefined) next[k] = (local as Record<string, unknown>)[k];
-        else if (!local || k==='foundationV1') delete next[k];
+        else if (!local) delete next[k];
+      }
+      if (merged.foundationV1 && local?.foundationV1 && kaiserEpoch(merged) === kaiserEpoch(local)) {
+        next.foundationV1 = {...merged.foundationV1,lessons:local.foundationV1.lessons};
       }
       return hooks.apply(id, next as Save, token);
     },
-    epoch: d => Number(d.familyResetV102) || 0,
+    applyPull(slot, doc, metadata) {
+      if (!isPilotId(slot)) return doc;
+      const commands = readFoundationCommands(metadata);
+      received?.(slot,commands);
+      if (!Object.keys(commands).length) return doc;
+      const source = doc ?? newPilotSave(slot) as unknown as Doc;
+      const changed = applyCommands(source as Save,slot,commands);
+      if (changed === source) return doc;
+      return stripLocal(changed as unknown as Doc,kaiserRules);
+    },
+    epoch: kaiserEpoch,
     validate: (slot, d) => isPilotId(slot) && readDoc(slot, d) !== null,
     manifest: d => {
       const s = d as unknown as Save;
@@ -147,7 +216,8 @@ export function kaiserAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = 
 }
 
 let hooks: Hooks = {safe: () => false, apply: () => false};
-export const kaiserCloud = new CloudSave(kaiserAdapter({safe: id => hooks.safe(id), apply: (id, s, t) => hooks.apply(id, s, t)}), ORIGIN);
+export const kaiserCloud = new CloudSave(kaiserAdapter({safe: id => hooks.safe(id), apply: (id, s, t) => hooks.apply(id, s, t)}, globalThis.localStorage, ORIGIN,
+  (id,commands) => { pendingCommands[id] = commands; }), ORIGIN);
 export function bindKaiserCloud(next: Hooks) { hooks = next; }
 
 // ---------------------------------------------------------------- start gate

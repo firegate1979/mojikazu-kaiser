@@ -1,3 +1,6 @@
+import {ioCatalog,ioCategoryLabels,ioGameLabels} from './io-catalog';
+import {ioDestinations} from './io-schema';
+
 // Browser code for the nonced WOFF shell (string, never evaluated on the Worker).
 // Renders only via textContent. Data comes from the authenticated v2 overview.
 export const cloudViewerCss = String.raw`
@@ -26,7 +29,7 @@ export const cloudViewerCss = String.raw`
 .io-bars i{display:block;height:12px;border-radius:6px;background:#2366a4}
 `;
 
-export const cloudViewerClient = String.raw`
+export const cloudViewerClient = `const ioWords=${JSON.stringify(ioCatalog.map(([id,cat,name,pic]) => [id,cat,pic.startsWith('#') ? '🎨' : pic,name]))}; const ioCategories=${JSON.stringify(ioCategoryLabels)}; const ioGames=${JSON.stringify(ioGameLabels)}; const ioPlaces=${JSON.stringify(ioDestinations)};` + String.raw`
 let cloud=null, loginHint=null;
 // WOFF may forward the PWA's request ID directly (?dl=) or inside woff.state.
 // Captured once in memory before the SDK cleans the URL; never stored.
@@ -44,16 +47,6 @@ const cloudLabels={ipad:'iPad',iphone:'iPhone',android:'Android',mac:'Mac',windo
 const reportStates={sent:'20:00 に LINE WORKS へ送信しました',uncertain:'20:00 の送信結果を確認できませんでした（再送はしません）',
   scheduled:'今夜 20:00 に LINE WORKS へ送信予定です',none:'きょうは まだ記録がありません（遊ばなかった日は送信しません）',
   checking:'送信の準備中です',posting:'送信中です',deferred:'送信を少し遅らせています',blocked:'送信先の確認ができず、送信しませんでした'};
-const ioWords=[['w_dog','animal','🐶','いぬ'],['w_cat','animal','🐱','ねこ'],['w_elephant','animal','🐘','ぞう'],['w_rabbit','animal','🐰','うさぎ'],
- ['w_cow','animal','🐮','うし'],['w_pig','animal','🐷','ぶた'],['w_frog','animal','🐸','かえる'],['w_chick','animal','🐤','ひよこ'],
- ['w_car','vehicle','🚗','くるま'],['w_train','vehicle','🚃','でんしゃ'],['w_bus','vehicle','🚌','ばす'],['w_plane','vehicle','✈️','ひこうき'],
- ['w_ship','vehicle','🚢','ふね'],['w_bike','vehicle','🚲','じてんしゃ'],['w_firetruck','vehicle','🚒','しょうぼうしゃ'],['w_heli','vehicle','🚁','へりこぷたー'],
- ['w_apple','food','🍎','りんご'],['w_banana','food','🍌','ばなな'],['w_bread','food','🍞','ぱん'],['w_grape','food','🍇','ぶどう'],
- ['w_strawberry','food','🍓','いちご'],['w_riceball','food','🍙','おにぎり'],['w_milk','food','🥛','ぎゅうにゅう'],['w_egg','food','🥚','たまご'],
- ['w_red','color','🔴','あか'],['w_blue','color','🔵','あお'],['w_yellow','color','🟡','きいろ'],['w_green','color','🟢','みどり'],
- ['w_white','color','⚪','しろ'],['w_black','color','⚫','くろ'],['w_pink','color','🩷','ぴんく'],['w_orange','color','🟠','おれんじ'],
- ['w_happy','feeling','😄','うれしい'],['w_sad','feeling','😢','かなしい'],['w_angry','feeling','😠','ぷんぷん'],['w_surprised','feeling','😲','びっくり'],
- ['w_sleepy','feeling','😪','ねむい'],['w_yummy','feeling','😋','おいしい'],['w_hurt','feeling','🤕','いたい'],['w_shy','feeling','☺️','もじもじ']];
 const ioCats={animal:'どうぶつ',vehicle:'のりもの',food:'たべもの',color:'いろ',feeling:'きもち'};
 const ioIdeas={animal:'絵本やおさんぽで「わんわん、どこかな？」と指さし遊び。鳴き声をまねっこしてみましょう。',
   vehicle:'窓の外やおもちゃで「でんしゃ、どれかな？」。見つけたら音を一緒に言ってみましょう。',
@@ -153,27 +146,64 @@ function devicesPanel(){
   }
   return panel;
 }
+function foundationCard(owner){
+  const f=cloud?.foundation?.[owner];
+  if(!f)return null;
+  const panel=card(h('きそサポート状況'));
+  add(panel,p('あといくつ：'+f.fill.replace(/^あといくつ：?\s*/,'')),p('すうじ：'+f.numbers),p('ひらがな：'+f.kana),
+    p('とくいな ひらがな：'+(f.familiar.join('・')||'記録待ち')),
+    p('れんしゅう中の ひらがな：'+(f.practicing.join('・')||'記録待ち')));
+  for(const [domain,label] of [['numbers','かず'],['kana','ひらがな']]){
+    const c=f.controls[domain];
+    const selected=c.status==='pending'?c.requested:c.mode;
+    const controls=attrs(box('row'),{'role':'group','aria-label':label+' の きそモード'});
+    for(const [mode,text] of [['auto','じどう'],['on','ON'],['off','OFF']]){
+      const choice=button(text,()=>void cloudAction('v2/kaiser/foundation',{slot:owner,domain,mode},'きそモードを予約しました。'));
+      choice.setAttribute('aria-pressed',String(mode===selected));
+      choice.disabled=mode===selected;
+      controls.append(choice);
+    }
+    add(panel,sub(label+' の きそモード'),controls);
+    if(c.status)panel.append(node('p','note',c.status==='pending'?'配信待ち':'反映済み'));
+  }
+  return panel;
+}
 function ioContent(){
   const box1=box('stack');
   const v=cloud?.io?.snapshot;
   const panel=card(h('いおくん（いおくんのパンやさん）'),node('p','note sync',v?'受信 '+fmtTime(cloud.io.receivedAt)+'（日本時間）':'まだ記録が届いていません。いおくんの端末で「🔑 LINE WORKS で家族クラウドにログイン」をしてください。'));
   box1.append(panel);
   if(!v)return box1;
-  const today=v.days.find(d=>d.day===v.asOf);
-  panel.append(sub('きょう'),p(today?'ことば '+today.words+'ご・パンどうぞ '+today.feed+'かい・ばあ '+today.peek+'かい（'+today.sessions+'セッション）'+(today.asleep?'・おやすみ済み':''):'きょうは まだ あそんでいません。'));
+  const v2=v.version===2;
+  const day=cloud.report.day;
+  const today=v.days.find(d=>d.day===(v2?day:v.asOf));
+  const catalog=v2?ioWords:ioWords.slice(0,40);
+  const categories=v2?ioCategories:ioCats;
+  if(v2){
+    panel.append(sub('きょう'));
+    if(cloud.io.today){
+      panel.append(p(cloud.io.today.story));
+      if(cloud.io.today.categories.length)panel.append(p(cloud.io.today.categories.map(c=>c.label+' '+c.words+'語').join('・')));
+    }
+    if(today)panel.append(p('きょうの あそび時間：約 '+today.minutes+' ふん'),
+      p('ことば '+today.words+'ご・'+today.sessions+'セッション'+(today.asleep?'・おやすみ済み':'')));
+    else panel.append(p('きょうは まだ あそんでいません。'));
+  }else panel.append(sub('きょう'),p(today?'ことば '+today.words+'ご・パンどうぞ '+today.feed+'かい・ばあ '+today.peek+'かい（'+today.sessions+'セッション）'+(today.asleep?'・おやすみ済み':''):'きょうは まだ あそんでいません。'));
   const touched=Object.entries(v.words).sort((a,b)=>b[1]-a[1]);
   const top=new Set(touched.slice(0,5).filter(([,n])=>n>=3).map(([k])=>k));
-  const words=card(h('ことば 40語マップ'),note('ふれたことばに色がつきます。オレンジの枠は よく選んでいることば。正解率は出しません。'));
-  for(const [cat,label] of Object.entries(ioCats)){
+  const words=card(h('ことば '+catalog.length+'語マップ'),note('ふれたことばに色がつきます。オレンジの枠は よく選んでいることば。正解率は出しません。'));
+  for(const [cat,label] of Object.entries(categories)){
     const row=attrs(box('io-words'),{'aria-label':label});
-    for(const [id,c,pic,name] of ioWords.filter(w=>w[1]===cat)){
+    const list=catalog.filter(w=>w[1]===cat);
+    if(!list.length&& !v2)continue;
+    for(const [id,c,pic,name] of list){
       const n=v.words[id]??0;
       const cell=attrs(node('span','',pic),{title:name+(n?' '+n+'回':''),'aria-label':name+(n?'、'+n+'回':'、まだ')});
       if(n)cell.setAttribute('data-touch','');
       if(top.has(id))cell.setAttribute('data-top','');
       row.append(cell);
     }
-    add(words,node('p','note',label+'　'+ioWords.filter(w=>w[1]===cat&&v.words[w[0]]).length+' / 8'),row);
+    if(list.length) add(words,node('p','note',label+'　'+list.filter(w=>v.words[w[0]]).length+' / '+list.length),row);
   }
   const steps=card(h('かずのステップ（パンどうぞ）'));
   const stepBox=box('io-steps');
@@ -183,32 +213,39 @@ function ioContent(){
     stepBox.append(d);
   });
   add(steps,stepBox,note('色のついた段が いまの ステップです。数回の試行で「むずかしい」とは判断しません。'));
-  const likes=card(h('あそびの好み（14日）'));
+  const likes=card(h('あそびの好み（'+(v2?15:14)+'日）'));
   const bars=box('io-bars');
-  const sums={word:0,feed:0,peek:0};
-  for(const d of v.days){sums.word+=d.word;sums.feed+=d.feed;sums.peek+=d.peek}
-  const peak=Math.max(1,sums.word,sums.feed,sums.peek);
-  for(const [k,t] of [['word','ことば'],['feed','パンどうぞ'],['peek','いないいないばあ']]){
+  const games=v2?Object.entries(ioGames):[['word','ことば'],['feed','パンどうぞ'],['peek','いないいないばあ']];
+  const sums=Object.fromEntries(games.map(([k])=>[k,v.days.reduce((n,d)=>n+(v2?d.dom[k]:d[k]),0)]));
+  const peak=Math.max(1,...Object.values(sums));
+  for(const [k,t] of games){
     const bar=node('i');bar.style.width=Math.round(100*sums[k]/peak)+'%';
     bars.append(add(box(''),node('span','',t),add(box(''),bar),node('span','',sums[k]+'かい')));
   }
   likes.append(bars);
+  if(v2){
+    likes.append(sub('よく行くエリア'));
+    for(const [key,label] of Object.entries(ioPlaces)){
+      const visits=v.days.reduce((sum,d)=>sum+(d.visits[key]??0),0);
+      likes.append(p(label+' '+visits+'かい'));
+    }
+  }
   const cal=card(h('14日カレンダー'));
   const grid=box('io-cal');
   const end=Date.parse(v.asOf+'T00:00:00Z');
   for(let i=13;i>=0;i--){
     const day=new Date(end-i*86400000).toISOString().slice(0,10),d=v.days.find(x=>x.day===day);
     const cell=node('span','',short(day)+(d&&d.sessions?' ●':''));
-    if(d&&(d.sessions||d.word||d.feed||d.peek))cell.setAttribute('data-played','');
+    if(d&&(d.sessions||(v2?Object.values(d.dom).some(Boolean):d.word||d.feed||d.peek)))cell.setAttribute('data-played','');
     grid.append(cell);
   }
   cal.append(grid);
-  const prizes=card(h('なかま・かざり（'+Math.min(11,v.opened)+' / 11）'));
+  const prizes=card(h(v2?'ひらいたカプセル '+v.opened+'こ':'なかま・かざり（'+Math.min(11,v.opened)+' / 11）'));
   const list=box('io-prizes');
   ioPrizes.forEach(([kind,name],i)=>{const s=node('span','',kind+'：'+name);if(i<v.opened)s.setAttribute('data-open','');list.append(s)});
   prizes.append(list);
   const fresh=Object.keys(ioCats).find(c=>!ioWords.some(w=>w[1]===c&&v.words[w[0]]))??touched.map(([k])=>ioWords.find(w=>w[0]===k)?.[1]).find(Boolean)??'animal';
-  const ideas=card(h('おうちでの あそびヒント'),box('callout',sub(ioCats[fresh]),p(ioIdeas[fresh])),
+  const ideas=card(h('おうちでの あそびヒント'),box('callout',sub(ioCats[fresh]),p(cloud.io.today?.idea??ioIdeas[fresh])),
     note('写真なかまの画像は その端末の中だけに保存され、クラウドには送られません。'));
   return add(box1,words,steps,likes,cal,prizes,ideas);
 }

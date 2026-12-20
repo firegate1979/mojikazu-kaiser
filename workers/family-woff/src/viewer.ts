@@ -634,6 +634,10 @@ function render(){
   const quit=()=>button('表示を終了',()=>{stop('表示を終了しました。');try{if(window.woff.isInClient())window.woff.closeWindow?.()}catch{}});
   if(owner==='kake'){app.append(kakeContent());if(devices)app.append(devices);app.append(quit());return}
   if(owner==='io'){app.append(ioContent());if(devices)app.append(devices);add(app,box('row',button('記録を更新',()=>void update()),quit()));return}
+  if(owner==='ao'||owner==='riku'){
+    const foundation=foundationCard(owner);
+    if(foundation)app.append(foundation);
+  }
   if(needsGuide())app.append(guide());
   else if(owner==='both')app.append(box('pair',summary('ao'),summary('riku')));
   else individual();
@@ -646,7 +650,7 @@ function render(){
   });
   if(devices)app.append(devices);
   add(app,pairing(),box('row',button('記録を更新',()=>void update()),leave),
-    note('学習端末から届いた時点の集計です。最新の記録がないときは端末側で同期を確認してください。出題設定は学習端末で変更します。'));
+    note('学習端末から届いた時点の集計です。最新の記録がないときは端末側で同期を確認してください。きそモードの予約は、学習端末の同期後に反映されます。'));
 }
 
 // Authenticated requests are same-origin, bearer only. Send an origin, never

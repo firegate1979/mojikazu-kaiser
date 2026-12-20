@@ -2,7 +2,8 @@ import { devices, expect, test, type Browser, type Page } from '@playwright/test
 import { fakeCloud } from '../src/cloud/fakeServer';
 import { pilotSaveKey, type PilotId } from '../src/game/pilotProfiles';
 import type { Save } from '../src/game/save';
-import { empty, enter, home, parent, screen, stored, toHome } from './tier1';
+import {newFoundation} from '../src/learning/foundation';
+import { empty, enter, home, parent, screen, stored } from './tier1';
 
 // Two iPads (two browser contexts) and one family cloud. The Worker is the
 // in-memory v2 protocol fake routed at the real public origin. Build without
@@ -46,6 +47,11 @@ async function login(page: Page, cloud: Cloud) {
   await expect(panel).toHaveAttribute('data-cloud-status', 'active');
   return { settings, panel };
 }
+async function leaveSettings(page:Page) {
+  await page.bringToFront();
+  await page.locator('.topbar .back').click();
+  await expect(home(page)).toBeVisible({timeout:15000});
+}
 const resume = (p: Page) => p.evaluate(() => window.dispatchEvent(new Event('pageshow')));
 const doc = (c: Cloud, id: PilotId) => c.slots.get(id)?.doc as Partial<Save> | undefined;
 
@@ -53,37 +59,44 @@ test('2 iPads: あお continues on the other iPad, pilot switch pulls first, sou
   test.skip(info.project.name !== 'chromium-1024x768', 'one iPad layout in Chromium is enough for the hand-off');
   test.setTimeout(180000);
   const cloud = fakeCloud(ORIGIN);
-  const played: Save = { ...empty('ao'), plays: 6, distance: 240, totalTests: 12, bgm: 0.15, name: 'あお' };
+  const foundationV1 = {...newFoundation('ao'), total:5,
+    kanaProgress:{letters:{あ:{level:7}},priority:[],turn:0,recent:[]}};
+  const played: Save = { ...empty('ao'), plays: 6, distance: 240, totalTests: 12, bgm: 0.15, name: 'あお', foundationV1 };
   const A = await ipad(browser, cloud, baseURL!, played, { ...empty('riku'), plays: 2 });
   await enter(A.page);
   const { panel } = await login(A.page, cloud);
   await expect.poll(() => doc(cloud, 'ao')?.plays, { timeout: 15000 }).toBe(6);
   await expect.poll(() => doc(cloud, 'riku')?.plays, { timeout: 15000 }).toBe(2);
   if (SHOTS) await panel.screenshot({ path: `${SHOTS}/kaiser-panel.png` });
-  await toHome(A.page);
+  await leaveSettings(A.page);
 
   // iPad B: new device; after login + back home, あお continues from iPad A
   const B = await ipad(browser, cloud, baseURL!, empty('ao'), empty('riku'));
   await enter(B.page);
   await login(B.page, cloud);
-  await toHome(B.page);
+  await leaveSettings(B.page);
   await expect.poll(async () => (await stored(B.page, 'ao'))?.plays, { timeout: 15000 }).toBe(6);
   const b = (await stored(B.page, 'ao'))!;
-  expect(b).toMatchObject({ distance: 240, totalTests: 12 });
+  expect(b).toMatchObject({ distance: 240, totalTests: 12, foundationV1:{total:5,kanaProgress:{letters:{あ:{level:7}}}} });
   expect(b.bgm).not.toBe(0.15);                          // device-only sound setting
   await expect.poll(async () => (await stored(B.page, 'riku'))?.plays, { timeout: 15000 }).toBe(2);
 
   // B changes あお's parent setting (a committed save) → A picks it up when it comes back
+  await B.page.bringToFront();
+  await B.page.reload({waitUntil:'domcontentloaded'});
+  await enter(B.page);
   const settings = await parent(B.page);
   await settings.locator('[data-progress-preset=first]').press('Enter');
   await expect.poll(() => JSON.stringify(doc(cloud, 'ao')?.progressSettings ?? null), { timeout: 15000 })
     .toBe(JSON.stringify((await stored(B.page, 'ao'))!.progressSettings));
-  await toHome(B.page);
+  await leaveSettings(B.page);
+  await A.page.bringToFront();
   await resume(A.page);
   await expect.poll(async () => JSON.stringify((await stored(A.page, 'ao'))?.progressSettings ?? null), { timeout: 15000 })
     .toBe(JSON.stringify(doc(cloud, 'ao')?.progressSettings));
 
   // switching to りく on iPad B pulls りく first (☁️ つづきを よみこみちゅう…)
+  await B.page.bringToFront();
   const choose = home(B.page).locator('[data-pilot-choice="riku"]');
   await choose.tap();
   await expect(B.page.getByTestId('cloud-loading')).toHaveText(/つづきを よみこみちゅう/);

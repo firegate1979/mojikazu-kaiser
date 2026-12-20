@@ -3,7 +3,12 @@
 // 20:00 report. Real SQLite, real ECDSA/RSA signatures; LINE WORKS is mocked.
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { IDBFactory } from 'fake-indexeddb';
+import { settleFoundation } from '../../../src/game/foundationSlots';
+import { parentAnalyticsDayNumber } from '../../../src/game/parentAnalyticsV1';
+import { fileURLToPath } from 'node:url';
+import { kaiserCard as projectKaiserCard } from '../../../src/cloud/kaiserCloud';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
 import { kaiserAdapter } from '../../../src/cloud/kaiserCloud';
@@ -86,12 +91,12 @@ async function login(app: 'kaiser'|'kake'|'io', token = grant()): Promise<Dev> {
   expect(st.state).toBe('approved');
   return {key, app, deviceId: st.deviceId};
 }
-const pull = (d: Dev, slot: string, have = {resetEpoch: 0, revision: 0}) =>
-  signedPost('/sync/v2/save/pull', {app: d.app, deviceId: d.deviceId, slot, have}, d.key);
+const pull = (d: Dev, slot: string, have = {resetEpoch: 0, revision: 0}, schemaV?:number) =>
+  signedPost('/sync/v2/save/pull', {app: d.app, deviceId: d.deviceId, slot, have, schemaV}, d.key);
 let seq = 0;
-function push(d: Dev, slot: string, baseRev: number, doc: object, manifest: Record<string, number>, extra: Partial<{resetEpoch: number; baseEpoch: number; cards: unknown[]; view: unknown}> = {}) {
+function push(d: Dev, slot: string, baseRev: number, doc: object, manifest: Record<string, number>, extra: Partial<{resetEpoch: number; baseEpoch: number; cards: unknown[]; view: unknown; schemaV:number}> = {}) {
   return signedPost('/sync/v2/save/push', {app: d.app, deviceId: d.deviceId, slot,
-    base: {resetEpoch: extra.baseEpoch ?? 0, revision: baseRev}, opSeq: ++seq, resetEpoch: extra.resetEpoch ?? 0, schemaV: 1,
+    base: {resetEpoch: extra.baseEpoch ?? 0, revision: baseRev}, opSeq: ++seq, resetEpoch: extra.resetEpoch ?? 0, schemaV: extra.schemaV ?? 1,
     doc, manifest, cards: extra.cards ?? [], view: extra.view ?? null}, d.key);
 }
 const kakeCard = (day: string, events: number, ind = events) => ({v: 1, day, events, ind, ops: {mul: [events, ind]}, dan: 7, clears: [],
@@ -101,7 +106,7 @@ const kaiserCard = (day: string, events: number) => ({v: 1, day, events, plays: 
 const ioCard = (day: string, events: number) => ({v: 1, day, events, sessions: 2, word: 4, feed: 3, peek: 1, words: 9,
   cats: {animal: 5, food: 3}, feedMax: 2, feedSmooth: 2, prizes: 1, found: 2, repeats: 2});
 
-it('accepts the v10.3 app document, view and daily cards with the production v2 schema', async () => {
+it('accepts the v10.6 document, view and daily cards and preserves foundations on a v10.5 write', async () => {
   vi.useFakeTimers({toFake:['Date']});
   vi.setSystemTime(noonJst);
   try {
@@ -116,16 +121,172 @@ it('accepts the v10.3 app document, view and daily cards with the production v2 
         {getItem:k=>k===pilotSaveKey(id)?raw:null},pwa);
       const {doc,token}=app.read(id);
       expect(doc).not.toBeNull();
-      expect(doc).not.toHaveProperty('foundationV1');
+      expect(doc).toHaveProperty('foundationV1');
       const cards=app.cards(id,doc!);
       expect(cards).toHaveLength(1);
       const receipt=await push(dev,id,0,doc!,app.manifest(doc!),{cards,view:app.view(id,doc!)});
       expect(receipt.status).toBe(200);
       const cloud=await (await pull(dev,id)).json() as {doc:NonNullable<typeof doc>};
-      expect(cloud.doc).not.toHaveProperty('foundationV1');
+      expect(cloud.doc).toHaveProperty('foundationV1');
       expect(app.write(id,cloud.doc,token)).toBe(true);
       expect(restored?.foundationV1).toEqual(local.foundationV1);
+      const {foundationV1,...legacy}=cloud.doc;
+      expect((await push(dev,id,1,legacy,app.manifest(legacy),{cards,view:app.view(id,legacy)})).status).toBe(200);
+      expect((await (await pull(dev,id)).json() as {doc:object}).doc).toHaveProperty('foundationV1',foundationV1);
     }
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// The production adapter lives in the sibling repository. Enable this test
+// automatically when that checkout is present. No Worker schema fixture.
+const ioSource = '../../../../iokun-panyasan/src/';
+it.skipIf(!existsSync(new URL(ioSource+'cloud/ioCloud.ts',import.meta.url)))('runs the io v2.0A adapter through production save, WOFF and Flex, with a legacy client interleaved', async () => {
+  const load = (file: string) => import(/* @vite-ignore */ fileURLToPath(new URL(ioSource+file,import.meta.url)).replaceAll('\\','/'));
+  const {ioAdapter,ioCard:projectCard,ioView,toDoc} = await load('cloud/ioCloud.ts');
+  const {CloudSave} = await load('cloud/client.ts');
+  const {WORDS,CATEGORIES} = await load('logic/catalog.ts');
+  const {dayKey,freshSave,noteWord,noteCount,noteRound,rollDay,SAVE_KEY,KINDS} = await load('logic/save.ts');
+
+  const day = dayKey(new Date(time));
+  let current = freshSave(dayKey(new Date(time-14*86400000)));
+  for (let back = 14; back >= 0; back--) {
+    current = rollDay(current,dayKey(new Date(time-back*86400000)));
+    for (const word of WORDS) current = noteWord(current,word.id);
+    for (const kind of KINDS) current = noteRound(current,kind,true,1);
+    current = noteCount(current,3);
+  }
+  current.today = {...current.today,visits:{plaza:2,forest:4,harbor:3},trips:{forest:2,harbor:1},usedSec:1080};
+  current.opened = 36;
+  current.v2Opened = 25;
+  const doc = toDoc(current,2), snapshot = ioView(doc,day), activity = projectCard(doc,day);
+  expect(Object.keys(snapshot.words)).toHaveLength(80);
+  expect(Object.keys(activity.cats)).toEqual(expect.arrayContaining(CATEGORIES));
+  expect(activity).toMatchObject({v:2, trips:{forest:2,harbor:1,camp:0}, minutes:18});
+  expect(snapshot.days.at(-1)).toMatchObject({day,visits:{plaza:2,forest:4,harbor:3},minutes:18});
+  expect(doc.days[day].rounds).toMatchObject({match:1,wash:1,bake:1,ride:1});
+
+  const token = grant(), legacy = await login('io',token);
+  expect(await (await pull(legacy,'io')).json()).toMatchObject({schemaV:1,capabilities:{ioSchema:2}});
+  const ls = new Map<string,string>([[SAVE_KEY, JSON.stringify(current)]]);
+  const storage = {getItem:(k:string) => ls.get(k) ?? null, setItem:(k:string,v:string) => ls.set(k,v)};
+  const wire: Record<string,unknown>[] = [];
+  const localFetch = async (url:string,init:RequestInit) => {
+    const headers = new Headers(init.headers);
+    headers.set('origin',pwa);
+    if (url.endsWith('/push')) wire.push(JSON.parse(String(init.body)));
+    return worker.fetch(new Request(url,{...init,headers}),env);
+  };
+  let receipt: unknown;
+  const adapter = ioAdapter({safe:() => true,applied:(s:unknown) => {receipt=s;}},storage);
+  const a = new CloudSave(adapter,base,{indexedDB:new IDBFactory(),fetch:localFetch});
+  await a.login();
+  const pending = await a.status();
+  expect((await parent('login/approve',token,{requestId:new URL(pending.loginUrl).searchParams.get('r')})).status).toBe(200);
+  expect(await a.checkLogin()).toBe(true);
+  // ioAdapter computes date-based projections at the client's clock.
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(time);
+  try {
+    expect((await a.sync('io')).state).toBe('synced');
+    expect(wire).toHaveLength(1);
+    expect(wire[0]).toMatchObject({schemaV:2,doc,view:snapshot,cards:expect.arrayContaining([activity])});
+    const canonical = await (await pull(legacy,'io',undefined,2)).json() as {doc:typeof doc};
+    expect(canonical.doc).toEqual(doc);
+    const old = await (await pull(legacy,'io')).json() as {doc:typeof doc;schemaV:number};
+    expect(old.schemaV).toBe(1);
+    expect(Object.keys(old.doc.stats.words)).toHaveLength(40);
+    expect(old.doc.days[day]).not.toHaveProperty('visits');
+    old.doc.days[day].rounds.word++;
+    old.doc.stats.kinds.word++;
+    old.doc.stats.rounds++;
+    const {ioManifest} = await load('cloud/ioCloud.ts');
+    expect((await push(legacy,'io',1,old.doc,ioManifest(old.doc),{cards:[projectCard(old.doc,day)],view:ioView(old.doc,day)})).status).toBe(200);
+    expect((await a.sync('io')).state).toBe('synced');
+    expect(receipt).toMatchObject({today:{rounds:{word:2,match:1},usedSec:1080}});
+    const overview = await (await parent('overview',token)).json() as {io:{snapshot:typeof snapshot; today:{story:string}}};
+    expect(overview.io.snapshot).toMatchObject({version:2,days:expect.arrayContaining([expect.objectContaining({day,minutes:18})])});
+    expect(overview.io.today.story).toContain('森のえき・うみべのみなとへ届けて');
+    const report = buildReport(day,await import('../src/v2/digest2').then(m=>m.readPending(env,day)),() => true);
+    const flex = flexMessage(report,'test-woff');
+    expect(flex).toContain('ぴったんこ');
+    expect(flex).toContain('うみべのみなと');
+    expect(flex).not.toMatch(/18 ふん|あそび時間|minutes/);
+    expect(enc.encode(flex).byteLength).toBeLessThan(FLEX_LIMIT);
+
+    const full = await (await pull(legacy,'io',undefined,2)).json() as {doc:typeof doc;revision:number};
+    const boundary = full.doc;
+    const size = () => enc.encode(JSON.stringify(boundary)).byteLength;
+    for (const d of Object.values(boundary.days) as {words:string[]}[]) d.words = [];
+    let active: {words:string[]}|undefined;
+    const max = 48*1024;
+    fill: for (const d of Object.values(boundary.days) as {words:string[]}[]) {
+      active = d;
+      for (let i = 0; i < 120; i++) {
+        d.words.push('w_extra_'+i+'x'.repeat(20));
+        if (size() > max) {
+          d.words.pop();
+          break fill;
+        }
+      }
+    }
+    const remainder = max-size();
+    if (remainder >= 6) active!.words.push('w_z'+'z'.repeat(remainder-6));
+    else if (remainder) boundary.stats.repeats = 10**remainder;
+    expect(size()).toBe(max);
+    expect((await push(legacy,'io',full.revision,boundary,ioManifest(boundary),{schemaV:2})).status).toBe(200);
+    boundary.days[day].usedSec = 10000;
+    expect(size()).toBe(max+1);
+    expect((await push(legacy,'io',full.revision+1,boundary,ioManifest(boundary),{schemaV:2})).status).toBe(413);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('queues independent foundation modes with parent origin and auth, then acknowledges the applied mode', async () => {
+  const token = grant(), dev = await login('kaiser',token);
+  const command = {slot:'ao',domain:'numbers',mode:'on'};
+  expect((await parent('kaiser/foundation',null,command)).status).toBe(401);
+  const foreign = await worker.fetch(new Request(base+'/parent-api/v2/kaiser/foundation',{
+    method:'POST',body:JSON.stringify(command),headers:{Origin:pwa,Authorization:'Bearer '+token,'Content-Type':'application/json'},
+  }),env);
+  expect(foreign.status).toBe(403);
+  expect((await parent('kaiser/foundation',token,command)).status).toBe(200);
+  expect((await parent('kaiser/foundation',token,{slot:'ao',domain:'kana',mode:'off'})).status).toBe(200);
+  const overview = async () => (await parent('overview',token)).json();
+  expect(await overview()).toMatchObject({foundation:{ao:{controls:{numbers:{status:'pending'},kana:{status:'pending'}}}}});
+  const res = await (await pull(dev,'ao')).json() as {foundation:unknown};
+  expect(res.foundation).toEqual({numbers:{mode:'on',revision:1},kana:{mode:'off',revision:2}});
+  expect(await (await pull(dev,'riku')).json()).toMatchObject({foundation:{}});
+  const saved = newPilotSave('ao');
+  const app = kaiserAdapter({safe:() => true,apply:() => true},{getItem:() => JSON.stringify(saved)},pwa);
+  const doc = app.applyPull!('ao',null,res.foundation)!;
+  expect((await push(dev,'ao',0,doc,app.manifest(doc))).status).toBe(200);
+  expect(await overview()).toMatchObject({foundation:{ao:{controls:{
+    numbers:{mode:'on',status:'applied'},kana:{mode:'off',status:'applied'},
+  }}}});
+});
+
+it('renders foundation-only play with concrete kana and a dated two-day follow-up', () => {
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(time);
+  try {
+    let save = newPilotSave('ao');
+    for (const letter of ['あ','お','り'] as const) save = settleFoundation(save,'ao',
+      {id:letter,source:'board',plan:{kind:'kana',letter,level:0,stage:'K0',choices:[]}},'session','kana-explored');
+    save = settleFoundation(save,'ao',{id:'fill',source:'board',plan:{kind:'fill',stage:'A',total:5,held:3,choices:[],dots:2}},
+      'session','filled');
+    const card = projectKaiserCard(save,'ao',parentAnalyticsDayNumber(new Date())!)!;
+    expect(card.events).toBe(4);
+    const older = {...card,day:'2028-03-08'};
+    const report = buildReport(today,[card,older].map(c => ({slot:'ao',day:c.day,events:c.events,
+      notified:0,card:c as never,notifiedCard:null})),() => true);
+    const flex = flexMessage(report,'test-woff');
+    expect(flex).toContain('あ・お・り');
+    expect(flex).toContain('あと2こ');
+    expect(flex).toContain('3/8 の夜のぶん');
+    expect(flex).not.toContain('きのう（3/8）');
   } finally {
     vi.useRealTimers();
   }
@@ -429,7 +590,7 @@ describe('20:00 JST report (played days only)', () => {
     const t = JSON.stringify(JSON.parse(posted[2]));
     expect(t).toContain('📈 きょうの進度：5問（自力 100%）');
     expect(t).toContain('🌙 きのう（3/11）の夜のぶん：＋12問');
-    expect(t).toContain('🌙 きのう（3/10）の夜のぶん：＋1問');
+    expect(t).toContain('🌙 3/10 の夜のぶん：＋1問');
   });
   it('retries at 20:10 only after a pre-POST transient failure', async () => {
     card('ao', today, kaiserCard(today, 10), 10);
@@ -458,9 +619,16 @@ describe('20:00 JST report (played days only)', () => {
     for (const slot of ['kake', 'ao', 'riku', 'io'] as const)
       for (const day of [today, '2028-03-09', '2028-03-08'])
         many.push({slot, day, events: 50, notified: day === today ? 0 : 10,
-          card: (slot === 'kake' ? kakeCard(day, 50, 30) : slot === 'io' ? ioCard(day, 50) : kaiserCard(day, 50)) as never, notifiedCard: null});
+          card: slot === 'kake' ? kakeCard(day,50,30) as never : slot === 'io' ? {
+            v:2, day, events:50, dom:{word:10,feed:4,peek:3,match:8,wash:7,bake:9,ride:9}, words:80,
+            cats:{animal:10,food:10,work:10}, trips:{forest:4,harbor:3,camp:2}, share:15, prizes:10, top:[62,79], minutes:18,
+          } : {...kaiserCard(day,50),foundation:{events:8,fills:[2,3,4],independent:[2,3],numerals:[1,2,3,4,5],
+            letters:['あ','お','り','そ','は']}}, notifiedCard: null});
     const body = flexMessage(buildReport(today, many, () => true), 'test-woff');
-    expect(enc.encode(body).byteLength).toBeLessThanOrEqual(FLEX_LIMIT);
+    expect(enc.encode(body).byteLength).toBeLessThan(FLEX_LIMIT);
+    expect(body).toContain('ひらがな「あ・お・り・そ・は」');
+    expect(body).toContain('ほしぞらキャンプ');
+    expect(body).not.toContain('18 ふん');
     expect(JSON.parse(body).content.altText).toBe(ALT_TEXT);
   });
 });

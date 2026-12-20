@@ -11,7 +11,8 @@
 // Without a shadow (first join of a device that already has local progress)
 // counters use the lattice join (max) instead of adding, so a copy of the same
 // history is never counted twice.
-export type Rule = 'lww'|'add'|'max'|'min'|'or'|'union'|'bitor'|'local'|{by:string; limit?:number; sort?:boolean};
+export type Rule = 'lww'|'add'|'max'|'min'|'or'|'union'|'bitor'|'local'|{by:string; limit?:number; sort?:boolean}|
+  ((shadow:unknown, local:unknown, remote:unknown, preferLocal:boolean) => unknown);
 export type Rules = ReadonlyArray<readonly [string, Rule]>;
 type Json = unknown;
 type Obj = Record<string, unknown>;
@@ -53,6 +54,7 @@ export function merge3<T>(S: T|undefined, L: T, R: T, options: MergeOptions): T 
   function num(v: unknown): v is number { return typeof v === 'number' && Number.isFinite(v); }
 
   function apply(rule: Rule, path: string[], s: Json, l: Json, r: Json): Json {
+    if (typeof rule === 'function') return rule(s,l,r,options.preferLocal);
     if (rule === 'add') {
       if (!num(l) || !num(r)) return pick(l, r);
       if (join) return Math.max(l, r);

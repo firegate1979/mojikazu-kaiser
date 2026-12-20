@@ -1,3 +1,5 @@
+import {noteFoundationDay} from '../learning/foundationReport';
+import {parentAnalyticsDayLabel, parentAnalyticsDayNumber} from './parentAnalyticsV1';
 import {readKanaAttempt, type KanaAttempt} from '../learning/kanaFoundation';
 import {validQuantityChoice, type QuantitySupport} from '../learning/quantity';
 import type { Save, SugorokuRun } from './save';
@@ -60,5 +62,7 @@ export function settleFoundation(save:Save,owner:PilotId,lesson:FrozenLesson,ses
   const state=save.foundationV1??newFoundation(owner);
   if(state.owner!==owner)return save;
   const next=commitFoundation(state,lesson,session,result);
-  return state===next?save:{...save,foundationV1:next};
+  const day = parentAnalyticsDayNumber(new Date());
+  return state===next ? save : {...save,foundationV1:day === undefined ? next :
+    noteFoundationDay(next,parentAnalyticsDayLabel(day),lesson,result)};
 }

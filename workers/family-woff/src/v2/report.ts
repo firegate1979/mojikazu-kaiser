@@ -1,7 +1,10 @@
 // Daily report v2: strict activity-card schemas (numbers and fixed IDs only)
 // and the fixed Japanese templates that turn them into a LINE WORKS Flex bubble.
 // No device-provided free text ever reaches the message.
+import { readFoundationDay, type FoundationDay } from '../../../../src/learning/foundationReport';
 import { themeInfo } from '../viewer';
+import { ioCatalog, ioCategoryLabels, ioGameLabels, ioHomeIdeas } from './io-catalog';
+import { ioCounts, ioDestinations, ioExact, ioGames, ioTrips, type IoDoc } from './io-schema';
 
 export type SlotId = 'ao'|'riku'|'kake'|'io';
 export const slotOrder: readonly SlotId[] = ['kake','ao','riku','io'];
@@ -33,7 +36,7 @@ export type KakeCard = {
 export type KaiserCard = {
   v: 1; day: string; events: number; plays: number;
   i: number; t: number; s: number; u: number; p: number;
-  strong: string[]; weak: string[]; marks: string[];
+  strong: string[]; weak: string[]; marks: string[]; foundation?:FoundationDay;
 };
 export const ioCats = ['animal','vehicle','food','color','feeling'] as const;
 export type IoCard = {
@@ -42,7 +45,12 @@ export type IoCard = {
   cats: Partial<Record<typeof ioCats[number], number>>;
   feedMax: number; feedSmooth: number; prizes: number; found: number; repeats: number;
 };
-export type Card = KakeCard|KaiserCard|IoCard;
+export type IoCard2 = {
+  v:2; day:string; events:number; dom:Record<typeof ioGames[number],number>; words:number;
+  cats:Partial<Record<keyof typeof ioCategoryLabels,number>>;
+  trips:Partial<Record<keyof typeof ioDestinations,number>>; share:number; prizes:number; top:number[]; minutes:number;
+};
+export type Card = KakeCard|KaiserCard|IoCard|IoCard2;
 
 const skillKinds = new Set(Object.keys(themeInfo));
 const markKinds = new Set(['independent','transfer','stable','world','gate']);
@@ -59,7 +67,7 @@ function smallList(v: unknown, max: number, test: (x: unknown) => boolean) {
 
 /** Validate a client card for one slot. Returns null for anything unexpected. */
 export function readCard(slot: SlotId, v: unknown): Card|null {
-  if (!obj(v) || v.v !== 1 || typeof v.day !== 'string' || !dayPattern.test(v.day) || !int(v.events)) return null;
+  if (!obj(v) || (v.v !== 1 && !(slot === 'io' && v.v === 2)) || typeof v.day !== 'string' || !dayPattern.test(v.day) || !int(v.events)) return null;
   if (slot === 'kake') {
     if (!only(v, ['v','day','events','ind','ops','dan','clears','strong','weak']) || !int(v.ind) || v.ind > v.events ||
       !obj(v.ops) || !Object.entries(v.ops).every(([k, p]) => ops.includes(k as FactOp) && pair(p)) ||
@@ -68,12 +76,21 @@ export function readCard(slot: SlotId, v: unknown): Card|null {
     return v as unknown as KakeCard;
   }
   if (slot === 'ao' || slot === 'riku') {
-    if (!only(v, ['v','day','events','plays','i','t','s','u','p','strong','weak','marks']) ||
+    if (!only(v, ['v','day','events','plays','i','t','s','u','p','strong','weak','marks'], ['foundation']) ||
+      ('foundation' in v && !readFoundationDay(v.foundation)) ||
       !['plays','i','t','s','u','p'].every(k => int(v[k])) ||
       !smallList(v.strong, 3, x => typeof x === 'string' && skillKinds.has(x)) ||
       !smallList(v.weak, 3, x => typeof x === 'string' && skillKinds.has(x)) ||
       !smallList(v.marks, 4, x => typeof x === 'string' && markKinds.has(x))) return null;
     return v as unknown as KaiserCard;
+  }
+  if (v.v === 2) {
+    if (!ioExact(v,['v','day','events','dom','words','cats','trips','share','prizes','top','minutes']) ||
+        !ioCounts(v.dom,ioGames,999999) || !int(v.words,120) || !obj(v.cats) ||
+        !ioCounts(v.cats,[],120,Object.keys(ioCategoryLabels)) ||
+        !ioCounts(v.trips,['forest','harbor','camp'],999999) ||
+        !int(v.share) || !int(v.prizes) || !smallList(v.top,2,x => int(x,119)) || !int(v.minutes,1440)) return null;
+    return v as unknown as IoCard2;
   }
   if (!only(v, ['v','day','events','sessions','word','feed','peek','words','cats','feedMax','feedSmooth','prizes','found','repeats']) ||
     !['sessions','word','feed','peek','prizes','found','repeats'].every(k => int(v[k])) || !int(v.words, 40) ||
@@ -129,8 +146,21 @@ function kaiserLines(c: KaiserCard): Section['lines'] {
   const assessed = c.i + c.t + c.s + c.u;
   const parts: string[] = [];
   if (c.plays) parts.push('すごろく・ミッション ' + c.plays + '回');
-  parts.push(assessed + c.p + '問（自力 ' + c.i + '・別題で自力 ' + c.t + '）');
+  const f = c.foundation;
+  if (assessed || c.p || !f) parts.push(assessed + c.p + '問（自力 ' + c.i + '・別題で自力 ' + c.t + '）');
+  if (f) parts.push('きそ ' + f.events + '問');
   lines.push({kind: 'progress', text: '📈 きょうの進度：' + parts.join('・')});
+  if (f) {
+    const n = f.independent.at(-1) ?? f.fills.at(-1);
+    const count = f.numerals.slice(0,5).sort((a,b) => a-b).join('・');
+    const kana = f.letters.slice(-5).join('・');
+    const steps = [
+      n ? (f.independent.includes(n) ? '空いたスロットを自分で埋めて「あと' + n + 'こ」をクリア' : '空いたスロットで「あと' + n + 'こ」を確認') : '',
+      count ? '数と数字「' + count + '」を確認' : '',
+      kana ? 'ひらがな「' + kana + '」を絵や音で練習' : '',
+    ].filter(Boolean);
+    if (steps.length) lines.push({kind:'progress',text:'📈 きその歩み：' + steps.join('。')});
+  }
   const markText: Record<string,string> = {independent:'はじめての自力', transfer:'別の問題で自力', stable:'自力が安定', world:'冒険の印を獲得', gate:'新しい扉が開通'};
   if (assessed >= 3) {
     const strong = c.strong.map(k => themeInfo[k as keyof typeof themeInfo][1]);
@@ -147,6 +177,14 @@ function kaiserLines(c: KaiserCard): Section['lines'] {
   } else if (c.marks.length) {
     lines.push({kind: 'strong', text: '🌟 よくできた点：' + c.marks.map(m => markText[m]).join('・')});
   }
+  if (f?.independent.length && !lines.some(l => l.kind === 'strong')) {
+    lines.push({kind:'strong',text:'🌟 よくできた点：空いたところを 一つずつ埋められました。'});
+  }
+  if (f && !lines.some(l => l.kind === 'grow')) {
+    const tip = f.letters.length ? '絵本で「' + f.letters.at(-1) + '」から始まるものを一緒にさがしてみましょう。'
+      : f.fills.length ? 'お皿の空いたところに 一つずつ置いてみましょう。' : 'おやつを一つずつ指さして、数を声に出してみましょう。';
+    lines.push({kind:'grow',text:'🌱 のびしろ：' + tip});
+  }
   return lines;
 }
 const catLabel: Record<typeof ioCats[number], string> = {animal:'どうぶつ', vehicle:'のりもの', food:'たべもの', color:'いろ', feeling:'きもち'};
@@ -157,7 +195,53 @@ const ioIdea: Record<typeof ioCats[number], string> = {
   color: 'おうちで同じ いろの ものを 一緒に さがしてみましょう。',
   feeling: '絵本の表情を見て「うれしいかな？」と、大人が まねして見せてみましょう。',
 };
-function ioLines(c: IoCard): Section['lines'] {
+export function makeIoCard2(doc: IoDoc, day: string): IoCard2|null {
+  const d = doc.days[day];
+  if (!d) return null;
+  const dom = Object.fromEntries(ioGames.map(k => [k,Math.min(999999,d.rounds[k])])) as IoCard2['dom'];
+  const events = Math.min(999999,Object.values(dom).reduce((a,b) => a+b,0));
+  if (!events) return null;
+  const cats: IoCard2['cats'] = {};
+  const top: number[] = [];
+  for (const id of d.words) {
+    const index = ioCatalog.findIndex(w => w[0] === id);
+    if (index < 0) continue;
+    const cat = ioCatalog[index][1];
+    cats[cat] = (cats[cat] ?? 0)+1;
+    top.push(index);
+  }
+  return {v:2, day, events, dom, words:d.words.length, cats,
+    trips:Object.fromEntries(ioTrips.map(k => [k,Math.min(999999,d.trips?.[k] ?? 0)])),
+    share:d.counts.reduce((a,b) => a+b,0), prizes:Math.min(999999,d.prizes), top:top.slice(-2),
+    minutes:Math.floor((d.usedSec ?? 0)/60)};
+}
+
+export function ioToday(c: IoCard2) {
+  const delivered = ioTrips.filter(k => c.trips[k]).map(k => ioDestinations[k]);
+  const games = (['match','word','wash','feed','peek'] as const).filter(k => c.dom[k]).map(k => ioGameLabels[k]);
+  const story = [
+    c.dom.bake ? '🥐 パンを焼いて' : '',
+    delivered.length ? '🚂 ' + delivered.join('・') + 'へ届けて' : c.dom.ride ? '🚂 のりもので出かけて' : '',
+    games.length ? games.join('・') + 'で遊びました' : 'ごっこ遊びを楽しみました',
+  ].filter(Boolean).join(' → ');
+  const categories = Object.entries(c.cats).filter(([,n]) => n > 0).sort((a,b) => b[1]-a[1])
+    .map(([k]) => k as keyof typeof ioCategoryLabels);
+  const fresh = (Object.keys(ioCategoryLabels) as (keyof typeof ioCategoryLabels)[]).find(k => !c.cats[k]);
+  return {story, idea:ioHomeIdeas[categories[0] ?? fresh ?? 'animal'], categories:categories.map(k => ({label:ioCategoryLabels[k],words:c.cats[k]}))};
+}
+
+function ioLines(c: IoCard|IoCard2): Section['lines'] {
+  if (c.v === 2) {
+    const {story,idea} = ioToday(c);
+    const words = c.top.flatMap(id => ioCatalog[id] ? [ioCatalog[id][2]] : []);
+    const progress = [story, c.words ? 'ふれたことば ' + c.words + '語' : '',
+      c.share ? 'パンを ' + c.share + 'こ おすそわけ' : '', c.prizes ? 'カプセル ' + c.prizes + 'こ' : ''].filter(Boolean);
+    return [
+      {kind:'progress', text:'📈 きょうの進度：' + progress.join('。')},
+      ...(words.length ? [{kind:'strong' as const, text:'🌟 ふれたことば：「' + words.join('・') + '」'}] : []),
+      {kind:'grow', text:'🌱 のびしろ：' + idea},
+    ];
+  }
   const lines: Section['lines'] = [];
   const parts: string[] = [];
   if (c.word) parts.push('ことば ' + (c.words || c.word) + 'ご');
@@ -180,7 +264,7 @@ function ioLines(c: IoCard): Section['lines'] {
   }
   return lines;
 }
-function nightLine(slot: SlotId, p: Pending): string {
+function nightLine(slot: SlotId, p: Pending, day: string): string {
   const delta = p.events - p.notified;
   const unit = slot === 'io' ? 'かい' : '問';
   let extra = '';
@@ -193,7 +277,9 @@ function nightLine(slot: SlotId, p: Pending): string {
     const plays = c.plays - (n?.plays ?? 0);
     if (plays > 0) extra = '・すごろく ' + plays + '回';
   }
-  return '🌙 きのう（' + shortDay(p.day) + '）の夜のぶん：＋' + delta + unit + extra;
+  const yesterday = new Date(Date.parse(day + 'T00:00:00Z') - 86400000).toISOString().slice(0,10);
+  const when = p.day === yesterday ? 'きのう（' + shortDay(p.day) + '）の' : shortDay(p.day) + ' の';
+  return '🌙 ' + when + '夜のぶん：＋' + delta + unit + extra;
 }
 
 /** Build the report from unnotified cards. Today's numbers never mix with
@@ -208,15 +294,18 @@ export function buildReport(day: string, pending: Pending[], enabled: (slot: Slo
     const today = mine.find(p => p.day === day);
     if (today) {
       const c = today.card;
-      lines.push(...(slot === 'kake' ? kakeLines(c as KakeCard) : slot === 'io' ? ioLines(c as IoCard) : kaiserLines(c as KaiserCard)));
+      lines.push(...(slot === 'kake' ? kakeLines(c as KakeCard) : slot === 'io' ? ioLines(c as IoCard|IoCard2) : kaiserLines(c as KaiserCard)));
     }
     for (const p of mine.filter(p => p.day < day).sort((a, b) => a.day < b.day ? -1 : 1)) {
-      lines.push({kind: 'night', text: nightLine(slot, p)});
+      lines.push({kind: 'night', text: nightLine(slot, p, day)});
     }
     sections.push({slot, title: icon[slot] + ' ' + childName[slot] + '（' + appName[slot] + '）', lines});
   }
   const played = sections.filter(s => pending.some(p => p.slot === s.slot && p.day === day)).map(s => childName[s.slot]);
-  const headline = played.length ? 'きょうは ' + played.join('・') + ' が がんばりました！' : 'きのうの夜の ぶんを おとどけします。';
+  const earlier = pending.filter(p => p.day < day && p.events > p.notified && enabled(p.slot));
+  const yesterday = new Date(Date.parse(day + 'T00:00:00Z') - 86400000).toISOString().slice(0,10);
+  const night = earlier.length && earlier.every(p => p.day === yesterday) ? 'きのうの夜の ぶん' : '夜のぶん';
+  const headline = played.length ? 'きょうは ' + played.join('・') + ' が がんばりました！' : night + 'を おとどけします。';
   return {day, headline, sections};
 }
 
@@ -248,7 +337,7 @@ export function flexMessage(report: Report, woffId: string) {
   const enc = new TextEncoder();
   for (const drop of [[], ['grow'], ['grow','strong'], ['grow','strong','night']]) {
     const body = JSON.stringify({content: {type: 'flex', altText: ALT_TEXT, contents: bubble(report, woffUrl, new Set(drop))}});
-    if (enc.encode(body).byteLength <= FLEX_LIMIT) return body;
+    if (enc.encode(body).byteLength < FLEX_LIMIT) return body;
   }
   return JSON.stringify({content: {type: 'flex', altText: ALT_TEXT, contents: bubble({...report, sections: []}, woffUrl, new Set())}});
 }

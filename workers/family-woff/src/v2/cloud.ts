@@ -6,9 +6,12 @@ import { base64url } from '../auth';
 import { bodyOf, counter, hash, importPublicKey, object, reject } from '../sync';
 import { FAMILY_SNAPSHOT_MAX_BYTES, isSnapshot as isKaiserView } from '../../../../src/familyProjection';
 import { isSnapshot as isKakeView, SNAPSHOT_MAX_BYTES as KAKE_VIEW_MAX } from '../kakemon-schema';
-import { isIoView, IO_VIEW_MAX_BYTES } from './io-schema';
-import { readCard, type SlotId } from './report';
+import { isIoView, IO_VIEW_MAX_BYTES, IO_DOC_V2_MAX_BYTES, isIoDoc2, isLegacyIoDoc, ioLegacyDoc,
+  ioView2, updateIoLegacy, type IoDoc } from './io-schema';
+import { readCard, makeIoCard2, ioToday, type SlotId } from './report';
 import type { DB, Env } from '../types';
+import { foundationOverview, loadFoundationCommands, saveFoundationCommand } from './foundation';
+import { readFoundation } from '../../../../src/learning/foundation';
 
 export type App = 'kaiser'|'kake'|'io';
 export const apps: readonly App[] = ['kaiser','kake','io'];
@@ -30,6 +33,7 @@ export const v2DevicePaths = ['login/start','login/status','upgrade','save/pull'
   .map(p => '/sync/v2/' + p);
 export const v2ParentRoutes: [string, 'GET'|'POST'][] = [
   ['/parent-api/v2/overview','GET'],
+  ['/parent-api/v2/kaiser/foundation','POST'],
   ['/parent-api/v2/login/approve','POST'],
   ['/parent-api/v2/login/deny','POST'],
   ['/parent-api/v2/device/revoke','POST'],
@@ -177,7 +181,8 @@ async function upgrade(request: Request, env: Env, body: Obj, raw: string, path:
 
 type SaveRow = {reset_epoch: number; revision: number; schema_v: number; manifest: string; applied: string; updated_at: number|null; doc?: string|null};
 async function pull(env: Env, dev: DeviceRow, body: Obj) {
-  exact(body, 'app', 'deviceId', 'slot', 'have');
+  const ioV2 = dev.app === 'io' && body.schemaV === 2;
+  exact(body, 'app', 'deviceId', 'slot', 'have', ...(ioV2 ? ['schemaV'] : []));
   const slot = slotFor(dev.app, body.slot);
   const have = body.have;
   if (!object(have)) reject();
@@ -190,10 +195,14 @@ async function pull(env: Env, dev: DeviceRow, body: Obj) {
   await env.DB.prepare('UPDATE sync_devices SET last_seen_at=? WHERE id=?').bind(now, dev.id).run();
   const same = row.reset_epoch === hEpoch && row.revision === hRev;
   const applied = JSON.parse(row.applied) as Record<string, number>;
+  const legacy = slot === 'io' && !ioV2 && row.schema_v === 2;
+  const parsed = !same && row.doc ? JSON.parse(row.doc) : null;
   return {
-    resetEpoch: row.reset_epoch, revision: row.revision, schemaV: row.schema_v, updatedAt: row.updated_at,
+    resetEpoch: row.reset_epoch, revision: row.revision, schemaV: legacy ? 1 : row.schema_v, updatedAt: row.updated_at,
+    ...(slot === 'io' ? {capabilities:{ioSchema:2, ioStoredSchema:row.schema_v}} : {}),
     serverNow: now, applied: applied[dev.id] ?? 0,
-    doc: same || !row.doc ? null : JSON.parse(row.doc),
+    doc: legacy && parsed ? ioLegacyDoc(parsed) : parsed,
+    ...(slot === 'ao' || slot === 'riku' ? {foundation:await loadFoundationCommands(env.DB,slot)} : {}),
   };
 }
 
@@ -204,44 +213,86 @@ function manifestOf(v: unknown): Record<string, number> {
 }
 class Refused { constructor(readonly code: string) {} }
 
-async function push(env: Env, dev: DeviceRow, body: Obj, raw: string) {
+async function push(env: Env, dev: DeviceRow, body: Obj) {
   exact(body, 'app', 'deviceId', 'slot', 'base', 'opSeq', 'resetEpoch', 'schemaV', 'doc', 'manifest', 'cards', 'view');
   const app = dev.app, slot = slotFor(app, body.slot);
   const base = body.base;
   if (!object(base)) reject();
   exact(base, 'resetEpoch', 'revision');
   const bEpoch = counter(base.resetEpoch), bRev = counter(base.revision);
-  const opSeq = counter(body.opSeq), epoch = counter(body.resetEpoch), schemaV = counter(body.schemaV);
+  const opSeq = counter(body.opSeq), epoch = counter(body.resetEpoch);
+  let schemaV = counter(body.schemaV);
   if (!opSeq || !schemaV || schemaV > 1000 || !object(body.doc)) reject();
-  const doc = JSON.stringify(body.doc);
-  const bytes = utf8.encode(doc).byteLength;
-  if (bytes > docLimit[app]) reject(413);
-  const manifest = manifestOf(body.manifest);
+  if (app === 'io' && schemaV > 2) return new Refused('E_SCHEMA');
+  let doc = JSON.stringify(body.doc);
+  let bytes = utf8.encode(doc).byteLength;
+  if (bytes > (app === 'io' && schemaV === 2 ? IO_DOC_V2_MAX_BYTES : docLimit[app])) reject(413);
+  if (app === 'io' && schemaV === 2 && (!isIoDoc2(body.doc) || body.doc.epoch !== epoch)) reject();
+  let manifest = manifestOf(body.manifest);
   const now = Date.now(), today = jstDay(now);
   const earliest = jstDay(now - 2 * dayMs), latest = jstDay(now + dayMs);
   if (!Array.isArray(body.cards) || body.cards.length > 3) reject();
-  const cards = body.cards.map(c => {
+  let cards = body.cards.map(c => {
     const card = readCard(slot, c);
-    if (!card) reject();
+    if (!card || app === 'io' && card.v !== schemaV) reject();
     return card;
   }).filter(c => c.day >= earliest && c.day <= latest);
   if (new Set(cards.map(c => c.day)).size !== cards.length) reject();
   let view: string|null = null;
   if (body.view !== null) {
     const ok = app === 'kaiser' ? isKaiserView(body.view) : app === 'kake' ? isKakeView(body.view) : isIoView(body.view);
-    if (!ok) reject();
+    if (!ok || app === 'io' && (body.view as {version:number}).version !== schemaV) reject();
     view = JSON.stringify(body.view);
     if (utf8.encode(view).byteLength > viewLimit[app]) reject(413);
   }
-  const row = await env.DB.prepare('SELECT reset_epoch,revision,schema_v,manifest,applied FROM save_slots WHERE slot=?').bind(slot).first<SaveRow>();
+  const row = await env.DB.prepare(`SELECT s.reset_epoch,s.revision,s.schema_v,s.manifest,s.applied,p.doc
+    FROM save_slots s LEFT JOIN save_parts p ON p.slot=s.slot AND p.part='core' WHERE s.slot=?`).bind(slot).first<SaveRow>();
   if (!row) reject(503);
   if (row.reset_epoch !== bEpoch || row.revision !== bRev) return new Refused('E_CONFLICT');
   if (epoch < row.reset_epoch) return new Refused('E_EPOCH');
-  if (schemaV < row.schema_v) return new Refused('E_SCHEMA');
+  if (app === 'io' && schemaV === 1 && row.schema_v === 2 && row.doc) {
+    if (epoch !== row.reset_epoch || !isLegacyIoDoc(body.doc)) return new Refused('E_SCHEMA');
+    const old = JSON.parse(row.doc) as IoDoc;
+    const combined = updateIoLegacy(old, body.doc);
+    doc = JSON.stringify(combined);
+    bytes = utf8.encode(doc).byteLength;
+    for (const day of Object.keys(combined.days).sort()) {
+      if (bytes <= IO_DOC_V2_MAX_BYTES) break;
+      delete combined.days[day];
+      doc = JSON.stringify(combined);
+      bytes = utf8.encode(doc).byteLength;
+    }
+    if (!isIoDoc2(combined)) reject();
+    schemaV = 2;
+    const s = combined.stats;
+    manifest = {opened:combined.opened, rounds:s.rounds, words:Object.keys(s.words).length, repeats:s.repeats,
+      ...Object.fromEntries(Object.entries(s.kinds).map(([k,n]) => ['kinds.'+k,n]))};
+    const upgraded = ioView2(combined,today);
+    if (isIoView(upgraded)) view = JSON.stringify(upgraded);
+    cards = cards.flatMap(c => {
+      const merged = makeIoCard2(combined,c.day);
+      return merged ? [merged] : [];
+    });
+  } else if (schemaV < row.schema_v) return new Refused('E_SCHEMA');
   if (epoch === row.reset_epoch) {
     // Regression guard: within one reset generation a monotone metric never decreases.
     const old = JSON.parse(row.manifest) as Record<string, number>;
     if (Object.entries(old).some(([k, n]) => (manifest[k] ?? 0) < n)) return new Refused('E_REGRESS');
+  }
+  if (slot === 'ao' || slot === 'riku') {
+    const stored = epoch === row.reset_epoch && row.doc ? readFoundation(JSON.parse(row.doc).foundationV1,slot) : undefined;
+    const provided = (body.doc as Obj).foundationV1;
+    const sent = readFoundation(provided,slot);
+    if (provided !== undefined && !sent) reject();
+    if (!sent && stored) {
+      doc = JSON.stringify({...body.doc,foundationV1:stored});
+      bytes = utf8.encode(doc).byteLength;
+      if (bytes > docLimit.kaiser) reject(413);
+      cards = cards.map(c => {
+        const f = stored.days?.[c.day];
+        return f ? {...c,foundation:f,events:Math.min(999999,c.events+f.events)} : c;
+      });
+    }
   }
   const applied = JSON.parse(row.applied) as Record<string, number>;
   applied[dev.id] = Math.max(applied[dev.id] ?? 0, opSeq);
@@ -302,7 +353,7 @@ export async function v2Device(request: Request, env: Env, path: string): Promis
     return Response.json({ok: true});
   }
   if (path === '/sync/v2/save/pull') return Response.json(await pull(env, dev, body));
-  const result = await push(env, dev, body, raw);
+  const result = await push(env, dev, body);
   if (result instanceof Refused) return Response.json({code: result.code}, {status: 409});
   return Response.json(result);
 }
@@ -346,16 +397,19 @@ export async function v2Parent(request: Request, env: Env, path: string, reportP
   const db = env.DB;
   if (path === '/parent-api/v2/overview') {
     const now = Date.now();
-    const [devices, logins, saves, views] = await Promise.all([
+    const today = jstDay(now);
+    const [devices, logins, saves, views, ioActivity] = await Promise.all([
       db.prepare(`SELECT id,app,label,origin_v1,created_at,last_seen_at FROM sync_devices WHERE revoked_at IS NULL ORDER BY app,created_at`).all<{
         id: string; app: App; label: string; origin_v1: string|null; created_at: number; last_seen_at: number|null}>(),
       db.prepare(`SELECT id,app,label,hint,created_at,expires_at FROM device_login WHERE state='pending' AND expires_at>? ORDER BY created_at DESC LIMIT 16`).bind(now).all<LoginRow>(),
       db.prepare('SELECT slot,reset_epoch,revision,updated_at FROM save_slots').all<{slot: SlotId; reset_epoch: number; revision: number; updated_at: number|null}>(),
       db.prepare("SELECT slot,snapshot,received_at FROM slot_views WHERE slot='io'").all<{slot: SlotId; snapshot: string|null; received_at: number|null}>(),
+      db.prepare("SELECT card FROM activity_days WHERE slot='io' AND device_id='merged' AND day=?").bind(today).first<{card:string}>(),
     ]);
     const on = (a: App) => !!appOrigin(env, a);
     const io = views.results[0];
     const ioView = io?.snapshot ? JSON.parse(io.snapshot) : null;
+    const ioCard = ioActivity ? readCard('io', JSON.parse(ioActivity.card)) : null;
     return Response.json({
       enabled: {kaiser: on('kaiser'), kake: on('kake'), io: on('io')},
       maxDevices: MAX_DEVICES,
@@ -363,11 +417,17 @@ export async function v2Parent(request: Request, env: Env, path: string, reportP
         createdAt: d.created_at, lastSeenAt: d.last_seen_at})),
       logins: logins.results.filter(l => on(l.app)).map(l => ({requestId: l.id, app: l.app, label: l.label, hint: l.hint, createdAt: l.created_at, expiresAt: l.expires_at})),
       saves: Object.fromEntries(saves.results.filter(s => enabledSlot(env, s.slot)).map(s => [s.slot, {resetEpoch: s.reset_epoch, revision: s.revision, updatedAt: s.updated_at}])),
-      io: on('io') ? {snapshot: ioView && isIoView(ioView) ? ioView : null, receivedAt: io?.received_at ?? null} : null,
+      io: on('io') ? {snapshot: isIoView(ioView) ? ioView : null, receivedAt: io?.received_at ?? null,
+        ...(ioCard?.v === 2 && 'dom' in ioCard ? {today:ioToday(ioCard)} : {})} : null,
+      foundation: on('kaiser') ? await foundationOverview(db) : null,
       report: await reportPreview(),
     });
   }
   const {body} = await bodyOf(request);
+  if (path === '/parent-api/v2/kaiser/foundation') {
+    if (!appOrigin(env,'kaiser')) reject(404);
+    return Response.json(await saveFoundationCommand(db,body));
+  }
   if (path === '/parent-api/v2/login/approve') return approve(env, body);
   if (path === '/parent-api/v2/login/deny') {
     exact(body, 'requestId');

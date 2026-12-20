@@ -72,7 +72,7 @@ export function readKanaAttempt(value:KanaAttempt|undefined,plan:KanaPlan):KanaA
 const starter = [...'あおいうえかきくけこさしすせそたちつてと'] as KanaLetter[];
 const spiral = [false,true,true,false,true,true,false,true,true,true];
 
-export function planKana(state:KanaProgress, policy:'auto'|'on', next:()=>number, session?:string):KanaPlan {
+export function planKana(state:KanaProgress, policy:'auto'|'on', next:()=>number, session?:string, check?:KanaLetter|null):KanaPlan {
   const skilled = familiarKana(state);
   const extras = kanaLetters.filter(letter=>!starter.includes(letter));
   const open = skilled.filter(letter=>starter.includes(letter)).length>=16
@@ -90,8 +90,9 @@ export function planKana(state:KanaProgress, policy:'auto'|'on', next:()=>number
   if (!pool.length) pool = ready.length?ready:reviews.length?reviews:developing;
   const order = (letter:KanaLetter) => state.recent.lastIndexOf(letter);
   const reviewIndex = state.lastReview ? reviews.indexOf(state.lastReview) : -1;
-  const letter = pool===reviews ? reviews[(reviewIndex+1)%reviews.length]
+  const scheduled = pool===reviews ? reviews[(reviewIndex+1)%reviews.length]
     : [...pool].sort((a,b)=>order(a)-order(b) || allowed.indexOf(a)-allowed.indexOf(b))[0] ?? allowed[0];
+  const letter = check && !awaiting.includes(check) ? check : scheduled;
   const level = policy==='on' ? Math.min(rank(letter),2) : rank(letter);
   const stage = kanaStage(level);
   if (level===0 || level===7) return {kind:'kana',stage,letter,level,choices:[],...(level===7?{comparison:true}:{})};

@@ -6,13 +6,14 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { CloudSave } from './client';
 import { fakeCloud } from './fakeServer';
-import { kaiserAdapter, kaiserCard, REPORT_SKILLS } from './kaiserCloud';
+import { kaiserAdapter, kaiserCard, kaiserRules, REPORT_SKILLS } from './kaiserCloud';
 import { committedPilot, newPilotSave, pilotSaveKey, type PilotId } from '../game/pilotProfiles';
 import type { Save } from '../game/save';
 import { parentAnalyticsDayNumber, recordParentAnalyticsCompletion, recordParentAnalyticsObservation, type AnalyticsObservation } from '../game/parentAnalyticsV1';
-import { commitFoundation, newFoundation } from '../learning/foundation';
+import { commitFoundation, newFoundation, planLesson } from '../learning/foundation';
 import { themeInfo } from '../../workers/family-woff/src/viewer';
 import { readCard } from '../../workers/family-woff/src/v2/report';
+import { merge3 } from './merge3';
 
 const ORIGIN = 'https://family.test';
 function ipad(cloud: ReturnType<typeof fakeCloud>, calm: (id: PilotId) => boolean = () => true) {
@@ -118,7 +119,7 @@ describe('モジカズ・カイザー family cloud', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps quantity and kana observations on their original device with the production Worker schema', async () => {
+  it('syncs quantity and kana observations between devices and merges concurrent settings and progress', async () => {
     const cloud = fakeCloud(ORIGIN);
     const a = ipad(cloud), b = ipad(cloud);
     await a.login(); await b.login();
@@ -133,13 +134,36 @@ describe('モジカズ・カイザー family cloud', () => {
     expect((await b.client.sync('ao')).state).toBe('synced');
     const doc = cloud.slots.get('ao')?.doc;
     expect(doc).toMatchObject({plays: 1});
-    expect(doc).not.toHaveProperty('foundationV1');
-    expect(b.save('ao').foundationV1?.quantity).toBeUndefined();
+    expect(doc?.foundationV1).toMatchObject({quantity:foundationV1.quantity});
+    expect(b.save('ao').foundationV1?.quantity).toEqual(foundationV1.quantity);
     expect(a.save('ao').foundationV1?.quantity).toEqual(foundationV1.quantity);
     expect(a.save('ao').foundationV1?.kanaProgress?.letters.あ).toEqual({level:1});
-    expect(b.save('ao').foundationV1?.kanaProgress).toBeUndefined();
+    expect(b.save('ao').foundationV1?.kanaProgress?.letters.あ).toEqual({level:1});
+    a.play('ao',s => ({...s,foundationV1:{...s.foundationV1!,policy:{...s.foundationV1!.policy,kana:'on'}}}));
+    b.play('ao',s => ({...s,foundationV1:commitFoundation(s.foundationV1!,{
+      id:'count:2',source:'count',plan:{kind:'quantity',task:'count',value:5,choices:[3,4,5],dots:2},
+    },'other-session','quantity-counted')}));
+    await a.client.sync('ao'); await b.client.sync('ao'); await a.client.sync('ao');
+    for (const d of [a,b]) {
+      expect(d.save('ao').foundationV1?.policy.kana).toBe('on');
+      expect(d.save('ao').foundationV1?.quantity?.dots).toBe(1);
+      expect(d.save('riku').foundationV1).toBeUndefined();
+    }
     const card = kaiserCard(a.save('ao'), 'ao', parentAnalyticsDayNumber(today)!)!;
     expect(readCard('ao', card)).not.toBeNull();
+  });
+
+  it('checks a disputed number progression once at the next eligible question', () => {
+    const foundationV1 = newFoundation('ao');
+    const shadow = {foundationV1};
+    const local = {foundationV1:{...foundationV1,total:5}};
+    const remote = {foundationV1:{...foundationV1,total:4}};
+    const merged = merge3(shadow,local,remote,{rules:kaiserRules,preferLocal:false}).foundationV1;
+    expect(merged.total).toBe(4);
+    const check = planLesson('ao',merged,{kind:'compose'},100);
+    expect(check).toMatchObject({kind:'probe',check:true});
+    const completed = commitFoundation(merged,{id:'confirmation',source:'board',plan:check!},'session','probe-correct');
+    expect(planLesson('ao',completed,{kind:'compose'},100)).toMatchObject({kind:'fill'});
   });
 
   it('builds a daily card the Worker report accepts (skills, marks, no names)', () => {

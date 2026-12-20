@@ -1,4 +1,7 @@
 import type { PilotId } from '../game/pilotProfiles';
+import { isKanaLetter, type KanaLetter } from './kanaDictionary';
+import { readFoundationDays, type FoundationDay } from './foundationReport';
+import { readFoundationRevisions, type FoundationRevisions } from './foundationRemote';
 import type { Question } from './curriculum';
 import {isQuantityResult, planQuantity, quantityStart, readQuantity, recordQuantity, validQuantityChoice, validQuantityPlan,
   type QuantityContext, type QuantityPlan, type QuantityResult, type QuantitySupport} from './quantity';
@@ -16,7 +19,7 @@ type Observation = {session: string; total: number; held: number; result: FillRe
 export type FoundationPlan =
   | {kind: 'fill'; stage: Exclude<Stage, 'legacy'>; total: number; held: number; choices: number[]; dots: 0 | 1 | 2}
   | QuantityPlan | KanaPlan
-  | {kind: 'probe'; probe: Probe; value: number; choices: number[]};
+  | {kind: 'probe'; probe: Probe; value: number; choices: number[]; check?: true};
 export type FrozenLesson = {id: string; plan: FoundationPlan; source: string; firstChoice?: number; support?: QuantitySupport; initial?: number; presented?: number; fixed?: boolean; kanaAttempt?: KanaAttempt};
 export type FoundationResult = FillResult | 'probe-correct' | QuantityResult | KanaResult;
 export type FoundationV1 = {
@@ -27,6 +30,9 @@ export type FoundationV1 = {
   lastKana?: {lesson: FrozenLesson; result: KanaResult};
   quantity?: ReturnType<typeof readQuantity>;
   lessons: Partial<Record<'board' | 'practice', FrozenLesson>>;
+  days?: Record<string, FoundationDay>;
+  remote?: FoundationRevisions;
+  review?: {numbers?:boolean; kana?:KanaLetter|null};
   last?: {lesson: FrozenLesson; result: FoundationResult};
 };
 
@@ -76,6 +82,10 @@ export function readFoundation(value: unknown, owner: PilotId | undefined): Foun
       ? [...new Set(raw.coverage![p].filter(n => integer(n, 1, 10)))].slice(0, 10) : []])) as FoundationV1['coverage'],
     kana: Object.fromEntries(Object.entries(raw.kana ?? {}).filter(([k,n]) => /^[ぁ-ゖ]$/u.test(k) && integer(n, 1, 2))),
     lessons: {board: lesson(raw.lessons?.board), practice: lesson(raw.lessons?.practice)},
+    ...(raw.days ? {days:readFoundationDays(raw.days)} : {}),
+    ...(raw.remote ? {remote:readFoundationRevisions(raw.remote)} : {}),
+    ...(raw.review ? {review:{numbers:raw.review.numbers === true,
+      kana:isKanaLetter(raw.review.kana) ? raw.review.kana : null}} : {}),
     ...(raw.kanaProgress ? {kanaProgress: readKana(raw.kanaProgress)} : {}),
     lastKana: raw.lastKana?.lesson?.plan?.kind==='kana' && isKanaResult(raw.lastKana.result) && lesson(raw.lastKana.lesson)
       ? {lesson:lesson(raw.lastKana.lesson)!,result:raw.lastKana.result} : undefined,
@@ -128,8 +138,9 @@ export function planLesson(owner: PilotId, state: FoundationV1 | undefined, base
     const policy = foundationMode(state, owner, 'kana');
     if (policy === 'off') return;
     let kanaSeed = (seed ^ 0x4b616e61) >>> 0;
-    return planKana(state?.owner===owner ? state.kanaProgress ?? kanaStart : kanaStart, policy,
-      () => ((kanaSeed = (Math.imul(kanaSeed,1664525)+1013904223)>>>0) / 2 ** 32), context?.session);
+    const current = state?.owner===owner ? state : undefined;
+    return planKana(current?.kanaProgress ?? kanaStart, policy,
+      () => ((kanaSeed = (Math.imul(kanaSeed,1664525)+1013904223)>>>0) / 2 ** 32), context?.session, current?.review?.kana);
   }
   const policy = foundationMode(state, owner, 'numbers');
   if (policy === 'off' || !foundationNumber(base)) return;
@@ -139,6 +150,10 @@ export function planLesson(owner: PilotId, state: FoundationV1 | undefined, base
   seed = (seed ^ 0x536c6f74) >>> 0;
   const next = () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0) / 2 ** 32);
   const quantity = current.quantity ?? quantityStart;
+  if (current.review?.numbers && policy === 'auto') {
+    const value = Math.min(5,Math.max(1,quantity.window.at(-1)?.value ?? 3));
+    return {kind:'probe',probe:'objectToNumber',value,choices:shuffle(value > 3 ? [value-2,value-1,value] : [1,2,3],next),check:true};
+  }
   if (base.kind === 'count' || base.kind === 'pods' || base.kind === 'load' || (base.kind === 'teens' && stage === 'legacy'))
     return planQuantity(quantity, policy, base, next, context);
   if (stage === 'legacy' && policy === 'auto') return;
@@ -179,7 +194,8 @@ export function commitFoundation(state: FoundationV1, lesson: FrozenLesson, sess
   const plan = lesson.plan;
   if (plan.kind === 'kana') {
     if (!isKanaResult(result) || state.lastKana?.lesson.id===lesson.id) return state;
-    return {...state, lastKana:{lesson,result},
+    const review = plan.letter === state.review?.kana ? {...state.review,kana:null} : state.review;
+    return {...state, ...(review ? {review} : {}), lastKana:{lesson,result},
       kanaProgress:recordKana(state.kanaProgress ?? kanaStart,plan,session,result,state.policy.kana)};
   }
   if (isKanaResult(result)) return state;
@@ -194,6 +210,7 @@ export function commitFoundation(state: FoundationV1, lesson: FrozenLesson, sess
   }
   if (isQuantityResult(result)) return state;
   if (plan.kind === 'probe') {
+    if (plan.check) return {...s,review:{...state.review,numbers:false}};
     const quantity = state.quantity ?? quantityStart;
     s.quantity = {...quantity, lastProbeSession: session};
     if (result === 'probe-correct') {

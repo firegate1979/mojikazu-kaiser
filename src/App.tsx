@@ -26,7 +26,7 @@ import { arenaFor, worldFor, worlds, type WorldId } from './game/worlds';
 import { stageFor, places, visit, type Arena } from './game/stages';
 import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import { beforePlay, bindKaiserCloud, cloudLoading, kaiserCloud } from './cloud/kaiserCloud';
+import { applyKaiserFoundationCommands, beforePlay, bindKaiserCloud, cloudLoading, kaiserCloud } from './cloud/kaiserCloud';
 import { CloudLoading } from './cloud/ui';
 import { sound } from './audio/sound';
 import { diceClipTexts, eventCalls } from './audio/diceClips';
@@ -691,9 +691,12 @@ export default function App() {
   }
 
   function advanceSugorokuAnswer(expected: BoardRunKey, index: number, slotId:BoardSlotId|undefined) {
-    update(previous => previous.sugoroku?.pending?.index === index &&
-      previous.sugoroku.pending.slotId===slotId && sameBoard(previous.sugoroku,expected)
-      ? commitSugorokuAnswer(syncSugorokuProgress(previous)) : previous);
+    update(previous => {
+      const before=previous.sugoroku;
+      if(before?.pending?.index!==index || before.pending.slotId!==slotId || !sameBoard(before,expected)) return previous;
+      const next=commitSugorokuAnswer(syncSugorokuProgress(previous));
+      return next.sugoroku?.board.solved===index+1 ? applyKaiserFoundationCommands(next,activePilot) : next;
+    });
   }
 
   function updateBoardMaze(expected:BoardRunKey, index:number, progress:MazeProgress) {
@@ -982,7 +985,7 @@ export default function App() {
     const previous = saveRef.current;
     if (previous.cognitiveRun?.id !== expected || previous.cognitiveRun.mode !== 'answered') return;
     if (!redo && dailyLimitReached(previous)) { openDock(previous); return; }
-    const next = redo ? update(redoCognitive) : practiceStep(previous.cognitiveRun.kind,s=>advanceCognitive(s));
+    const next = redo ? update(redoCognitive) : practiceStep(previous.cognitiveRun.kind,s=>advanceCognitive(applyKaiserFoundationCommands(s,activePilot)));
     const q = questionForCognitive(next.cognitiveRun);
     if (q?.kind === 'compose'&&!frozenFoundation(next,'practice',next.cognitiveRun?.id)) speak(q.voice);
     else setGuide('');
@@ -1156,6 +1159,7 @@ export default function App() {
 
   function advance() {
     if (!isCurrentPilot() || !mission || index >= mission.questions.length - 1) return;
+    update(s=>applyKaiserFoundationCommands(s,activePilot));
     setIndex(index + 1);
 
   }
@@ -1415,7 +1419,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v10.5</small>
+        <small className="version">3D v10.6</small>
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {

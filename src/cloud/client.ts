@@ -14,6 +14,7 @@ export interface CloudAdapter {
   slots: readonly string[];
   schemaV: number;
   rules: Rules;
+  applyPull?(slot: string, doc: Doc|null, metadata: unknown): Doc|null;
   /** Local save as a cloud document (device-only fields may remain; they are stripped). */
   read(slot: string): {doc: Doc|null; token: string|null};
   /** Persist a merged document; keep this device's local-only fields. False when `token` is stale. */
@@ -320,7 +321,7 @@ export class CloudSave {
       for (let attempt = 0; attempt < 4; attempt++) {
         const res = await this.post('/sync/v2/save/pull', {app: a.app, deviceId: dev.deviceId, slot,
           have: {resetEpoch: st.resetEpoch, revision: st.revision}}, dev.key) as {
-          resetEpoch: number; revision: number; schemaV: number; updatedAt: number|null; serverNow: number; applied: number; doc: Doc|null};
+          resetEpoch: number; revision: number; schemaV: number; updatedAt: number|null; serverNow: number; applied: number; doc: Doc|null; foundation?:unknown};
         if (res.schemaV > a.schemaV) { await save({...st, lastError: 'update'}); this.lastError = 'update'; return {state: 'error', changed}; }
         const sameRev = res.resetEpoch === st.resetEpoch && res.revision === st.revision;
         const R: Doc|null = sameRev ? st.shadow : res.doc;
@@ -329,11 +330,12 @@ export class CloudSave {
         if (st.pending && res.applied >= st.pending.opSeq) S = st.pending.doc; // our earlier push landed (lost ACK)
         const local = a.read(slot);
         const L = local.doc ? stripLocal(local.doc, a.rules) : null;
-        if (!L && !R) { await save({...st, lastSync: Date.now(), lastError: undefined, deferred: false}); return {state: 'synced', changed}; }
+        const initial = !L && !R ? a.applyPull?.(slot,null,res.foundation) : null;
+        if (!L && !R && !initial) { await save({...st, lastSync: Date.now(), lastError: undefined, deferred: false}); return {state: 'synced', changed}; }
         const offset = res.serverNow - Date.now();
         const preferLocal = !!L && (st.localAt ?? 0) + offset > (res.updatedAt ?? 0);
         let M: Doc;
-        if (!R) M = L!;
+        if (!R) M = (L ?? initial)!;
         else if (!L) M = R;
         else {
           const eL = a.epoch(L), eR = a.epoch(R);
@@ -350,6 +352,7 @@ export class CloudSave {
           // Local progress that could not be merged is kept on this device for recovery.
           await this.put('backup:' + slot, {savedAt: Date.now(), doc: L}).catch(() => undefined);
         }
+        if (a.applyPull && !initial) M = a.applyPull(slot,M,res.foundation) ?? M;
         if (!L || !deepEqual(M, L)) {
           if (!a.safe(slot)) { await save({...st, deferred: true}); return {state: 'deferred', changed}; }
           if (!a.write(slot, M, local.token)) continue; // the game saved meanwhile: merge again

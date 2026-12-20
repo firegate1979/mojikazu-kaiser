@@ -154,3 +154,22 @@ npx wrangler deploy --config wrangler.toml.local
 - 日次の詳細だけ止める：`DIGEST_DETAIL="neutral"`。通知全体を止める：`DIGEST_ENABLED="false"`。
 - クラウドセーブを止める：`CLOUD_SAVE_ENABLED="false"`（端末側の記録は消えない）。
 - 0003 のテーブルは削除しない。版の巻き戻しが必要なら `save_history`（35 日）から管理者が該当版を確認する。
+
+## v10.6 と いお v2.0A の配備順
+
+方式は既存の D1 0003 を使います。いおの v1／v2 は既存の `save_slots`、`save_parts`、`slot_views`、`activity_days` に保存します。保護者のきそモード予約は `save_parts` の `learn` パート、学習端末の進度と受領した予約番号は `core` パートに入ります。0004 は不要です。
+
+1. 自動化アーキテクトは以下を実行して、**家族専用 Worker を先に配備**します。既存の D1 バインディング、WOFF、保護者 ID、Bot と cron の設定を使用します。
+2. 保護者アカウントで WOFF を開き直し、あお・りくのきそサポート状況と既存のいおタブを確認します。通知の確認には WOFF のプレビューを使用します。
+3. Worker 配備が完了したら、`mojikazu-kaiser` v10.6 と `iokun-panyasan` v2.0A の互換対応コミットを、それぞれ `origin main` へ push します。
+
+```sh
+npm run build:family-worker
+cd workers/family-woff
+npx wrangler deploy --config wrangler.toml.local
+```
+
+- いお v1 は 24 KiB のセーブと従来のカードを使います。v2.0A は `capabilities.ioSchema` を確認し、48 KiB のセーブ、16 KiB のビューと v2 カードを使います。v2 保存後の旧アプリの同期は、保存済み v2 の記録を保ちながら旧領域を更新します。
+- きそモードの「配信待ち」は、学習端末が次の問題の境界または起動時に予約を取り込み、その番号をクラウドへ保存すると「反映済み」になります。クラウドに保存された設定は、他の端末にも次回の同期で届きます。
+- いおのあそび時間の目安は WOFF に表示します。20時レポートでは配達、触れたことば、あそびの進度を表示します。
+- ローカルの Worker 試験では、同じ親ディレクトリに `iokun-panyasan` がある場合、実アダプターを使うリポジトリ横断テストが追加で実行されます。
