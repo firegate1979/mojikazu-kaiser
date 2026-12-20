@@ -26,6 +26,10 @@ export default defineConfig({
       maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       navigateFallback: './index.html',
       globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+      // Keep the same service-worker bytes when Windows and Pages enumerate files differently.
+      manifestTransforms: [async entries => ({
+        manifest: entries.sort((a,b) => a.url < b.url ? -1 : a.url > b.url ? 1 : 0),
+      })],
       // Voice clips are cached the first time they are heard, not precached at install.
       runtimeCaching: [{
         urlPattern: /\/voices\/[0-9a-f]{12}\.mp3$/,
