@@ -327,7 +327,7 @@ export function recipes(synth: Synth, A: { SX: Registry; sfx: GainNode; revIn: A
       tn(t + 0.22, 0.4, { type: 'sawtooth', f0: 600, f1: 2400, g: 0.12, lp: 5000, rev: 0.3 });
       fm(t + 0.32, 0.8, { f: 1568, r: 3.5, idx: 0.8, g: 0.2, rev: 0.5 });
     },
-    fightHit(t: number, pitch: number, armored: boolean) {
+    fightHit(t: number, pitch = 1, armored = false) {
       sub(t, 210 * pitch, 72, .115, .34);
       nz(t, .07, { type:'highpass', f0:1600 * pitch, g:.18, a:.001 });
       if (armored) fm(t, .15, { f:980 * pitch, r:2.4, idx:1.1, g:.12 });

@@ -70,7 +70,8 @@ test('v9.0 しめいてはい：タップで装甲破壊→手動帰還・残り
   const persisted=await exitToCapsule(page,battle);
   expect(persisted.wanted).toMatchObject({hp,mode:'together',reflected:true,breached:true,defeated:false});
   expect(persisted.plays).toBe(ao.plays);
-  expect(persisted.sugorokuReward?.drops).toEqual(ao.sugorokuReward?.drops);
+  expect(persisted.sugorokuReward?.drops).toHaveLength(1);
+  expect(persisted.autoGachaV100).toMatchObject({owner:'ao',count:1});
   // A direct rematch in the hangar reuses real damage, not an injected
   // checkpoint. It must not claim or duplicate the pending patrol's capsule.
   await page.reload({waitUntil:'domcontentloaded'});
@@ -111,7 +112,8 @@ test('v9.0 時間切れ：一撃のあと時間切れでも残りHP・報酬を�
   const end=await exitToCapsule(page,battle);
   expect(end.wanted).toMatchObject({hp:12,breached:false,defeated:false});
   expect(end.collected).toEqual(ao.collected);
-  expect(end.sugorokuReward?.drops).toEqual(ao.sugorokuReward?.drops);
+  expect(end.sugorokuReward?.drops).toHaveLength(1);
+  expect(end.autoGachaV100).toMatchObject({owner:'ao',count:1});
   await page.reload({waitUntil:'domcontentloaded'});
   await enter(page);
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();

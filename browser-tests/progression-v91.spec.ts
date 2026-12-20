@@ -9,6 +9,7 @@ import { commitStudy } from '../src/game/studyV90';
 import { patrolProof, patrolQualityCount } from '../src/game/patrolQualityV91';
 import { boardReducer } from '../src/game/sugoroku';
 import { openGacha } from './gacha-flow';
+import { receipt } from './journey';
 import { allSix, choosePilot, empty, enter, home, launchBoard, parent, prepare, screen, seek, stored, toHome } from './tier1';
 
 const tray = (page: Page) => screen(page, 'patrol-rewards');
@@ -129,14 +130,16 @@ test('v9.1 全6・実際の10問から初期チャージ2と最初の弱点だ�
   await pilot.locator('[data-assist=together]').tap();
   await breakWithBoost(pilot,true);
   await breakWithBoost(pilot,false);
-  await endBattle(page,2);
-  await expect(tray(page)).toContainText('ひらめき');
+  await pilot.locator('.pilot-top .tap').first().tap();
+  const prize=await receipt(page);
+  await expect(prize).toHaveAttribute('data-tier','rainbow');
+  const drop=(await saved(page)).sugorokuReward!.drops[0];
   await capture(page,'hirameki-core-bonus');
   expect(await ledger(page)).toMatchObject({xp:4,cores:3,patrols:1,vouchers:0});
   await returnToHome(page);
   await plays(page).tap();
-  await expect(tray(page)).toHaveAttribute('data-tier','2');
-  await tray(page).locator('[data-reward-continue]').tap();
+  await expect(await receipt(page)).toHaveAttribute('data-item',drop.key);
+  await screen(page,'capsule').locator('.gacha-next').tap();
   await expect.poll(async()=>(await saved(page)).sugorokuReward).toBeUndefined();
   expect(await ledger(page)).toMatchObject({xp:4,cores:3,patrols:1,vouchers:0});
 });
@@ -197,29 +200,22 @@ test('v9.1 通常は3巡、保留した初回券を格納庫から選んで3Dで
   expect(errors).toEqual([]);
 });
 
-test('v9.1 2巡目に初撃破。券は1枚だけ、専用コア+2を二重確定しない',async({page,browserName})=>{
+test('初撃破は一周一個のカプセルを受け取り、使用済みの旧券を復活させない',async({page,browserName})=>{
   test.setTimeout(105000);
   let history=previousPatrol(previousPatrol(previousPatrol(empty('ao'))));
   history=redeemVoucher(history,voucherChoices(history)[0]);
   const ao=atGoal({...previousPatrol(history),wanted:readWanted({hp:12,mode:'together'})});
   const errors=await prepare(page,ao,browserName==='webkit');
   const pilot=await finish(page);
-  expect(await ledger(page)).toMatchObject({vouchers:0,redeemed:1,patrols:5,stamps:2});
+  const before=await ledger(page);
+  expect(before).toMatchObject({vouchers:0,redeemed:1,patrols:5});
   await winFight(pilot);
-  await expect(pilot).toHaveAttribute('data-v90-phase','won');
-  await endBattle(page,0);
-  expect(await ledger(page)).toMatchObject({bossDefeated:true,vouchers:1,redeemed:1,stamps:0});
-  await tray(page).locator('[data-reward-voucher]').tap();
-  await expect(picker(page).locator('[data-choice-kind=part]')).toBeVisible();
-  await picker(page).locator('[data-choice-kind=cores]').tap();
-  await capture(page,'scarce-gacha-voucher');
-  const key='weapon:'+ao.robot.weapon;
-  await twice(picker(page).locator('[data-voucher-confirm]'));
-  await kanaOnly(screen(page,'core-receipt'));
-  await screen(page,'core-receipt').locator('[data-core-continue]').tap();
-  await returnToHome(page);
-  expect(await ledger(page)).toMatchObject({vouchers:0,redeemed:2,patrols:5,stamps:0,weaponCores:{[key]:2}});
-  expect((await saved(page)).owned).toEqual(ao.owned);
+  await expect(screen(page,'capsule')).toBeVisible();
+  const paid=await saved(page);
+  expect(paid.wanted).toMatchObject({hp:0,defeated:true});
+  expect(paid.sugorokuReward?.drops).toHaveLength(1);
+  expect(paid.autoGachaV100).toMatchObject({owner:'ao',count:1});
+  expect(await ledger(page)).toMatchObject({vouchers:0,redeemed:1,patrols:5,weaponCores:before.weaponCores});
   expect(errors).toEqual([]);
 });
 
@@ -235,9 +231,12 @@ test('v9.1 保護者が加速オフ。2巡目撃破でも券は増えず、も�
   expect((await ledger(page,'riku')).acceleration).toBe(true);
   await returnToHome(page);
   const pilot=await finish(page);
+  const before=await ledger(page);
   await winFight(pilot);
-  await endBattle(page,0);
-  expect(await ledger(page)).toMatchObject({xp:8,cores:2,patrols:2,stamps:2,vouchers:0,bossDefeated:true,acceleration:false});
+  await receipt(page);
+  expect(await ledger(page)).toMatchObject({...before, vouchers:0, bossDefeated:true, acceleration:false});
+  expect((await saved(page)).autoGachaV100).toMatchObject({owner:'ao',count:1});
+  expect((await saved(page,'riku')).autoGachaV100).toBeUndefined();
   expect(errors).toEqual([]);
 });
 
