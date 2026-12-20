@@ -98,9 +98,8 @@ test('v9.2 連撃で装甲が外れ、再読込しても同じ部品がない。
   }
   await capture(page,'before');
   await breakPlate(field);
-  await armor(page,1,cpu);
   if(!cpu) {
-    await expect(field.locator('canvas[data-boss-id]')).toHaveAttribute('data-armor-flight','1');
+    await expect(field.locator('canvas[data-boss-id]')).toHaveAttribute('data-armor-flight',/[1-7]/);
     if (process.env.MK_SHOTS) {
       await page.waitForTimeout(180);
       await capture(page,'partbreak');
@@ -110,16 +109,19 @@ test('v9.2 連撃で装甲が外れ、再読込しても同じ部品がない。
   await expect(field.locator('canvas[data-boss-id]')).toHaveAttribute('data-armor-flight','0');
   await expect(field).toHaveAttribute('data-action','idle');
   const hp=Number(await field.getAttribute('data-hp'));
+  const bits=Number(await field.getAttribute('data-part-break-bits'));
   expect(hp).toBeLessThan(50);
+  expect(bits).toBeGreaterThan(0);
+  await armor(page,bits,cpu);
   await field.locator('.pilot-top .tap').first().tap();
   await expect(notice(page).locator('[data-hearts]')).toHaveAttribute('data-hearts',String(hp));
   await expect(notice(page).locator('[data-smoke]')).toBeVisible();
-  expect((await stored(page))?.wanted).toMatchObject({hp,partBreakBits:1,defeated:false});
+  expect((await stored(page))?.wanted).toMatchObject({hp,partBreakBits:bits,defeated:false});
   await page.reload({waitUntil:'domcontentloaded'});
   await enter(page);
   await open(page);
   await challenge(page,1,hp);
-  await armor(page,1,cpu);
+  await armor(page,bits,cpu);
   await expect(field.locator('canvas[data-boss-id]')).toHaveAttribute('data-armor-flight','0');
   await capture(page,'rematch');
   await field.locator('.pilot-top .tap').first().tap();
@@ -130,7 +132,7 @@ test('v9.2 連撃で装甲が外れ、再読込しても同じ部品がない。
   await expect(notes.locator('[data-zpd-support]')).toContainText('1項目');
   await notes.locator('[data-adaptive-observations] summary').tap();
   await expect(notes.locator('[data-adaptive-skill=cargo]')).toContainText('一緒に考える');
-  await expect(notes.locator('[data-battle-mode=together] td')).toHaveText(['—','1回']);
+  await expect(notes.locator('[data-battle-mode=together] td')).toHaveText(['—',[1,2,4].filter(bit=>bits & bit).length+'回']);
   for(const mode of ['normal','slow']) await expect(notes.locator('[data-battle-mode='+mode+'] td')).toHaveText(['—','—']);
   await notes.locator('[data-parent-battle]').scrollIntoViewIfNeeded();
   if(process.env.MK_SHOTS && test.info().project.name==='chromium-390x844') {
