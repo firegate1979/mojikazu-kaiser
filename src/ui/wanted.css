@@ -150,7 +150,7 @@
   z-index:3;
   top:calc(var(--hud) + 8px);
   right:8px;
-  width:clamp(52px,20vmin,104px);
+  width:19vmin;
   aspect-ratio:1;
   padding:0;
   font-size:clamp(29px,10vmin,52px);
@@ -159,7 +159,7 @@
   background:radial-gradient(#fff6bc,#f2bf62 45%,#c1632d);
   box-shadow:0 0 12px #ffe388;
 }
-.app:not([data-reduced]) .pilot-direct .pilot-special { animation:signal .85s ease-in-out infinite alternate }
+.pilot-direct:not([data-reduced]) .pilot-special { animation:pilot-ready .85s ease-in-out infinite alternate }
 .pilot-direct .pilot-flash {
   position:absolute;
   inset:0;
@@ -177,3 +177,20 @@
 .pilot-clash{top:47%;left:25%;width:50%;height:25px;pointer-events:none}
 .pilot-stagger{right:5%;bottom:6%;width:20%;height:12px;pointer-events:none}
 .pilot-combo{position:absolute;right:10px;bottom:5px;font-size:clamp(9px,2.2vmin,12px);color:#9cecfa}
+
+@keyframes pilot-ready { from { transform:scale(.92) } to { transform:scale(1.07) } }
+.pilot-direct .pilot-special[data-prompted=true] { width:22vmin; animation:none }
+.pilot-super-title {
+  position:absolute;
+  inset:auto 4% 9%;
+  z-index:2;
+  pointer-events:none;
+  text-align:center;
+  color:#fff;
+  padding:.4em;
+  background:linear-gradient(90deg,transparent,#19132c 18% 82%,transparent);
+  text-shadow:0 2px 2px #000,0 0 14px var(--super-color);
+  border-block:1px solid var(--super-color);
+  font-size:clamp(18px,5vmin,38px);
+  font-weight:900;
+}

@@ -51,7 +51,7 @@ function attack() {
 
 it('saves the first armor bonus with HP and retains the broken plate on remount',()=>{
   const {updateWanted,consume,display}=setup('board');
-  expect(hud()).toMatchObject({ap:'6',weaponLevel:'2',hp:'74',charge:'2',weakBonus:'true'});
+  expect(hud()).toMatchObject({ap:'6',weaponLevel:'2',hp:'74',charge:'4',weakBonus:'true'});
   for(let i=0;i<5 && hud().weakBonus==='true';i++) attack();
   const transaction=updateWanted.mock.calls.find(([,boost])=>boost?.weakBonus===false)!;
   const [notes,boost]=transaction;
@@ -59,7 +59,7 @@ it('saves the first armor bonus with HP and retains the broken plate on remount'
   expect(notes.partBreakBits).toBeGreaterThan(0);
   expect(consume).not.toHaveBeenCalled();
   display(1,boost!,notes);
-  expect(hud()).toMatchObject({charge:'2',partBreakBits:String(notes.partBreakBits),weakBonus:'false'});
+  expect(hud()).toMatchObject({charge:'4',partBreakBits:String(notes.partBreakBits),weakBonus:'false'});
   expect(Number(hud().hp)).toBe(notes.hp);
   attack();
   expect(hud().bonusHit).toBe('false');
@@ -67,7 +67,7 @@ it('saves the first armor bonus with HP and retains the broken plate on remount'
 
 it('spends starting lights exactly once when firing the full special',()=>{
   const {updateWanted,consume}=setup('ordinary');
-  for(let i=0;i<3;i++) attack();
+  for(let i=0;i<4;i++) attack();
   expect(hud()).toMatchObject({charge:'5',specialReady:'true'});
   const fire=host.querySelector<HTMLButtonElement>('.pilot-special')!;
   act(()=>{fire.click(); fire.click();});
@@ -75,7 +75,7 @@ it('spends starting lights exactly once when firing the full special',()=>{
   expect(updateWanted).not.toHaveBeenCalled();
   expect(consume).toHaveBeenCalledExactlyOnceWith({charge:0,weakBonus:true});
   const before=Number(hud().hp);
-  tick(440);
+  tick(1530);
   expect(Number(hud().hp)).toBeLessThan(before);
 });
 
@@ -85,7 +85,7 @@ it.each(['test','direct'] as const)('%s never borrows or debits the waiting Boar
   const hp=Number(hud().hp);
   attack();
   expect(Number(hud().hp)).toBeLessThan(hp);
-  expect(hud()).toMatchObject({charge:'1',weakBonus:'false'});
+  expect(hud()).toMatchObject({charge:'0',weakBonus:'false'});
   expect(consume).not.toHaveBeenCalled();
   if (kind==='test') expect(updateWanted).not.toHaveBeenCalled();
   else expect(updateWanted.mock.calls.at(-1)).toEqual([expect.objectContaining({hp:Number(hud().hp)}),undefined]);

@@ -8,7 +8,7 @@ const hangar = (p: Page) => screen(p, 'hangar');
 const pilot = (p: Page) => screen(p, 'pilot');
 const dummy = (p: Page) => screen(p, 'target-dummy');
 const notice = (p: Page) => hangar(p).locator('[data-wanted-notice]');
-const practice = (p: Page, action: string) => dummy(p).locator('[data-dummy-action="'+action+'"]');
+const practice = (p: Page) => dummy(p).locator('[data-practice=true]');
 const both = async (p: Page) => [await stored(p), await stored(p,'riku')];
 
 async function hitbox(loc: Locator) {
@@ -21,7 +21,7 @@ async function hitbox(loc: Locator) {
   expect(Math.min(box.w,box.h), String(loc)).toBeGreaterThanOrEqual(43.8);
 }
 async function open(page: Page) {
-  await expect(home(page).locator('.version')).toHaveText('3D v11.0');
+  await expect(home(page).locator('.version')).toHaveText('3D v11.2');
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();
   await expect(notice(page)).toBeVisible();
   expect(await hangar(page).innerText()).not.toMatch(/\p{Script=Han}/u);
@@ -234,43 +234,24 @@ test('v9.2 装備を切り替えて4種類を描き分ける。試し斬りに�
   const errors=await prepare(page,ao,true,empty('riku'));
   await open(page);
   await hangar(page).locator('[data-category-tab=weapon]').tap();
-  const paths=new Set<string|null>();
   for(const [i,kind] of ['sword','lance','drill','cannon'].entries()) {
     await hangar(page).locator('.part-grid .tap').nth(i).tap();
     await expect.poll(async()=>(await stored(page))?.robot.weapon).toBe(i);
     const before=await both(page);
     await hangar(page).locator('[data-dummy-open]').tap();
     const arena=dummy(page), ap=i===3?5:4;
-    await expect(arena).toHaveAttribute('data-weapon-class',kind);
-    await expect(arena).toHaveAttribute('data-ap',String(ap));
-    await expect(arena.locator('[data-model-operand=pilot]')).toBeVisible();
-    await practice(page,'attack').tap();
-    await expect(arena).toHaveAttribute('data-damage',String((ap-2)));
-    await practice(page,'guard').tap();
-    await expect(arena).toHaveAttribute('data-damage',String(ap));
-    await expect(arena.getByRole('status')).toContainText('ほしを タッチ');
-    await practice(page,'weak').tap();
-    await expect(arena).toHaveAttribute('data-armor','false');
-    expect(await arena.innerText()).not.toMatch(/\p{Script=Han}/u);
-    await expect(arena).toHaveAttribute('data-damage',String((ap+8)));
-    const fx=arena.locator('svg[data-action-fx='+kind+']');
-    await expect(fx).toBeInViewport();
-    const path=fx.locator('path').first();
-    expect(await path.evaluate((el: SVGPathElement)=>el.getTotalLength())).toBeGreaterThan(40);
-    paths.add(await path.getAttribute('d'));
-    if(kind==='drill') await expect(fx.locator('ellipse')).toHaveCount(4);
+    const sparring=practice(page);
+    await expect(sparring).toHaveAttribute('data-weapon-class',kind);
+    await expect(sparring).toHaveAttribute('data-ap',String(ap));
+    await expect(sparring.locator('canvas')).toHaveAttribute('data-weapon-index',String(i));
+    await tapStage(sparring);
+    await expect.poll(async()=>Number(await sparring.getAttribute('data-impact'))).toBeGreaterThan(0);
     await capture(page,kind);
-    for(let remaining=3;remaining>0;remaining--) await practice(page,'guard').tap();
-    await expect(arena.getByLabel('フルビーム')).toBeEnabled();
-    await practice(page,'beam').tap();
-    await expect(arena).toHaveAttribute('data-charge','0');
-    await expect(arena).toHaveAttribute('data-damage',String((ap*2)));
     await expect(arena.locator('[data-medal][data-earned=true]')).toHaveCount(0);
     await arena.locator('[data-dummy-close]').tap();
     await expect(arena).toHaveCount(0);
     expect(await both(page)).toEqual(before);
   }
-  expect(paths.size).toBe(4);
   expect(errors).toEqual([]);
 });
 
@@ -286,9 +267,10 @@ test('v9.2 格納庫から直接試し斬り、短い縦横を含め全操作44p
     await expect(hangar(page).locator('[data-workshop-open],[data-hangar-voucher]')).toHaveCount(0);
     await hangar(page).locator('[data-dummy-open]').tap();
     await expect(dummy(page)).toBeVisible();
-    await practice(page,'guard').tap();
-    await expect(dummy(page).getByRole('status')).toContainText('ほしを タッチ');
-    for(const key of ['attack','guard','weak','beam']) await hitbox(practice(page,key));
+    await hitbox(dummy(page).getByRole('combobox'));
+    await hitbox(practice(page).getByLabel('ステージを タップして アタック'));
+    await tapStage(practice(page));
+    await expect.poll(async()=>Number(await practice(page).getAttribute('data-impact'))).toBeGreaterThan(0);
     const close=dummy(page).locator('[data-dummy-close]');
     await hitbox(close);
     await close.tap();

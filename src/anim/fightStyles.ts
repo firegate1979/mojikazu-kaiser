@@ -92,4 +92,15 @@ export const flightRush = tech('新幹線ジェットタックル',530,[245],1.3
 export const drillRush = {...flightRush,label:'ドリルスピン突撃',keys:['guard','thrust','land'] as const,root:'spin' as const};
 export const chargeShot = tech('',430,[90],1.4,'aim','aim');
 export const clashWin = tech('おしかち！',510,[0],2,'guard','thrust');
-export const finisher = tech('',980,[420],2.8,'aim','thrust','step','weapon',false,980);
+export const SUPER_CONTACT = 1500;
+export const SUPER_DURATION = 2800;
+const superMove = (wind: PoseName, contact: PoseName) =>
+  tech('',SUPER_DURATION,[SUPER_CONTACT],2.8,wind,contact,'step','weapon',false,SUPER_DURATION);
+export const finishers: Record<FightStyle, Technique> = {
+  saber:superMove('saberUp','saberSide'),
+  lance:superMove('guard','thrust'),
+  drill:superMove('tuck','thrust'),
+  hammer:superMove('heavyUp','heavyDown'),
+  cross:superMove('tuck','dive'),
+  cannon:superMove('aim','aim'),
+};

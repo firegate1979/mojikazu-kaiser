@@ -1,9 +1,20 @@
-import { chargeShot, clashWin, drillRush, finisher, flightRush, styleFor, styles, type FightStyle, type Technique } from '../anim/fightStyles';
+import { chargeShot, clashWin, drillRush, finishers, SUPER_CONTACT, SUPER_DURATION, flightRush, styleFor, styles, type FightStyle, type Technique } from '../anim/fightStyles';
 import { exitTime, spawn, type Enemy } from './enemyAI';
 import { FULL_CHARGE, startPatrol, type BattleLoadout, type Patrol, type PatrolBoost } from './wanted';
 import { nextPlate, observe, type Assist, type BossId } from './wantedCampaignV92';
 
 export const FIGHT_SECONDS = 45;
+export const READY_PROMPT_MS = 6000;
+
+export function studyEnergy(reward?: PatrolBoost, star = false) {
+  const tier = reward?.charge ?? 0;
+  return {
+    tier, star: !!reward && star, linked: !!reward,
+    initial: reward ? 2 + tier + Number(star) : 0,
+    gain: 1 + .15*tier,
+    tempo: 1 + .04*(tier + Number(!!reward && star)),
+  };
+}
 export const BUFFER_MS = 350;
 export const HOLD_SLOP = 22;
 export const holdDelay = (mode: Assist) => mode === 'normal' ? 400 : 480;
@@ -61,13 +72,21 @@ export type Fight = Omit<Patrol, 'phase'|'armor'|'nextHit'|'observedMode'> & {
   stagger: number;
   airborneUntil: number;
   clashWinAt: number;
+  energy: ReturnType<typeof studyEnergy>;
+  gauge: number;
+  readyAt: number;
+  superCount: number;
+  pausedMs: number;
+  practice: boolean;
 };
 
 export function startFight(wanted: boolean, progress: unknown, stats?: BattleLoadout | number,
-  seconds = FIGHT_SECONDS, reward?: PatrolBoost, requested?: BossId, rideStar = false, weapon = 0, flyer = false): Fight {
+  seconds = FIGHT_SECONDS, reward?: PatrolBoost, requested?: BossId, rideStar = false, weapon = 0, flyer = false, practice = false): Fight {
   const { armor, nextHit, observedMode, ...base } = startPatrol(wanted, progress, stats, seconds, reward, requested, rideStar);
+  const energy = studyEnergy(reward,rideStar);
   return {
-    ...base, phase:'fight', style:styleFor(weapon), flyer, foe:'idle', foeAt:0, foeNext:4500, hero:null,
+    ...base, energy, gauge:energy.initial, charge:energy.initial, readyAt:energy.initial === FULL_CHARGE ? 0 : -Infinity,
+    superCount:0, pausedMs:0, practice, phase:'fight', style:styleFor(weapon), flyer, foe:'idle', foeAt:0, foeNext:4500, hero:null,
     buffer:null, follow:null, plates:{1:0,2:0,4:0}, exactHp:base.hp,
     stopUntil:0, flashAt:-Infinity, guardAt:-Infinity, lastTap:-Infinity, holdAt:null, chargingAt:null,
     dodgeAt:null, counterUntil:-Infinity, clash:null, downAt:-Infinity, stagger:0, airborneUntil:-Infinity, clashWinAt:-Infinity,
@@ -77,6 +96,13 @@ export function startFight(wanted: boolean, progress: unknown, stats?: BattleLoa
 function begin(s: Fight, height: Height, move: Technique, kind: StrikeKind, scale = 1, automatic = false): Fight {
   const stage = kind === 'tap' ? s.combo % 4 : -1;
   const action = kind === 'shot' || kind === 'special' ? 'beam' : kind === 'rush' && s.style !== 'drill' ? 'ram' : 'attack';
+  if (kind !== 'special') {
+    const speed = s.energy.tempo;
+    // Bosses use longer recovery to keep button mashing close to deliberate taps.
+    const recovery = s.wanted && kind === 'tap' ? s.notes.mode === 'normal' ? 450 : 360 : 0;
+    const cancel = Math.max(recovery,move.cancel);
+    move = {...move,duration:Math.max(move.duration,cancel)/speed,cancel:cancel/speed,hits:move.hits.map(t=>t/speed)};
+  }
   return {
     ...s, action, acted:s.now, dodgeAt:null, combo:s.combo + Number(kind === 'tap'), special:kind === 'special', bonusHit:false,
     hero:{ height, stage, move, start:s.now, landed:0, kind, scale, air:height === 'high' && s.now < s.airborneUntil },
@@ -105,16 +131,17 @@ function winClash(s: Fight) {
 
 export function fightTap(s: Fight, input: Height | 'special'): Fight {
   if (s.phase !== 'fight') return s;
+  if (input === 'special') {
+    if (s.charge < FULL_CHARGE || s.hero?.kind === 'special') return s;
+    return begin({
+      ...s, charge:0, gauge:0, readyAt:-Infinity, superCount:s.superCount+1,
+      rideStar:undefined, boost:{ ...s.boost, charge:0 }, holdAt:null, chargingAt:null,
+      clash:null, foe:'idle', foeAt:s.now, foeNext:s.now+SUPER_DURATION+5400, counterUntil:-Infinity,
+    },'mid',finishers[s.style],'special');
+  }
   if (s.clash) {
-    if (input === 'special') return s;
     const next = {...s,clash:{...s.clash,taps:s.clash.taps+1}};
     return clashProgress(next) >= 1 ? winClash(next) : next;
-  }
-  if (input === 'special') {
-    if (s.charge < FULL_CHARGE || s.special && s.hero) return s;
-    return begin({
-      ...s, charge:0, rideStar:undefined, boost:{ ...s.boost, charge:0 }, holdAt:null, chargingAt:null,
-    },'mid',finisher,'special');
   }
   if (s.chargingAt !== null || (s.special && s.hero)) return s;
   s = {...s,lastTap:s.now};
@@ -174,27 +201,37 @@ function land(s: Fight): Fight {
   let notes = reflected && s.wanted ? observe(s.notes,true,s.notes.mode,'reflect') : s.notes;
   if (broke) notes = observe(notes,true,notes.mode,'weak',broke);
   const vulnerability = hero.air ? 1.3 : s.foe === 'down' ? 1.5 : 1;
-  const damage = s.special ? move.weight * s.power :
-    move.weight * hero.scale * (s.power - 1) * (plate && !guaranteed ? .8 : bits === 7 ? 1.25 : 1) * vulnerability;
-  const exactHp = Math.max(0, s.exactHp - damage / move.hits.length - Number(bonusHit));
+  const isSuper = kind === 'special';
+  // Keep saved HP in the original units. Longer boss exchanges come from
+  // contact damage, leaving the advertised AP and super damage intact.
+  const pacing = s.wanted ? .42 : .96;
+  const damage = isSuper ? move.weight * s.power :
+    move.weight * hero.scale * (s.power - 1) * (plate && !guaranteed ? .8 : bits === 7 ? 1.25 : 1) * vulnerability * pacing;
+  const rawHp = s.exactHp - damage / move.hits.length - Number(bonusHit);
+  const reserve = s.energy.linked && !s.superCount &&
+    (s.charge < FULL_CHARGE || s.now - s.readyAt < READY_PROMPT_MS);
+  const exactHp = s.practice ? s.max : Math.max(rawHp <= 0 && reserve ? 1 : 0,rawHp);
+  const gain = (broke || reflected ? .63 + .17*s.chargeStep : final ? s.wanted ? .24 : .26 : 0)*s.energy.gain;
+  const gauge = isSuper ? 0 : Math.min(FULL_CHARGE,rawHp <= 0 && reserve ? FULL_CHARGE : s.gauge + gain);
+  const charge = Math.floor(gauge + 1e-9);
   const hp = Math.ceil(exactHp);
   if (s.wanted && hp !== notes.hp) notes = { ...notes, hp, defeated:hp === 0 };
-  const phase = hp ? 'fight' : 'won';
+  const phase = hp || isSuper ? 'fight' : 'won';
   const addStagger = !final || s.foe === 'down' ? 0 : (height === 'low' || s.flyer && height === 'high'
     ? (s.style === 'hammer' || s.style === 'drill' ? 4 : 3.5) : kind === 'rush' || s.style === 'hammer' && stage === 3
       ? 3 : s.style === 'drill' && move.hits.length > 2 ? 2 : 1) + (broke ? 3 : 0);
   const stagger = s.stagger + addStagger;
-  const knocked = stagger >= 10 || kind === 'clashWin';
+  const knocked = stagger >= 10 || kind === 'clashWin' || isSuper;
   const launched = final && !hero.air && (move.lift || s.foe === 'down' && height === 'high');
   const interrupted = knocked || launched || !!broke;
   const foe = knocked ? 'down' : interrupted && s.foe === 'tele' ? 'idle' : s.foe;
-  const stop = broke || guaranteed ? 115 : knocked || final && stage === 3 ? 80 :
-    move.hits.length > 1 ? 22 : 39;
+  const stop = isSuper ? 120 : broke || guaranteed ? 115 : knocked || final && stage === 3 ? 80 :
+    move.hits.length > 1 ? 22 : 45;
   return {
     ...s, notes, hp, exactHp, phase, since:hp ? s.since : s.now, hero:{...hero,landed:landed+1},
     buffer:hp ? s.buffer : null, follow:hp ? s.follow : null, holdAt:hp ? s.holdAt : null, plates, bonusHit,
     reflections:s.reflections + Number(reflected),
-    charge:s.special ? 0 : Math.min(FULL_CHARGE, s.charge + (broke || reflected ? s.chargeStep : Number(final))),
+    gauge, charge, readyAt:charge === FULL_CHARGE && s.charge < FULL_CHARGE ? s.now : s.readyAt,
     rideStar:hp ? s.rideStar : undefined,
     boost:bonusHit ? { ...s.boost, weakBonus:false } : s.boost,
     breakBit:broke || s.breakBit, breakAt:broke ? s.now : s.breakAt,
@@ -203,7 +240,7 @@ function land(s: Fight): Fight {
     airborneUntil:launched ? s.now+1300 : hero.air || knocked ? -Infinity : s.airborneUntil,
     foeNext:interrupted && (s.foe === 'tele' || knocked) ? s.now+5400 : s.foeNext,
     impact:s.impact+1, hit:s.action === 'beam' ? 'beam' : s.action === 'ram' ? 'ram' : move.move, hitAt:s.now,
-    stopUntil:Math.max(s.stopUntil,s.now + Math.min(120,stop*styles[s.style].stop)),
+    stopUntil:Math.max(s.stopUntil,s.now + (guaranteed || broke ? stop : Math.min(120,stop*styles[s.style].stop))),
     flashAt:broke || guaranteed || !hp ? flashTime(s) : s.flashAt,
   };
 }
@@ -211,10 +248,22 @@ function land(s: Fight): Fight {
 /** Advance each due event in order, independently of frame rate. */
 export function stepFight(state: Fight, elapsed: number): Fight {
   if (state.phase !== 'fight' || !Number.isFinite(elapsed) || elapsed <= 0) return state;
-  const until = Math.min(state.limit, state.now + elapsed);
+  const until = state.now + elapsed;
   let s = state;
   while (s.now < until) {
     const { hero, foe, buffer, follow, clash, foeAt:previousFoeAt } = s;
+    if (hero?.kind === 'special') {
+      const contact = hero.start + SUPER_CONTACT;
+      const end = hero.start + SUPER_DURATION;
+      const at = Math.min(until, hero.landed ? end : contact);
+      s = {...s,now:at,pausedMs:s.pausedMs+at-s.now};
+      if (!hero.landed && at === contact) s = land(s);
+      if (at === end) {
+        s = {...s,hero:null,special:false,action:'idle',foeAt:at};
+        if (!s.hp) return {...s,phase:'won',since:at};
+      }
+      continue;
+    }
     const normal = s.notes.mode === 'normal';
     const hit = hero ? hero.start + (hero.move.hits[hero.landed] ?? Infinity) : Infinity;
     const chainAt = hero && (buffer || follow) ? Math.max(s.now,hero.start+hero.move.cancel) : Infinity;
@@ -224,13 +273,18 @@ export function stepFight(state: Fight, elapsed: number): Fight {
         (foe === 'tele' ? normal ? 1150 : 1900 : foe === 'strike' ? 440 : foe === 'down' ? normal ? 2700 : 3600 : 230);
     const hold = s.holdAt === null ? Infinity : s.holdAt+holdDelay(s.notes.mode);
     const shot = s.chargingAt === null ? Infinity : s.chargingAt+AUTO_SHOT_MS;
-    const at = Math.max(s.now, Math.min(until,hit,chainAt,rest,foeAt,hold,shot));
+    const deadline = s.practice ? Infinity : s.limit + s.pausedMs;
+    const at = Math.max(s.now, Math.min(deadline,until,hit,chainAt,rest,foeAt,hold,shot));
     s = {...s,now:at};
-    if (at >= s.limit) return {...s,phase:'escaped',since:at,hero:null,buffer:null,follow:null,holdAt:null,
+    if (at >= deadline) return {...s,phase:'escaped',since:at,hero:null,buffer:null,follow:null,holdAt:null,
       chargingAt:null,clash:null,action:'idle',rideStar:undefined};
     if (at >= hit) {
       s = land(s);
       if (s.phase === 'won') return s;
+      if (s.notes.mode === 'together' && hero?.stage === 3 && s.hero?.landed === hero.move.hits.length && s.charge === FULL_CHARGE) {
+        s = fightTap(s,'special');
+        continue;
+      }
     }
     if (at >= foeAt && s.foe === foe && s.foeAt === previousFoeAt) {
       if (clash) s = winClash(s);

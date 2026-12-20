@@ -1,14 +1,19 @@
 import { expect, it } from 'vitest';
-import { BUFFER_MS, fightAssist, fightClashProgress, fightFlick, fightHold, fightRelease, fightTap, flick, heightBands, hitHeight, startFight, stepFight, type Height } from './fight';
+import { initialRobot } from './save';
+import { sets, setIndex, setSlots } from './sets';
+import { specialName } from '../anim/moves';
+import { voiceManifest } from '../audio/voiceManifest';
+import { styles, finishers, SUPER_CONTACT, SUPER_DURATION } from '../anim/fightStyles';
+import { BUFFER_MS, fightAssist, fightClashProgress, fightFlick, fightHold, fightRelease, fightTap, flick, heightBands, hitHeight, startFight, stepFight, studyEnergy, type Height } from './fight';
 import { readWanted } from './wanted';
 
 it('starts on input, buffers one latest height for 350ms, and cancels after contact', () => {
-  let s = fightTap(startFight(true,undefined), 'mid');
-  expect(s).toMatchObject({ combo:1, action:'attack', hp:74 });
+  let s = fightTap(startFight(false,undefined), 'mid');
+  expect(s).toMatchObject({ combo:1, action:'attack', hp:36 });
   s = fightTap(fightTap(stepFight(s,20),'high'),'low');
   expect(s.buffer).toEqual({ height:'low', expires:20+BUFFER_MS });
-  expect(stepFight(s,104).hp).toBe(74);
-  expect(stepFight(s,105).hp).toBeLessThan(74);
+  expect(stepFight(s,104).hp).toBe(36);
+  expect(stepFight(s,105).hp).toBeLessThan(36);
   expect(stepFight(s,164).combo).toBe(1);
   expect(stepFight(s,165)).toMatchObject({ combo:2, buffer:null, hero:{height:'low'} });
 
@@ -16,7 +21,7 @@ it('starts on input, buffers one latest height for 350ms, and cancels after cont
   for(let i=0;i<3;i++) n=stepFight(fightTap(n,'mid'),550);
   n=fightTap(n,'special');
   n=fightTap(n,'high');
-  expect(stepFight(n,980)).toMatchObject({ buffer:null, hero:null, combo:3 });
+  expect(stepFight(n,SUPER_DURATION)).toMatchObject({ buffer:null, hero:null, combo:3 });
 });
 
 it('keeps a wide projected middle and every height on the stage deals damage', () => {
@@ -25,7 +30,7 @@ it('keeps a wide projected middle and every height on the stage deals damage', (
   expect([0,bands.top,.5,bands.bottom,1].map(y=>hitHeight(y,bands))).toEqual(['high','mid','mid','mid','low']);
   for(const y of [0,bands.top,.5,bands.bottom,1]) {
     const s=stepFight(fightTap(startFight(true,undefined),hitHeight(y,bands)),530);
-    expect(s.hp).toBeLessThan(74);
+    expect(s.exactHp).toBeLessThan(74);
   }
 });
 
@@ -46,14 +51,25 @@ it.each<Height[][]>([[['mid']], [['high']], [['low']], [['mid','high','low','mid
   },
 );
 
-it('caps the value of faster taps and lets slow assisted taps beat even the third boss', () => {
-  for(const boss of [1,3] as const) {
-    const outcomes=[bot(1.2,'slow',['mid'],boss),bot(2,'normal',['mid'],boss),bot(4,'normal',['mid'],boss)];
-    expect(outcomes.map(s=>s.phase)).toEqual(['won','won','won']);
-    expect(outcomes.map(s=>s.notes.partBreakBits)).toEqual([7,7,7]);
-    expect(outcomes.every(s=>s.now < s.limit)).toBe(true);
-    // Once the move and its buffer are saturated, more taps cannot multiply DPS.
-    expect(outcomes[2].now / bot(8,'normal',['mid'],boss).now).toBeLessThan(1.65);
+it.each([0,1,2,3] as const)('calibrates foe %i at 1.2, 1.5, 2 and 4 taps/sec', boss=>{
+  const completed = ([1,2] as const).filter(id=>id<boss).map(bossId=>({bossId,hp:0,defeated:true}));
+  const ap = [4,5,6,8][boss];
+  for (const rate of [1.2,1.5,2,4]) {
+    let s = fightAssist(startFight(!!boss,boss ? {bossId:boss,completed} : undefined,ap,45,
+      {charge:0,weakBonus:false}),rate <= 1.5 ? 'slow' : 'normal');
+    const cadence = 1000/rate;
+    while (s.phase === 'fight') {
+      s = stepFight(fightTap(s,s.charge === 5 ? 'special' : 'mid'),cadence);
+    }
+    expect(s.phase, `foe ${boss}, ${rate} taps/sec`).toBe('won');
+    expect(s.now).toBeGreaterThanOrEqual(boss ? 18000 : 7000);
+    expect(s.now).toBeLessThanOrEqual(boss ? 35000 : 12000);
+    expect(s.superCount).toBeGreaterThanOrEqual(1);
+    expect(s.superCount).toBeLessThanOrEqual(boss ? 2 : 1);
+    if (boss) {
+      expect(s.notes.partBreakBits).toBe(7);
+      expect(s.reflections).toBeGreaterThanOrEqual(1);
+    }
   }
 });
 
@@ -61,7 +77,7 @@ it('auto-guards without costing HP, plates or taps, and persists integer progres
   const start=startFight(true,readWanted({hp:22,partBreakBits:1,breached:true,reflected:true}),4);
   const guard=stepFight(start,5650);
   expect(guard).toMatchObject({ hp:22, foe:'strike', guardAt:5650, notes:{partBreakBits:1} });
-  expect(stepFight(fightTap(guard,'mid'),130).hp).toBeLessThan(22);
+  expect(stepFight(fightTap(guard,'mid'),130).exactHp).toBeLessThan(22);
   const before=stepFight(fightTap(guard,'mid'),250);
   const end=stepFight(before,45000);
   expect(end).toMatchObject({phase:'escaped',now:45000});
@@ -71,7 +87,7 @@ it('auto-guards without costing HP, plates or taps, and persists integer progres
 });
 
 it('resolves frame drops identically and discards queued attacks on a knockout', () => {
-  const s=fightTap(fightTap(startFight(true,readWanted({hp:1})),'mid'),'high');
+  const s=fightTap(fightTap(startFight(true,readWanted({hp:1}),11),'mid'),'high');
   const one=stepFight(s,45000);
   let chunks=s;
   for(let i=0;i<50;i++) chunks=stepFight(chunks,17);
@@ -83,8 +99,8 @@ it.each([0,1,2,12,7,3])('keeps a complete four-tap cycle balanced at the same AP
   let s = startFight(false,undefined,5,45,undefined,undefined,false,weapon);
   for (let i=0; i<4; i++) s=stepFight(fightTap(s,'mid'),570);
   expect(s.combo).toBe(4);
-  expect(36-s.exactHp).toBeCloseTo(8);
-  expect(s.charge).toBe(4);
+  expect(36-s.exactHp).toBeCloseTo(8*.96);
+  expect(s.gauge).toBeCloseTo(1.04);
 });
 
 it('upgrades at 400ms, fires once on release or at 1050ms, and can cancel', () => {
@@ -94,7 +110,7 @@ it('upgrades at 400ms, fires once on release or at 1050ms, and can cancel', () =
   expect(charging.action).toBe('charge');
   expect(stepFight(fightRelease(charging,false),1200).impact).toBe(1);
   const released=stepFight(fightRelease(charging),520);
-  expect(released).toMatchObject({impact:2,charge:2});
+  expect(released).toMatchObject({impact:2,charge:0});
   expect(stepFight(start,1049).action).toBe('charge');
   const full=stepFight(start,1050);
   expect(full.hero).toMatchObject({kind:'shot',scale:1});
@@ -144,5 +160,63 @@ it('staggers with three lows, launches with a high and follows up at 1.3×', () 
   const before=s.exactHp;
   s=stepFight(fightTap(s,'high'),260);
   expect(s.hero?.air).toBe(true);
-  expect(before-s.exactHp).toBeCloseTo(3*1.3);
+  expect(before-s.exactHp).toBeCloseTo(3*1.3*.96);
+});
+
+
+it.each([
+  [0,false,2,1,1], [1,false,3,1.15,1.04], [2,false,4,1.3,1.08], [2,true,5,1.3,1.12],
+] as const)('links tier %i and star=%s without changing AP', (charge,star,initial,gain,tempo)=>{
+  const reward = {charge,weakBonus:charge===2};
+  const energy = studyEnergy(reward,star);
+  expect(energy).toMatchObject({initial,star});
+  expect(energy.gain).toBeCloseTo(gain);
+  expect(energy.tempo).toBeCloseTo(tempo);
+  const s = startFight(false,undefined,5,45,reward,undefined,star);
+  const attack = fightTap(s,'mid');
+  expect(attack.hero!.move.hits[0]).toBeCloseTo(styles.saber.mid[0].hits[0]/tempo);
+  expect(stepFight(attack,300).gauge).toBeCloseTo(Math.min(5,initial+.26*gain));
+  expect(s.power).toBe(5);
+  expect(s.boost).toEqual(reward);
+});
+
+it.each([0,1,2,3,7,12,13])('resolves weapon %i exactly once at contact and suspends the countdown', weapon=>{
+  const start = startFight(true,undefined,5,45,{charge:2,weakBonus:true},undefined,true,weapon);
+  const s = fightTap(stepFight(start,44999),'special');
+  expect(s.hero?.move).toBe(finishers[s.style]);
+  expect(fightTap(s,'low')).toBe(s);
+  expect(fightFlick(s,'rush')).toBe(s);
+  expect(stepFight(s,SUPER_CONTACT-1).exactHp).toBe(start.hp);
+  const hit = stepFight(s,SUPER_CONTACT);
+  expect(hit).toMatchObject({foe:'down',notes:{partBreakBits:4},impact:1,charge:0,bonusHit:true});
+  expect(hit.exactHp).toBe(start.hp-5*2.8-1);
+  expect(hit.stopUntil-hit.now).toBe(120);
+  const restored = stepFight(hit,SUPER_DURATION-SUPER_CONTACT);
+  expect(restored).toMatchObject({hero:null,now:44999+SUPER_DURATION,pausedMs:SUPER_DURATION,impact:1});
+  expect(stepFight(restored,1).phase).toBe('escaped');
+  expect(voiceManifest).toHaveProperty(specialName({...initialRobot,weapon}));
+});
+
+it.each(sets)('uses the recorded name of the $id awakening', series=>{
+  const robot = {...initialRobot};
+  for (const slot of setSlots) robot[slot] = setIndex(series,slot);
+  expect(specialName(robot)).toBe(series.move);
+  expect(voiceManifest).toHaveProperty(series.move);
+});
+
+it('together mode fires on the last contact of the fourth move',()=>{
+  let s = fightAssist(startFight(false,undefined,4,45,{charge:2,weakBonus:false},undefined,true),'together');
+  s = stepFight(fightTap(s,'mid'),560);
+  expect(s.combo).toBe(2);
+  s = stepFight(fightTap(s,'mid'),650);
+  expect(s).toMatchObject({combo:4,superCount:1,hero:{kind:'special'}});
+});
+
+it('leaves time to fire if a powerful early attack would otherwise win before full charge',()=>{
+  let s = startFight(true,{hp:1},11,45,{charge:0,weakBonus:false});
+  s = stepFight(fightTap(s,'high'),500);
+  expect(s).toMatchObject({phase:'fight',hp:1,charge:5});
+  const hit = stepFight(fightTap(s,'special'),SUPER_CONTACT);
+  expect(hit).toMatchObject({phase:'fight',hp:0});
+  expect(stepFight(hit,SUPER_DURATION-SUPER_CONTACT).phase).toBe('won');
 });

@@ -22,7 +22,7 @@ dialog.v92-dummy::backdrop {background:#020913d9}
   font-weight:800;
   line-height:1.3;
 }
-.v92-bay header,.v92-gear,.v92-readout,.v92-cells {
+.v92-bay header,.v92-gear {
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -31,33 +31,6 @@ dialog.v92-dummy::backdrop {background:#020913d9}
 .v92-bay header strong {font-size:19px;color:#ffdb7e}
 .v92-bay header small {font-size:12px;color:#b7e5ff}
 .v92-bay header .tap {min-width:44px;min-height:44px;padding:2px;font-size:19px}
-.v92-field {
-  align-self:center;
-  background:radial-gradient(ellipse,#1d4770,#091633 80%);
-  border:1px solid #426797;
-  border-radius:15px;
-  overflow:hidden;
-}
-.v92-gear {color:#bce7ff;font-size:14px;padding:7px}
-.v92-gear b {color:white}
-.v92-lane {position:relative}
-/* The prompt means it literally: both the drawn star and the keypad work. */
-.v92-star {position:absolute;inset:12% 6% 12% 56%;z-index:2;border:0;background:transparent;border-radius:50%}
-.v92-range {width:100%;aspect-ratio:9/4;position:relative}
-.v92-range svg {width:100%;height:100%;display:block}
-.v92-readout {padding:7px 10px;background:#030f21;color:#a1ffff}
-.v92-readout b {color:#ffe58f;font-size:18px}
-.v92-controls {
-  display:grid;
-  align-content:center;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:8px;
-}
-.v92-cells {grid-column:1/-1;padding-inline:3px;color:#ffe38b}
-.v92-cells i {flex:1;height:12px;border-radius:4px;background:#050e25;border:1px solid #49658c}
-.v92-cells [data-lit="true"] {background:#ffce54;border-color:#fff5b9;box-shadow:0 0 7px #ffbd3a88}
-.v92-controls .tap {min-height:58px;padding:3px;font-size:18px}
-.v92-controls .tap[data-dummy-action=weak]:is(:disabled,[data-disabled]) {opacity:.73}
 .v92-medals {
   display:grid;
   grid-template-columns:auto repeat(3,minmax(0,1fr));
@@ -83,37 +56,31 @@ dialog.v92-dummy::backdrop {background:#020913d9}
 .v92-pins {display:flex;gap:4px;font-size:13px}
 .v92-medals i,.v92-pins i {font-style:normal}
 :is(.v92-pins,.v92-medals) [data-earned=false] i {opacity:.48;filter:grayscale(1);box-shadow:none}
-.v92-bump {animation:v92-bump .32s ease-out}
-.v92-shed {transform-origin:274px 80px;animation:v92-shed .48s ease-out forwards}
-.v92-ray {animation:v92-ray .56s ease-out forwards}
-@keyframes v92-bump {30% {transform:translate(12px,-4px)}}
-@keyframes v92-shed {to {transform:translate(64px,47px) rotate(66deg) scale(.64)}}
-@keyframes v92-ray {from {stroke-dasharray:0 200} 45% {stroke-dasharray:200 0;opacity:1} to {opacity:0}}
-.v92-dummy[data-reduced] :is(.v92-bump,.v92-shed,.v92-ray) {animation:none}
-.v92-dummy[data-reduced] .v92-shed {transform:translate(64px,47px) rotate(66deg) scale(.64)}
-@media (orientation:landscape) and (min-width:544px) {
-  dialog.v92-dummy {width:min(96vw,820px)}
-  .v92-bay {grid-template-columns:minmax(0,1.26fr) minmax(0,1fr)}
-  .v92-bay header,.v92-medals {grid-column:1/-1}
-  .v92-medals {grid-template-columns:repeat(4,1fr)}
-  .v92-medals [data-medal] {display:flex;justify-content:center;align-items:center;gap:6px}
+
+.v92-bay .v92-gear {font-size:14px}
+.v92-gear select {
+  max-width:84%;
+  min-height:44px;
+  color:#fff;
+  border:1px solid #6188b5;
+  border-radius:8px;
+  background:#142b4c;
+  font:inherit;
 }
-@media (max-width:375px), (max-width:690px) and (orientation:landscape), (max-height:555px) and (orientation:portrait) {
-  .v92-bay {font-size:13px}
-  .v92-bay header strong {font-size:16px}
-  .v92-bay header small {font-size:11px}
-  .v92-controls .tap {font-size:15px;min-height:50px}
-  .v92-gear {font-size:12px}
-  .v92-readout b {font-size:15px}
-  .v92-medals {font-size:11px}
+.v92-bay .pilot.pilot-direct {
+  display:grid;
+  position:relative;
+  inset:auto;
+  height:clamp(145px,54dvh,470px);
+  grid-template-rows:auto minmax(0,1fr);
 }
-@media (orientation:portrait) and (max-height:600px), (orientation:landscape) and (max-height:410px) {
-  .v92-bay,.v92-controls {gap:6px}
-  .v92-bay {padding:6px}
-  .v92-gear,.v92-readout {padding:4px 6px}
-  .v92-medals {padding-top:4px}
-  .v92-range {height:min(48dvh,42vw)}
-}
-@media (orientation:landscape) and (max-height:360px) {
-  .v92-range {height:40dvh}
+.v92-bay .pilot-top {padding:2px 5px}
+.v92-bay .pilot-top > div {width:100%}
+.v92-bay .pilot-stage {--hud:38px}
+@media (orientation:landscape) {
+  dialog.v92-dummy {width:min(95vw,740px)}
+  .v92-bay {gap:4px;padding:5px}
+  .v92-bay .pilot.pilot-direct {height:clamp(130px,calc(100dvh - 180px),440px)}
+  .v92-medals {grid-template-columns:repeat(4,1fr);padding-top:4px}
+  .v92-medals [data-medal] {display:flex;justify-content:center;align-items:center;gap:3px}
 }

@@ -1,4 +1,4 @@
-import { styles, type Technique } from '../anim/fightStyles';
+import { SUPER_CONTACT, SUPER_DURATION, styles, type Technique } from '../anim/fightStyles';
 import { liveryPaint, paint } from '../game/parts';
 import type { StrikeKind } from '../game/fight';
 import { type Arena } from '../game/stages';
@@ -42,6 +42,7 @@ type Snapshot = {
   weaponClass?: WeaponClass;
   weakAge?: number;
   direct?: { height?: Height; finish: boolean; contact?: number; technique?: Technique; kind?: StrikeKind; power?: number;
+    practice:boolean; superAge?:number; superColor:string; full:boolean; tier:number; star:boolean; paused:boolean;
     clash:boolean; dodge:boolean; airborne:boolean; age: number; hitAge: number; stopped: boolean };
 };
 type Props = { arena: Arena; night?: boolean; onImpact: (word: string) => void; reduced: boolean; robot: Robot; stars: number; weaponLevel?: number; state: Snapshot; pick?: RefObject<PickTarget>; projection?: RefObject<Bands | null> };
@@ -90,6 +91,18 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
           const hornBeam = laserBeam(scene,paintAccent,reduced);
           const slashBeam = mesh(new THREE.TorusGeometry(1,.057,5,26,PI*1.18),glowMat(weaponLight,2.2,.75),scene);
           slashBeam.visible = false;
+          const superColor = latest.current.direct?.superColor ?? '#ffcf59';
+          const superRays = Array.from({length:Math.max(3,rig.fx.muzzles.length)},()=>laserBeam(scene,superColor,reduced));
+          const auraLight = new THREE.PointLight('#ffd661',0,6);
+          unit.add(auraLight);
+          auraLight.position.set(0,1.8,-1.2);
+          const blade = mesh(new THREE.TorusGeometry(1,.085,7,32,PI*1.35),glowMat(superColor,2.5,.8),scene);
+          const eyeColor = rig.M.eye.emissive.clone();
+          const armorMaterials = [rig.M.shell,rig.M.frame,rig.M.accent];
+          const armorGlow = armorMaterials.map(mat=>mat.emissive.clone());
+          const gold = '#ffce55';
+          let nextEnergySpark = 0;
+          let previousSuperAge = -1;
           let nextClashSpark = 0;
           const fireTrail = trail(scene, '#ff8b20');
           const beam = laserBeam(scene, light, reduced);
@@ -105,6 +118,16 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             effects = KaijuFx(scene, boss, fx, light, reduced, stage.floorY);
           const shell = mesh(new THREE.SphereGeometry(1, 32, 20), hexShader('#cc73ff'), scene);
           scene.add(boss.g);
+          const dummy = grp(scene);
+          dummy.visible = false;
+          const stand = new THREE.MeshStandardMaterial({color:'#315580',metalness:.38,roughness:.53});
+          mesh(new THREE.CylinderGeometry(.92,1.15,.3,16),stand,dummy,[0,.15,0]);
+          mesh(new THREE.CylinderGeometry(.19,.28,2.7,12),stand,dummy,[0,1.4,0]);
+          const shield = grp(dummy,[0,2.55,0],[PI/2,0,0]);
+          for (const [radius,depth,color] of [[1.29,.24,'#203957'],[1.09,.25,'#ffcc6b'],[.82,.265,'#cc5143'],
+            [.56,.28,'#ffe4ad'],[.3,.3,'#cc5143']] as const)
+            mesh(new THREE.CylinderGeometry(radius,radius,depth,32),new THREE.MeshStandardMaterial({color}),shield);
+
           let bossId = latest.current.bossId;
           // Persistent rematch signal, physically attached to the active
           // rival. The same low-poly puffs are visible on the CPU renderer.
@@ -164,7 +187,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               armor = suit();
             }
             // Interpolate visual time between AI ticks without advancing gameplay.
-            const e = { ...s.foe, now: s.foe.now + clamp(now - s.epoch / 1000 - s.foe.now, 0, 0.04) };
+            const e = { ...s.foe, now: s.foe.now + (s.direct?.paused ? 0 : clamp(now - s.epoch / 1000 - s.foe.now, 0, 0.04)) };
             const guarding = e.act === 'block' || (e.guard && (warning(e) || e.act === 'attack'));
             const dodging =
               e.act === 'dodge' || (e.airborne && !e.guard && (warning(e) || (e.act === 'attack' && ground(e.attack))));
@@ -172,7 +195,13 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             boss.g.position.set(1.6 * Math.sin(now * 0.55), stage.altitude(now + 1), -12 + Math.cos(now * 0.4));
             if (s.direct?.airborne) boss.g.position.y += reduced ? .55 : 1.5;
             const jointDt = !reduced && s.direct?.stopped && impact === s.foe.impact ? 0 : dt;
-            boss.update(now, jointDt, e, home, reduced, arena === 'sky');
+            boss.update(now, jointDt, e, home, reduced, arena === 'sky',!!s.direct);
+            dummy.visible = !!s.direct?.practice;
+            if (dummy.visible) {
+              boss.g.visible = false;
+              dummy.position.copy(boss.g.position).setY(stage.floorY);
+              dummy.rotation.x = Math.max(0,1-(e.now-e.hitAt)*4.5)*.19;
+            }
             if (armor) {
               // The save and HUD update on acceptance. Only new animated
               // parts wait until contact; a restored suit is already bare.
@@ -200,7 +229,8 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               }
             }
             if(screen.dataset.rematchSmoke!==String(smoke.visible))screen.dataset.rematchSmoke=String(smoke.visible);
-            if (!boss.g.visible) target.copy(boss.g.position).add(V(0, 2, 0));
+            if (dummy.visible) target.copy(world(dummy)).add(V(0,2.55,0));
+            else if (!boss.g.visible) target.copy(boss.g.position).add(V(0, 2, 0));
             const direction = target.clone().sub(home).setY(0).normalize();
             const side = V(-direction.z, 0, direction.x);
             const currentMoveStarted = s.direct ? s.foe.now*1000-s.direct.age : -1;
@@ -219,6 +249,11 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               if (action === 'ram')
                 track = stage.rail(home.clone(), target.clone().addScaledVector(direction, -4.2));
             }
+            const superAge = s.direct?.superAge === undefined ? -1 : s.direct.superAge + (e.now-s.foe.now)*1000;
+            const cinematic = superAge >= 0;
+            const launch = ease(seg(superAge,900,SUPER_CONTACT));
+            const recovery = ease(seg(superAge,1690,SUPER_DURATION));
+            const style = rig.kind;
             const elapsed = now - started,
               u = seg(s.direct ? s.direct.age + (e.now - s.foe.now) * 1000 : elapsed * 1000, 0, s.duration || 1),
               arc = Math.sin(PI * u);
@@ -228,7 +263,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               fov = 53;
             let fold = s.train ? 1 : 0;
             let yaw = Math.atan2(-direction.x, -direction.z);
-            const firing = action === 'beam' || action === 'victory';
+            const firing = !cinematic && (action === 'beam' || action === 'victory');
             const elevation = Math.atan2(target.y-home.y-2,Math.max(1,target.distanceTo(home))) +
               (s.direct?.height === 'high' ? .32 : s.direct?.height === 'low' ? -.72 : 0);
             const strike = action === 'attack' ? (s.direct?.height && s.direct.technique ?
@@ -296,7 +331,25 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               pos.copy(target).addScaledVector(direction,-3).setY(0);
               thrust = 1.2;
             }
-            if (guarding || pushing) {
+            if (cinematic) {
+              const technique = s.direct!.technique!;
+              const poseAge = superAge < 1500 ? launch * (SUPER_CONTACT/SUPER_DURATION) : u;
+              pose = directCombat('mid',technique,poseAge,profile.reach,0,reduced).pose;
+              thrust = 1.15;
+              fold = 0;
+              if (style === 'cannon') {
+                pos.addScaledVector(direction,-.9*Math.sin(PI*seg(superAge,1390,2060)));
+              } else {
+                const finish = target.clone().addScaledVector(direction,style === 'saber' ? 1.4 : -2.5).setY(0);
+                if (style === 'cross') pos.addScaledVector(side,4*Math.sin(PI*launch));
+                pos.lerp(home.clone().lerp(finish,launch),1-recovery);
+                const lift = Math.sin(PI*seg(superAge,790,SUPER_CONTACT));
+                pos.y += lift*({saber:.55,lance:1.2,drill:6.5,hammer:5.2,cross:6.8}[style])*(reduced ? .65 : 1);
+                if (!reduced && style === 'lance') rig.hover.rotation.z = TAU*launch;
+                if (!reduced && style === 'drill') rig.hover.rotation.set(.8*Math.sin(PI*launch),0,TAU*2*launch);
+                if (style === 'cross') rig.hover.rotation.x = .36*Math.sin(PI*launch);
+              }
+            } else if (guarding || pushing) {
               if (!s.direct || !strike) pose = P.guard;
               if (pushing) pos.addScaledVector(direction, -1.35 * Math.sin(PI * seg(age(e), 0, e.special ? 1.45 : 0.48)));
             } else if (dodging) {
@@ -324,6 +377,51 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             const center = pos.clone().add(V(0, 1.85 - fold * 0.8, 0));
             const tip = world(rig.fx.tip);
             const trailTip = tip.clone();
+            const cutinLight = cinematic ? Math.sin(PI*seg(superAge,320,900)) : 0;
+            rig.M.eye.emissive.copy(eyeColor).lerp(new THREE.Color(superColor),cutinLight*.52);
+            rig.M.eye.emissiveIntensity = 7 + cutinLight*(reduced ? 2 : 7 + robot.head%4);
+            const energized = s.direct?.full || cinematic || !!s.direct?.tier || s.direct?.star;
+            auraLight.color.set(cinematic ? superColor : gold);
+            if (!cinematic && !s.direct?.full && s.direct?.tier === 2)
+              auraLight.color.setHSL((now*.35)%1,.9,.66);
+            const auraColor = '#'+auraLight.color.getHexString();
+            auraLight.intensity = energized ? (s.direct?.full || cinematic ? 11 : 6) : 0;
+            armorMaterials.forEach((mat,i)=>{
+              mat.emissive.copy(armorGlow[i]);
+              if (energized) mat.emissive.lerp(auraLight.color,s.direct?.full || cinematic ? .20 : .08);
+            });
+            if (energized && now >= nextEnergySpark) {
+              nextEnergySpark = now + (reduced ? .19 : .10);
+              const origin = center.clone().add(V(Math.sin(now*12)*1.4,Math.sin(now*8)*1.25,Math.cos(now*12)*1.1));
+              fx.emit(origin,reduced ? 1 : 4,[auraColor],{speed:2,life:.32,up:1});
+              if (s.direct?.star) fx.flash(origin,'#fff1a0',.22,.22);
+            }
+            blade.visible = cinematic && style === 'saber' && superAge >= 960 && superAge < 1660;
+            if (blade.visible) {
+              blade.position.copy(center).lerp(tip,.55);
+              blade.lookAt(target);
+              blade.rotateZ(PI*(launch-.45));
+              blade.scale.setScalar(1.8+1.3*launch);
+            }
+            const firingAge = cinematic && style === 'cannon' && superAge >= 1090 ? seg(superAge,1090,1790) : 0;
+            superRays.forEach((ray,i)=>{
+              const muzzle = rig.fx.muzzles[i];
+              const origin = muzzle ? world(muzzle) : center.clone().addScaledVector(side,(i%2 ? 1 : -1)*1.55);
+              ray(origin,target,13,firingAge);
+            });
+            if (cinematic && superAge >= 900 && superAge < SUPER_CONTACT && now >= nextClashSpark) {
+              nextClashSpark = now+.06;
+              if (style === 'lance') fx.laser(tip.clone().addScaledVector(side,Math.cos(launch*TAU)*1.4),target,superColor);
+              if (style === 'drill' || style === 'cross') fx.emit(center,reduced ? 3 : 12,[superColor,'#fff'],{speed:5,life:.25});
+            }
+            if (cinematic && superAge >= SUPER_CONTACT && previousSuperAge < SUPER_CONTACT) {
+              fx.ring(target,superColor,{r1:style === 'hammer' ? 8 : 4.2,dur:.54,rot:[PI/2,0,0]});
+              if (style === 'hammer') fx.ring(target.clone().setY(stage.floorY+.1),superColor,{r1:11,dur:.78,rot:[PI/2,0,0]});
+              fx.emit(target,reduced ? 9 : 46,[superColor,'#fff4cc'],{speed:11,life:.48});
+            }
+            previousSuperAge = superAge;
+            screen.dataset.superCamera = cinematic ? superAge < 900 ? 'orbit' : superAge < SUPER_CONTACT ? 'strike' : 'return' : '';
+            screen.dataset.superStyle = cinematic ? style : '';
             if (strike && s.direct?.height === 'low') {
               const clearance = Math.max(0,stage.floorY+.06-tip.y);
               pos.y += clearance;
@@ -496,6 +594,19 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               offset.addScaledVector(side, 2 + arc * 4).addScaledVector(direction, arc * 4);
               fov = 65;
             }
+            const closeup = cinematic ? (reduced ? .72 : 1) *
+              ease(seg(superAge,0,650))*(1-ease(seg(superAge,825,1160))) : 0;
+            if (closeup > 0) {
+              const face = world(rig.J.head);
+              const angle = (PI-.20)*ease(seg(superAge,0,690));
+              const radius = lerp(6.2*narrow,2.45, ease(seg(superAge,120,740)));
+              const orbit = face.clone().addScaledVector(direction,-Math.cos(angle)*radius)
+                .addScaledVector(side,Math.sin(angle)*radius).add(V(0,.16,0));
+              offset.lerp(orbit,closeup);
+              aim.lerp(face.clone().add(V(0,.13,0)),closeup);
+              fov = lerp(fov,39,closeup);
+              if (!reduced) bank = -.11*closeup;
+            }
             const blend = first || (firing && elapsed === 0) ? 1 : damp(action === 'idle' ? 7 : 18, dt);
             first = false;
             eye.lerp(offset, blend);
@@ -514,7 +625,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               for (const [point, radius] of [
                 [center, fold ? 3.15 : barrier.visible ? 2.5 : 2.42],
                 [fold ? pos : limb, 0.22],
-                [target, boss.base * (boss.type === 'wyvern' ? 4.8 : 3.65)],
+                [target, dummy.visible ? 1.65 : boss.base * (boss.type === 'wyvern' ? 4.8 : 3.65)],
               ] as const) {
                 const p = point.clone().applyMatrix4(camera.matrixWorldInverse);
                 back = Math.max(
@@ -523,10 +634,12 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
                   p.z + (radius + Math.abs(p.y) * Math.cos(half)) / Math.sin(half),
                 );
               }
-              camera.translateZ(back);
+              camera.translateZ(back*(1-closeup));
               if (s.direct && s.direct.hitAge < 140) {
                 const t = s.direct.hitAge / 140;
-                const displacement = Math.sin(t * TAU) * (1 - t) * (reduced ? .035 : s.direct.finish ? .12 : .07)*profile.shake;
+                const shortSideAtHero = 2*Math.tan(half)*camera.position.distanceTo(center)*Math.min(1,camera.aspect);
+                const fraction = reduced ? .005 : cinematic ? .03 : s.direct.finish ? .01 : .006;
+                const displacement = Math.sin(t*PI)*(1-t)*shortSideAtHero*fraction*profile.shake;
                 if (s.direct.height === 'mid') camera.translateX(displacement);
                 else camera.translateY(displacement);
               } else if (!s.direct) {

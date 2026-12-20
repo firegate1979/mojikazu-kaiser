@@ -3,15 +3,21 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newSave, type Save } from '../game/save';
-import { battleStats, grantPatrol } from '../game/progressionV91';
-import { pilotTap, readWanted, startPatrol, stepPatrol } from '../game/wanted';
+import { grantPatrol } from '../game/progressionV91';
+import { readWanted } from '../game/wanted';
 import { HangarProgressV91 } from './HangarProgressV91';
 
+vi.mock('../three/View',()=>({View:()=>null,Pilot3D:()=>null}));
 vi.mock('../audio/sound',()=>({sound:{say:vi.fn(),effect:vi.fn()}}));
 let host:HTMLElement, root:ReturnType<typeof createRoot>, save:Save;
 const query=(selector:string)=>host.querySelector<HTMLButtonElement>('[data-'+selector+']')!;
 const tap=(selector:string)=>act(()=>query(selector).click());
-const hit=(action:string)=>tap('dummy-action='+action);
+const battle=()=>query('screen=pilot');
+const strike=(y:number)=>act(()=>{
+  const stage=host.querySelector('.pilot-stage')!;
+  vi.spyOn(stage,'getBoundingClientRect').mockReturnValue({top:0,left:0,right:320,bottom:300,width:320,height:300,x:0,y:0,toJSON:()=>({})});
+  for (const type of ['pointerdown','pointerup']) stage.dispatchEvent(new MouseEvent(type,{bubbles:true,clientX:50,clientY:y}));
+});
 const dialog=()=>query('screen=target-dummy');
 const pause=(ms:number)=>act(()=>{ vi.advanceTimersByTime(ms); });
 function draw() {
@@ -32,40 +38,28 @@ afterEach(()=>{
   vi.unstubAllGlobals();
 });
 
-it.each(['sword','lance','drill','cannon','cannon','sword','cannon','lance'].map((kind,weapon)=>({kind,weapon})))(
-  'uses Pilot HP deltas once per tap for $kind ($weapon), even on a multi-flash',({kind,weapon})=>{
-    save={...save,robot:{...save.robot,weapon,wing:5,shield:5}};
-    const initial=JSON.stringify(save);
+it.each([[0,'saber'],[1,'lance'],[2,'drill'],[3,'cannon'],[7,'cross'],[12,'hammer'],[13,'hammer']] as const)(
+  'uses the direct attack bands for weapon %i (%s)', (weapon,style)=>{
+    const snapshot=JSON.stringify(save);
     act(draw);
     tap('dummy-open');
-    const battle=startPatrol(true,undefined,battleStats(save));
-    expect(dialog().dataset).toMatchObject({weaponClass:kind,ap:String(battle.power),
-      shieldMs:String(battle.shieldMs),chargeStep:String(battle.chargeStep),charge:'0'});
-    hit('beam');
-    expect(+dialog().dataset.damage!).toBe(battle.hp-pilotTap(battle,'beam').hp);
-    hit('attack');
-    expect(query('action-fx='+kind)).toBeTruthy();
-    expect(+dialog().dataset.damage!).toBe(battle.hp-pilotTap(battle,'attack').hp);
-    expect(dialog().dataset.charge).toBe('1');
-    const guard=pilotTap(stepPatrol(battle,2000),'guard');
-    hit('guard');
-    expect(+dialog().dataset.damage!).toBe(battle.hp-guard.hp);
-    expect(+dialog().dataset.charge!).toBe(1+guard.charge);
-    hit('weak');
-    expect(dialog().dataset.armor).toBe('true');
+    const select=dialog().querySelector('select')!;
+    act(()=>{
+      select.value=String(weapon);
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    });
+    expect(battle().dataset).toMatchObject({fightStyle:style,practice:'true'});
+    for (const [y,zone] of [[35,'high'],[150,'mid'],[265,'low']] as const) {
+      strike(y);
+      expect(battle().dataset).toMatchObject({technique:'tap',zone});
+      pause(620);
+    }
+    expect(Number(battle().dataset.impact)).toBeGreaterThanOrEqual(3);
     pause(60000);
-    hit('weak');
-    expect(dialog().dataset.armor).toBe('false');
-    expect(+dialog().dataset.damage!).toBe(guard.hp-pilotTap(stepPatrol(guard,500),'weak').hp);
-    hit('guard');
-    expect(dialog().dataset.charge).toBe('5');
-    hit('beam');
-    expect(dialog().dataset).toMatchObject({charge:'0',special:'true',damage:String(2*battle.power)});
-    expect(dialog().textContent).not.toMatch(/\p{Script=Han}/u);
-    expect(dialog().querySelectorAll('[data-earned=true]')).toHaveLength(0);
+    expect(battle().dataset.v90Phase).toBe('fight');
     tap('dummy-close');
     expect(dialog()).toBeNull();
-    expect(JSON.stringify(save)).toBe(initial);
+    expect(JSON.stringify(save)).toBe(snapshot);
   },
 );
 
@@ -74,18 +68,18 @@ it('reads newly equipped and evolved weapons without reopening a workshop or con
   save={...save,robot:{...save.robot,weapon:1}};
   act(draw);
   tap('dummy-open');
-  expect(dialog().dataset.weaponClass).toBe('lance');
-  const ap=+dialog().dataset.ap!;
-  hit('guard');
+  expect(battle().dataset.weaponClass).toBe('lance');
+  const ap=+battle().dataset.ap!;
+  strike(150);
   tap('dummy-close');
   const p=save.progressionV91!;
   save={...save,progressionV91:{...p,weaponLevels:{...p.weaponLevels,'weapon:1':2}}};
   const snapshot=JSON.stringify(save);
   act(draw);
   tap('dummy-open');
-  expect(dialog().dataset).toMatchObject({charge:'0',ap:String(ap+1)});
+  expect(battle().dataset).toMatchObject({charge:'0',ap:String(ap+1)});
   pause(1000);
-  expect(query('dummy-action=weak').disabled).toBe(true);
+  expect(battle().dataset.impact).toBe('0');
   act(()=>{dialog().dispatchEvent(new Event('cancel'));});
   expect(dialog()).toBeNull();
   expect(query('workshop')).toBeNull();
@@ -101,10 +95,9 @@ it('pins belong only to the active pilot, not a practice break, even with an unf
     act(draw);
     expect(host.querySelectorAll('.v92-pins [data-earned=true]')).toHaveLength(current===first?3:1);
     tap('dummy-open');
-    hit('guard');
+    strike(150);
     pause(400);
-    tap('dummy-star');
-    expect(dialog().dataset.armor).toBe('false');
+    expect(battle().dataset.impact).toBe('1');
     expect(query('medal=reflect').dataset.earned).toBe('true');
     for(const id of ['break','defeat']) expect(query('medal='+id).dataset.earned).toBe(String(current===first));
     tap('dummy-close');

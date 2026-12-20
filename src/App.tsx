@@ -1340,7 +1340,7 @@ export default function App() {
     const test = screen === 'test', direct=screen==='wanted';
     const boardReward=mission?.sugoroku?save.sugorokuReward:undefined;
     const quiet=!boardReward&&result?.drops.length===0;
-    const boost:PatrolBoost|undefined=!test&&!direct&&(boardReward?.qualityTier!==undefined||quiet)
+    const boost:PatrolBoost|undefined=!test&&!direct&&(!!boardReward||quiet)
       ? boardReward?.boost??{charge:0,weakBonus:false}:undefined;
     return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
       <Pilot key={`${pilotEpoch}:${screen}:${mission?.id??0}`} arena={test||direct ? stageFor(save,here) : mission!.arena}
@@ -1423,7 +1423,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v11.1</small>
+        <small className="version">3D v11.2</small>
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {

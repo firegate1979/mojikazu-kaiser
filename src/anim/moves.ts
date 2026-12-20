@@ -30,6 +30,7 @@ export function specialName(robot: Robot) {
   const awakened = awakenedSet(robot);
   if (awakened) return awakened.move;
   const { weapon, head, wing } = robot;
+  if (weapon === 12 || weapon === 13) return attacks[weapon].label;
   if (weapon === 0 && head === 1) return 'シンカちょうとっきゅうぎり！';
   if (head === 2 && weapon === 1) return 'ウルトラきょだいかこうせん！';
   if (wing === 2) return 'レインボー・ファンネルこうせん！';

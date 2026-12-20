@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { SUPER_CONTACT } from '../anim/fightStyles';
+import { awakenedSet } from '../game/sets';
 import { attackFor, combos, specialName } from '../anim/moves';
 import { sound } from '../audio/sound';
 import { awake, sceneCue } from '../game/enemyAI';
@@ -14,7 +16,7 @@ import {
   starReady, startPatrol, stepPatrol, windowMs,
   type Assist, type BossId, type Patrol, type PilotAction, type PilotInput, type WantedProgress, type PatrolBoost,
 } from '../game/wanted';
-import { fightAssist, fightChargePower, fightClashProgress, fightEnemy, fightFlick, fightHold, fightRelease, fightTap, flick, hitHeight, holdDelay, HOLD_SLOP, startFight, stepFight, type Bands, type Fight, type Height } from '../game/fight';
+import { fightAssist, fightChargePower, fightClashProgress, fightEnemy, fightFlick, fightHold, fightRelease, fightTap, flick, hitHeight, holdDelay, HOLD_SLOP, READY_PROMPT_MS, startFight, stepFight, type Bands, type Fight, type Height } from '../game/fight';
 import type { PickTarget } from '../three/Pilot3D';
 import { View, Pilot3D } from '../three/View';
 import { Enemy } from './Enemy';
@@ -33,6 +35,7 @@ type Props = {
   save: Save;
   trip: Station;
   test: boolean;
+  practice?: boolean;
   reduced: boolean;
   patrolSeconds?: number;
   classic?: boolean;
@@ -55,6 +58,7 @@ const advance = (s: Battle, ms: number) => 'hero' in s ? stepFight(s,ms) : stepP
 function caption(s: Battle) {
   switch (s.phase) {
     case 'fight':
+      if (s.hero?.kind === 'special') return '⚡ ちょうひっさつ！';
       if (s.clash) return 'つばぜりあい！ トントン！';
       if (s.now-s.clashWinAt < 950) return 'おしかち！';
       if (s.counterUntil > s.now) return 'かわした！ タップで はんげき！';
@@ -89,7 +93,7 @@ function announceBoss(s:Battle) {
   sound.say(boss.id === 1 ? 'こうてつアームだ！' : boss.id === 2 ? 'つばさガードだ！' : 'ほしぞらキングだ！');
 }
 
-export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSeconds, classic=false, forceWanted, wantedBossId, register, onWanted, patrolBoost, rideStar, onRideStarSpent, onBoostChange, onBattleComplete, exit }: Props) {
+export function Pilot({ arena, night=false, save, trip, test, practice=false, reduced, patrolSeconds, classic=false, forceWanted, wantedBossId, register, onWanted, patrolBoost, rideStar, onRideStarSpent, onBoostChange, onBattleComplete, exit }: Props) {
   const [robot] = useState(()=>robotLook(save));
   const [stars] = useState(()=>equippedStars(save));
   const learningReward = !test && !forceWanted;
@@ -106,7 +110,7 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
     if (classic) return startPatrol(wanted,save.wanted,stats,patrolSeconds,boost,requested,star);
     const card = wanted && !test ? (wantedTarget(save.wanted)?.card ?? trip.enemy) : trip.enemy;
     const rig = kaijuFor(card).rig;
-    return startFight(wanted,save.wanted,stats,patrolSeconds,boost,requested,star,robot.weapon,rig === 'wyvern' || rig === 'cosmic');
+    return startFight(wanted,save.wanted,stats,patrolSeconds,boost,requested,star,robot.weapon,rig === 'wyvern' || rig === 'cosmic',practice);
   });
   // The ref, not an interval closure or an animation callback, is authoritative.
   // Profile updates immediately rerender App; never restart the fight on them.
@@ -121,6 +125,7 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
   const pick = useRef<PickTarget>(null);
   const projection = useRef<Bands>(null);
   const gesture = useRef<{id:number; x:number; y:number; at:number; moved:boolean; flicked:boolean}|null>(null);
+  const touchIds = useRef(new Map<number,number>());
   const suppressClick = useRef(false);
   const tap = useRef({x:0, y:0, high:false});
   const onImpact = useCallback(() => {
@@ -147,10 +152,15 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
     if (prev.charge < FULL_CHARGE && next.charge === FULL_CHARGE && (next.phase === 'approach' || next.phase === 'fight')) {
       sound.say('イッパツ・フルチャージ！');
     }
+    if ('hero' in next && 'hero' in prev) {
+      if (next.superCount !== prev.superCount) sound.say(specialName(robot));
+      else if (next.charge === FULL_CHARGE && prev.now - prev.readyAt < READY_PROMPT_MS &&
+        next.now - next.readyAt >= READY_PROMPT_MS && !doneBattle(next)) sound.say('ほしを タッチ！');
+    }
     const broke = next.breakBit && next.breakAt !== prev.breakAt;
     if (broke) sound.effect('crack');
     if ('foe' in next && 'foe' in prev) {
-      if (broke) sound.say('よろいが はずれた！');
+      if (broke && next.hero?.kind !== 'special') sound.say('よろいが はずれた！');
       if (next.foe !== prev.foe && next.foe === 'tele') sound.effect('siren');
       if (next.guardAt !== prev.guardAt) sound.effect('shield');
       if (next.clash && next.clash.taps !== prev.clash?.taps) sound.effect('clash');
@@ -159,7 +169,7 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
       if (next.dodgeAt !== null && next.dodgeAt !== prev.dodgeAt) sound.effect('jet');
       if (next.counterUntil > prev.counterUntil) sound.say('かわした！');
       if (next.clashWinAt !== prev.clashWinAt) sound.say('おしかち！');
-      else if (next.downAt !== prev.downAt && next.hp) sound.say('ころんだ！ チャンス！');
+      else if (next.downAt !== prev.downAt && next.hp && next.hero?.kind !== 'special') sound.say('ころんだ！ チャンス！');
       if (next.impact !== prev.impact) {
         if (next.action === 'beam') sound.effect('beam');
         else sound.effect('fightHit', {
@@ -168,10 +178,12 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
         });
       }
     }
+    // A super can reach zero HP before its recovery ends. Settle the Board
+    // receipt on contact so a reload during the cut-in cannot replay a win.
+    const lethalSuper = prev.hp > 0 && next.hp === 0 && 'hero' in next && next.hero?.kind === 'special';
+    const terminal = next.phase !== prev.phase && doneBattle(next) && (next.phase !== 'won' || prev.hp > 0);
+    if (automatic && (lethalSuper || terminal)) callbacks.current.onBattleComplete?.();
     if (next.phase === prev.phase) return;
-    // Checkpoint once on the terminal edge, BEFORE the short celebration.
-    // Exiting or interrupting this animation cannot repeat the payment.
-    if (automatic && doneBattle(next)) callbacks.current.onBattleComplete?.();
     switch (next.phase) {
       case 'fight': break;
       case 'warning':
@@ -231,6 +243,7 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
       timer.last = performance.now(); // hidden time is discarded, not replayed
       if (timer.paused && 'hero' in current.current) {
         gesture.current = null;
+        touchIds.current.clear();
         commit(fightRelease(current.current,false));
       }
       setPaused(timer.paused);
@@ -306,11 +319,7 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
   }
 
   function directInput(key: Height | 'special') {
-    updateFight(battle => {
-      const next = fightTap(battle,key);
-      if (key === 'special' && next !== battle) sound.say(specialName(robot));
-      return next;
-    });
+    updateFight(battle => fightTap(battle,key));
   }
 
   function steer(e: PointerEvent<HTMLDivElement>) {
@@ -333,6 +342,7 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
   }
 
   function finishGesture(e: PointerEvent<HTMLDivElement>, cancelled = false) {
+    touchIds.current.delete(e.pointerId);
     const active = gesture.current;
     if (!active || active.id !== e.pointerId) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -373,16 +383,25 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
   const weak = s.phase === 'weak';
   const ready = legacy ? starReady(legacy) : false;
   const full = s.charge === FULL_CHARGE;
+  const superAge = direct?.hero?.kind === 'special' ? s.now-direct.hero.start : undefined;
+  const cinematic = superAge !== undefined;
+  const superColor = awakenedSet(robot)?.color ?? '#ffcf59';
+  const battleElapsed = s.now - (direct?.pausedMs ?? 0);
+  const prompted = !!direct && full && s.now - direct.readyAt >= READY_PROMPT_MS;
   const guided = s.notes.mode === 'together';
   const remaining = legacy ? Math.max(0, 1 - (s.now - s.since) / windowMs(legacy)) : 0;
   const armor = legacy?.armor;
   const note = direct ? 'よろい ' + removed + 'まい はずれた！' : s.notes.breached ? '🛡️ → ⭐ できた！' : s.notes.reflected ? '🛡️ の あとに ⭐！' : 'わっかで 🛡️！';
-  const title = rival?.name ?? (isJourneyArena(arena) ? cards[enemy][1] : 'かいじゅう');
+  const title = practice ? 'れんしゅうの まと' : rival?.name ?? (isJourneyArena(arena) ? cards[enemy][1] : 'かいじゅう');
   const cueIcon = s.phase==='warning' ? '◎' : warn ? '🛡️' : weak ? ready?'⭐':'✨' :
     done ? s.phase==='won'?'🏆':'🚄' : direct?.foe === 'tele' ? '❗' : direct?.foe === 'strike' ? '🛡️' : armor ? '◎ → 🛡️ → ⭐' : full ? '🌈' : '👆 ⚔️';
 
   return (
     <section className={direct ? "pilot pilot-v90 pilot-direct" : "pilot pilot-v90"} data-screen="pilot" data-pilot-night={night||undefined}
+      data-practice={practice || undefined} data-reduced={reduced || undefined}
+      data-super-phase={superAge === undefined ? undefined : superAge < 900 ? 'cutin' : superAge < SUPER_CONTACT ? 'attack' : 'impact'}
+      data-super-count={direct?.superCount} data-battle-elapsed={Math.floor(battleElapsed)} data-energy-tier={direct?.energy.tier}
+      data-energy-stars={direct?.energy.star} data-energy-tempo={direct?.energy.tempo}
       data-boss-id={rival?.id} data-part-break-bits={bits} data-break-bit={breaking}
       data-weapon-class={weapon.kind} data-weak-action={fx?.kind} data-hit-stage={fx?.count}
       data-ap={s.power} data-weapon-level={stats.weaponLv} data-shield-ms={s.shieldMs}
@@ -401,14 +420,14 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
         <div>
           <div className="assist-switch" role="group" aria-label="おたすけ">
             {modes.map(([mode,label,icon]) => (
-              <button type="button" data-assist={mode} key={mode} disabled={done}
+              <button type="button" data-assist={mode} key={mode} disabled={done || cinematic}
                 aria-label={label} aria-pressed={s.notes.mode === mode} onClick={() => select(mode)}><span aria-hidden="true">{icon}</span></button>
             ))}
           </div>
           <div className="pilot-instruments">
-            <div className="fuel" style={{ '--battle': s.limit / 1000 + 's' } as CSSProperties}>
-              <i style={{transform:'scaleX(' + (1 - s.now/s.limit) + ')'}} />
-            </div>
+            {!practice && <div className="fuel" style={{ '--battle': s.limit / 1000 + 's' } as CSSProperties}>
+              <i style={{transform:'scaleX(' + Math.max(0,1 - battleElapsed/s.limit) + ')'}} />
+            </div>}
             <div className="beam-cells" role="meter" aria-label="ビーム チャージ"
               aria-valuemin={0} aria-valuemax={FULL_CHARGE} aria-valuenow={s.charge}>
               ⚡{Array.from({length:FULL_CHARGE},(_,i)=><i key={i} data-lit={i<s.charge}/>)}
@@ -416,13 +435,22 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
             {s.boost.weakBonus && <b className="star-bonus">⭐</b>}
           </div>
         </div>
-        <Tap label={learningReward ? patrolBoost ? 'ごほうびへ' : 'カプセルへ' : 'おわる'} onClick={leave}>⏭️</Tap>
+        {!practice && <Tap disabled={cinematic} label={learningReward ? patrolBoost ? 'ごほうびへ' : 'カプセルへ' : 'おわる'} onClick={leave}>⏭️</Tap>}
       </div>
       <div className="pilot-stage" onPointerDownCapture={e => {
         if (e.button !== 0 || (e.target as HTMLElement).closest('.wanted-choose,.pilot-special,.render-retry,.pilot-evade')) return;
         const rect = e.currentTarget.getBoundingClientRect();
         if (direct) {
-          if (done || paused || left.current) return;
+          if (done || cinematic || paused || left.current) return;
+          if (e.pointerType === 'touch') {
+            const simultaneous = [...touchIds.current.values()].some(time=>e.timeStamp-time <= 180);
+            touchIds.current.set(e.pointerId,e.timeStamp);
+            if (simultaneous && touchIds.current.size === 2 && 'hero' in current.current && current.current.charge === FULL_CHARGE) {
+              gesture.current = null;
+              directInput('special');
+              return;
+            }
+          }
           const height = hitHeight((e.clientY - rect.top) / rect.height, projection.current ?? undefined);
           const primary = gesture.current === null;
           if (primary) {
@@ -463,7 +491,8 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
               action, move, combo:s.combo, train:s.train, foe, power:direct && action === 'charge' ? 1 + 4*fightChargePower(direct) : ready || (action === 'beam' && (s.special || weakAge !== undefined)) ? 5 : 1,
               shield:armor ? 3 : 0, epoch:clock.current.last - foe.now * 1000, duration:direct?.hero?.move.duration ?? (direct?.dodgeAt != null ? 360 : durations[action]),
               direct:direct ? {
-                height:direct.hero?.height, finish:direct.hero?.stage === 3, technique:direct.hero?.move,
+                superAge, superColor, paused, full, tier:direct.energy.tier, star:direct.energy.star,
+                practice, height:direct.hero?.height, finish:direct.hero?.stage === 3, technique:direct.hero?.move,
                 kind:direct.hero?.kind, power:direct.hero?.scale, clash:!!direct.clash, dodge:direct.dodgeAt !== null,
                 airborne:s.now < direct.airborneUntil, contact:direct.hero?.move.hits[0],
                 age:s.now + after - s.acted, hitAge:s.now + after - s.hitAt, stopped:s.now + after < direct.stopUntil,
@@ -476,23 +505,26 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
             {rival && <span className="pilot-plates" role="img" aria-label={'よろい あと ' + (3 - removed) + 'まい'}>
               {plates.map(bit=><i key={bit} data-plate={bit} data-wear={direct?.plates[bit]} data-open={!!(bits & bit)}>{bits & bit ? '◇' : '◆'}</i>)}
             </span>}
-            <div className="enemy-bars">
+            {!practice && <div className="enemy-bars">
               <span><i>
                 <b style={{ width: (100 * s.hp / s.max) + '%' }} />
                 {armor && <em aria-hidden="true" style={{width:(100 * Math.min(ARMORED_HP,s.hp) / s.max) + '%'}} />}
               </i></span>
-            </div>
+            </div>}
             {armor && <b aria-hidden="true">🔒</b>}
-            <VitalHeartsV93 hp={s.hp} max={s.max}/>
+            {!practice && <VitalHeartsV93 hp={s.hp} max={s.max}/>}
           </div>
           {direct && s.combo > 1 && direct.hero && <b className="pilot-combo">{s.combo} コンボ</b>}
-          {direct ? <strong className="direct-cue">{paused ? '⏸️' : caption(s)}</strong> : warn ? <div role="img" aria-label={caption(s)} className="enemy-alert" data-special={spec.special.label}>◎ {cueIcon}</div>
+          {direct ? <strong className="direct-cue">{paused ? '⏸️' : prompted && !cinematic ? '⭐ ほしを タッチ！' : caption(s)}</strong> : warn ? <div role="img" aria-label={caption(s)} className="enemy-alert" data-special={spec.special.label}>◎ {cueIcon}</div>
             : <strong role="img" aria-label={paused?'ちょっと ひとやすみ':caption(s)}>{paused ? '⏸️' : cueIcon}</strong>}
         </div>
         {direct && !done && direct.foe === 'tele' && !direct.clash && <Tap className="pilot-evade" label="かわす" onClick={() => updateFight(battle => fightFlick(battle,'dodge'))}>❗</Tap>}
         {direct?.clash && <meter className="pilot-clash" aria-label="つばぜりあい" min={0} max={1} value={clash}/>}
         {direct && !done && !direct.clash && <meter className="pilot-stagger" aria-label="よろけ" min={0} max={10} value={direct.stagger}/>}
-        {direct && !done && full && <Tap className="pilot-special" label="ひっさつわざ" onClick={() => directInput('special')}>🌈</Tap>}
+        {direct && !done && full && <Tap className="pilot-special" data-prompted={prompted} label="ひっさつわざ" onClick={() => directInput('special')}>⭐</Tap>}
+        {cinematic && <div className="pilot-super-title" role="status" style={{'--super-color':superColor} as CSSProperties}>
+          {specialName(robot)}
+        </div>}
         {direct && !reduced && s.now + after - direct.flashAt < 95 && <div className="pilot-flash" aria-hidden="true"/>}
         {!done && (warn || weak || s.phase === 'warning') && (
           <div className="pilot-ring" aria-hidden="true"

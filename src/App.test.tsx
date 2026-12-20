@@ -240,7 +240,7 @@ describe('そうじゅう', () => {
     for (let i=0;i<6;i++) act(()=>stage.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientY:-10})));
     expect(pilot.dataset).toMatchObject({zone:'high',action:'attack',combo:'1',hp:'36'});
     tick(320);
-    expect(pilot.dataset).toMatchObject({combo:'2',hp:'33'});
+    expect(pilot.dataset).toMatchObject({combo:'2',hp:'34'});
     expect(pilot.querySelector('.pilot-pad,.pilot-ring')).toBeNull();
   });
 
@@ -383,7 +383,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v11.1');
+    expect(container.textContent).toContain('3D v11.2');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -533,11 +533,11 @@ describe('てつどう すごろく', () => {
     click('スキップ');
     expect(readSave().sugorokuReward).toMatchObject({phase:'pilot',rideStar:true,boost:{charge,weakBonus}});
     const ledger=progression(readSave());
-    expect(hud()).toMatchObject({charge:String(charge+1),rideStar:'true'});
+    expect(hud()).toMatchObject({charge:String(charge+3),rideStar:'true'});
     reloadPilot();
-    expect(hud()).toMatchObject({charge:String(charge+1),rideStar:'true'});
+    expect(hud()).toMatchObject({charge:String(charge+3),rideStar:'true'});
     if(mode==='beam'||mode==='starOnlyRetry') {
-      for(let i=0;i<4-charge;i++) {act(()=>container.querySelector('.pilot-stage')!.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true})));act(()=>vi.advanceTimersByTime(820));}
+      for(let i=0;i<12 && hud().charge!=='5';i++) {act(()=>container.querySelector('.pilot-stage')!.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true})));act(()=>vi.advanceTimersByTime(820));}
       expect(hud().charge).toBe('5');
       const writes=vi.spyOn(Storage.prototype,'setItem');
       if(!charge)writes.mockImplementationOnce(()=>{throw Error('quota')});
@@ -552,7 +552,7 @@ describe('てつどう すごろく', () => {
       expect(readSave().sugorokuReward?.boost).toEqual({charge:0,weakBonus});
       const hp=hud().hp;
       reloadPilot();
-      expect(hud()).toMatchObject({charge:'0',weakBonus:String(weakBonus),hp});
+      expect(hud()).toMatchObject({charge:'2',weakBonus:String(weakBonus),hp});
     } else if(mode==='escape') {
       act(()=>vi.advanceTimersByTime(45100));
       expect(hud().v90Phase).toBe('escaped');

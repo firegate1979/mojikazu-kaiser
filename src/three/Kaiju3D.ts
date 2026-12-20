@@ -1152,7 +1152,7 @@ export function Kaiju3D(spec: KaijuSpec) {
   const plate = k.m.plate.color.clone();
   const shard = new THREE.Object3D();
   shard.scale.set(1, 1.6, 1);
-  function update(time: number, dt: number, e: Enemy, home: THREE.Vector3, reduced: boolean, sky = false) {
+  function update(time: number, dt: number, e: Enemy, home: THREE.Vector3, reduced: boolean, sky = false, direct = false) {
     const O: Pose = {},
       C = { h: 0, lean: 0 },
       t = age(e),
@@ -1330,7 +1330,7 @@ export function Kaiju3D(spec: KaijuSpec) {
     animateParts(time, attack === 'tackle' ? rise(t, 0.52, 1.15) : roll * 2);
     if (active) k.m.plate.color.set('#fc6548');
     else k.m.plate.color.copy(plate);
-    const flash = reduced ? 0 : Math.max(white, 0.6 * (1 - seg(since, 0, 0.2)));
+    const flash = reduced ? 0 : Math.max(white, (direct ? .24 : .6) * (1 - seg(since, 0, direct ? .07 : .2)));
     for (const { mat, e: color } of k.m.flashable) mat.emissive.copy(color).lerp(WHITE, flash);
     const intensity = (active ? 1.65 : 1) * (reduced ? 0.65 : 1);
     k.m.eye.emissive.set(active ? '#ff602e' : palette.eye);
