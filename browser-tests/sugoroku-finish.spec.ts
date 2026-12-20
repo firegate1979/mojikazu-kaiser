@@ -33,7 +33,7 @@ test('10問目の途中から復帰し、3D合体と45秒操縦・カプセル�
   const pilot=page.locator('[data-screen="pilot"]');
   await expect(pilot).toBeVisible();
   expect(await pilot.locator('.fuel').evaluate(el=>(el as HTMLElement).style.getPropertyValue('--battle'))).toBe('45s');
-  await pilot.getByLabel('カプセルへ').click();
+  await pilot.getByLabel('ごほうびへ').click();
   await expect(page.locator('[data-screen="capsule"]')).toBeVisible();
   await expect.poll(()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).distance,saveKey)).toBe(1);
 });
