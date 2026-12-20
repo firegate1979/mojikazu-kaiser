@@ -16,7 +16,8 @@ import { kaiserAdapter } from '../../../src/cloud/kaiserCloud';
 import { newPilotSave,pilotSaveKey } from '../../../src/game/pilotProfiles';
 import { newFoundation } from '../../../src/learning/foundation';
 import { recordParentAnalyticsObservation } from '../../../src/game/parentAnalyticsV1';
-import { runDailyReport } from '../src/v2/digest2';
+import { runDailyReport, sendReportNow } from '../src/v2/digest2';
+import { ioCatalog } from '../src/v2/io-catalog';
 import { ALT_TEXT, buildReport, flexMessage, FLEX_LIMIT, type Pending } from '../src/v2/report';
 import type { Env } from '../src/types';
 import { createTestDb, migration } from './sqlite';
@@ -524,7 +525,7 @@ describe('20:00 JST report (played days only)', () => {
     const calls: string[] = [], posted: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
       calls.push(url);
-      if (url === 'https://auth.worksmobile.com/oauth2/v2.0/token') return Response.json({token_type: 'Bearer', access_token: 'mock', scope: 'bot.message'});
+      if (url === 'https://auth.worksmobile.com/oauth2/v2.0/token') return Response.json({token_type: 'Bearer', access_token: 'mock+/='.repeat(10), scope: 'bot.message'});
       if (url === room) return Response.json({channelId: 'room', domainId: 31, channelType: {type: 'MULTI_USERS'}});
       if (url.startsWith(room + '/members?')) return Response.json({members: ['first', 'second']});
       if (url === room + '/messages') { posted.push(String(init.body)); return Response.json({messageId: 'm1'}, {status: 201}); }
@@ -659,6 +660,108 @@ describe('20:00 JST report (played days only)', () => {
     expect(body).toContain('ほしぞらキャンプ');
     expect(body).not.toContain('18 ふん');
     expect(JSON.parse(body).content.altText).toBe(ALT_TEXT);
+  });
+});
+
+describe('production LINE WORKS response shapes + manual send', () => {
+  let pem: string;
+  beforeAll(async () => {
+    const pair = await crypto.subtle.generateKey({name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1])}, true, ['sign', 'verify']);
+    pem = '-----BEGIN PRIVATE KEY-----\n' + Buffer.from(await crypto.subtle.exportKey('pkcs8', pair.privateKey)).toString('base64') + '\n-----END PRIVATE KEY-----';
+  });
+  const room = 'https://www.worksapis.com/v1.0/bots/42/channels/room';
+  const accessToken = ('Ab1+/c2=.d3').repeat(60).slice(0, 482);
+  function real(opts: {members?: string[]} = {}) {
+    const posted: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      if (url === 'https://auth.worksmobile.com/oauth2/v2.0/token') return Response.json({access_token: accessToken,
+        refresh_token: 'r'.repeat(64), expires_in: 86400, scope: 'bot.message', token_type: 'Bearer'});
+      if (url === room) return Response.json({channelId: 'room', channelType: {type: 'MULTI_USERS'}, domainId: 31, title: 'family'});
+      if (url.startsWith(room + '/members?')) return Response.json({members: opts.members ?? ['first', 'second'], responseMetaData: {nextCursor: null}});
+      if (url === room + '/messages') { posted.push(String(init.body)); return new Response(null, {status: 201, headers: {'Content-Length': '0'}}); }
+      throw Error('unexpected ' + url);
+    }));
+    return posted;
+  }
+  const put = (slot: string, c: object & {events: number}) => db.raw.prepare(`INSERT INTO activity_days
+    (slot,day,device_id,reset_epoch,events,notified_events,card,first_at,updated_at) VALUES (?,?,'merged',0,?,0,?,1,1)`)
+    .run(slot, today, c.events, JSON.stringify(c));
+  const io2 = (events: number) => ({v: 2, day: today, events, dom: {word: 20, feed: 10, peek: 5, match: 10, wash: 10, bake: 10, ride: 10},
+    words: 40, cats: {animal: 10, creature: 10}, trips: {forest: 3, harbor: 2, camp: 1}, share: 3, prizes: 1, top: [100, 119], minutes: 9});
+  const seed = () => { put('ao', kaiserCard(today, 105)); put('riku', kaiserCard(today, 104)); put('io', io2(75)); put('kake', kakeCard(today, 58, 50)); };
+  const notified = () => Object.fromEntries((db.raw.prepare("SELECT slot,events,notified_events FROM activity_days ORDER BY slot").all() as {slot: string; events: number; notified_events: number}[])
+    .map(r => [r.slot, r.events === r.notified_events]));
+  const stateOf = () => (db.raw.prepare('SELECT state FROM daily_digest WHERE day=?').get(today) as {state: string}|undefined)?.state;
+  beforeEach(() => { env.DIGEST_ENABLED = 'true'; env.BOT_PRIVATE_KEY = pem; });
+
+  it('sends four children in one go with real response shapes (482-char token, nextCursor null, empty 201)', async () => {
+    const posted = real();
+    seed();
+    time = Date.parse(today + 'T20:00:00+09:00');
+    expect(await runDailyReport(env, time)).toBe('sent');
+    expect(stateOf()).toBe('sent');
+    expect(notified()).toEqual({ao: true, io: true, kake: true, riku: true});
+    expect(posted).toHaveLength(1);
+    expect(enc.encode(posted[0]).byteLength).toBeLessThan(FLEX_LIMIT);
+    const text = posted[0];
+    for (const w of [ioCatalog[100][2], ioCatalog[119][2]]) expect(text).toContain(w);
+    for (const who of ['お姉ちゃん', 'あお', 'りく', 'いおくん']) expect(text).toContain(who);
+  });
+  it('accepts a 200/201 POST with a JSON body lacking messageId', async () => {
+    const {receiptState} = await import('../src/digest');
+    expect(await receiptState(Response.json({}, {status: 201}))).toBe('sent');
+    expect(await receiptState(new Response('', {status: 200}))).toBe('sent');
+    expect(await receiptState(new Response(null, {status: 500}))).toBe('uncertain');
+  });
+  it('re-sends a blocked day through the manual trigger exactly once', async () => {
+    seed();
+    time = Date.parse(today + 'T20:00:00+09:00');
+    real({members: ['first', 'second', 'third']});
+    expect(await runDailyReport(env, time)).toBe('blocked');
+    expect(stateOf()).toBe('blocked');
+    time = Date.parse(today + 'T21:18:00+09:00');
+    const posted = real();
+    expect(await sendReportNow(env, time)).toBe('sent');
+    expect(posted).toHaveLength(1);
+    expect(stateOf()).toBe('sent');
+    expect(notified()).toEqual({ao: true, io: true, kake: true, riku: true});
+    expect(await sendReportNow(env, time)).toBe('nothing');
+    // New play after a sent day never re-sends.
+    db.raw.prepare("UPDATE activity_days SET events=events+3 WHERE slot='ao'").run();
+    expect(await sendReportNow(env, time)).toBe('skipped');
+    expect(posted).toHaveLength(1);
+  });
+  it('never double-sends uncertain / posting days', async () => {
+    seed();
+    time = Date.parse(today + 'T21:18:00+09:00');
+    const posted = real();
+    for (const st of ['uncertain', 'posting', 'sent']) {
+      db.raw.prepare('DELETE FROM daily_digest').run();
+      db.raw.prepare("INSERT INTO daily_digest(day,state,owner,lease_until,updated_at) VALUES (?,?,'x',0,0)").run(today, st);
+      expect(await sendReportNow(env, time)).toBe('skipped');
+    }
+    expect(posted).toHaveLength(0);
+  });
+  it('serves POST /parent-api/v2/digest/send to authenticated parents on the same origin only', async () => {
+    seed();
+    time = Date.parse(today + 'T21:18:00+09:00');
+    const posted = real();
+    expect((await parent('digest/send', null, {})).status).toBeGreaterThanOrEqual(401);
+    const bad = await worker.fetch(new Request(base + '/parent-api/v2/digest/send', {method: 'POST', body: '{}',
+      headers: {Origin: 'https://evil.invalid', Authorization: 'Bearer ' + grant()}}), env);
+    expect(bad.status).toBe(403);
+    expect(posted).toHaveLength(0);
+    const ok = await parent('digest/send', grant(), {});
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({result: 'sent'});
+    expect(posted).toHaveLength(1);
+    expect(await (await parent('digest/send', grant(), {})).json()).toEqual({result: 'nothing'});
+  });
+  it('resolves all 120 io words', () => {
+    expect(ioCatalog).toHaveLength(120);
+    expect(new Set(ioCatalog.map(w => w[0])).size).toBe(120);
+    expect(ioCatalog.every(w => w[2] && w[3])).toBe(true);
   });
 });
 

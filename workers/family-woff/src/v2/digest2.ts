@@ -1,8 +1,7 @@
 // 20:00 JST daily report, "played days only". Scheduled trigger only.
 // Zero unnotified play across all four children → no digest row, no token,
 // no room check, no LINE WORKS request of any kind.
-import { readJson } from '../auth';
-import { authorization, flex as neutralFlex, request, settings, stopped, verifyRoom } from '../digest';
+import { authorization, flex as neutralFlex, receiptState, request, settings, stopped, verifyRoom } from '../digest';
 import { enabledSlot } from './cloud';
 import { buildReport, flexMessage, readCard, type Card, type Pending, type SlotId } from './report';
 import type { Env } from '../types';
@@ -50,10 +49,23 @@ export async function runDailyReport(env: Env, scheduledTime = Date.now()): Prom
   const scheduled = new Date(scheduledTime);
   if (scheduled.getUTCHours() !== 11 || !reportMinutes.includes(scheduled.getUTCMinutes())) return 'outside-window';
   const day = scheduled.toISOString().slice(0, 10); // 11 UTC and 20 JST share the civil date.
-  const midnight = Date.parse(day + 'T00:00:00+09:00');
-  const target = midnight + 20 * 3600 * 1000;
-  const inWindow = (now: number) => now >= target - 5000 && now < target + 30 * 60 * 1000;
+  const target = Date.parse(day + 'T00:00:00+09:00') + 20 * 3600 * 1000;
   const start = Date.now();
+  return deliverReport(env, day, start, now => now >= target - 5000 && now < target + 30 * 60 * 1000, false);
+}
+
+/**
+ * Authenticated parents: "send today's report now". Same room verification, CAS lock and
+ * watermark as the cron. Only a blocked/deferred/expired-checking row may be re-run;
+ * sent / posting / uncertain are never sent twice.
+ */
+export async function sendReportNow(env: Env, now = Date.now()): Promise<string> {
+  if (env.DIGEST_ENABLED !== 'true') return 'disabled';
+  const day = new Date(now + 9 * 3600000).toISOString().slice(0, 10);
+  return deliverReport(env, day, now, t => t >= now - 5000 && t < now + 60_000, true);
+}
+
+async function deliverReport(env: Env, day: string, start: number, inWindow: (now: number) => boolean, manual: boolean): Promise<string> {
   if (!inWindow(start)) return 'outside-window';
   // Read-only first: without unnotified play nothing else happens at all.
   let pending: Pending[];
@@ -70,7 +82,8 @@ export async function runDailyReport(env: Env, scheduledTime = Date.now()): Prom
       SELECT ?, 'checking', ?, ?, ? WHERE ${eligible}
       ON CONFLICT(day) DO UPDATE SET state='checking', owner=excluded.owner,
         lease_until=excluded.lease_until, updated_at=excluded.updated_at
-      WHERE daily_digest.state IN ('checking','deferred') AND daily_digest.lease_until <= excluded.updated_at`)
+      WHERE (daily_digest.state IN ('checking','deferred') AND daily_digest.lease_until <= excluded.updated_at)
+        ${manual ? "OR daily_digest.state='blocked'" : ''}`)
       .bind(day, owner, lease, start, ...days(day)).run();
     if (!claim.success || claim.meta.changes !== 1) return 'skipped';
   } catch { return 'deferred'; }
@@ -114,9 +127,7 @@ export async function runDailyReport(env: Env, scheduledTime = Date.now()): Prom
     const response = await request(room + '/messages', {
       method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body,
     });
-    if (response.status !== 201 || response.redirected) return finish('uncertain');
-    const receipt = await readJson(response, 16 * 1024);
-    return finish(typeof receipt.messageId === 'string' && receipt.messageId.trim() ? 'sent' : 'uncertain');
+    return finish(await receiptState(response));
   } catch (error) {
     if (posting) return finish('uncertain');
     return finish(error === stopped || error instanceof Response ? 'blocked' : 'deferred');

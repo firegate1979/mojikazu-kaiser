@@ -37,6 +37,7 @@ export const v2ParentRoutes: [string, 'GET'|'POST'][] = [
   ['/parent-api/v2/login/approve','POST'],
   ['/parent-api/v2/login/deny','POST'],
   ['/parent-api/v2/device/revoke','POST'],
+  ['/parent-api/v2/digest/send','POST'],
 ];
 
 type Obj = Record<string, unknown>;

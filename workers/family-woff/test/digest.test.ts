@@ -12,7 +12,7 @@ const tokenUrl = 'https://auth.worksmobile.com/oauth2/v2.0/token';
 const room = 'https://www.worksapis.com/v1.0/bots/42/channels/test-room';
 const channel = { channelId: 'test-room', domainId: 31, channelType: { type: 'MULTI_USERS' } };
 const both = { members: ['second', 'first'] };
-const token = { token_type: 'Bearer', access_token: 'mock-only', scope: 'bot.message' };
+const token = { token_type: 'Bearer', access_token: 'mock-only+/='.repeat(4), scope: 'bot.message' };
 const rsa = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
 let db: ReturnType<typeof createTestDb>, env: Env, pub: CryptoKey, pem: string, time: number;
 beforeAll(async () => {
@@ -81,7 +81,7 @@ it('one daily CAS across both slots, strict signed bot grant, full roster, neutr
   expect(calls.map(c => c.url)).toEqual([tokenUrl, room, room + '/members?count=100',
     room + '/members?count=100&cursor=a%2B%2F%3D', room + '/messages']);
   expect(calls.every(c => c.init.redirect === 'manual' && c.init.cache === 'no-store')).toBe(true);
-  expect(calls.slice(1).every(c => new Headers(c.init.headers).get('Authorization') === 'Bearer mock-only')).toBe(true);
+  expect(calls.slice(1).every(c => new Headers(c.init.headers).get('Authorization') === 'Bearer ' + token.access_token)).toBe(true);
   const params = new URLSearchParams(String(calls[0].init.body));
   expect(params.get('scope')).toBe('bot.message');
   expect(params.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer');
@@ -201,11 +201,11 @@ it('a preflight 429 permits only a fresh check after the lease, never a cached r
   expect(posted).toHaveLength(1);
 });
 
-it.each(['timeout', 'non-201', 'no receipt', 'lost DB commit'])('no second POST after %s', async reason => {
+it.each(['timeout', 'non-201', 'server error body', 'lost DB commit'])('no second POST after %s', async reason => {
   const { posted } = provider({ post: () => {
     if (reason === 'timeout') throw new Error('network interrupted');
     if (reason === 'non-201') return new Response(null, { status: 429 });
-    if (reason === 'no receipt') return Response.json({}, { status: 201 });
+    if (reason === 'server error body') return Response.json({}, { status: 500 });
     db.raw.exec(`CREATE TRIGGER fail_result BEFORE UPDATE ON daily_digest WHEN OLD.state='posting'
       BEGIN SELECT RAISE(ABORT, 'no commit'); END`);
     return Response.json({ messageId: 'accepted' }, { status: 201 });

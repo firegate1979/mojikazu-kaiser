@@ -61,8 +61,15 @@ export async function authorization(env: Env) {
     }).toString(),
   });
   check(token.token_type === 'Bearer' && token.scope === 'bot.message' &&
-    typeof token.access_token === 'string' && /^[!-~]+$/.test(token.access_token));
+    typeof token.access_token === 'string' && /^[!-~]{32,2048}$/.test(token.access_token));
   return 'Bearer ' + token.access_token;
+}
+
+/** 200/201 means the message was accepted, with an empty or any JSON body (messageId optional). */
+export async function receiptState(response: Response) {
+  if ((response.status !== 201 && response.status !== 200) || response.redirected) return 'uncertain';
+  try { await response.body?.cancel(); } catch { /* body is irrelevant once accepted */ }
+  return 'sent';
 }
 
 export async function verifyRoom(env: Env, room: string, parents: string[], headers: HeadersInit) {
@@ -72,7 +79,7 @@ export async function verifyRoom(env: Env, room: string, parents: string[], head
     info.channelType.type === 'MULTI_USERS' && !('groupId' in info.channelType || 'orgUnitId' in info.channelType));
 
   // LINE WORKS returns user ID strings (not Bot IDs). No filtering, deduping,
-  // title matching or email aliases. End of list = nextCursor omitted.
+  // title matching or email aliases. End of list = nextCursor omitted, null or empty.
   const pending = new Set(parents);
   const cursors = new Set<string>();
   const query = new URLSearchParams({ count: '100' });
@@ -84,7 +91,8 @@ export async function verifyRoom(env: Env, room: string, parents: string[], head
     const meta = page.responseMetaData;
     check(meta === undefined || (record(meta) && Object.keys(meta).every(k => k === 'nextCursor')));
     const next = meta?.nextCursor;
-    if (next === undefined) break;
+    // LINE WORKS sends an explicit `nextCursor: null` on the last page.
+    if (next === undefined || next === null || next === '') break;
     // Each page must consume at least one of exactly two permitted users.
     check(typeof next === 'string' && /^[!-~]{1,2048}$/.test(next) && !cursors.has(next));
     cursors.add(next);
@@ -183,9 +191,7 @@ export async function runEveningDigest(env: Env, scheduledTime = Date.now()): Pr
     const response = await request(room + '/messages', {
       method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body,
     });
-    if (response.status !== 201 || response.redirected) return finish('uncertain');
-    const receipt = await readJson(response, 16 * 1024);
-    return finish(typeof receipt.messageId === 'string' && receipt.messageId.trim() ? 'sent' : 'uncertain');
+    return finish(await receiptState(response));
   } catch (error) {
     if (posting) return finish('uncertain');
     return finish(error === stopped || error instanceof Response ? 'blocked' : 'deferred');

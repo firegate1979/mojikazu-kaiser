@@ -7,7 +7,7 @@ import { viewerHtml } from './viewer';
 import { anyAppOrigin, appOrigin, cloudEnabled, sweepV2, v2Device, v2DevicePaths, v2Installed, v2Parent, v2ParentRoutes, v2View } from './v2/cloud';
 import { isSnapshot as isTwinSnapshot } from '../../../src/familyProjection';
 import { isSnapshot as isKakeSnapshot } from './kakemon-schema';
-import { reportMinutes, reportPreview, runDailyReport } from './v2/digest2';
+import { reportMinutes, reportPreview, runDailyReport, sendReportNow } from './v2/digest2';
 
 const syncHeaders = ['content-type','x-sync-timestamp','x-sync-nonce','x-sync-signature'];
 const parentRoutes = new Map<string,string>([
@@ -132,6 +132,7 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
     }
   }
   await requireParent(request, env);
+  if (path === '/parent-api/v2/digest/send') return Response.json({result: await sendReportNow(env)});
   if (v2ParentRoute) return v2Parent(request, env, path, () => reportPreview(env));
   if (kakeParentRoute) {
     const result = await kakeParent(request,env,path);

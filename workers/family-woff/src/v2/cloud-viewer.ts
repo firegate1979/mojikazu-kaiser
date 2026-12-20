@@ -69,6 +69,7 @@ function reportCard(){
   const panel=attrs(card(h('きょうのレポート '+short(day)),note(reportStates[state]??'')),{'data-report':state});
   panel.classList.add('report');
   if(!report.sections.length)return panel;
+  if(['scheduled','blocked','deferred'].includes(state))panel.append(button('📨 きょうのレポートを今すぐ送る',sendReportNow));
   panel.append(p(report.headline));
   for(const s of report.sections){
     const sec=add(box('sec'),sub(s.title));
@@ -76,6 +77,19 @@ function reportCard(){
     panel.append(sec);
   }
   return add(panel,note('LINE WORKS の 2人トークへは この内容が届きます（通知の冒頭は名前や成績を含まない中立文です）。'));
+}
+async function sendReportNow(){
+  if(busy||!live())return;
+  busy=true;
+  let message='';
+  try{
+    const r=await api('v2/digest/send',{});
+    message=r.result==='sent'?'LINE WORKS へ送信しました。':r.result==='nothing'?'送信するあたらしい記録はありません。':
+      r.result==='skipped'?'すでに送信済みか、送信中です（二重には送りません）。':'今は送信できませんでした。少し待ってからもう一度ためしてください。';
+  }catch{message='今は送信できませんでした。少し待ってからもう一度ためしてください。'}
+  finally{busy=false}
+  await update();
+  if(message&&!closed)notice.textContent=message;
 }
 async function cloudAction(path,payload,done){
   if(busy||!live())return;
