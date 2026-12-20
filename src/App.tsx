@@ -1423,7 +1423,7 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v11.0</small>
+        <small className="version">3D v11.1</small>
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {

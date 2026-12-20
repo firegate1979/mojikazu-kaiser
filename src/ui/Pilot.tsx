@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { attackFor, combos, specialName } from '../anim/moves';
 import { sound } from '../audio/sound';
 import { awake, sceneCue } from '../game/enemyAI';
@@ -14,7 +14,7 @@ import {
   starReady, startPatrol, stepPatrol, windowMs,
   type Assist, type BossId, type Patrol, type PilotAction, type PilotInput, type WantedProgress, type PatrolBoost,
 } from '../game/wanted';
-import { fightAssist, fightEnemy, fightTap, hitHeight, startFight, stepFight, type Bands, type Fight, type Height } from '../game/fight';
+import { fightAssist, fightChargePower, fightClashProgress, fightEnemy, fightFlick, fightHold, fightRelease, fightTap, flick, hitHeight, holdDelay, HOLD_SLOP, startFight, stepFight, type Bands, type Fight, type Height } from '../game/fight';
 import type { PickTarget } from '../three/Pilot3D';
 import { View, Pilot3D } from '../three/View';
 import { Enemy } from './Enemy';
@@ -55,6 +55,12 @@ const advance = (s: Battle, ms: number) => 'hero' in s ? stepFight(s,ms) : stepP
 function caption(s: Battle) {
   switch (s.phase) {
     case 'fight':
+      if (s.clash) return 'つばぜりあい！ トントン！';
+      if (s.now-s.clashWinAt < 950) return 'おしかち！';
+      if (s.counterUntil > s.now) return 'かわした！ タップで はんげき！';
+      if (s.now-s.downAt < 950) return 'ころんだ！ チャンス！';
+      if (s.action === 'charge') return 'ためてるよ！';
+      if (s.hero?.move.label) return s.hero.air ? 'くうちゅう ついげき！' : s.hero.move.label;
       if (s.now - s.breakAt < 1100) return 'よろいが はずれた！';
       if (s.foe === 'tele') return 'かいじゅうの こうげき！';
       if (s.foe === 'strike') return 'ガード！';
@@ -94,8 +100,13 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
     // A resumed board can only face the rival pinned at launch. A completed
     // pin never advances the same reward into another wanted battle.
     const wanted = wantedBossId !== 0 && (!!forceWanted || trip.boss || !!patrolSeconds);
-    return (classic ? startPatrol : startFight)(wanted, save.wanted, stats, patrolSeconds,
-      learningReward ? patrolBoost : undefined, wantedBossId || undefined, learningReward && !!patrolSeconds && !!rideStar);
+    const boost = learningReward ? patrolBoost : undefined;
+    const star = learningReward && !!patrolSeconds && !!rideStar;
+    const requested = wantedBossId || undefined;
+    if (classic) return startPatrol(wanted,save.wanted,stats,patrolSeconds,boost,requested,star);
+    const card = wanted && !test ? (wantedTarget(save.wanted)?.card ?? trip.enemy) : trip.enemy;
+    const rig = kaijuFor(card).rig;
+    return startFight(wanted,save.wanted,stats,patrolSeconds,boost,requested,star,robot.weapon,rig === 'wyvern' || rig === 'cosmic');
   });
   // The ref, not an interval closure or an animation callback, is authoritative.
   // Profile updates immediately rerender App; never restart the fight on them.
@@ -109,6 +120,8 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
   const [paused, setPaused] = useState(false);
   const pick = useRef<PickTarget>(null);
   const projection = useRef<Bands>(null);
+  const gesture = useRef<{id:number; x:number; y:number; at:number; moved:boolean; flicked:boolean}|null>(null);
+  const suppressClick = useRef(false);
   const tap = useRef({x:0, y:0, high:false});
   const onImpact = useCallback(() => {
     if (clock.current.paused || left.current) return;
@@ -140,10 +153,17 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
       if (broke) sound.say('よろいが はずれた！');
       if (next.foe !== prev.foe && next.foe === 'tele') sound.effect('siren');
       if (next.guardAt !== prev.guardAt) sound.effect('shield');
+      if (next.clash && next.clash.taps !== prev.clash?.taps) sound.effect('clash');
+      if (next.action === 'charge' && prev.action !== 'charge') sound.effect('charge');
+      if (next.hero?.kind === 'rush' && next.hero.start !== prev.hero?.start) sound.effect(next.style === 'drill' ? 'boost' : 'shinkansen');
+      if (next.dodgeAt !== null && next.dodgeAt !== prev.dodgeAt) sound.effect('jet');
+      if (next.counterUntil > prev.counterUntil) sound.say('かわした！');
+      if (next.clashWinAt !== prev.clashWinAt) sound.say('おしかち！');
+      else if (next.downAt !== prev.downAt && next.hp) sound.say('ころんだ！ チャンス！');
       if (next.impact !== prev.impact) {
-        if (next.special) sound.effect('beam');
+        if (next.action === 'beam') sound.effect('beam');
         else sound.effect('fightHit', {
-          power:1 + .035 * Math.min(12,next.combo),
+          weapon:robot.weapon, power:1 + .035 * Math.min(12,next.combo),
           stage:next.wanted && (prev.notes.partBreakBits ?? 0) !== 7 ? 1 : 0,
         });
       }
@@ -209,6 +229,10 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
     const visibility = () => {
       timer.paused = document.hidden || blurred || pageHidden;
       timer.last = performance.now(); // hidden time is discarded, not replayed
+      if (timer.paused && 'hero' in current.current) {
+        gesture.current = null;
+        commit(fightRelease(current.current,false));
+      }
       setPaused(timer.paused);
     };
     const blur = () => { blurred = true; visibility(); };
@@ -274,17 +298,52 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
     }
   }
 
-  function directInput(key: Height | 'special') {
+  function updateFight(update: (battle: Fight) => Fight) {
     if (clock.current.paused || document.hidden || left.current) return;
     tick();
     const battle = current.current;
-    if ('hero' in battle) {
-      const next=fightTap(battle,key);
-      if (next.acted !== battle.acted || next.action !== battle.action) {
-        if (key === 'special') sound.say(specialName(robot));
-      }
-      commit(next);
+    if ('hero' in battle) commit(update(battle));
+  }
+
+  function directInput(key: Height | 'special') {
+    updateFight(battle => {
+      const next = fightTap(battle,key);
+      if (key === 'special' && next !== battle) sound.say(specialName(robot));
+      return next;
+    });
+  }
+
+  function steer(e: PointerEvent<HTMLDivElement>) {
+    const active = gesture.current;
+    if (!active || active.id !== e.pointerId || active.flicked) return;
+    const dx = e.clientX-active.x, dy = e.clientY-active.y;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const bands = projection.current;
+    const motion = flick(dx,dy,rect.left+rect.width*(bands?.x ?? .5)-active.x,
+      rect.top+rect.height*(bands?.y ?? .5)-active.y,
+      Math.min(window.innerWidth,window.innerHeight));
+    if (motion) {
+      active.flicked = true;
+      suppressClick.current = true;
+      updateFight(battle => fightFlick(battle,motion));
+    } else if (!active.moved && Math.hypot(dx,dy) >= HOLD_SLOP) {
+      active.moved = true;
+      updateFight(battle => fightRelease(battle,false));
     }
+  }
+
+  function finishGesture(e: PointerEvent<HTMLDivElement>, cancelled = false) {
+    const active = gesture.current;
+    if (!active || active.id !== e.pointerId) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const inside = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+    if (!cancelled && inside) steer(e);
+    gesture.current = null;
+    updateFight(battle => {
+      suppressClick.current = active.flicked || active.moved || cancelled || !inside ||
+        battle.chargingAt !== null || battle.now-active.at >= holdDelay(battle.notes.mode);
+      return fightRelease(battle,!cancelled && inside && !active.flicked && !active.moved);
+    });
   }
 
   const direct = 'hero' in s ? s : null;
@@ -305,6 +364,7 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
   const breaking = rival && s.breakBit && s.now + after - s.breakAt < 1400 ? s.breakBit : 0;
   const foe = { ...(direct ? fightEnemy(direct,enemy,after) : patrolEnemy(legacy!, enemy, after)), awakened:awakenedBoss(trip) };
   const spec = kaijuFor(enemy);
+  const clash = direct ? fightClashProgress(direct) : 0;
   const cue = sceneCue(foe, reduced);
   const done = doneBattle(s);
   const action = foe.act === 'victory' ? 'victory' : done && after >= durations[s.action] ? 'idle' : s.action;
@@ -328,7 +388,9 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
       data-ap={s.power} data-weapon-level={stats.weaponLv} data-shield-ms={s.shieldMs}
       data-charge={s.charge} data-ride-star={s.rideStar} data-charge-step={s.chargeStep} data-special-ready={full}
       data-weak-bonus={s.boost.weakBonus} data-bonus-hit={s.bonusHit} data-special-hit={s.special}
-      data-v90-phase={s.phase} data-foe={direct?.foe} data-zone={direct?.hero?.height} data-chain={direct?.hero ? direct.hero.stage+1 : undefined} data-impact={s.impact} data-mode={s.notes.mode} data-wanted={s.wanted} data-armor={armor}
+      data-v90-phase={s.phase} data-foe={direct?.foe} data-fight-style={direct?.style}
+      data-move-name={direct?.hero?.move.label || undefined} data-technique={direct?.hero?.kind} data-clash={direct?.clash ? Math.round(clash*100) : undefined} data-stagger={direct?.stagger}
+      data-counter-ready={direct && direct.counterUntil > s.now ? true : undefined} data-air-follow={direct?.hero?.air || undefined} data-zone={direct?.hero?.height} data-chain={direct?.hero ? direct.hero.stage+1 : undefined} data-impact={s.impact} data-mode={s.notes.mode} data-wanted={s.wanted} data-armor={armor}
       data-paused={paused} data-card={enemy} data-rig={spec.rig} data-cue={cue} data-enemy={foe.act}
       data-hp={s.hp} data-max-hp={s.max} data-awake={awake(foe)} data-normal={foe.attack}
       data-weapon={attackFor(robot.weapon).sound} data-combo={s.combo} data-move={move}
@@ -357,14 +419,29 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
         <Tap label={learningReward ? patrolBoost ? 'ごほうびへ' : 'カプセルへ' : 'おわる'} onClick={leave}>⏭️</Tap>
       </div>
       <div className="pilot-stage" onPointerDownCapture={e => {
-        if (e.button !== 0 || (e.target as HTMLElement).closest('.wanted-choose,.pilot-special,.render-retry')) return;
+        if (e.button !== 0 || (e.target as HTMLElement).closest('.wanted-choose,.pilot-special,.render-retry,.pilot-evade')) return;
         const rect = e.currentTarget.getBoundingClientRect();
         if (direct) {
-          directInput(hitHeight((e.clientY - rect.top) / rect.height, projection.current ?? undefined));
+          if (done || paused || left.current) return;
+          const height = hitHeight((e.clientY - rect.top) / rect.height, projection.current ?? undefined);
+          const primary = gesture.current === null;
+          if (primary) {
+            suppressClick.current = false;
+            gesture.current = {id:e.pointerId,x:e.clientX,y:e.clientY,at:current.current.now,moved:false,flicked:false};
+          }
+          updateFight(battle => {
+            const next = fightTap(battle,height);
+            return primary ? fightHold(next) : next;
+          });
           return;
         }
         tap.current = { x:e.clientX, y:e.clientY, high:e.clientY < rect.top + rect.height/2 };
-      }} onContextMenu={direct ? e => e.preventDefault() : undefined}
+      }} onPointerMove={direct ? steer : undefined} onPointerUp={direct ? e => finishGesture(e) : undefined}
+        onPointerCancel={direct ? e => finishGesture(e,true) : undefined}
+        onPointerLeave={direct ? e => finishGesture(e,true) : undefined}
+        onClickCapture={direct ? e => {
+          if (suppressClick.current && (e.target as HTMLElement).closest('.flight-zone')) e.preventDefault();
+        } : undefined} onContextMenu={direct ? e => e.preventDefault() : undefined}
         onKeyDown={direct ? e => {
           if (!(e.target as HTMLElement).closest('.flight-zone') || !['Enter',' '].includes(e.key) || e.repeat) return;
           e.preventDefault();
@@ -383,10 +460,12 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
           <Pilot3D night={night} onImpact={onImpact} arena={arena} reduced={reduced} pick={legacy ? pick : undefined} projection={direct ? projection : undefined}
             robot={robot} stars={stars} weaponLevel={stats.weaponLv} state={{
               bossId:rival?.id, partBreakBits:bits, weaponClass:weapon.kind, weakAge,
-              action, move, combo:s.combo, train:s.train, foe, power:ready || (action === 'beam' && (s.special || weakAge !== undefined)) ? 5 : 1,
-              shield:armor ? 3 : 0, epoch:clock.current.last - foe.now * 1000, duration:direct?.hero?.move.duration ?? durations[action],
+              action, move, combo:s.combo, train:s.train, foe, power:direct && action === 'charge' ? 1 + 4*fightChargePower(direct) : ready || (action === 'beam' && (s.special || weakAge !== undefined)) ? 5 : 1,
+              shield:armor ? 3 : 0, epoch:clock.current.last - foe.now * 1000, duration:direct?.hero?.move.duration ?? (direct?.dodgeAt != null ? 360 : durations[action]),
               direct:direct ? {
-                height:direct.hero?.height, finish:direct.hero?.stage === 3, contact:direct.hero?.move.hit,
+                height:direct.hero?.height, finish:direct.hero?.stage === 3, technique:direct.hero?.move,
+                kind:direct.hero?.kind, power:direct.hero?.scale, clash:!!direct.clash, dodge:direct.dodgeAt !== null,
+                airborne:s.now < direct.airborneUntil, contact:direct.hero?.move.hits[0],
                 age:s.now + after - s.acted, hitAge:s.now + after - s.hitAt, stopped:s.now + after < direct.stopUntil,
               } : undefined,
             }}/>
@@ -406,9 +485,13 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
             {armor && <b aria-hidden="true">🔒</b>}
             <VitalHeartsV93 hp={s.hp} max={s.max}/>
           </div>
+          {direct && s.combo > 1 && direct.hero && <b className="pilot-combo">{s.combo} コンボ</b>}
           {direct ? <strong className="direct-cue">{paused ? '⏸️' : caption(s)}</strong> : warn ? <div role="img" aria-label={caption(s)} className="enemy-alert" data-special={spec.special.label}>◎ {cueIcon}</div>
             : <strong role="img" aria-label={paused?'ちょっと ひとやすみ':caption(s)}>{paused ? '⏸️' : cueIcon}</strong>}
         </div>
+        {direct && !done && direct.foe === 'tele' && !direct.clash && <Tap className="pilot-evade" label="かわす" onClick={() => updateFight(battle => fightFlick(battle,'dodge'))}>❗</Tap>}
+        {direct?.clash && <meter className="pilot-clash" aria-label="つばぜりあい" min={0} max={1} value={clash}/>}
+        {direct && !done && !direct.clash && <meter className="pilot-stagger" aria-label="よろけ" min={0} max={10} value={direct.stagger}/>}
         {direct && !done && full && <Tap className="pilot-special" label="ひっさつわざ" onClick={() => directInput('special')}>🌈</Tap>}
         {direct && !reduced && s.now + after - direct.flashAt < 95 && <div className="pilot-flash" aria-hidden="true"/>}
         {!done && (warn || weak || s.phase === 'warning') && (
@@ -423,7 +506,9 @@ export function Pilot({ arena, night=false, save, trip, test, reduced, patrolSec
             const prev = current.current;
             if (prev.impact || prev.cycle || doneBattle(prev) || ('hero' in prev && prev.hero) || prev.wanted || clock.current.paused) return;
             // Change the target before the first hit, never reset a running timer.
-            const boss = ('hero' in prev ? startFight : startPatrol)(true, prev.notes, stats, patrolSeconds, prev.boost, challenge.id, prev.rideStar);
+            const rig = kaijuFor(challenge.card).rig;
+            const boss = 'hero' in prev ? startFight(true,prev.notes,stats,patrolSeconds,prev.boost,challenge.id,prev.rideStar,robot.weapon,rig === 'wyvern' || rig === 'cosmic')
+              : startPatrol(true,prev.notes,stats,patrolSeconds,prev.boost,challenge.id,prev.rideStar);
             if (!boss.wanted) return;
             commit(advance(boss, prev.now));
             announceBoss(boss);

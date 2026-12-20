@@ -25,7 +25,7 @@ import {
   type XYZ,
 } from './geometry';
 
-const kinds = ['saber', 'lance', 'drill', 'cannon', 'cannon', 'saber', 'cannon', 'cross', 'saber', 'lance', 'drill', 'cannon'] as const;
+import { styleFor } from '../anim/fightStyles';
 type Loadout = Robot & { stars: number; light: string; awake: boolean };
 type Materials = ReturnType<typeof makeMats>;
 type Joints = Record<string, THREE.Group>;
@@ -823,7 +823,7 @@ function buildRobot(L: Loadout) {
   for (const wing of [J.wingR, J.wingL]) wing.scale.set(1.18, 1.15, 1);
 
   mergeStatic(root);
-  return { root, hover, J, joints, fx, M, kind: kinds[L.weapon] };
+  return { root, hover, J, joints, fx, M, kind: styleFor(L.weapon) };
 }
 // A slot-specific lacquer keeps similar silhouettes legible in the small battle HUD.
 function decorated(M: Materials, index: number, stars=1): Materials {
@@ -1221,9 +1221,50 @@ function buildHead(L: Loadout, M: Materials, head: THREE.Group, J: Joints) {
       );
   }
 }
+function buildHeavyWeapon(holder: THREE.Group, m: Materials, axe: boolean, fx: Effects) {
+  const alloy = new THREE.MeshPhysicalMaterial({
+    color:axe ? '#244787' : '#6f2740', metalness:.64, roughness:.3, clearcoat:.85,
+  });
+  const light = glowMat(axe ? '#37e7ff' : '#ffb341',3);
+  const head = grp(holder,[0,1.51,0],undefined,axe ? 'thunder-axe-head' : 'kaiser-hammer-head');
+  mesh(cyl(.072,.09,1.92,12),m.frame,holder,[0,.68,0]);
+  for (const y of [-.26,.18,.38,1.05,1.23]) {
+    mesh(cyl(.104,.104,.085,12),y < .4 ? m.gold : m.steel,holder,[0,y,0]);
+  }
+  mesh(new THREE.BoxGeometry(.41,.46,.37),alloy,head);
+  if (axe) {
+    const edge = [[.06,.23],[.65,.51],[1.09,.64],[1.18,.29],[1.16,-.24],[1.01,-.53],[.74,-.34],[.21,-.17]];
+    const panel = [[.08,.15],[.62,.39],[.98,.51],[1.02,.2],[.99,-.18],[.88,-.37],[.65,-.23],[.1,-.11]];
+    for (const side of [-1,1]) {
+      const blade = grp(head,[0,0,0]);
+      blade.scale.x = side;
+      mesh(ext(edge,.15,.02),m.steel,blade);
+      mesh(ext(panel,.19,.01),alloy,blade);
+      mesh(ext([[.32,.05],[.77,.27],[.68,.015],[.91,-.025],[.51,-.28],[.57,-.07]],.215,0),light,blade);
+    }
+  } else {
+    for (const sign of [-1,1]) {
+      mesh(cyl(.38,.34,.79,8),alloy,head,[sign*.55,0,0],[0,0,PI/2]);
+      mesh(cyl(.42,.42,.14,8),m.steel,head,[sign*.92,0,0],[0,0,PI/2]);
+      mesh(cyl(.395,.395,.05,8),light,head,[sign*.85,0,0],[0,0,PI/2]);
+      mesh(cyl(.19,.21,.06,6),m.gold,head,[sign*1.02,0,0],[0,0,PI/2]);
+    }
+  }
+  for (const z of [-.23,.23]) {
+    mesh(new THREE.OctahedronGeometry(.24),m.gold,head,[0,0,z],undefined,[1,1,.6]);
+    mesh(new THREE.OctahedronGeometry(.147),light,head,[0,0,z*1.42],undefined,[1,1,.64]);
+  }
+  fx.tip = grp(holder,[0,axe?2.06:1.9,0]);
+  fx.bladeBase = grp(holder,[0,.99,0]);
+}
+
 function buildWeapon(L: Loadout, M: Materials, g: THREE.Group, fx: Effects) {
-  const kind = kinds[L.weapon];
+  const kind = styleFor(L.weapon);
   const holder = grp(g, [0, 0, 0], kind === 'saber' ? [-PI / 2, 0, 0] : [PI, 0, 0]);
+  if (kind === 'hammer') {
+    buildHeavyWeapon(holder,M,L.weapon === 13,fx);
+    return;
+  }
   if (L.weapon>=8) {
     Object.assign(fx,toyTool(holder,M,L.weapon));
     return;
@@ -2308,7 +2349,7 @@ function lightRails(fx: Effects, weapon: number, level: number) {
   // All tips have a local +Y axis inside their own oriented holder.
   const light = grp(fx.tip.parent!, [0,0,0], [0,0,0], 'tuning-rails');
   const length = fx.tip.position.y;
-  const radius = [.18,.22,.25,.26,.25,.24,.21,.31,.2,.24,.32,.29][weapon];
+  const radius = [.18,.22,.25,.26,.25,.24,.21,.31,.2,.24,.32,.29,.45,.46][weapon];
   const tint = level === 2 ? '#47dfff' : level === 3 ? '#ffb337' : '#c881ff';
   const spine = new THREE.MeshBasicMaterial({color:new THREE.Color(tint).multiplyScalar(2.4)});
   const halo = glowMat(tint,1.7,.29);

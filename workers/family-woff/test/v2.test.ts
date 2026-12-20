@@ -1,3 +1,4 @@
+import { partCatalog } from '../../../src/game/parts';
 // @vitest-environment node
 // v2 cloud save, device login, migration safety and the "played days only"
 // 20:00 report. Real SQLite, real ECDSA/RSA signatures; LINE WORKS is mocked.
@@ -139,6 +140,34 @@ it('accepts the v10.6 document, view and daily cards and preserves foundations o
   }
 });
 
+it('round-trips the original schema followed by a full v11.1 catalog through the Kaiser Worker', async () => {
+  const first = await login('kaiser');
+  const second = await login('kaiser');
+  const initial = newPilotSave('ao');
+  const all = partCatalog.map(part => part.key);
+  let local = initial;
+  let restored: typeof local | undefined;
+  const adapter = kaiserAdapter({safe:()=>true,apply:(_,save)=>{restored=save;return true;}},
+    {getItem:()=>JSON.stringify(local)},pwa);
+  for (const [revision,weapon] of [0,12,13].entries()) {
+    local = revision ? {...initial,owned:all,stars:{'weapon:12':3,'weapon:13':4},
+      robot:{...initial.robot,weapon}} : initial;
+    const {doc,token} = adapter.read('ao');
+    if (!doc) throw Error('Kaiser document is missing');
+    const receipt = await push(first,'ao',revision,doc,adapter.manifest(doc),
+      {cards:adapter.cards('ao',doc),view:adapter.view('ao',doc)});
+    expect(receipt.status).toBe(200);
+    expect(await receipt.json()).not.toHaveProperty('code','E_SCHEMA');
+    const cloud = await (await pull(second,'ao')).json() as {doc:typeof doc;schemaV:number};
+    expect(cloud.schemaV).toBe(1);
+    expect(adapter.write('ao',cloud.doc,token)).toBe(true);
+    expect(restored?.robot.weapon).toBe(weapon);
+    expect(restored?.owned).toHaveLength(local.owned.length);
+    expect(restored?.owned).toEqual(expect.arrayContaining(local.owned));
+    if (revision) expect(restored?.stars).toMatchObject(local.stars);
+  }
+});
+
 // The production adapter lives in the sibling repository. Enable this test
 // automatically when that checkout is present. No Worker schema fixture.
 const ioSource = '../../../../iokun-panyasan/src/';
@@ -161,7 +190,7 @@ it.skipIf(!existsSync(new URL(ioSource+'cloud/ioCloud.ts',import.meta.url)))('ru
   current.opened = 36;
   current.v2Opened = 25;
   const doc = toDoc(current,2), snapshot = ioView(doc,day), activity = projectCard(doc,day);
-  expect(Object.keys(snapshot.words)).toHaveLength(80);
+  expect(Object.keys(snapshot.words)).toHaveLength(120);
   expect(Object.keys(activity.cats)).toEqual(expect.arrayContaining(CATEGORIES));
   expect(activity).toMatchObject({v:2, trips:{forest:2,harbor:1,camp:0}, minutes:18});
   expect(snapshot.days.at(-1)).toMatchObject({day,visits:{plaza:2,forest:4,harbor:3},minutes:18});

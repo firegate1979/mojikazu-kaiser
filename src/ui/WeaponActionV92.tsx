@@ -30,6 +30,13 @@ export function WeaponActionV92({weapon, elapsed, reduced, weak}:Props) {
           {[0,1,2,3].map(i=><circle key={i} cx={-56+i*14} cy="-34" r="5"
             fill={i<count?tint:'#264574'} stroke="#fff"/>)}
         </g>}
+        {kind === 'heavy' && <g transform={'translate('+x+' 85) rotate('+(-62+82*windup)+')'}>
+          <path d="M-78 0H0" stroke="#e1bd77" strokeWidth="9"/>
+          <path d={weapon === 13 ? 'M-7 -8L-4 -22L21 -32L27 -13L24 13L18 26L-4 17Z'
+            : 'M-14 -31H14L19 -24V24L14 31H-14L-19 24V-24Z'}
+            fill={weapon === 13 ? '#387eb3' : '#854055'} stroke="#fff0bc" strokeWidth="3"/>
+          {count > 0 && <ellipse rx={22+35*(1-flash)} ry="17" fill="none" stroke={tint} strokeWidth="4"/>}
+        </g>}
         {kind === 'cannon' && (count === 0 ? <g>
           <circle cx="94" cy="82" r={34-14*windup} fill="none" stroke={tint} strokeWidth="3"/>
           <circle cx="94" cy="82" r={4+14*windup} fill="#fff" stroke={tint} strokeWidth="3"/>

@@ -2,7 +2,7 @@ import type { Series } from '../game/sets';
 import { useLayoutEffect, useRef } from 'react';
 
 type Point = { x: number; y: number };
-type Style = 'kick' | 'punch' | 'spin' | 'boost' | 'slash' | 'thrust' | 'drill' | 'cannon' | 'charge' | 'beam';
+type Style = 'kick' | 'punch' | 'spin' | 'boost' | 'slash' | 'thrust' | 'drill' | 'cannon' | 'heavy' | 'charge' | 'beam';
 export type Effect = {
   style: Style; duration: number; hit?: number;
   critical?: boolean; funnels?: boolean; power?: number; fromWeapon?: boolean; series?: Series;
@@ -119,7 +119,7 @@ export function FxCanvas({ effect, reduced }: { effect?: Effect; reduced: boolea
           }
           if (effect.style === 'thrust' || effect.style === 'punch') line(ctx, tip, projectile, size * .13, '#ffe886');
           if (effect.style === 'drill') burst(ctx, projectile, flight * .75, size * .9, colors, reduced ? 4 : 14);
-          if (effect.style === 'cannon') {
+          if (effect.style === 'cannon' || effect.style === 'heavy') {
             for (let i = 0; i < 3; i++) {
               const p = flight * 1.27 - i * .14;
               if (p <= 0 || p > 1.05) continue;

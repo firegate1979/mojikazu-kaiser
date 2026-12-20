@@ -12,8 +12,8 @@ const martial = {
   spin: { label: '🌪️ たつまきキック！', effect: 'spin', sound: 'spin', hit: 455, hits: [235,455] },
 } as const;
 const names = ['かいてんぎり', 'れんぞくランス', 'ドリルとっしん', 'れんけつほう', 'レールキャノン',
-  'ライジングぎり', 'ツインバスター', 'クロスハンド', 'わかばぎり', 'しおさいランス', 'たいようスピン', 'ほしぞらビーム'];
-const sounds = ['slash','thrust','drill','cannon','cannon','slash','cannon','thrust','slash','thrust','drill','cannon'] as const;
+  'ライジングぎり', 'ツインバスター', 'クロスハンド', 'わかばぎり', 'しおさいランス', 'たいようスピン', 'ほしぞらビーム','カイザーハンマー', 'サンダーアックス'];
+const sounds = ['slash','thrust','drill','cannon','cannon','slash','cannon','thrust','slash','thrust','drill','cannon','heavy','heavy'] as const;
 export const attacks = sounds.map((sound, i) => ({
   sound, effect: 'weapon' as const, weapon: i, label: names[i] + '！', hit: 390,
   hits: sound === 'drill' ? [280,350,390,480,550] : sound === 'thrust' ? [240,390,540] : [390,510],

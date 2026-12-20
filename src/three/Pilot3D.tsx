@@ -1,3 +1,6 @@
+import { styles, type Technique } from '../anim/fightStyles';
+import { liveryPaint, paint } from '../game/parts';
+import type { StrikeKind } from '../game/fight';
 import { type Arena } from '../game/stages';
 import { buildStage } from './stages';
 import * as THREE from 'three';
@@ -38,7 +41,8 @@ type Snapshot = {
   partBreakBits?: number;
   weaponClass?: WeaponClass;
   weakAge?: number;
-  direct?: { height?: Height; finish: boolean; contact?: number; age: number; hitAge: number; stopped: boolean };
+  direct?: { height?: Height; finish: boolean; contact?: number; technique?: Technique; kind?: StrikeKind; power?: number;
+    clash:boolean; dodge:boolean; airborne:boolean; age: number; hitAge: number; stopped: boolean };
 };
 type Props = { arena: Arena; night?: boolean; onImpact: (word: string) => void; reduced: boolean; robot: Robot; stars: number; weaponLevel?: number; state: Snapshot; pick?: RefObject<PickTarget>; projection?: RefObject<Bands | null> };
 const world = (o: THREE.Object3D) => o.getWorldPosition(V());
@@ -68,10 +72,25 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
           const unit = grp(scene),
             rig = Robot3D(robot, stars, weaponLevel),
             train = buildTrain(rig.loadout);
+          const profile = styles[rig.kind];
+          screen.dataset.weaponStyle = rig.kind;
+          screen.dataset.weaponIndex = String(robot.weapon);
           screen.dataset.weaponLevel = String(rig.loadout.weaponLevel);
           unit.add(rig.root, train.group);
           const { light } = rig.loadout;
-          const ribbon = trail(scene, rig.loadout.awake ? light : robot.weapon === 0 ? '#ff6fcf' : light);
+          const paintAccent = paint[robot.color][2];
+          const weaponLight = ({0:'#ff6fcf',5:'#73ff8b',8:'#a4e94d',9:'#6ecfff',10:'#ffc73a',
+            11:'#c4a4ff',12:'#ffb341',13:'#37e7ff'} as Record<number,string>)[robot.weapon] ?? paintAccent;
+          const wingLight = ['#5eeeff','#f16aff','#ffe380','#ff9d43','#61faff','#7bed6a','#f73b8a',
+            '#f8e8ff','#dab9ff','#a7ef50','#74aaff','#ff8331','#e5deff'][robot.wing];
+          const shoulderLight = ['#aeeaff','#edff9a','#ffe36b','#9cfcff','#ff733a','#bda2ff'][robot.shoulder ?? 0];
+          const noseLight = ['#d8f4ff','#96defc','#7cefec','#f8e8d2','#ff8339','#beb0ff'][robot.nose ?? 0];
+          const ribbon = trail(scene,rig.loadout.awake ? light : weaponLight);
+          const jetTrail = trail(scene,wingLight);
+          const hornBeam = laserBeam(scene,paintAccent,reduced);
+          const slashBeam = mesh(new THREE.TorusGeometry(1,.057,5,26,PI*1.18),glowMat(weaponLight,2.2,.75),scene);
+          slashBeam.visible = false;
+          let nextClashSpark = 0;
           const fireTrail = trail(scene, '#ff8b20');
           const beam = laserBeam(scene, light, reduced);
           const weakEffect = weakAction3D(scene, robot.weapon, reduced);
@@ -101,7 +120,8 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             combo = -1,
             impact = latest.current.foe.impact,
             started = 0,
-            flash = 0;
+            flash = 0,
+            moveStarted = -1;
           const bolts: { object: THREE.Group; start: THREE.Vector3; birth: number }[] = [];
           let exploded = false,
             volley = 0,
@@ -150,6 +170,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               e.act === 'dodge' || (e.airborne && !e.guard && (warning(e) || (e.act === 'attack' && ground(e.attack))));
             const pushing = e.act === 'push';
             boss.g.position.set(1.6 * Math.sin(now * 0.55), stage.altitude(now + 1), -12 + Math.cos(now * 0.4));
+            if (s.direct?.airborne) boss.g.position.y += reduced ? .55 : 1.5;
             const jointDt = !reduced && s.direct?.stopped && impact === s.foe.impact ? 0 : dt;
             boss.update(now, jointDt, e, home, reduced, arena === 'sky');
             if (armor) {
@@ -182,9 +203,11 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             if (!boss.g.visible) target.copy(boss.g.position).add(V(0, 2, 0));
             const direction = target.clone().sub(home).setY(0).normalize();
             const side = V(-direction.z, 0, direction.x);
-            if (action !== s.action || combo !== s.combo) {
+            const currentMoveStarted = s.direct ? s.foe.now*1000-s.direct.age : -1;
+            if (action !== s.action || combo !== s.combo || Math.abs(currentMoveStarted-moveStarted) > .5) {
+              moveStarted = currentMoveStarted;
               combo = s.combo;
-              if (action === 'dash') home.copy(goal);
+              if (action === 'dash' && !s.direct) home.copy(goal);
               track?.dispose();
               track = undefined;
               action = s.action;
@@ -206,14 +229,17 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             let fold = s.train ? 1 : 0;
             let yaw = Math.atan2(-direction.x, -direction.z);
             const firing = action === 'beam' || action === 'victory';
-            const strike = action === 'attack' ? (s.direct?.height ? directCombat(s.direct.height, s.combo, u,
-              (s.direct.contact ?? 125) / s.duration, reduced) : combat(s.move, rig.kind, u, reduced)) : null;
+            const elevation = Math.atan2(target.y-home.y-2,Math.max(1,target.distanceTo(home))) +
+              (s.direct?.height === 'high' ? .32 : s.direct?.height === 'low' ? -.72 : 0);
+            const strike = action === 'attack' ? (s.direct?.height && s.direct.technique ?
+              directCombat(s.direct.height,s.direct.technique,u,profile.reach,elevation,reduced) : combat(s.move,rig.kind,u,reduced)) : null;
             const armed = !!strike && (s.direct || s.move === 'weapon');
-            const melee = !armed || (rig.kind !== 'cannon' && rig.kind !== 'cross');
+            const melee = !armed || (rig.kind !== 'cannon' && (s.direct || rig.kind !== 'cross'));
             const pos = unit.position.copy(home);
             rig.hover.rotation.set(strike?.pitch ?? 0, strike?.yaw ?? 0, strike?.roll ?? 0);
             if (action === 'dash') {
-              pos.lerpVectors(from, goal, ease(u));
+              if (s.direct?.dodge) pos.copy(from).lerp(home,ease(u)).addScaledVector(side,arc*2.5).addScaledVector(direction,-arc*1.7);
+              else pos.lerpVectors(from, goal, ease(u));
               pos.y = arc * 1.6;
               thrust = 1.4;
               pose = P.dash;
@@ -243,7 +269,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               pose = P.fold;
               thrust = 1.75;
               fov = 78;
-              const run = ease(seg(u, 0.25, 0.54)),
+              const run = ease(seg(u, 0.14, s.direct ? (s.direct.contact ?? 245)/s.duration : .54)),
                 back = ease(seg(u, 0.65, 1));
               track.curve.getPointAt(run, pos);
               pos.lerp(home, back);
@@ -252,7 +278,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               if (run > 0 && back === 0) stage.wake(pos);
               const tangent = track.curve.getTangentAt(run);
               yaw += Math.sin(PI * run) * (Math.atan2(-tangent.x, -tangent.z) - yaw + 0.32);
-              fx.emit(pos, 5, [light, '#ffcf47'], { life: 0.35, up: 1 });
+              fx.emit(pos, 5, [...liveryPaint[robot.livery ?? 0],noseLight,shoulderLight], { life: 0.35, up: 1 });
             } else if (action === 'charge') {
               pose = P.charge;
               pos.y = 0.65 * seg(u, 0, 0.35);
@@ -264,6 +290,11 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
                   : s.weaponClass === 'cannon' ? P.aim : P.thrust;
               }
               thrust = 1.35;
+            }
+            if (s.direct?.clash) {
+              pose = P.guard;
+              pos.copy(target).addScaledVector(direction,-3).setY(0);
+              thrust = 1.2;
             }
             if (guarding || pushing) {
               if (!s.direct || !strike) pose = P.guard;
@@ -284,9 +315,25 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             if (screen.dataset.weaponVisible !== weaponVisible) screen.dataset.weaponVisible = weaponVisible;
             rig.update(reduced ? 0 : now, jointDt, pose, thrust, action === 'attack' ? 32 : 14);
             animateFlames(train.fx.flames, now, thrust);
-            rig.fx.coreMat.emissiveIntensity = action === 'charge' ? 3 + s.power * 1.55 : 2.4;
+            if (s.direct) {
+              rig.M.flame.color.copy(new THREE.Color(wingLight)).multiplyScalar(2.2);
+              const speed = 1 + (robot.aura ?? 0)*.1 + Math.min(12,s.combo)*.035;
+              rig.fx.coreMat.emissiveIntensity = 2.4 + (1+Math.sin(now*7*speed))*.33*speed;
+            }
+            if (action === 'charge' || !s.direct) rig.fx.coreMat.emissiveIntensity = action === 'charge' ? 3 + s.power*1.55 : 2.4;
             const center = pos.clone().add(V(0, 1.85 - fold * 0.8, 0));
             const tip = world(rig.fx.tip);
+            const trailTip = tip.clone();
+            if (strike && s.direct?.height === 'low') {
+              const clearance = Math.max(0,stage.floorY+.06-tip.y);
+              pos.y += clearance;
+              trailTip.y += clearance;
+            }
+            jetTrail(!!s.direct?.dodge && u < .88 && !reduced,pos.clone().add(V(0,.2,0)),pos.clone().add(V(0,2.1,0)));
+            if (s.direct?.clash && now >= nextClashSpark) {
+              nextClashSpark = now+.095;
+              fx.emit(world(rig.J.shL).lerp(target,.4),reduced ? 4 : 15,[robot.shield === 2 || robot.shield === 8 ? '#74efff' : '#ffbd49','#fff'],{speed:7,life:.25});
+            }
             const limb = strike && !armed ? world(rig.J[strike.joint]) : tip;
             const striking = !!strike && !armed && u > 0.16 && u < 0.78 && !reduced;
             fireTrail(striking, limb.clone().lerp(center, 0.24), limb);
@@ -303,7 +350,9 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             if (first) hitStage(home, 'land');
             if (fall && !fallen) hitStage(boss.g.position, 'fall');
             fallen = fall;
-            ribbon(armed && melee && u > 0.22 && u < 0.85, world(rig.fx.bladeBase), tip);
+            const bladeBase = world(rig.fx.bladeBase);
+            ribbon(!!armed && !!melee && u > .22 && u < .85 && (!s.direct || profile.fx === 'slash' || profile.fx === 'shockwave'),
+              bladeBase.lerp(trailTip,-.12*(weaponLevel-1)),trailTip);
             if (action === 'attack' && u > 0.16 && u < 0.85) {
               if (armed && rig.fx.spin) fx.emit(tip, 7, ['#fff', '#ffb733'], { speed: 6, life: 0.3 });
               if (u > 0.18 + volley * 0.13) {
@@ -339,7 +388,8 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
                     bolts.push({ object, start, birth: now });
                   }
                 }
-                rig.fx.funnels.forEach((pod) => fx.laser(world(pod), target, light));
+                if (!s.direct || s.direct.finish && [2,4,8].includes(robot.wing))
+                  rig.fx.funnels.forEach((pod) => fx.laser(world(pod),target,wingLight));
                 volley++;
               }
             }
@@ -360,7 +410,23 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
                 flash = 1;
                 const point = target.clone().addScaledVector(direction, -1.6);
                 fx.emit(point, reduced ? 8 : 48, ['#ffd34d', light, '#fff'], { speed: 9 });
-                if (!reduced) fx.ring(point, light, { rot: [0, 0, 0], r1: 2.4, dur: 0.35 });
+                if (s.direct) {
+                  const kind = s.direct.kind;
+                  const shockwave = profile.fx === 'shockwave' || kind === 'rush' || kind === 'clashWin';
+                  screen.dataset.contactFx = shockwave ? 'shockwave' : profile.fx;
+                  if (shockwave) {
+                    const floor = point.clone().setY(stage.floorY+.12);
+                    fx.ring(floor,weaponLight,{rot:[PI/2,0,0],r1:5.4,dur:.65});
+                    if (!reduced) fx.ring(floor.clone().add(V(0,.1,0)),paintAccent,{rot:[PI/2,0,0],r1:4.25,dur:.46});
+                  } else if (profile.fx === 'thrust') fx.laser(trailTip,point,weaponLight);
+                  else if (profile.fx === 'multi') fx.emit(trailTip,11,[weaponLight,'#ffbc56'],{speed:5,life:.18});
+                  else if (profile.fx === 'blast') fx.ring(point,weaponLight,{r1:2.7,dur:.4});
+                  if (s.direct.height === 'high') fx.ring(pos.clone().setY(stage.floorY+.1),wingLight,{rot:[PI/2,0,0],r1:3.1,dur:.4});
+                  if (s.direct.finish && weaponLevel >= 3) fx.ring(point,weaponLight,{r1:3,dur:.35});
+                  if (s.combo === 1 || kind === 'rush') fx.emit(center,10,[shoulderLight,wingLight],{speed:5,life:.22});
+                  if (kind === 'counter') fx.laser(trailTip,point,'#fffebd');
+                  if (kind === 'special') fx.flash(world(rig.J.head),paintAccent,.7,.15);
+                } else if (!reduced) fx.ring(point,light,{rot:[0,0,0],r1:2.4,dur:.35});
               }
             }
             const core = world(rig.fx.core);
@@ -369,7 +435,19 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             }
             const active = weakEffect(s.weakAge, tip, target);
             screen.dataset.weakAction = active ? screen.dataset.weaponClass : '';
-            beam(rig.kind === 'cannon' ? tip : core, target, s.power, firing && s.weakAge === undefined ? u : 0);
+            const shot = s.direct?.kind === 'shot';
+            const shotPower = shot ? (s.direct?.power ?? 1)*(rig.kind === 'cannon' ? 15 : 6) : s.power;
+            const shotAge = firing && s.weakAge === undefined ? u : 0;
+            const wave = shot && rig.kind === 'saber';
+            beam(rig.kind === 'cannon' ? tip : core,target,shotPower,wave ? 0 : shotAge);
+            hornBeam(world(rig.J.head).add(V(0,.16,0)),target,shotPower*.27,shot && [1,2,7,8,11].includes(robot.head) ? shotAge : 0);
+            slashBeam.visible = !!wave && shotAge > 0 && shotAge < .88;
+            if (slashBeam.visible) {
+              slashBeam.position.copy(core).lerp(target,ease(seg(u,0,.35)));
+              slashBeam.lookAt(target);
+              slashBeam.rotateZ(-.7);
+              slashBeam.scale.setScalar(1.3+shotPower*.19);
+            }
             flash = Math.max(0, flash - dt * 4);
             shell.visible = s.shield > 0 && e.hp > 0;
             shell.position.copy(target);
@@ -395,10 +473,14 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               .addScaledVector(side, fold ? 3 : focus ? 6 : 4.6)
               .add(V(0, fold ? 3.7 : 2.3, 0));
             if (s.direct?.height === 'high') offset.y -= .75 * arc;
+            if (s.direct?.clash && !reduced) { offset.addScaledVector(side,-1.4); fov = 45; }
             if (!reduced && action === 'attack' && melee && (!s.direct || s.direct.finish)) {
               offset.addScaledVector(side, 4.6 * arc).addScaledVector(direction, 3 * arc);
             }
-            if (action === 'ram') offset.addScaledVector(side, 4 * arc);
+            if (action === 'ram') {
+              offset.addScaledVector(side,4*arc);
+              if (s.direct && !reduced) aim.lerp(pos.clone().addScaledVector(direction,2).add(V(0,.6,0)),arc*.7);
+            }
             if (action === 'charge') {
               const face = world(rig.J.head);
               const angle = PI * ease(seg(u, 0, 0.55));
@@ -444,7 +526,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               camera.translateZ(back);
               if (s.direct && s.direct.hitAge < 140) {
                 const t = s.direct.hitAge / 140;
-                const displacement = Math.sin(t * TAU) * (1 - t) * (reduced ? .035 : s.direct.finish ? .12 : .07);
+                const displacement = Math.sin(t * TAU) * (1 - t) * (reduced ? .035 : s.direct.finish ? .12 : .07)*profile.shake;
                 if (s.direct.height === 'mid') camera.translateX(displacement);
                 else camera.translateY(displacement);
               } else if (!s.direct) {
@@ -464,7 +546,9 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
                   : boss.g.position.clone().lerp(target,.45);
                 knees.project(camera);
                 const y = (projected: number) => (box.top - stageBox.top + box.height * (1 - projected) / 2) / stageBox.height;
-                projection.current = heightBands(y(neck.y),y(knees.y),(target.clone().project(camera).x + 1) / 2);
+                const projected = target.clone().project(camera);
+                const x = (box.left-stageBox.left+box.width*(projected.x+1)/2)/stageBox.width;
+                projection.current = heightBands(y(neck.y),y(knees.y),x,y(projected.y));
               }
             }
             pink.position.copy(target).add(V(0, 1, 3));

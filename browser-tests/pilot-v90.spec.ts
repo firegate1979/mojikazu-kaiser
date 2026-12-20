@@ -65,9 +65,12 @@ test('v9.0 しめいてはい：タップで装甲破壊→手動帰還・残り
   await expect(battle).toHaveAttribute('data-mode','slow');
   await expect(battle).toHaveAttribute('data-foe','tele',{timeout:10000});
   await expect(battle).toHaveAttribute('data-hp','74');
-  const hp=await breakthrough(battle,74);
-  expect(hp).toBeGreaterThan(0);
+  const beforeLeaving=await breakthrough(battle,74);
+  expect(beforeLeaving).toBeGreaterThan(0);
   const persisted=await exitToCapsule(page,battle);
+  const hp=persisted.wanted!.hp;
+  expect(hp).toBeGreaterThan(0);
+  expect(hp).toBeLessThanOrEqual(beforeLeaving);
   expect(persisted.wanted).toMatchObject({hp,mode:'together',reflected:true,breached:true,defeated:false});
   expect(persisted.plays).toBe(ao.plays);
   expect(persisted.sugorokuReward?.drops).toHaveLength(1);
@@ -198,7 +201,7 @@ test('v11 D3D11 連撃・全段武器・装甲飛散・縦横の表示',async({p
     await expect(fight).toHaveAttribute('data-zone',height);
     await expect(fight).toHaveAttribute('data-chain',String(i+1));
     await expect(canvas).toHaveAttribute('data-weapon-visible','true');
-    await expect(fight).toHaveAttribute('data-impact',String(i+1));
+    await expect(fight).toHaveAttribute('data-impact',String([1,2,3,5][i]));
     if(i===3 && capture) await page.screenshot({path:process.env.MK_SHOTS+'/mojikazu-v110-direct-fight-combo.png'});
     await expect(fight).toHaveAttribute('data-action','idle');
   }

@@ -42,7 +42,10 @@ function setup(kind:'board'|'test'|'direct'|'ordinary') {
 }
 
 function attack() {
-  act(()=>host.querySelector('.pilot-stage')!.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientY:-10})));
+  act(()=>{
+    const stage=host.querySelector('.pilot-stage')!;
+    for (const type of ['pointerdown','pointerup']) stage.dispatchEvent(new MouseEvent(type,{bubbles:true,clientY:-10}));
+  });
   tick(560);
 }
 

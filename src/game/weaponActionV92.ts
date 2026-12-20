@@ -2,7 +2,7 @@ import { attacks } from '../anim/moves';
 
 // Presentation in active milliseconds, shared by the hangar and patrol.
 // A sequence of sparks is still ONE input and ONE damage transaction.
-export type WeaponClass = 'sword' | 'lance' | 'drill' | 'cannon';
+export type WeaponClass = 'sword' | 'lance' | 'drill' | 'cannon' | 'heavy';
 type Action = {
   kind: WeaponClass;
   label: string;
@@ -14,6 +14,7 @@ const actions: Record<typeof attacks[number]['sound'], Action> = {
   slash:  { kind:'sword',  label:'いあいぎり',     duration:460, hits:[120],             reach:1 },
   thrust: { kind:'lance',  label:'のびるランス',   duration:620, hits:[250],             reach:1.55 },
   drill:  { kind:'drill',  label:'れんぞくドリル', duration:760, hits:[160,310,460,610], reach:1.1 },
+  heavy:  { kind:'heavy', label:'じゅうげき', duration:710, hits:[340], reach:1.3 },
   cannon: { kind:'cannon', label:'ためキャノン',   duration:920, hits:[600],             reach:1.9 },
 };
 

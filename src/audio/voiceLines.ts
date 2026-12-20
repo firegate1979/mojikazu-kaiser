@@ -34,6 +34,7 @@ const maxStrokes = Math.max(...Object.values(strokes).map(paths => paths.length)
 
 // Literal sentences written directly at call sites (also cross-checked by a source scan test).
 export const fixedLines = [
+  'かわした！', 'おしかち！', 'ころんだ！ チャンス！',
   'つぎは、きょうりゅうの もりだ！',
   'つぎは、かざんと ダムだ！',
   'つぎは、しんかいトンネルだ！',
@@ -95,11 +96,12 @@ export function spokenTexts(): string[] {
   for (const name of awakened) add(lines.awaken(name), lines.awakenTitle(name));
   // The shipped voice pack covers the original equipment names. New artwork uses
   // the same action cues, never a guessed name or synthesized audio.
+  const recordedWeapons = [...parts.weapon.slice(0,8), ...parts.weapon.slice(12)];
   const recordedParts = [
-    ...parts.head.slice(0,9), ...parts.wing.slice(0,9), ...parts.weapon.slice(0,8),
+    ...parts.head.slice(0,9), ...parts.wing.slice(0,9), ...recordedWeapons,
     ...parts.shield.slice(0,9), ...parts.color.slice(0,7),
   ];
-  for (const weapon of parts.weapon.slice(0,8)) add(lines.launch(weapon));
+  for (const weapon of recordedWeapons) add(lines.launch(weapon));
   for (const part of recordedParts) add(lines.equip(part));
   for (const emblem of ['★', ...range(0, 10).map(String), ...nameKana]) add(lines.equip(emblem));
   for (const place of Object.values(places)) add(lines.place(place[1]));

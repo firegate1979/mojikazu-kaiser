@@ -10,16 +10,16 @@ import { shortParts, categoryNames } from '../ui/labels';
 import { Robot3D, buildTrain, P, morph } from './Robot3D';
 import { disposeTree } from './geometry';
 
-const latest:Robot = {head:12,wing:12,weapon:11,shield:12,color:10,
+const latest:Robot = {head:12,wing:12,weapon:13,shield:12,color:10,
   shoulder:5,aura:5,nose:5,livery:5,emblem:'★'};
 
 it('v10: all saved ids are unique, labelled, paintable and have an animation',()=>{
-  expect(partCatalog).toHaveLength(86);
+  expect(partCatalog).toHaveLength(88);
   expect(new Set(partCatalog.map(p=>p.key)).size).toBe(partCatalog.length);
   expect(paint).toHaveLength(parts.color.length);
   expect(new Set(paint.map(c=>c.join())).size).toBe(parts.color.length);
   expect(attacks).toHaveLength(parts.weapon.length);
-  expect(attacks.slice(8).map(a=>a.sound)).toEqual(['slash','thrust','drill','cannon']);
+  expect(attacks.slice(8).map(a=>a.sound)).toEqual(['slash','thrust','drill','cannon','heavy','heavy']);
   for(const slot of categories) {
     expect(categoryNames[slot]).toBeTruthy();
     expect(shortParts[slot]).toHaveLength(parts[slot].length);

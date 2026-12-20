@@ -1,4 +1,5 @@
 import type { Height } from '../game/fight';
+import type { Technique } from '../anim/fightStyles';
 import type { Move } from '../anim/moves';
 import { P, type Robot3D } from './Robot3D';
 import { ease, lerp, seg, TAU } from './geometry';
@@ -59,6 +60,9 @@ export function combat(move: Move, kind: ReturnType<typeof Robot3D>['kind'], u: 
         height = 1.9 * arc(.03,.68);
         yaw = TAU * phase(.08,.54);
         pose = u < .36 ? P.saberUp : u < .58 ? P.saberDown : P.saberSide;
+      } else if (kind === 'hammer') {
+        pose = u < .48 ? heavyUp : heavyDown;
+        height = 1.35*arc(.08,.69);
       } else if (kind === 'lance' || kind === 'drill') {
         const stab = Math.cos((u - .5) * TAU * 5.2);
         reach = kind === 'lance' ? 4.2 - stab : 3.06;
@@ -76,29 +80,32 @@ export function combat(move: Move, kind: ReturnType<typeof Robot3D>['kind'], u: 
     yaw: reduced ? 0 : yaw, pitch: reduced ? 0 : pitch, roll: roll * scale };
 }
 
-const cut = [
-  [P.saberUp, P.saberDown],
-  [P.saberDown, P.saberUp],
-  [P.guard, P.saberSide],
-  [P.saberSide, P.thrust],
-] as const;
+const heavyUp = {...P.saberUp,shR:[2.5,0,.38],elR:[1.12,0,0],shL:[2.4,0,-.38],elL:[1.16,0,0]};
+const heavyDown = {...P.saberDown,shR:[1.2,0,.38],elR:[.14,0,0],shL:[1.17,0,-.38],elL:[.17,0,0],chest:[.38,0,0]};
+const heavySweep = {...P.saberSide,shL:[1.8,.12,-.75],elL:[.4,0,0],waist:[.15,.92,0]};
+const low = {...P.saberSide,hipL:[.5,0,-.2],knL:[-.85,0,0],waist:[.23,-.4,0]};
+const poses = {...P,jab,upper,tornado,dive,heavyUp,heavyDown,heavySweep,low};
 
-export function directCombat(height: Height, combo: number, u: number, contact: number, reduced: boolean) {
-  const index = (combo - 1) % cut.length;
-  const [windup, middle] = cut[index];
-  const hit = height === 'high' ? { ...dive, shR:P.saberDown.shR, elR:P.saberDown.elR }
-    : height === 'low' ? { ...P.saberSide, hipL:[.5,0,-.2], knL:[-.85,0,0], waist:[.23,-.4,0] }
-    : middle;
-  const blend = u <= contact ? ease(seg(u,contact * .36,contact)) : ease(seg(u,contact + .12,1));
-  const start = u <= contact ? windup : hit;
-  const end = u <= contact ? hit : P.land;
+export function directCombat(height: Height, move: Technique, u: number, reach: number, elevation: number, reduced: boolean) {
+  const contact = move.hits[0]/move.duration;
+  const recovery = move.hits[move.hits.length-1]/move.duration;
+  const [wind,hit,rest] = move.keys.map(key => poses[key] as Record<string,number[]>);
+  const blend = u <= contact ? ease(seg(u,contact*.24,contact)) : ease(seg(u,recovery+.06,1));
+  const start = u <= contact ? wind : hit;
+  const end = u <= contact ? hit : rest;
   const pose = Object.fromEntries(Object.keys(P.idle).map(joint => {
-    const a = (start as Record<string,number[]>)[joint] ?? [0,0,0];
-    const b = (end as Record<string,number[]>)[joint] ?? [0,0,0];
+    const base = (P.idle as Record<string,number[]>)[joint] ?? [0,0,0];
+    const a = start[joint] ?? base, b = end[joint] ?? base;
     return [joint,a.map((value,axis) => lerp(value,b[axis],blend))];
   }));
-  const hop = height === 'high' ? Math.sin(Math.PI * u) * (reduced ? .8 : 2.6) : 0;
-  const sweep = height === 'low' ? 1.05 : index === 2 ? 1.25 : .45;
-  return { pose, joint:'weapon', reach:height === 'low' ? 2.7 : 3.3, advance:0,
-    height:hop, yaw:reduced ? 0 : sweep * Math.sin(Math.PI * u), pitch:0, roll:0 };
+  pose.chest[0] -= elevation*.22;
+  pose.shR[0] += elevation*.31;
+  const jumping = move.root === 'hop' || move.root === 'flip';
+  const arc = Math.sin(Math.PI*u);
+  return {
+    pose, joint:move.move === 'spin' ? 'anR' : 'weapon', reach:reach-(height === 'low' ? .32 : 0),
+    advance:0, height:jumping ? arc*(reduced ? .65 : height === 'high' ? 2.7 : 1.8) : 0,
+    yaw:reduced ? 0 : move.root === 'spin' ? TAU*ease(seg(u,.12,.87)) : .38*arc,
+    pitch:!reduced && move.root === 'flip' ? -TAU*ease(seg(u,.08,.86)) : 0, roll:0,
+  };
 }

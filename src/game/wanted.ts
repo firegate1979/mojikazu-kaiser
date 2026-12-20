@@ -22,7 +22,7 @@ export const weakDamage = (ap:number,bonus=false) => ap + 8 + Number(bonus);
 
 export type PilotInput = 'attack' | 'guard' | 'weak' | 'beam' | 'ram' | 'unfold' | 'dash' | 'jump';
 export const durations = {
-  idle: 0, attack: attackDuration, guard: 900, beam: beamDuration,
+  idle: 0, charge: 650, attack: attackDuration, guard: 900, beam: beamDuration,
   ram: 950, unfold: 700, dash: 480, jump: 850, victory: 900,
 };
 export type PilotAction = keyof typeof durations;

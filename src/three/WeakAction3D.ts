@@ -8,7 +8,7 @@ export function weakAction3D(scene: THREE.Scene, index: number, reduced: boolean
   const {kind,duration} = weaponAction(index);
   const root = grp(scene, [0,0,0], [0,0,0], 'weak-' + kind);
   root.visible = false;
-  const hue = {sword:'#ffca57',lance:'#46eceb',drill:'#ff9240',cannon:'#ac8bff'}[kind];
+  const hue = {sword:'#ffca57',lance:'#46eceb',drill:'#ff9240',cannon:'#ac8bff',heavy:'#ffd072'}[kind];
   const color = new THREE.MeshBasicMaterial({color:hue, transparent:true, side:THREE.DoubleSide});
   const white = new THREE.MeshBasicMaterial({color:'#ffeecf', transparent:true, side:THREE.DoubleSide});
   const ring = (radius: number, mat = color) =>

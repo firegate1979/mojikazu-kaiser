@@ -1,3 +1,4 @@
+import { styleFor } from '../anim/fightStyles';
 import type { Rig } from '../game/kaiju';
 import { mtof, curveDrive, type Synth, type Registry } from './instruments';
 import { primitives } from './sfxPrimitives';
@@ -327,13 +328,28 @@ export function recipes(synth: Synth, A: { SX: Registry; sfx: GainNode; revIn: A
       tn(t + 0.22, 0.4, { type: 'sawtooth', f0: 600, f1: 2400, g: 0.12, lp: 5000, rev: 0.3 });
       fm(t + 0.32, 0.8, { f: 1568, r: 3.5, idx: 0.8, g: 0.2, rev: 0.5 });
     },
-    fightHit(t: number, pitch = 1, armored = false) {
-      sub(t, 210 * pitch, 72, .115, .34);
-      nz(t, .07, { type:'highpass', f0:1600 * pitch, g:.18, a:.001 });
+    clash(t: number) {
+      fm(t,.14,{f:1340,r:2.4,idx:2.1,g:.12});
+      crackle(t,.1,4,.15);
+    },
+    fightHit(t: number, pitch = 1, armored = false, weapon = 0) {
+      const style = styleFor(weapon);
+      const [bass, cutoff, length] = {
+        saber:[220,3900,.075],lance:[215,2600,.06],drill:[165,1900,.05],
+        hammer:[104,560,.16],cross:[270,950,.045],cannon:[137,820,.13],
+      }[style];
+      sub(t,bass*pitch,style === 'hammer' ? 40 : 72,length,.32);
+      nz(t,length,{type:'highpass',f0:cutoff*pitch,g:.18,a:.001});
+      if (style === 'drill') tn(t,.085,{type:'sawtooth',f0:130*pitch,f1:205*pitch,g:.12,lp:1600});
       if (armored) fm(t, .15, { f:980 * pitch, r:2.4, idx:1.1, g:.12 });
     },
     weapon(t: number, w: number) {
       switch (w) {
+        case 12:
+        case 13:
+          fx.whoosh(t,.32,250,w === 13 ? 3800 : 1300,.29);
+          fx.fightHit(t+.34,1,w === 13,w);
+          break;
         case 0:
         case 5: {
           // beam saber / rising blade
@@ -879,8 +895,9 @@ export function playEffect(fx: Recipes, t: number, name: Effect, options: Option
     case 'capTap':
     case 'capsuleTap':
       return fx.capTap(t, options.stage);
+    case 'clash': return fx.clash(t);
     case 'fightHit':
-      return fx.fightHit(t, options.power ?? 1, options.stage === 1);
+      return fx.fightHit(t, options.power ?? 1, options.stage === 1, options.weapon);
     case 'weapon':
       return fx.weapon(t, options.weapon ?? 0);
     case 'slash':

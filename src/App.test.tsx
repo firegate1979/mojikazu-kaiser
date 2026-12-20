@@ -239,8 +239,8 @@ describe('そうじゅう', () => {
     const stage=pilot.querySelector('.pilot-stage')!;
     for (let i=0;i<6;i++) act(()=>stage.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientY:-10})));
     expect(pilot.dataset).toMatchObject({zone:'high',action:'attack',combo:'1',hp:'36'});
-    tick(240);
-    expect(pilot.dataset).toMatchObject({combo:'2',hp:'35'});
+    tick(320);
+    expect(pilot.dataset).toMatchObject({combo:'2',hp:'33'});
     expect(pilot.querySelector('.pilot-pad,.pilot-ring')).toBeNull();
   });
 
@@ -383,7 +383,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v11.0');
+    expect(container.textContent).toContain('3D v11.1');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);

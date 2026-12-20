@@ -522,6 +522,7 @@ d22e5f454454	ja-JP-NanamiNeural	おおきな くもで こどもを のせて �
 0148480bd105	ja-JP-KeitaNeural	おおきな さんかく かんせい！	大きな三角、完成！
 a565c5b34a39	ja-JP-NanamiNeural	おきゃくさんと ざせきを ひとつずつ つなごう！	お客さんと座席を、一つずつつなごう！
 5326165aca11	ja-JP-NanamiNeural	おしい！	おしい！
+06bb850adcd5	ja-JP-NanamiNeural	おしかち！	おしかち！
 b2d347f72d46	ja-JP-NanamiNeural	おっと いきどまり！	おっと、行き止まり！
 26b4dd1d57af	ja-JP-NanamiNeural	おと オン！	音、オン！
 063952678cac	ja-JP-NanamiNeural	おとを きいて、れんけつ！	音を聞いて、連結！
@@ -564,6 +565,7 @@ b2c56d27a6fc	ja-JP-NanamiNeural	かどの かずを みてみよう！	角の数
 aab3b9b37eea	ja-JP-NanamiNeural	かにの「か」だね！	カニの「カ」だね！
 880f2262f29d	ja-JP-NanamiNeural	かにの「か」は どれかな？	カニの「カ」は、どれかな？
 694ebed2364a	ja-JP-NanamiNeural	かめ。	かめ。
+68b95891f474	ja-JP-NanamiNeural	かわした！	かわした！
 44272939372f	ja-JP-NanamiNeural	が、そうび！	「ガ」、装備！
 867da08d97a4	ja-JP-NanamiNeural	がっこうの「が」は どれかな？	学校の「ガ」は、どれかな？
 94d127d2e7e6	ja-JP-KeitaNeural	がったい しよう！	合体しよう！
@@ -641,6 +643,7 @@ b6f7d6c2ca0d	ja-JP-NanamiNeural	ここから つづきを はしろう！	ここ
 250664e753f2	ja-JP-NanamiNeural	ここは に ます すすむよ！	ここは、2マス進むよ！
 3d14d7fa4d66	ja-JP-NanamiNeural	この かずは どれ？	この数はどれ？
 37380db729ca	ja-JP-NanamiNeural	この むきで はまるよ！	この向きで、はまるよ！
+feb78e0f359e	ja-JP-NanamiNeural	ころんだ！	ころんだ！
 d99c59568e4e	ja-JP-NanamiNeural	ご が でた！	ご が でた！
 72b2fe175961	ja-JP-NanamiNeural	ご と いち で、ろく！	ごと、いちで、ろく！
 ac632d606976	ja-JP-NanamiNeural	ご と ご で、じゅう！	ごと、ごで、じゅう！
@@ -1415,6 +1418,9 @@ dc92783690a5	ja-JP-KeitaNeural	カイザーねこ かんせい！	カイザー�
 04d6802acd64	ja-JP-KeitaNeural	カイザーシールド かんせい！	カイザーシールド、完成！
 3ce3096024c7	ja-JP-KeitaNeural	カイザーソード かんせい！	カイザーソード、完成！
 fa06aceb9448	ja-JP-KeitaNeural	カイザーツリー かんせい！	カイザーツリー、完成！
+b67003b88cef	ja-JP-NanamiNeural	カイザーハンマー、そうび！	カイザーハンマー、装備！
+d2e94d0bd94b	ja-JP-KeitaNeural	カイザーハンマー、はっしん！	カイザーハンマー、発進！
+80d8e3b50717	ja-JP-NanamiNeural	カイザーハンマー！	カイザーハンマー！
 b9161541157d	ja-JP-KeitaNeural	カイザーヘッド かんせい！	カイザーヘッド、完成！
 adc51edbe92c	ja-JP-KeitaNeural	カイザーヘリ かんせい！	カイザーヘリ、完成！
 3d06f0dfc9a6	ja-JP-KeitaNeural	カイザーヨット かんせい！	カイザーヨット、完成！
@@ -1468,6 +1474,9 @@ a8366f2c2162	ja-JP-NanamiNeural	ゴールへ いこう！	ゴールへ、行こ�
 fbdbe5a7501d	ja-JP-KeitaNeural	ゴールドライナーカイザー かくせい！！	ゴールドライナーカイザー、覚醒！！
 092b867812b5	ja-JP-KeitaNeural	ゴールドライナーカイザー、かくせい！	ゴールドライナーカイザー、覚醒！
 53107363f580	ja-JP-NanamiNeural	ゴールドライナーカイザー。	ゴールドライナーカイザー。
+50c93461bc2b	ja-JP-NanamiNeural	サンダーアックス、そうび！	サンダーアックス、装備！
+4e9422c19c45	ja-JP-KeitaNeural	サンダーアックス、はっしん！	サンダーアックス、発進！
+6dd37036a511	ja-JP-NanamiNeural	サンダーアックス！	サンダーアックス！
 2832bbdbb54a	ja-JP-KeitaNeural	サンダーウイング かんせい！	サンダーウイング、完成！
 a6c2f085abd4	ja-JP-NanamiNeural	サンダーファイブ。	サンダーファイブ。
 0acaae9a2a18	ja-JP-NanamiNeural	シャドウブラック、そうび！	シャドウブラック、装備！
@@ -1510,6 +1519,7 @@ a476956218b8	ja-JP-NanamiNeural	ゼニスウイング、そうび！	ゼニス�
 769db1566cf9	ja-JP-NanamiNeural	ダンゴロ。	ダンゴロ。
 3385599df726	ja-JP-NanamiNeural	ダークカイザー。	ダークカイザー。
 511df40606a9	ja-JP-NanamiNeural	ダークカイザー！	ダークカイザー！
+776ba43f262c	ja-JP-NanamiNeural	チャンス！	チャンス！
 857eaddf1e8f	ja-JP-NanamiNeural	ツインバイザー、そうび！	ツインバイザー、装備！
 0fb14be1d4b4	ja-JP-NanamiNeural	ツインバイザー！	ツインバイザー！
 270c29f5c928	ja-JP-NanamiNeural	ツインバスター砲、そうび！	ツインバスターほう、装備！

@@ -171,3 +171,9 @@
 .pilot-direct .pilot-plates [data-wear="1"] { color:#ffd88a }
 .pilot-direct .pilot-plates :is([data-wear="2"],[data-wear="3"]) { color:#ff9862 }
 .pilot-direct .pilot-plates [data-open=true] { color:#d0edff }
+
+.pilot-evade,.pilot-clash,.pilot-stagger{position:absolute;z-index:4}
+.pilot-evade{top:24%;left:50%;transform:translateX(-50%);border-radius:50%;background:#471a28;color:white;width:52px;height:52px;font-size:1.65rem}
+.pilot-clash{top:47%;left:25%;width:50%;height:25px;pointer-events:none}
+.pilot-stagger{right:5%;bottom:6%;width:20%;height:12px;pointer-events:none}
+.pilot-combo{position:absolute;right:10px;bottom:5px;font-size:clamp(9px,2.2vmin,12px);color:#9cecfa}

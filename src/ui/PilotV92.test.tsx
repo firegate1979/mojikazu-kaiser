@@ -32,7 +32,10 @@ afterEach(()=>{
 });
 const tick=(ms:number)=>act(()=>vi.advanceTimersByTime(ms));
 const hud=()=>host.querySelector<HTMLElement>('[data-screen=pilot]')!.dataset;
-const tap=()=>act(()=>host.querySelector('.pilot-stage')!.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientY:-10})));
+const tap=()=>act(()=>{
+  const stage=host.querySelector('.pilot-stage')!;
+  for (const type of ['pointerdown','pointerup']) stage.dispatchEvent(new MouseEvent(type,{bubbles:true,clientY:-10}));
+});
 const write=vi.fn<(progress:WantedProgress)=>void>();
 function sortie(key:number,weapon:number,wanted?:WantedProgress,pin?:BossId|0) {
   const save=newPilotSave('ao');
@@ -51,11 +54,11 @@ it.each(['sword','lance','drill','cannon'] as const)('%s: contact pauses, breaks
   tap();
   act(()=>window.dispatchEvent(new Event('focus')));
   tick(560);
-  expect(hud().impact).toBe('1');
+  expect(hud().impact).toBe(kind==='drill' ? '2' : '1');
   for(let i=0;i<3;i++) { tap(); tick(560); }
   expect(hud()).toMatchObject({ weaponClass:kind,partBreakBits:'0' });
   tap();
-  tick(160);
+  tick(560);
   expect(hud()).toMatchObject({partBreakBits:'2',breakBit:'2'});
   const notes=write.mock.calls.at(-1)![0];
   expect(notes.observations?.normal).toEqual({reflect:0,weak:1});

@@ -2,7 +2,7 @@
 export const parts = {
   head: ['Vブレード','超特急ヘッド','ウルトラホーン','ツインバイザー','ゼニスクラウン','超特急ノーズヘッド','ライジングアイヘッド','ゼニスVアンテナ','プラズマトサカヘッド','こもれびヘルム','マンタゴーグル','ひのとりヘルム','つきのうさぎヘルム'],
   wing: ['ジェット翼','プラズマウイング','5＋2 ファンネル','超特急ブースター','ゼニスウイング','パンタグラフウイング','ジャンプブースター翼','エンジェルウイング','カラータイマー翼','リーフウイング','マンタセイル','ほのおのはね','つきのはごろも'],
-  weapon: ['ビームサーベル','カイザーランス','ドリルブレイカー','連結キャノン','レールキャノン','ライジングブレイド','ツインバスター砲','プラズマクロスハンド','わかばのつるぎ','しおさいランス','たいようドリル','ほしぞらキャノン'],
+  weapon: ['ビームサーベル','カイザーランス','ドリルブレイカー','連結キャノン','レールキャノン','ライジングブレイド','ツインバスター砲','プラズマクロスハンド','わかばのつるぎ','しおさいランス','たいようドリル','ほしぞらキャノン','カイザーハンマー','サンダーアックス'],
   shield: ['イージス盾','トレインバンパー盾','ビームシールド','スターガード','クリスタルシールド','ホームドアシールド','ベルトコアシールド','ゼニスシールド','ウルトラバリア盾','どんぐりガード','しんかいシェル','おひさまガード','みかづきシールド'],
   color: ['トリコロールブルー','シンカエメラルド','クリムゾンレッド','ドクターゴールド','ウルトラシルバー','シャドウブラック','レジェンドオーロラ','ももいろパール','ラグーンミント','ゆうやけカッパー','ほしぞらブルー'],
   shoulder: ['ラインショルダー','つばめショルダー','きかんしゃホイール','アンモナイトパッド','ほのおショルダー','すいせいショルダー'],
@@ -23,6 +23,7 @@ export type Robot = Record<typeof coreSlots[number], number> & Partial<Record<ty
 export type Rarity = 'silver' | 'gold' | 'rainbow';
 export const partKey = (category: Category, index = 0) => `${category}:${index}`;
 function rarity(category: Category, index: number): Rarity {
+  if (category === 'weapon' && index >= 12) return index === 12 ? 'gold' : 'rainbow';
   const start = { head:9, wing:9, weapon:8, shield:9, color:7, shoulder:2, aura:2, nose:2, livery:2 }[category];
   if (index >= start) return (['silver','gold','gold','rainbow'] as const)[index-start];
   if (index >= 5 && (category === 'wing' || category === 'shield') || index === 5 && category === 'weapon') return 'gold';
