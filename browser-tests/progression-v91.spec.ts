@@ -1,6 +1,6 @@
 import { breakPlate, winFight } from './direct-fight';
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { battleStats, consumeBoost, grantPatrol, progression, redeemVoucher, voucherChoices } from '../src/game/progressionV91';
+import { battleStats, consumeBoost, grantPatrol, progression, redeemVoucher, setAcceleration, voucherChoices } from '../src/game/progressionV91';
 import { partCatalog } from '../src/game/parts';
 import { readWanted } from '../src/game/wanted';
 import { commitSugorokuAnswer, currentSugorokuQuestion, makeSugorokuRun, prepareBoardStudy,
@@ -219,15 +219,18 @@ test('初撃破は一周一個のカプセルを受け取り、使用済みの�
   expect(errors).toEqual([]);
 });
 
-test('v9.1 保護者が加速オフ。2巡目撃破でも券は増えず、もう一人の設定に影響しない',async({page,browserName})=>{
+test('保護者のバトル操作切替と旧加速設定を保持し、撃破報酬は一周一個',async({page,browserName})=>{
   test.setTimeout(105000);
-  const ao=atGoal({...previousPatrol(empty('ao')),wanted:readWanted({hp:12,mode:'together'})});
+  const ao=atGoal(setAcceleration({...previousPatrol(empty('ao')),wanted:readWanted({hp:12,mode:'together'})},false));
   const errors=await prepare(page,ao,browserName==='webkit',empty('riku'));
   const settings=await parent(page);
-  const acceleration=settings.locator('[data-parent-acceleration]');
-  await expect(acceleration).toBeChecked();
-  await acceleration.uncheck();
-  await expect.poll(async()=>(await ledger(page)).acceleration).toBe(false);
+  const controls=settings.getByLabel('バトル操作');
+  await expect(controls).toHaveValue('direct');
+  await controls.selectOption('classic');
+  await expect(controls).toHaveValue('classic');
+  await controls.selectOption('direct');
+  await expect(controls).toHaveValue('direct');
+  expect((await ledger(page)).acceleration).toBe(false);
   expect((await ledger(page,'riku')).acceleration).toBe(true);
   await returnToHome(page);
   const pilot=await finish(page);
