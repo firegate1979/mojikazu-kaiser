@@ -44,8 +44,8 @@ let cloud=null, loginHint=null;
 })();
 const cloudApps={kaiser:'モジカズ・カイザー（あお・りく）',kake:'かけモン（お姉ちゃん）',io:'いおくんのパンやさん（いお）'};
 const cloudLabels={ipad:'iPad',iphone:'iPhone',android:'Android',mac:'Mac',windows:'Windows',other:'その他の端末'};
-const reportStates={sent:'20:00 に LINE WORKS へ送信しました',uncertain:'20:00 の送信結果を確認できませんでした（再送はしません）',
-  scheduled:'今夜 20:00 に LINE WORKS へ送信予定です',none:'きょうは まだ記録がありません（遊ばなかった日は送信しません）',
+const reportStates={sent:'21:00 に LINE WORKS へ送信しました',uncertain:'21:00 の送信結果を確認できませんでした（再送はしません）',
+  scheduled:'今夜 21:00 に LINE WORKS へ送信予定です',none:'きょうは まだ記録がありません（遊ばなかった日は送信しません）',
   checking:'送信の準備中です',posting:'送信中です',deferred:'送信を少し遅らせています',blocked:'送信先の確認ができず、送信しませんでした'};
 const ioCats={animal:'どうぶつ',vehicle:'のりもの',food:'たべもの',color:'いろ',feeling:'きもち'};
 const ioIdeas={animal:'絵本やおさんぽで「わんわん、どこかな？」と指さし遊び。鳴き声をまねっこしてみましょう。',

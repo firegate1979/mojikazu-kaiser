@@ -5,7 +5,7 @@ import type { Env } from '../src/types';
 import { createTestDb } from './sqlite';
 
 const today = '2028-01-01';
-const cron = Date.parse(today + 'T11:00:00Z');
+const cron = Date.parse(today + 'T12:00:00Z');
 const jstMidnight = Date.parse(today + 'T00:00:00+09:00');
 const dayMs = 24 * 3600 * 1000;
 const tokenUrl = 'https://auth.worksmobile.com/oauth2/v2.0/token';
@@ -128,10 +128,12 @@ it('the Worker accepts only the scheduled evening trigger; there is no HTTP send
     expect(res.status).toBe(404);
   }
   worker.scheduled({ cron: '* * * * *', scheduledTime: cron }, env, ctx);
+  worker.scheduled({ cron: '0 11 * * *', scheduledTime: cron - 3600_000 }, env, ctx); // the old 20:00 JST slot
   expect(tasks).toHaveLength(0);
+  expect(await runEveningDigest(env, cron - 3600_000)).toBe('outside-window');
   expect(calls).toHaveLength(0);
   time += 8 * 60 * 1000; // normal delivery delay, still in the same evening
-  worker.scheduled({ cron: '0 11 * * *', scheduledTime: cron }, env, ctx);
+  worker.scheduled({ cron: '0 12 * * *', scheduledTime: cron }, env, ctx);
   await Promise.all(tasks);
   expect(state()).toBe('sent');
   expect(posted).toHaveLength(1);

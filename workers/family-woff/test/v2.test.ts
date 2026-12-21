@@ -1,7 +1,7 @@
 import { partCatalog } from '../../../src/game/parts';
 // @vitest-environment node
 // v2 cloud save, device login, migration safety and the "played days only"
-// 20:00 report. Real SQLite, real ECDSA/RSA signatures; LINE WORKS is mocked.
+// 21:00 report. Real SQLite, real ECDSA/RSA signatures; LINE WORKS is mocked.
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, readFileSync } from 'node:fs';
@@ -512,14 +512,14 @@ describe('save CAS, regression guard and history', () => {
   });
 });
 
-describe('20:00 JST report (played days only)', () => {
+describe('21:00 JST report (played days only)', () => {
   let pem: string;
   beforeAll(async () => {
     const pair = await crypto.subtle.generateKey({name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048,
       publicExponent: new Uint8Array([1, 0, 1])}, true, ['sign', 'verify']);
     pem = '-----BEGIN PRIVATE KEY-----\n' + Buffer.from(await crypto.subtle.exportKey('pkcs8', pair.privateKey)).toString('base64') + '\n-----END PRIVATE KEY-----';
   });
-  const cronAt = (day: string, minute = 0) => Date.parse(day + 'T11:' + String(minute).padStart(2, '0') + ':00Z');
+  const cronAt = (day: string, minute = 0) => Date.parse(day + 'T12:' + String(minute).padStart(2, '0') + ':00Z');
   const room = 'https://www.worksapis.com/v1.0/bots/42/channels/room';
   function provider() {
     const calls: string[] = [], posted: string[] = [];
@@ -550,10 +550,33 @@ describe('20:00 JST report (played days only)', () => {
     const waits: Promise<unknown>[] = [];
     for (const m of [0, 10, 20]) {
       time = cronAt(today, m);
-      worker.scheduled({cron: '0,10,20 11 * * *', scheduledTime: cronAt(today, m)}, env, {waitUntil: p => waits.push(p)});
+      worker.scheduled({cron: '0,10,20 12 * * *', scheduledTime: cronAt(today, m)}, env, {waitUntil: p => waits.push(p)});
     }
     await Promise.all(waits);
     expect(fetch).toHaveBeenCalledTimes(0);
+  });
+  it('runs at 21:00 / 21:10 / 21:20 JST (12:00 / 12:10 / 12:20 UTC) and never at the old 20:00 JST slot', async () => {
+    const {posted} = provider();
+    expect(cronAt(today)).toBe(Date.parse(today + 'T21:00:00+09:00'));
+    // the old 11:00 UTC (20:00 JST) cron: rejected by the entry point and outside the window
+    const old = Date.parse(today + 'T11:00:00Z');
+    expect(await runDailyReport(env, old)).toBe('outside-window');
+    const waits: Promise<unknown>[] = [];
+    time = old;
+    worker.scheduled({cron: '0,10,20 11 * * *', scheduledTime: old}, env, {waitUntil: p => waits.push(p)});
+    expect(waits).toHaveLength(0);
+    // other minutes of the 12 UTC hour are outside the window, too
+    expect(await runDailyReport(env, cronAt(today, 5))).toBe('outside-window');
+    // a 21:00 JST fire delivered 31 minutes late is outside the time window
+    card('io', today, ioCard(today, 8), 8);
+    time = cronAt(today) + 31 * 60_000;
+    expect(await runDailyReport(env, cronAt(today))).toBe('outside-window');
+    expect(posted).toHaveLength(0);
+    // the 21:00 JST fire through the scheduled entry point sends
+    time = cronAt(today) + 2 * 60_000;
+    worker.scheduled({cron: '0,10,20 12 * * *', scheduledTime: cronAt(today)}, env, {waitUntil: p => waits.push(p)});
+    await Promise.all(waits);
+    expect(posted).toHaveLength(1);
   });
   it('sends one Flex with only the children who played (neutral altText, ≤12KB)', async () => {
     const {posted} = provider();
@@ -699,7 +722,7 @@ describe('production LINE WORKS response shapes + manual send', () => {
   it('sends four children in one go with real response shapes (482-char token, nextCursor null, empty 201)', async () => {
     const posted = real();
     seed();
-    time = Date.parse(today + 'T20:00:00+09:00');
+    time = Date.parse(today + 'T21:00:00+09:00');
     expect(await runDailyReport(env, time)).toBe('sent');
     expect(stateOf()).toBe('sent');
     expect(notified()).toEqual({ao: true, io: true, kake: true, riku: true});
@@ -717,7 +740,7 @@ describe('production LINE WORKS response shapes + manual send', () => {
   });
   it('re-sends a blocked day through the manual trigger exactly once', async () => {
     seed();
-    time = Date.parse(today + 'T20:00:00+09:00');
+    time = Date.parse(today + 'T21:00:00+09:00');
     real({members: ['first', 'second', 'third']});
     expect(await runDailyReport(env, time)).toBe('blocked');
     expect(stateOf()).toBe('blocked');
@@ -774,7 +797,7 @@ describe('production LINE WORKS response shapes + manual send', () => {
   const watermarks = () => (db.raw.prepare("SELECT slot,notified_events n FROM activity_days ORDER BY slot").all() as {slot: string; n: number}[]).map(r => r.n);
   it('HTTP 400 on POST is a definite rejection: watermark restored, blocked + numeric status only', async () => {
     seed();
-    time = Date.parse(today + 'T20:00:00+09:00');
+    time = Date.parse(today + 'T21:00:00+09:00');
     postStatus(400);
     expect(await runDailyReport(env, time)).toBe('blocked:400');
     expect(stateOf()).toBe('blocked');
@@ -797,7 +820,7 @@ describe('production LINE WORKS response shapes + manual send', () => {
   });
   it('after a 400 the manual retry sends once with 201', async () => {
     seed();
-    time = Date.parse(today + 'T20:00:00+09:00');
+    time = Date.parse(today + 'T21:00:00+09:00');
     postStatus(400);
     expect(await sendReportNow(env, time)).toBe('blocked:400');
     const posted = real();
@@ -805,7 +828,7 @@ describe('production LINE WORKS response shapes + manual send', () => {
     expect(posted).toHaveLength(1);
     expect(stateOf()).toBeUndefined(); // cron slot untouched
   });
-  it('a morning manual send never blocks the 20:00 JST cron, which sends only the new play', async () => {
+  it('a morning manual send never blocks the 21:00 JST cron, which sends only the new play', async () => {
     const yesterday = new Date(Date.parse(today + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
     db.raw.prepare(`INSERT INTO activity_days(slot,day,device_id,reset_epoch,events,notified_events,card,first_at,updated_at)
       VALUES ('ao',?,'merged',0,105,0,?,1,1)`).run(yesterday, JSON.stringify(kaiserCard(yesterday, 105)));
@@ -815,7 +838,7 @@ describe('production LINE WORKS response shapes + manual send', () => {
     expect(posted).toHaveLength(1);
     expect(stateOf()).toBeUndefined();
     put('riku', kaiserCard(today, 104));
-    time = Date.parse(today + 'T20:00:00+09:00');
+    time = Date.parse(today + 'T21:00:00+09:00');
     expect(await runDailyReport(env, time)).toBe('sent');
     expect(posted).toHaveLength(2);
     expect(stateOf()).toBe('sent');

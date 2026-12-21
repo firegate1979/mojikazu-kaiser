@@ -8,6 +8,7 @@ import { anyAppOrigin, appOrigin, cloudEnabled, sweepV2, v2Device, v2DevicePaths
 import { isSnapshot as isTwinSnapshot } from '../../../src/familyProjection';
 import { isSnapshot as isKakeSnapshot } from './kakemon-schema';
 import { reportMinutes, reportPreview, runDailyReport, sendReportNow } from './v2/digest2';
+import { REPORT_CRONS } from './schedule';
 
 const syncHeaders = ['content-type','x-sync-timestamp','x-sync-nonce','x-sync-signature'];
 const parentRoutes = new Map<string,string>([
@@ -175,7 +176,7 @@ export default {
     return response;
   },
   scheduled(event: {cron:string; scheduledTime:number}, env: Env, ctx: {waitUntil(task: Promise<unknown>):void}) {
-    if (!['0,10,20 11 * * *', '0 11 * * *'].includes(event.cron) || !Number.isSafeInteger(event.scheduledTime)) return;
+    if (!REPORT_CRONS.includes(event.cron) || !Number.isSafeInteger(event.scheduledTime)) return;
     const minute = new Date(event.scheduledTime).getUTCMinutes();
     if (!reportMinutes.includes(minute)) return;
     if (minute === 0) {
@@ -185,8 +186,8 @@ export default {
       ctx.waitUntil(kakeInstalled(env.DB).then(yes=>yes?sweepKake(env.DB,Date.now()):undefined));
       ctx.waitUntil(v2Installed(env.DB).then(yes=>yes?sweepV2(env.DB,Date.now()):undefined));
     }
-    // v2 (after 0003): watermark report, 20:00 with 20:10/20:20 pre-POST retries.
-    // Before 0003 or with cloud save off: the unchanged neutral v1 digest at 20:00.
+    // v2 (after 0003): watermark report, 21:00 with 21:10/21:20 pre-POST retries.
+    // Before 0003 or with cloud save off: the unchanged neutral v1 digest at 21:00.
     ctx.waitUntil(v2Installed(env.DB).then(yes => yes && cloudEnabled(env)
       ? runDailyReport(env, event.scheduledTime)
       : minute === 0 ? runEveningDigest(env, event.scheduledTime) : undefined));

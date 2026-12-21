@@ -3,6 +3,7 @@
 import { allowedParents, base64url, readJson } from './auth';
 import type { Env } from './types';
 import { kakeInstalled } from './kakemon';
+import { REPORT_HOUR_JST, REPORT_HOUR_UTC } from './schedule';
 
 export const stopped = Symbol('stop');
 function check(value: unknown): asserts value {
@@ -140,10 +141,10 @@ const kakeEligible = `EXISTS (SELECT 1 FROM kake_slot s JOIN kake_devices d ON d
 export async function runEveningDigest(env: Env, scheduledTime = Date.now()): Promise<string> {
   if (env.DIGEST_ENABLED !== 'true') return 'disabled';
   const scheduled = new Date(scheduledTime);
-  if (scheduled.getUTCHours() !== 11 || scheduled.getUTCMinutes() !== 0) return 'outside-window';
-  const day = scheduled.toISOString().slice(0, 10); // 11 UTC and 20 JST have the same civil date.
+  if (scheduled.getUTCHours() !== REPORT_HOUR_UTC || scheduled.getUTCMinutes() !== 0) return 'outside-window';
+  const day = scheduled.toISOString().slice(0, 10); // 12 UTC and 21 JST have the same civil date.
   const midnight = Date.parse(day + 'T00:00:00+09:00');
-  const target = midnight + 20 * 3600 * 1000;
+  const target = midnight + REPORT_HOUR_JST * 3600 * 1000;
   const inWindow = (now: number) => now >= target - 5000 && now < target + 30 * 60 * 1000;
   const start = Date.now();
   if (!inWindow(start)) return 'outside-window';

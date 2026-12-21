@@ -9,9 +9,9 @@ preview_urls = false
 enabled = false
 
 [triggers]
-# 20:00 Asia/Tokyo every day (+ 20:10 / 20:20 retries that only run after a
+# 21:00 Asia/Tokyo every day (+ 21:10 / 21:20 retries that only run after a
 # failure before any POST). Dispatch also checks the local calendar/time.
-crons = ["0,10,20 11 * * *"]
+crons = ["0,10,20 12 * * *"]
 
 [vars]
 DIGEST_ENABLED = "false"

@@ -1,15 +1,16 @@
-// 20:00 JST daily report, "played days only". Scheduled trigger only.
+// 21:00 JST daily report, "played days only". Scheduled trigger only.
 // Zero unnotified play across all four children → no digest row, no token,
 // no room check, no LINE WORKS request of any kind.
 import { authorization, flex as neutralFlex, receiptState, rejectedStatus, request, settings, stopped, verifyRoom } from '../digest';
 import { enabledSlot } from './cloud';
 import { buildReport, flexMessage, readCard, type Card, type Pending, type SlotId } from './report';
 import type { Env } from '../types';
+import { REPORT_HOUR_JST, REPORT_HOUR_UTC, reportMinutes } from '../schedule';
 
 const dayMs = 86400000;
 const slotIds = new Set(['ao','riku','kake','io']);
 type Row = {slot: string; day: string; events: number; notified_events: number; card: string; notified_card: string|null};
-export const reportMinutes = [0, 10, 20];
+export { reportMinutes };
 
 function days(day: string) {
   const t = Date.parse(day + 'T00:00:00Z');
@@ -44,7 +45,7 @@ export async function readPending(env: Env, day: string, includeNotifiedToday = 
 export async function reportPreview(env: Env, now = Date.now()) {
   const day = new Date(now + 9 * 3600000).toISOString().slice(0, 10);
   const pending = await readPending(env, day, true);
-  // A manual send has its own lock key; it never occupies the 20:00 cron slot.
+  // A manual send has its own lock key; it never occupies the 21:00 cron slot.
   const sent = await env.DB.prepare('SELECT state FROM daily_digest WHERE day=?').bind('manual:' + day).first<{state: string}>()
     ?? await env.DB.prepare('SELECT state FROM daily_digest WHERE day=?').bind(day).first<{state: string}>();
   return {day, state: sent?.state ?? (pending.length ? 'scheduled' : 'none'), report: buildReport(day, pending, s => enabledSlot(env, s))};
@@ -53,9 +54,9 @@ export async function reportPreview(env: Env, now = Date.now()) {
 export async function runDailyReport(env: Env, scheduledTime = Date.now()): Promise<string> {
   if (env.DIGEST_ENABLED !== 'true') return 'disabled';
   const scheduled = new Date(scheduledTime);
-  if (scheduled.getUTCHours() !== 11 || !reportMinutes.includes(scheduled.getUTCMinutes())) return 'outside-window';
-  const day = scheduled.toISOString().slice(0, 10); // 11 UTC and 20 JST share the civil date.
-  const target = Date.parse(day + 'T00:00:00+09:00') + 20 * 3600 * 1000;
+  if (scheduled.getUTCHours() !== REPORT_HOUR_UTC || !reportMinutes.includes(scheduled.getUTCMinutes())) return 'outside-window';
+  const day = scheduled.toISOString().slice(0, 10); // 12 UTC and 21 JST share the civil date.
+  const target = Date.parse(day + 'T00:00:00+09:00') + REPORT_HOUR_JST * 3600 * 1000;
   const start = Date.now();
   return deliverReport(env, day, start, now => now >= target - 5000 && now < target + 30 * 60 * 1000, {kind: 'cron'});
 }
@@ -77,7 +78,7 @@ type Mode = {kind: 'cron'} | {kind: 'manual'} | {kind: 'force'; day: string};
 async function deliverReport(env: Env, day: string, start: number, inWindow: (now: number) => boolean, mode: Mode): Promise<string> {
   const manual = mode.kind !== 'cron';
   const forceDay = mode.kind === 'force' ? mode.day : undefined;
-  // Cron owns `day`; manual sends use their own keys so they never kill tonight's 20:00 run.
+  // Cron owns `day`; manual sends use their own keys so they never kill tonight's 21:00 run.
   const lock = mode.kind === 'cron' ? day : mode.kind === 'manual' ? 'manual:' + day : 'manual:force:' + mode.day;
   if (!inWindow(start)) return 'outside-window';
   // Read-only first: without unnotified play nothing else happens at all.
@@ -104,7 +105,7 @@ async function deliverReport(env: Env, day: string, start: number, inWindow: (no
     if (!claim.success || claim.meta.changes !== 1) return 'skipped';
     if (forceDay) {
       // A morning manual attempt that was rejected left tonight's cron row 'uncertain'/'blocked' with nothing
-      // from today itself in it: free the slot so 20:00 JST can still send today's new play.
+      // from today itself in it: free the slot so 21:00 JST can still send today's new play.
       const stale = `state IN ('uncertain','blocked') AND NOT EXISTS (SELECT 1 FROM digest_items WHERE digest_day=? AND card_day=?)`;
       await env.DB.batch([
         env.DB.prepare(`DELETE FROM digest_items WHERE digest_day=? AND card_day<? AND EXISTS (SELECT 1 FROM daily_digest WHERE day=? AND ${stale})`)

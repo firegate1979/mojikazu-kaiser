@@ -99,7 +99,7 @@ export const REPORT_SKILLS = new Set(['count', 'pods', 'load', 'complement', 'te
   'order', 'odd', 'memory', 'maze', 'dots', 'tangram', 'compose', 'mora', 'bridge', 'camera', 'turntable', 'cargo', 'share', 'gridMap',
   'story', 'balance', 'fold']);
 
-/** One day for the 20:00 report: numbers and fixed skill IDs only. */
+/** One day for the 21:00 report: numbers and fixed skill IDs only. */
 export function kaiserCard(save: Save, id: PilotId, dayNumber: number) {
   const a = readParentAnalytics(save.parentAnalyticsV1, id);
   const d = a?.days[dayNumber];

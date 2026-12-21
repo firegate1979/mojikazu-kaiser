@@ -143,7 +143,7 @@ it('retention still sweeps an installed sibling after feature rollback, without 
   env.KAKE_PWA_ORIGIN=undefined; env.DIGEST_ENABLED='false';
   vi.setSystemTime(now+36*86400000);
   const tasks:Promise<unknown>[]=[];
-  worker.scheduled({cron:'0 11 * * *',scheduledTime:Date.now()},env,{waitUntil:task=>tasks.push(task)});
+  worker.scheduled({cron:'0 12 * * *',scheduledTime:Date.now()},env,{waitUntil:task=>tasks.push(task)});
   await Promise.all(tasks);
   expect(db.raw.prepare('SELECT snapshot,revision FROM kake_slot').get()).toMatchObject({snapshot:null,revision:1});
   expect(db.raw.prepare('SELECT pair_epoch FROM family_slots WHERE slot=?').get('ao')!.pair_epoch).toBe(0);
