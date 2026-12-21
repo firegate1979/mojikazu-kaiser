@@ -181,4 +181,14 @@ describe('モジカズ・カイザー family cloud', () => {
     // every analytics skill the app can record is known to the report
     for (const k of REPORT_SKILLS) expect(Object.keys(themeInfo)).toContain(k);
   });
+
+  it('sends the cards of today, yesterday and the day before (play synced two days late still reaches the report)', () => {
+    const back = (n: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - n, 12);
+    let s = newPilotSave('ao');
+    for (const n of [3, 2, 1, 0]) s = recordParentAnalyticsObservation(s, 'ao', obs({day: label(back(n)), session: 's' + n}));
+    const adapter = kaiserAdapter({safe: () => true, apply: () => true}, {getItem: () => null} as never);
+    const cards = adapter.cards('ao', s as never);
+    expect(cards.map(c => c.day)).toEqual([label(back(2)), label(back(1)), label(back(0))]);   // ≤ 3: the Worker's limit and window
+    for (const c of cards) expect(readCard('ao', c)).not.toBeNull();
+  });
 });

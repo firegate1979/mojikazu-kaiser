@@ -16,3 +16,9 @@
 @keyframes cloud-in{from{opacity:0;transform:translate(-50%,-8px)}}
 @keyframes cloud-bob{50%{transform:translateY(-3px)}}
 @media (prefers-reduced-motion:reduce){.cloud-loading,.cloud-loading span{animation:none}}
+.cloud-badge{display:inline-flex;align-items:center;flex:none;max-width:44vw;overflow:hidden;text-overflow:ellipsis;min-height:30px;padding:3px 10px;border-radius:999px;border:1px solid rgba(36,20,69,.22);background:rgba(255,255,255,.72);color:#24304a;font:700 12px/1.2 system-ui,sans-serif;white-space:nowrap;text-decoration:none;cursor:pointer;backdrop-filter:blur(4px);-webkit-tap-highlight-color:transparent}
+.cloud-badge.is-ok{color:#0f5a36;border-color:rgba(6,150,80,.35);opacity:.82}
+.cloud-badge.is-wait{color:#6b4a0f;border-color:rgba(180,120,20,.4)}
+.cloud-badge.is-pending{color:#174a7a;background:rgba(232,243,255,.92);border-color:rgba(40,110,190,.45)}
+.cloud-badge.is-off{color:#8a2a1a;background:rgba(255,243,230,.94);border-color:rgba(220,110,40,.55)}
+.cloud-badge:disabled{opacity:.6}

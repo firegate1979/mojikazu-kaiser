@@ -1,4 +1,5 @@
-// Shared verbatim by the three apps: parent-screen cloud panel and the short
+// Shared verbatim by the three apps: parent-screen cloud panel, the small
+// cloud state badge next to the parent button, and the short
 // "☁️ つづきを よみこみちゅう…" start indicator. Self-contained styles (cloud.css).
 import { useEffect, useState } from 'react';
 import type { CloudSave, CloudStatus } from './client';
@@ -11,7 +12,7 @@ const errors: Record<string, string> = {
   denied: 'ログインが拒否されました。', expired: 'ログインの受付時間（10分）が過ぎました。もう一度お試しください。',
   revoked: 'この端末の登録は解除されています。もう一度ログインしてください。',
   update: 'アプリを最新版に更新してください（ホーム画面から開き直すと更新されます）。',
-  E_REGRESS: 'クラウドの記録を守るため、この端末の古い記録は端末内に退避しました。',
+  E_REGRESS: 'クラウドの記録と この端末の記録を あわせなおしています（どちらの記録も消しません）。',
 };
 
 export function useCloudStatus(cloud: CloudSave) {
@@ -79,4 +80,30 @@ export function CloudPanel({cloud, names}: {cloud: CloudSave; names: Record<stri
 export function CloudLoading({show}: {show: boolean}) {
   if (!show) return null;
   return <div className="cloud-loading" role="status" aria-live="polite" data-testid="cloud-loading"><span>☁️</span> つづきを よみこみちゅう…</div>;
+}
+
+/** Small pill next to 「🔑 おうちのひと」: is THIS app (e.g. the home-screen icon,
+ * which on iPad keeps its own storage apart from Safari) logged in and synced?
+ * Not logged in → tap to start the LINE WORKS login; pending → tap to open it again. */
+export function CloudBadge({cloud, className}: {cloud: CloudSave; className?: string}) {
+  const status = useCloudStatus(cloud);
+  if (!status?.configured || (status.server === 'missing' && status.device !== 'active')) return null;
+  const cls = 'cloud-badge' + (className ? ' ' + className : '');
+  if (status.device === 'active') {
+    const slots = Object.values(status.slots);
+    const errs = slots.map(s => s.error).filter(Boolean) as string[];
+    const last = Math.max(0, ...slots.map(s => s.lastSync ?? 0));
+    const label = errs.includes('offline') ? '☁️ オフライン（あとで送信）' : errs.length ? '☁️ 同期まち' : '☁️ 同期OK';
+    return <button type="button" className={cls + (errs.length ? ' is-wait' : ' is-ok')} data-cloud-badge={errs.length ? 'wait' : 'ok'} data-testid="cloud-badge"
+      disabled={status.busy} title={'最終同期 ' + fmt(last || undefined)} aria-label={label + '（最終同期 ' + fmt(last || undefined) + '）'}
+      onClick={() => void cloud.syncAll('manual')}>{label}</button>;
+  }
+  if (status.device === 'pending') {
+    return <a className={cls + ' is-pending'} data-cloud-badge="pending" data-testid="cloud-badge" href={status.loginUrl} target="_blank" rel="noopener noreferrer"
+      onClick={() => void cloud.checkLogin()}>⏳ ログイン承認待ち</a>;
+  }
+  return <button type="button" className={cls + ' is-off'} data-cloud-badge="off" data-testid="cloud-badge" disabled={status.busy}
+    onClick={() => void cloud.login().then(r => { if (r) { try { window.open(r.loginUrl, '_blank', 'noopener'); } catch { /* the pending badge links it */ } } })}>
+    ⚠️ クラウド未ログイン（タップして連携）
+  </button>;
 }

@@ -142,6 +142,71 @@ describe('CloudSave client (fake Worker)', () => {
     expect((await a.client.sync('io')).changed).toBe(true);
     expect(a.save!.plays).toBe(1);
   });
+  it('uploads play made mid-round even while a remote change waits for a calm screen', async () => {
+    const cloud = fakeCloud();
+    const a = toyDevice(cloud), b = toyDevice(cloud);
+    await a.login(); await b.login();
+    a.set({epoch: 0, plays: 0, coins: 0, owned: []});
+    await a.client.sync('io'); await b.client.sync('io');
+    b.set({...b.save!, plays: 1, owned: ['b']});
+    await b.client.sync('io');
+    // A stays on a result / map screen and the iPad is closed there: still uploaded.
+    a.calm(false);
+    a.set({...a.save!, plays: 2, owned: ['a']});
+    expect((await a.client.sync('io')).state).toBe('deferred');
+    expect(a.save).toMatchObject({plays: 2, owned: ['a']});          // local state untouched mid-round
+    expect(cloud.slots.get('io')!.doc).toMatchObject({plays: 3});
+    expect((cloud.slots.get('io')!.doc as Toy).owned.sort()).toEqual(['a', 'b']);
+    a.set({...a.save!, plays: 4});
+    expect((await a.client.sync('io')).state).toBe('deferred');
+    expect(cloud.slots.get('io')!.doc).toMatchObject({plays: 5});    // 1 (B) + 4 (A), nothing counted twice
+    a.calm(true);
+    expect((await a.client.sync('io')).changed).toBe(true);
+    expect(a.save!.plays).toBe(5);
+    expect(a.save!.owned.sort()).toEqual(['a', 'b']);
+    await b.client.sync('io');
+    expect(b.save!.plays).toBe(5);
+    expect(cloud.slots.get('io')!.doc).toMatchObject({plays: 5});
+  });
+  it('flushes unsent play when the app is hidden', async () => {
+    const cloud = fakeCloud();
+    const a = toyDevice(cloud);
+    await a.login();
+    a.set({epoch: 0, plays: 3, coins: 0, owned: []});            // debounced commit, not sent yet
+    a.client.flush();
+    await new Promise(r => setTimeout(r, 50));
+    await a.client.sync('io');
+    expect(cloud.slots.get('io')!.doc).toMatchObject({plays: 3});
+  });
+  it('E_REGRESS never overwrites local play: re-pull and join both histories, then push', async () => {
+    const cloud = fakeCloud();
+    const a = toyDevice(cloud);
+    await a.login();
+    a.set({epoch: 0, plays: 1, coins: 0, owned: ['x']});
+    await a.client.sync('io');
+    // The cloud holds progress this device's shadow does not show (same revision).
+    let armed = true;
+    cloud.onPush(slot => {
+      if (!armed) return;
+      armed = false;
+      Object.assign(cloud.slots.get(slot)!, {doc: {epoch: 0, plays: 5, coins: 0, owned: ['x', 'y', 'z']}, manifest: {plays: 5, owned: 3}});
+    });
+    a.set({...a.save!, plays: 2, owned: ['x', 'local']});
+    expect((await a.client.sync('io')).state).toBe('synced');
+    expect(a.save!.owned.sort()).toEqual(['local', 'x', 'y', 'z']);
+    expect(a.save!.plays).toBe(5);
+    expect((cloud.slots.get('io')!.doc as Toy).owned.sort()).toEqual(['local', 'x', 'y', 'z']);
+  });
+  it('a second login tap keeps the pending request (approved meanwhile in Safari / LINE WORKS)', async () => {
+    const cloud = fakeCloud();
+    const a = toyDevice(cloud);
+    const first = await a.client.login();
+    const again = await a.client.login();
+    expect(again).toEqual(first);                                   // same request, same code
+    cloud.approveAll();
+    expect(await a.client.login()).toBeUndefined();                 // a tap after approval finishes the login
+    expect((await a.client.status()).device).toBe('active');
+  });
   it('lets a parent reset win, and never lets an old device resurrect it', async () => {
     const cloud = fakeCloud();
     const a = toyDevice(cloud), b = toyDevice(cloud);

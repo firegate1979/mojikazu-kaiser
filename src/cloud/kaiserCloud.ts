@@ -198,7 +198,9 @@ export function kaiserAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = 
       const save = readDoc(slot as PilotId, d);
       const today = parentAnalyticsDayNumber(new Date());
       if (!save || today === undefined) return [];
-      return [kaiserCard(save, slot as PilotId, today - 1), kaiserCard(save, slot as PilotId, today)].filter(Boolean) as never;
+      // today, yesterday and the day before (the Worker accepts ≤ 3 cards from
+      // that window): play synced a day or two late still reaches the report.
+      return [today - 2, today - 1, today].map(n => kaiserCard(save, slot as PilotId, n)).filter(Boolean) as never;
     },
     view(slot, d) {
       const save = readDoc(slot as PilotId, d);

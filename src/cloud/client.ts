@@ -33,8 +33,11 @@ export interface CloudAdapter {
 
 type Device = {state: 'pending'|'active'; origin: string; key: CryptoKey; deviceId?: string;
   requestId?: string; code?: string; expiresAt?: number; loginUrl?: string; legacy?: boolean};
-type SlotState = {resetEpoch: number; revision: number; shadow: Doc|null; opSeq: number;
-  pending?: {opSeq: number; doc: Doc}; localAt?: number; lastSync?: number; lastError?: string; deferred?: boolean};
+// `stale`: the shadow is this device's own base (after a mid-round upload), not
+// the server copy, so the next pull asks for the full document.
+// `pending.base`: the local base of a mid-round upload (the shadow if it landed).
+type SlotState = {resetEpoch: number; revision: number; shadow: Doc|null; opSeq: number; stale?: boolean;
+  pending?: {opSeq: number; doc: Doc; base?: Doc}; localAt?: number; lastSync?: number; lastError?: string; deferred?: boolean};
 export type CloudStatus = {
   configured: boolean; server: 'unknown'|'v2'|'missing'; device: 'none'|'pending'|'active';
   code?: string; loginUrl?: string; expiresAt?: number; devices?: number; busy: boolean; legacy?: boolean;
@@ -146,6 +149,8 @@ export class CloudSave {
   // ---------------------------------------------------------- transport
   private async post(path: string, body: unknown, key: CryptoKey): Promise<Record<string, unknown>> {
     const raw = JSON.stringify(body);
+    // Leaving the app (iPad lid, home button): small requests may outlive the page.
+    const keepalive = typeof document !== 'undefined' && document.hidden && raw.length < 60000;
     const timestamp = String(Math.floor(Date.now() / 1000));
     const nonce = b64(crypto.getRandomValues(new Uint8Array(18)));
     const sig = new Uint8Array(await crypto.subtle.sign({name: 'ECDSA', hash: 'SHA-256'}, key,
@@ -156,7 +161,7 @@ export class CloudSave {
     try {
       response = await (this.io.fetch ?? fetch)(this.origin + path, {method: 'POST', body: raw, signal: controller.signal,
         headers: {'Content-Type': 'application/json', 'X-Sync-Timestamp': timestamp, 'X-Sync-Nonce': nonce, 'X-Sync-Signature': b64(sig)},
-        cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer'});
+        cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', ...(keepalive ? {keepalive} : {})});
     } catch { throw new HttpError(0, 'offline'); }
     finally { clearTimeout(timer); }
     if (response.status === 404) {
@@ -184,8 +189,16 @@ export class CloudSave {
     try {
       const existing = await this.device();
       if (existing?.state === 'active' && existing.origin === this.origin) return;
-      if (existing?.state === 'pending' && existing.origin === this.origin && (existing.expiresAt ?? 0) > Date.now() + 30000)
-        return {loginUrl: existing.loginUrl!, code: existing.code!};
+      if (existing?.state === 'pending' && existing.origin === this.origin && existing.requestId) {
+        // A second tap must never throw away a request that may already be approved
+        // in Safari / LINE WORKS: check it first, and reuse it while it has time left.
+        if (await this.checkLogin()) return;
+        const again = await this.device();
+        if (again?.state === 'pending' && (again.expiresAt ?? 0) > Date.now() + 120000) {
+          this.watchLogin();
+          return {loginUrl: again.loginUrl!, code: again.code!};
+        }
+      }
       const keys = await crypto.subtle.generateKey({name: 'ECDSA', namedCurve: 'P-256'}, false, ['sign', 'verify']) as CryptoKeyPair;
       const {kty, crv, x, y} = await crypto.subtle.exportKey('jwk', keys.publicKey);
       const r = await this.post('/sync/v2/login/start', {app: this.adapter.app, publicKey: {kty, crv, x, y}}, keys.privateKey);
@@ -200,8 +213,14 @@ export class CloudSave {
       this.lastError = e instanceof HttpError ? e.code ?? String(e.status) : 'storage';
     } finally { this.busyCount--; this.notify(); }
   }
-  /** Poll the approval while the parent is in LINE WORKS. */
-  async checkLogin(): Promise<boolean> {
+  private checking?: Promise<boolean>;
+  /** Poll the approval while the parent is in LINE WORKS (one request at a time). */
+  checkLogin(): Promise<boolean> {
+    if (!this.enabled) return Promise.resolve(false);
+    this.checking ??= this.checkLoginNow().finally(() => { this.checking = undefined; });
+    return this.checking;
+  }
+  private async checkLoginNow(): Promise<boolean> {
     const d = await this.device().catch(() => undefined);
     if (!d || d.state !== 'pending' || d.origin !== this.origin || !d.requestId) return d?.state === 'active';
     try {
@@ -216,14 +235,18 @@ export class CloudSave {
     } catch (e) { if (e instanceof HttpError && e.status === 403) { await this.del('device'); this.notify(); } }
     return false;
   }
-  private watchLogin(delay = 2500) {
+  /** Every 2 s while a login is pending, also after the app was in the background
+   * (an iOS home-screen app opens LINE WORKS in Safari and is suspended meanwhile):
+   * the moment it is approved this device turns active and uploads its play. */
+  private watchLogin(delay = 2000) {
     clearTimeout(this.poll);
     if (typeof document === 'undefined') return;
     this.poll = setTimeout(async () => {
-      if (document.hidden) return;
       const d = await this.device().catch(() => undefined);
-      if (d?.state !== 'pending' || (d.expiresAt ?? 0) < Date.now()) return;
-      if (!await this.checkLogin()) this.watchLogin(4000);
+      if (d?.state !== 'pending' || d.origin !== this.origin) return;
+      if ((d.expiresAt ?? 0) < Date.now()) { void this.checkLogin(); return; }
+      if (!document.hidden && await this.checkLogin()) return;
+      this.watchLogin(2000);
     }, delay);
   }
   async cancelLogin() {
@@ -262,8 +285,10 @@ export class CloudSave {
 
   // ---------------------------------------------------------- sync
   /** Debounced push after a committed local save (1 round / battle / lap). */
+  private dirty = new Set<string>();
   committed = (slot: string) => {
     if (!this.enabled || !this.adapter.slots.includes(slot)) return;
+    this.dirty.add(slot);
     void this.slotStateTouch(slot);
     clearTimeout(this.timers.get(slot));
     this.timers.set(slot, setTimeout(() => { this.timers.delete(slot); void this.sync(slot, 'commit'); }, 400));
@@ -293,9 +318,12 @@ export class CloudSave {
       this.busyCount++; this.notify();
       try {
         const locks = (globalThis.navigator as Navigator|undefined)?.locks;
-        return locks?.request
+        const r = locks?.request
           ? await locks.request('family-cloud-' + this.adapter.app + '-' + slot, () => this.syncNow(slot))
           : await this.syncNow(slot);
+        // Uploaded (also mid-round, 'deferred'): nothing left to send until the next commit.
+        if ((r.state === 'synced' || r.state === 'deferred') && !this.again.has(slot) && !this.timers.has(slot)) this.dirty.delete(slot);
+        return r;
       } finally {
         this.busyCount--;
         this.running.delete(slot);
@@ -320,14 +348,14 @@ export class CloudSave {
     try {
       for (let attempt = 0; attempt < 4; attempt++) {
         const res = await this.post('/sync/v2/save/pull', {app: a.app, deviceId: dev.deviceId, slot,
-          have: {resetEpoch: st.resetEpoch, revision: st.revision}}, dev.key) as {
+          have: st.stale ? {resetEpoch: 0, revision: 0} : {resetEpoch: st.resetEpoch, revision: st.revision}}, dev.key) as {
           resetEpoch: number; revision: number; schemaV: number; updatedAt: number|null; serverNow: number; applied: number; doc: Doc|null; foundation?:unknown};
         if (res.schemaV > a.schemaV) { await save({...st, lastError: 'update'}); this.lastError = 'update'; return {state: 'error', changed}; }
-        const sameRev = res.resetEpoch === st.resetEpoch && res.revision === st.revision;
+        const sameRev = !st.stale && res.resetEpoch === st.resetEpoch && res.revision === st.revision;
         const R: Doc|null = sameRev ? st.shadow : res.doc;
         if (!sameRev && res.revision > 0 && !R) throw new HttpError(502, 'service');
         let S: Doc|undefined = st.shadow ?? undefined;
-        if (st.pending && res.applied >= st.pending.opSeq) S = st.pending.doc; // our earlier push landed (lost ACK)
+        if (st.pending && res.applied >= st.pending.opSeq) S = st.pending.base ?? st.pending.doc; // our earlier push landed (lost ACK)
         const local = a.read(slot);
         const L = local.doc ? stripLocal(local.doc, a.rules) : null;
         const initial = !L && !R ? a.applyPull?.(slot,null,res.foundation) : null;
@@ -345,23 +373,50 @@ export class CloudSave {
             const shadow = S && a.epoch(S) === eL ? S : undefined;
             M = merge3(shadow, L, R, {rules: a.rules, preferLocal});
             if (!a.validate(slot, M)) M = preferLocal ? L : R;
-            if (!dominates(a.manifest(M), a.manifest(R))) M = R; // never regress the cloud
+            if (!dominates(a.manifest(M), a.manifest(R))) {
+              // Never regress the cloud, and never drop this device's play either:
+              // fall back to the join of both histories (max / union, nothing counted twice).
+              const J = merge3(undefined, L, R, {rules: a.rules, preferLocal});
+              M = a.validate(slot, J) && dominates(a.manifest(J), a.manifest(R)) ? J : R;
+            }
           }
         }
+        if (a.applyPull && !initial) M = a.applyPull(slot,M,res.foundation) ?? M;
         if (L && R && M === R && !deepEqual(L, R)) {
           // Local progress that could not be merged is kept on this device for recovery.
           await this.put('backup:' + slot, {savedAt: Date.now(), doc: L}).catch(() => undefined);
         }
-        if (a.applyPull && !initial) M = a.applyPull(slot,M,res.foundation) ?? M;
+        const upload = (opSeq: number) => this.post('/sync/v2/save/push', {app: a.app, deviceId: dev!.deviceId, slot,
+          base: {resetEpoch: res.resetEpoch, revision: res.revision}, opSeq, resetEpoch: a.epoch(M), schemaV: a.schemaV,
+          doc: M, manifest: a.manifest(M), cards: a.cards(slot, M), view: a.view(slot, M)}, dev!.key) as Promise<{revision: number; resetEpoch: number}>;
         if (!L || !deepEqual(M, L)) {
-          if (!a.safe(slot)) { await save({...st, deferred: true}); return {state: 'deferred', changed}; }
+          if (!a.safe(slot)) {
+            // Mid-round (battle / question): the remote change waits for a calm
+            // screen, but this device's play is uploaded now (merged with the
+            // cloud), so closing the iPad on a result or map screen loses nothing.
+            if (!L || (R && deepEqual(M, R))) { await save({...st, deferred: true}); return {state: 'deferred', changed}; }
+            const opSeq = st.opSeq + 1;
+            await save({...st, opSeq, pending: {opSeq, doc: M, base: L}, deferred: true});
+            try {
+              const r = await upload(opSeq);
+              // Local still equals L: L is the base for the next merge, the full cloud copy is fetched again.
+              await save({...st, shadow: L, stale: true, revision: r.revision, resetEpoch: r.resetEpoch, pending: undefined,
+                deferred: true, lastSync: Date.now(), lastError: undefined});
+              this.lastError = undefined;
+              return {state: 'deferred', changed};
+            } catch (e) {
+              const next = await this.refused(e, slot, L, st, save);
+              if (next) return {...next, changed};
+              continue;
+            }
+          }
           if (!a.write(slot, M, local.token)) continue; // the game saved meanwhile: merge again
           changed = true;
           a.applied?.(slot);
         }
         // M already contains R: R becomes the shadow before pushing, so a failed
         // push can never add the same remote delta twice on the next attempt.
-        await save({...st, shadow: R, resetEpoch: res.resetEpoch, revision: res.revision, deferred: false,
+        await save({...st, shadow: R, stale: false, resetEpoch: res.resetEpoch, revision: res.revision, deferred: false,
           pending: st.pending && res.applied >= st.pending.opSeq ? undefined : st.pending});
         if (R && deepEqual(M, R)) {
           await save({...st, pending: undefined, lastSync: Date.now(), lastError: undefined});
@@ -370,22 +425,13 @@ export class CloudSave {
         const opSeq = st.opSeq + 1;
         await save({...st, opSeq, pending: {opSeq, doc: M}});
         try {
-          const r = await this.post('/sync/v2/save/push', {app: a.app, deviceId: dev.deviceId, slot,
-            base: {resetEpoch: res.resetEpoch, revision: res.revision}, opSeq, resetEpoch: a.epoch(M), schemaV: a.schemaV,
-            doc: M, manifest: a.manifest(M), cards: a.cards(slot, M), view: a.view(slot, M)}, dev.key) as {revision: number; resetEpoch: number};
-          await save({...st, shadow: M, revision: r.revision, resetEpoch: r.resetEpoch, pending: undefined, lastSync: Date.now(), lastError: undefined});
+          const r = await upload(opSeq);
+          await save({...st, shadow: M, stale: false, revision: r.revision, resetEpoch: r.resetEpoch, pending: undefined, lastSync: Date.now(), lastError: undefined});
           this.lastError = undefined;
           return {state: 'synced', changed};
         } catch (e) {
-          if (!(e instanceof HttpError) || e.status !== 409) throw e;
-          if (e.code === 'E_REGRESS') {
-            // Defensive: the server refuses to lose progress. Keep the cloud copy.
-            if (R && a.safe(slot) && a.write(slot, R, a.read(slot).token)) { changed = true; a.applied?.(slot); }
-            await save({...st, shadow: R, pending: undefined, lastError: 'E_REGRESS'});
-            return {state: 'synced', changed};
-          }
-          if (e.code === 'E_SCHEMA') { await save({...st, lastError: 'update'}); return {state: 'error', changed}; }
-          // E_CONFLICT / E_EPOCH: another device committed first. Pull and merge again.
+          const next = await this.refused(e, slot, M, st, save);
+          if (next) return {...next, changed};
         }
       }
       return {state: 'error', changed};
@@ -400,25 +446,52 @@ export class CloudSave {
     }
   }
 
-  /** Launch, foreground return (visibilitychange / pageshow) and coming online. */
+  /** A refused push: undefined = pull and merge again. Rethrows transport errors. */
+  private async refused(e: unknown, slot: string, local: Doc, st: SlotState, save: (next: SlotState) => Promise<void>): Promise<SyncResult|undefined> {
+    if (!(e instanceof HttpError) || e.status !== 409) throw e;
+    if (e.code === 'E_REGRESS') {
+      // The cloud holds progress this merge did not see. Never overwrite this
+      // device's play with the cloud copy: keep a backup, re-pull the full
+      // document and join both histories (first-join mode: max / union, no
+      // double counting), which can only grow, then push again.
+      await this.put('backup:' + slot, {savedAt: Date.now(), doc: local}).catch(() => undefined);
+      await save({...st, shadow: null, stale: true, pending: undefined, lastError: 'E_REGRESS'});
+      return;
+    }
+    if (e.code === 'E_SCHEMA') { await save({...st, lastError: 'update'}); return {state: 'error', changed: false}; }
+    // E_CONFLICT / E_EPOCH: another device committed first. Pull and merge again.
+  }
+
+  /** Upload what is not sent yet (debounced commits, a deferred mid-round save). */
+  flush(reason = 'hide') {
+    for (const [slot, t] of this.timers) { clearTimeout(t); this.timers.delete(slot); this.dirty.add(slot); }
+    for (const slot of this.dirty) void this.sync(slot, reason === 'hide' ? 'commit' : reason);
+  }
+
+  /** Launch, foreground return (visibilitychange / pageshow / focus), leaving (pagehide) and coming online. */
   listen() {
     if (!this.enabled || typeof window === 'undefined' || this.listening) return () => {};
     this.listening = true;
     const refresh = () => {
-      if (document.hidden) {
-        for (const [slot, t] of this.timers) { clearTimeout(t); this.timers.delete(slot); void this.sync(slot, 'commit'); }
-        return;
-      }
+      if (document.hidden) { this.flush(); return; }
       void this.checkLogin().then(() => this.syncAll('resume'));
+      void this.device().then(d => { if (d?.state === 'pending') this.watchLogin(); }).catch(() => undefined);
     };
+    const focus = () => { void this.device().then(d => { if (d?.state === 'pending') void this.checkLogin(); }).catch(() => undefined); };
+    const leave = () => this.flush();
     refresh();
     window.addEventListener('online', refresh);
     window.addEventListener('pageshow', refresh);
+    window.addEventListener('focus', focus);
+    window.addEventListener('pagehide', leave);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       this.listening = false;
+      clearTimeout(this.poll);
       window.removeEventListener('online', refresh);
       window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('focus', focus);
+      window.removeEventListener('pagehide', leave);
       document.removeEventListener('visibilitychange', refresh);
     };
   }
