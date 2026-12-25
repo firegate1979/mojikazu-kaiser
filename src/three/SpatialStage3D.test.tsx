@@ -200,4 +200,33 @@ describe('v8.0 turntable and cargo spatial presentation',()=>{
     expect(svg).toContain('data-spatial-turntable-angle="270"');
     expect(svg).toContain('data-spatial-part="front"');
   });
+
+  it('keeps turntable round discs strictly behind grid tiles and all blocks/marks at every rotation angle',()=>{
+    const pose=spatialPose('iso',undefined,'turntable');
+    for(const level of [1,2,3,4] as const) for(let seed=0;seed<12;seed++) {
+      const q=makeTurntableQuestion(level,seed);
+      const boxes=spatialBoxes(q.house,'turntable','iso',false);
+      for(const quarters of [0,1,2,3] as const) {
+        const rotated=rotateTurntable(q.house,quarters);
+        const polys=spatialPolygons(spatialBoxes(rotated,'turntable','iso',false),pose,'turntable',{yaw:0});
+        const discs=polys.filter(p=>p.part==='deck' && p.id.includes(':tube:'));
+        const tiles=polys.filter(p=>p.part==='deck' && !p.id.includes(':tube:'));
+        const blocks=polys.filter(p=>p.part==='block' || p.part==='mark');
+        const maxDisc=Math.max(...discs.map(p=>p.depth));
+        const maxTile=Math.max(...tiles.map(p=>p.depth));
+        const minTile=Math.min(...tiles.map(p=>p.depth));
+        const minBlock=Math.min(...blocks.map(p=>p.depth));
+        expect(maxDisc,`${q.id}@${quarters*90} discs<tiles`).toBeLessThan(minTile);
+        expect(maxTile,`${q.id}@${quarters*90} tiles<blocks`).toBeLessThan(minBlock);
+        // Also verify when rotated via yaw directly
+        const yawed=spatialPolygons(boxes,pose,'turntable',{yaw:spatialTurntableYaw((quarters||1) as 1|2|3,quarters?1:0)});
+        const yMaxDisc=Math.max(...yawed.filter(p=>p.part==='deck' && p.id.includes(':tube:')).map(p=>p.depth));
+        const yMinTile=Math.min(...yawed.filter(p=>p.part==='deck' && !p.id.includes(':tube:')).map(p=>p.depth));
+        const yMaxTile=Math.max(...yawed.filter(p=>p.part==='deck' && !p.id.includes(':tube:')).map(p=>p.depth));
+        const yMinBlock=Math.min(...yawed.filter(p=>p.part==='block' || p.part==='mark').map(p=>p.depth));
+        expect(yMaxDisc).toBeLessThan(yMinTile);
+        expect(yMaxTile).toBeLessThan(yMinBlock);
+      }
+    }
+  });
 });

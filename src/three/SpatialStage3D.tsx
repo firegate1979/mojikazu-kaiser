@@ -506,11 +506,19 @@ export function spatialPolygons(boxes:readonly SpatialBox[],pose:T.Quaternion,ki
           : [item.at[0]+dx,item.at[1]-outside,item.at[2]+top*item.size[2]/2])));
       };
       const facing=(normal:T.Vector3)=>cameraForward.dot(world(normal))>1e-5;
-      const polygon=(pts:T.Vector3[],suffix:string,factor:number):SpatialPolygon=>({
-        id:i+':tube:'+suffix,part:item.part,
-        points:pts.map(p=>square(p.x)+','+square(-p.y)).join(' '),
-        depth:pts.reduce((sum,p)=>sum+p.z,0)/pts.length,fill:spatialTint(item.color,spatialTubeFaceFactors[factor]),
-      });
+      const polygon=(pts:T.Vector3[],suffix:string,factor:number):SpatialPolygon=>{
+        const rawDepth=pts.reduce((sum,p)=>sum+p.z,0)/pts.length;
+        // Turntable discs are giant stacked circles: raw centroid depth paints
+        // the top disc over back-half tiles, rails and blocks in the SVG sample.
+        const depth=kind==='turntable' && item.part==='deck'
+          ? -20+item.at[1]*10+rawDepth*.01
+          : rawDepth;
+        return {
+          id:i+':tube:'+suffix,part:item.part,
+          points:pts.map(p=>square(p.x)+','+square(-p.y)).join(' '),
+          depth,fill:spatialTint(item.color,spatialTubeFaceFactors[factor]),
+        };
+      };
       const tube:SpatialPolygon[]=[];
       const circle=Array.from({length:spatialRadialSegments},(_,n)=>n*segment);
       for(const top of [-1,1]) {
@@ -532,11 +540,18 @@ export function spatialPolygons(boxes:readonly SpatialBox[],pose:T.Quaternion,ki
     const polys:SpatialPolygon[]=faces.flatMap(([indices],face)=>{
       if(!visible[face]) return [];
       const points=indices.map(idx=>projected[idx]);
+      const rawDepth=points.reduce((sum,p)=>sum+p.z,0)/points.length;
+      const depth=item.part==='river' ? rawDepth-10
+        : kind==='turntable' && item.part==='deck' ? rawDepth-10
+        : kind==='turntable' && (item.part==='train'||item.part==='front') && item.at[1]+item.size[1]/2<=.1 ? rawDepth-5
+        : rawDepth;
       return [{id:i+':'+face,part:item.part,layer:item.cargoLayer,
         points:points.map(p=>square(p.x)+','+square(-p.y)).join(' '),
         // The water spans multiple rows. Average polygon depth alone
         // would paint this floor through the back row of the sample.
-        depth:points.reduce((sum,p)=>sum+p.z,0)/points.length-(item.part==='river'?10:0),
+        // Turntable grid tiles and flat rails stay above the round deck discs
+        // and below every cube/carriage face in the SVG sample.
+        depth,
         fill:spatialTint(item.color,(item.rotor?spatialRotorFaceFactors:spatialFaceFactors)[face])}];
     });
     if(item.mark) for(const m of item.rotor?spatialRotorMarkFaces:item.frontMark?bridgeMarkFaces:spatialMarkFaces) {
