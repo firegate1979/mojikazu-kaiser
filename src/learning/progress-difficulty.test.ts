@@ -104,7 +104,10 @@ describe('保護者が選んだ難易度が、実際の問題にだけ反映さ�
       const shape=createForcedBrain('shape',4,rng(seed),new Set(),{});
       if(shape.kind!=='shape') throw new Error('wrong shape question');
       expect(shape.task).toBe('rotate');
-      expect(parsePart(shape.target).turn).toBe(270);
+      expect([135,225,270,315]).toContain(parsePart(shape.target).turn);
+      const fixed=createForcedBrain('shape',4,rng(seed),new Set(),{},true);
+      if(fixed.kind!=='shape') throw new Error('wrong shape question');
+      expect(parsePart(fixed.target).turn).toBe(270); // the old Board's four-position dial
       expect(shape.options).toContain(shape.value);
       const pattern=createForcedBrain('pattern',4,rng(seed),new Set(),{});
       if(pattern.kind!=='pattern') throw new Error('wrong pattern question');

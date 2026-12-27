@@ -135,6 +135,16 @@
   .sg-board[data-rail-question] .sg-rail-question .scan-mission:not(.mission-maze) .mission-feedback {
     position:static; width:auto;
   }
+  /* くらべる・なかまはずれ・なんばんめ・メモリー have no sample beside the answers.
+     The badge may not push the last answer off the right edge (「いちばん たかい」). */
+  .sg-board[data-rail-question] .sg-rail-question .scan-mission:not(.mission-maze,.mission-board) .mission-body {
+    grid-template-columns:minmax(0,.4fr) minmax(0,1fr);
+  }
+}
+@media (orientation:landscape) and (min-height:501px) {
+  .sg-board[data-rail-question] .sg-rail-question .scan-mission:not(.mission-maze,.mission-board) .mission-body {
+    grid-template:"controls" minmax(0,1fr) "tools" auto / minmax(0,1fr);
+  }
 }
 
 /* The number of questions varies on the distance route. Show the actual

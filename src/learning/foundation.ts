@@ -154,9 +154,10 @@ export function planLesson(owner: PilotId, state: FoundationV1 | undefined, base
     const value = Math.min(5,Math.max(1,quantity.window.at(-1)?.value ?? 3));
     return {kind:'probe',probe:'objectToNumber',value,choices:shuffle(value > 3 ? [value-2,value-1,value] : [1,2,3],next),check:true};
   }
+  // Graduated: every number theme is the ordinary one again.
+  if (stage === 'legacy' && policy === 'auto') return;
   if (base.kind === 'count' || base.kind === 'pods' || base.kind === 'load' || (base.kind === 'teens' && stage === 'legacy'))
     return planQuantity(quantity, policy, base, next, context);
-  if (stage === 'legacy' && policy === 'auto') return;
   const probe = !recovery && policy === 'auto' && (!context?.session || context.session !== quantity.lastProbeSession)
     ? missingProbe(current) : undefined;
   if (probe) {

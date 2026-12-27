@@ -22,7 +22,9 @@ export default defineConfig({
     },
     workbox: {
       importScripts: ['./upgrade.js'],
-      skipWaiting: false, clientsClaim: true, cleanupOutdatedCaches: true,
+      // One bundle, nothing loaded lazily: an open game runs on unharmed while a
+      // new worker takes over. src/updates.ts reloads it on the next calm screen.
+      skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true,
       maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       navigateFallback: './index.html',
       globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],

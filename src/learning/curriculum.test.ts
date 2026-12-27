@@ -269,6 +269,12 @@ describe('⚡ ひかりメモリー', () => {
   });
 });
 
+// A patrol opens at a different one of its four stations each time (the boss
+// scan stays fifth). Put them back in planning order.
+const planned = <T,>(qs: T[], plays: number) => {
+  const n = 4 - plays % 4;
+  return [...qs.slice(n, 4), ...qs.slice(0, n), ...qs.slice(4)];
+};
 describe('ひらめき in missions', () => {
   const brainOf = (qs: Question[]) => qs.filter(isBrain);
   const scanKinds = brainMenu.scan.kinds as string[];
@@ -277,7 +283,7 @@ describe('ひらめき in missions', () => {
     let pens = 0;
     for (let plays = 0; plays < 18; plays++) for (let line = 0; line < 4; line++) {
       const rng = seeded(plays * 7 + line);
-      const patrol = createMission('patrol', save, plays, rng, line);
+      const patrol = planned(createMission('patrol', save, plays, rng, line), plays);
       // The pen slot is sometimes a ⭐ てんつなぎ (運筆) — never when the ひらめき is ⭐ already.
       const pen = patrol.findIndex((q, i) => i < 3 && q.kind === 'dots');
       if (pen >= 0) { pens++; expect(plays % 4).toBe(2); expect(patrol[3].kind).not.toBe('dots'); }
@@ -285,7 +291,7 @@ describe('ひらめき in missions', () => {
       for (const q of patrol) if (q.kind === 'dots' || q.kind === 'tangram') expect(q.level).toBeLessThanOrEqual(2);
       expect(patrol.filter(q => ['count', 'pods', 'load', 'complement', 'teens'].includes(q.kind)).length).toBeGreaterThanOrEqual(1);
       expect(patrol.filter(q => ['read', 'word', 'trace'].includes(q.kind)).length).toBeGreaterThanOrEqual(1);
-      const boss = createMission('patrol', save, plays, rng, line, true);
+      const boss = planned(createMission('patrol', save, plays, rng, line, true), plays);
       expect(boss).toHaveLength(5);
       const [spark, scan] = brainOf(boss).filter((q, i) => !(q.kind === 'dots' && boss.indexOf(q) === 2) || i < 0);
       expect(scan).toBe(boss[4]);
@@ -295,12 +301,17 @@ describe('ひらめき in missions', () => {
     }
     expect(pens).toBeGreaterThan(3);
   });
+  it('えきで れんしゅうの1問目も、かず・もじ・ひらめきが順番に出る', () => {
+    const first = Array.from({ length: 8 }, (_, plays) => createMission('patrol', newSave(), plays, seeded(plays))[0].kind);
+    expect(new Set(first).size).toBeGreaterThanOrEqual(4);
+    first.forEach((kind, i) => expect(kind).not.toBe(first[i - 1]));
+  });
   it('rotates all nine games through patrols, with the slow メモリー, めいろ, てんつなぎ and タングラム at a moderate share', () => {
     const save = newSave();
-    const kinds = Array.from({ length: patrolCycle.length }, (_, plays) => createMission('patrol', save, plays, () => 0.9)[3].kind);
+    const kinds = Array.from({ length: patrolCycle.length }, (_, plays) => planned(createMission('patrol', save, plays, () => 0.9), plays)[3].kind);
     expect(kinds).toEqual(patrolCycle);
     expect(new Set(kinds)).toEqual(new Set(brainKinds));
-    const many = Array.from({ length: 240 }, (_, plays) => createMission('patrol', save, plays, seeded(plays))[3].kind);
+    const many = Array.from({ length: 240 }, (_, plays) => planned(createMission('patrol', save, plays, seeded(plays)), plays)[3].kind);
     const share = (pick: (kind: string) => boolean) => many.filter(pick).length / many.length;
     expect(share(kind => kind === 'memory')).toBeGreaterThan(0.08);
     expect(share(kind => kind === 'memory')).toBeLessThan(0.25);

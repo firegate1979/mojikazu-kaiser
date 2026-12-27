@@ -1,6 +1,6 @@
 import type { Question, Profile } from '../learning/curriculum';
 import type { Lv4 } from '../learning/brainTypes';
-import { adaptQuestionLevel, equivalentQuestion, questionPoolLevel } from '../learning/adaptiveQuestions';
+import { adaptQuestionLevel, anotherOpening, equivalentQuestion, OPENINGS, questionPoolLevel } from '../learning/adaptiveQuestions';
 import { learningFact, learningMode, learningOffer, learningSkill, recordLearning, storeLearningAttempt, learningAttempt,
   type Guide, type LearningAttempt, type LearningOutcome } from '../learning/learningEngine';
 import { progressLevel, type ProgressTheme } from './progressSettings';
@@ -20,7 +20,9 @@ export type StudyAnalyticsContext={
 };
 
 export type StudyGateState = { revision:number; misses:number; assisted:boolean; hinting?:boolean; practiceOnly?:boolean };
-export type BoardStudy = { ordinal:number; revision:number; level:Lv4; guide:0|1|2; initialLevel:Lv4; fixed:boolean };
+export type BoardStudy = { ordinal:number; revision:number; level:Lv4; guide:0|1|2; initialLevel:Lv4; fixed:boolean;
+  /** Which redraw avoids a question from the last few rides (0/absent: none). */
+  opening?:number };
 export const clampRevision=(x:unknown):number=>typeof x==='number'&&Number.isInteger(x)?Math.max(0,Math.min(128,x)):0;
 const validLevel=(x:unknown):x is Lv4=>x===1||x===2||x===3||x===4;
 
@@ -28,7 +30,8 @@ export function readBoardStudy(raw:unknown, ordinal:number):BoardStudy|undefined
   if(!raw||typeof raw!=='object')return;
   const x=raw as Partial<BoardStudy>;
   if(x.ordinal!==ordinal||!validLevel(x.level)||!validLevel(x.initialLevel)||(x.guide!==0&&x.guide!==1&&x.guide!==2))return;
-  return {ordinal,revision:clampRevision(x.revision),level:x.level,initialLevel:x.initialLevel,guide:x.guide,fixed:x.fixed===true};
+  return {ordinal,revision:clampRevision(x.revision),level:x.level,initialLevel:x.initialLevel,guide:x.guide,fixed:x.fixed===true,
+    ...(typeof x.opening==='number'&&Number.isInteger(x.opening)&&x.opening>0&&x.opening<=OPENINGS?{opening:x.opening}:{})};
 }
 
 export function skillTheme(q:Pick<Question,'kind'>):ProgressTheme {
@@ -58,8 +61,9 @@ export function studySeed(key:string) {
 
 export function boardStudyQuestion(base:Question,study:BoardStudy|undefined,seed:number,profile:Profile):Question {
   if(!study)return base;
-  const initial=study.level!==study.initialLevel||base.kind==='cargo'||base.kind==='pattern'||base.kind==='order'
+  const offer=study.level!==study.initialLevel||base.kind==='cargo'||base.kind==='pattern'||base.kind==='order'
     ? adaptQuestionLevel(base,seed,study.level,profile) : base;
+  const initial=study.opening ? anotherOpening(offer,seed,study.opening,profile) : offer;
   return study.revision ? equivalentQuestion(initial,seed,study.revision,profile) : initial;
 }
 

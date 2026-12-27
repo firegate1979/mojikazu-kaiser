@@ -336,6 +336,7 @@ export function beforeRide(fixture: Save, id: PilotId, serial: number): Save {
 
 async function companion(field: Locator, q: Lesson) {
   if (q.kind === 'balance') await field.locator('[data-balance-choice="' + q.answer + '"]').tap();
+  else if (q.kind === 'fold') await field.locator('[data-fold-choice="' + q.answer + '"]').tap();
   else if (q.kind === 'share' && q.level === 1) {
     for (let i = 0; i < Math.min(q.passengers, q.seats); i++) {
       await field.locator('[data-share-passenger="' + i + '"]').tap();
@@ -359,7 +360,7 @@ export async function allSix(page: Page, browserName: string, fixture: Save, sta
   const errors = await prepare(page, save, browserName === 'webkit');
   const field = await launchBoard(page, stableDraw);
   const fresh = await run(page);
-  expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 7, learningVersion: 1, journeyRide: { serial } });
+  expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 8, learningVersion: 1, journeyRide: { serial } });
   expect(fresh.journeyRide?.eventVersion).toBe(1);
   let pos = 0;
   for (const [i, [slot, target]] of mandatory.entries()) {

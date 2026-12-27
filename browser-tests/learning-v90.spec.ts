@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { currentSugorokuQuestion, makeSugorokuRun, type Save } from '../src/game/save';
+import { BOARD_SLOT_IDS } from '../src/game/sugoroku';
+import { rotatingKinds } from '../src/learning/curriculum';
 import { spatialQuestionFor } from '../src/game/spatialPractice';
 import { tier2QuestionFor } from '../src/game/tier2Practice';
 import { bridgeHint, bridgeMatches, editBridge, type BridgeEdit } from '../src/learning/spatial';
@@ -66,7 +68,7 @@ test('v9.0 観察と分解の二重ロック、同じ難度の別問、再開後
   const ao=empty('ao');
   ao.progressSettings={preset:'auto',perTheme:{balance:3}};
   const errors=await prepare(page,ao,page.context().browser()?.browserType().name()==='webkit',empty('riku'));
-  await expect(home(page).locator('.version')).toHaveText('3D v11.0');
+  await expect(home(page).locator('.version')).toHaveText('v12.0 カイザーマン');
   await open(page,'balance');
   const original=await stored(page),q=balance(original);
   expect(q.level).toBe(3);
@@ -119,12 +121,15 @@ test('v9.0 盤のいっしょに：正解を渡さず同じ枠の新問へ、進
   test.setTimeout(105000);
   const ao=empty('ao');
   ao.progressSettings={preset:'auto',perTheme:{balance:3,turntable:4,cargo:4,bridge:3,camera:4}};
-  ao.sugoroku=seek({...makeSugorokuRun(ao,()=>.47),learningVersion:1},'rescue');
+  // The shuffled deck moves balance to another station on every ride.
+  const [turn,slot]=Array.from({length:3},(_,t)=>t).flatMap(t=>BOARD_SLOT_IDS.map(id=>[t,id] as const))
+    .find(([t,id])=>!id.startsWith('detour-')&&rotatingKinds(t,false)[id]==='balance')!;
+  ao.sugoroku=seek({...makeSugorokuRun(ao,()=>.47),atPlay:turn,learningVersion:1},slot);
   const errors=await prepare(page,ao,page.context().browser()?.browserType().name()==='webkit');
   const field=await launchBoard(page);
   await ready(page);
   const before=await run(page),q=currentSugorokuQuestion(before);
-  if(q?.kind!=='balance') throw Error('Expected balance at rescue');
+  if(q?.kind!=='balance') throw Error('Expected balance');
   const guide=page.getByRole('button',{name:'いっしょに かんがえる'});
   await expect(guide).toBeInViewport({ratio:.97});
   await guide.tap();
@@ -132,7 +137,7 @@ test('v9.0 盤のいっしょに：正解を渡さず同じ枠の新問へ、進
   expect((await run(page)).board.solved).toBe(before.board.solved);
   await ready(page);
   const changed=await run(page),next=currentSugorokuQuestion(changed);
-  if(next?.kind!=='balance') throw Error('Lost balance at rescue');
+  if(next?.kind!=='balance') throw Error('Lost balance');
   expect(learningFact(next)).not.toBe(learningFact(q));
   expect(next).toMatchObject({mode:q.mode,level:q.level});
   expect(changed.board).toEqual(before.board);

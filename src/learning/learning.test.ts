@@ -43,7 +43,9 @@ describe('もじカリキュラム', () => {
   });
   it('得意モードを変えてもパトロールは かず・もじ を残し、ひらめきを毎回1問まぜる', () => {
     for (const focus of ['patrol', 'numbers', 'read', 'trace'] as const) for (const plays of [0, 1, 2, 3]) {
-      const questions = createMission('patrol', { ...newSave(), focus }, plays);
+      // Back in planning order: each patrol opens at a different one of the four.
+      const asked = createMission('patrol', { ...newSave(), focus }, plays);
+      const questions = [...asked.slice(4 - plays), ...asked.slice(0, 4 - plays)];
       expect(questions).toHaveLength(4);
       expect(questions.filter(q => ['count', 'pods', 'load'].includes(q.kind)).length).toBeGreaterThanOrEqual(1);
       expect(questions.filter(q => ['read', 'word', 'trace'].includes(q.kind)).length).toBeGreaterThanOrEqual(1);

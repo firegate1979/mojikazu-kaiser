@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import { completeMission, makeSugorokuRun, newSave, saveKey as legacySingleSaveKey, type Save } from './game/save';
+import { completeMission, makeSugorokuRun, newSave, prepareBoardStudy, saveKey as legacySingleSaveKey, startJourney, type Save } from './game/save';
 import { activePilotKey, newPilotSave, persistPilotSave, pilotSaveKey, readActivePilot, readPilotSave } from './game/pilotProfiles';
 import { analyticsCellKey, parentAnalyticsDayNumber, readParentAnalytics } from './game/parentAnalyticsV1';
 import { reserveFocus } from './game/parentFocusV101';
@@ -389,7 +389,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('3D v11.2');
+    expect(container.textContent).toContain('v12.0 カイザーマン');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -613,7 +613,8 @@ describe('てつどう すごろく', () => {
     const pendingGate={owner:'ao',serial:1,kind:'next',from:'ocean',to:'dino'};
     expect(readSave()).toMatchObject({distance:1,plays:1,
       journeyV1:{serial:1,lastSettledSerial:1,daySeals:['ocean'],pendingGate},
-      sugorokuReward:{phase:'theater',qualityTier:2,drops:[],journeyRide:{worldId:'ocean',serial:1,owner:'ao'}}});
+      // This ride's constructions are the bridge, which the answer stub never builds, and the tangram.
+      sugorokuReward:{phase:'theater',qualityTier:0,drops:[],journeyRide:{worldId:'ocean',serial:1,owner:'ao'}}});
     expect(progression(readSave())).toMatchObject({xp:4,cores:0,stamps:0,vouchers:0});
     expect(observedToday()).toMatchObject({board:1,mission:0,practice:0});
     blockedClick('スキップ');
@@ -1268,6 +1269,15 @@ describe('v10: one completed Board, one presentation',()=>{
     expect(readSave().sugorokuReward).toBeUndefined();
     expect(container.querySelector('[data-screen=finish]')).toBeTruthy();
   });
+  it('旧デッキの盤の途中から「しゅつどう」すると、同じマスのまま新しいデッキへ替わる', () => {
+    const start=startJourney({...newPilotSave('ao'),foundationV1:legacyFoundation},'ao',()=>.37);
+    const old=start.sugoroku!, board=boardReducer(old.board,{type:'solve',index:0,slotId:'departure'});
+    persist(prepareBoardStudy({...start,sugoroku:{...old,spatialVersion:6,board,earned:2}}));
+    startApp();
+    expect(readSave().sugoroku?.spatialVersion).toBe(6);
+    click('しゅつどう');
+    expect(readSave().sugoroku).toMatchObject({spatialVersion:8,carried:['compose'],board,earned:2,seed:old.seed,journeyRide:old.journeyRide});
+  });
   it('ホームで旧版の端末の記録を受け取っても、再読み込みを待たずに校正済みのLvで出発する', () => {
     startApp();
     const track={recommended:4,autoInitialized:true,guide:0,independent:12,recoveredTransfer:0,supported:8,
@@ -1277,7 +1287,7 @@ describe('v10: one completed Board, one presentation',()=>{
     act(()=>{ expect(kaiserCloud.adapter.write('ao',doc,token)).toBe(true); });
     click('しゅつどう');
     const disk=JSON.parse(localStorage.getItem(pilotSaveKey('ao'))!) as Save;
-    expect(disk.sugoroku?.spatialVersion).toBe(7);
+    expect(disk.sugoroku?.spatialVersion).toBe(8);
     expect(disk.learningEngineV1?.skills.memory.recommended).toBe(3);
   });
 });

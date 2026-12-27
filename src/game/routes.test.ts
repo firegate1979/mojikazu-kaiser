@@ -61,8 +61,10 @@ it('全40駅、初回限定のボス報酬、周回、再挑戦、覚醒で全33
 it('路線ごとの新出テーマと復習・ボス5問', ()=>{
   const s=newSave();
   for (let i=0;i<4;i++) {
-    const qs=createMission('patrol',s,1,()=>.8,i,true);
-    expect(qs).toHaveLength(5);
+    const asked=createMission('patrol',s,1,()=>.8,i,true);
+    expect(asked).toHaveLength(5);
+    // The second patrol opens at its second station.
+    const qs=[asked[3],...asked.slice(0,3),asked[4]];
     if (i===0) expect(qs[0].value).toBeLessThanOrEqual(5);
     if (i===1) expect(qs[0].value).toBeGreaterThan(5);
     if (i===2) {

@@ -14,7 +14,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import worker from '../src/index';
 import { kaiserAdapter } from '../../../src/cloud/kaiserCloud';
 import { newPilotSave,pilotSaveKey,readPilotSave } from '../../../src/game/pilotProfiles';
-import { prepareBoardStudy,startJourney } from '../../../src/game/save';
+import { prepareBoardStudy,startJourney,upgradeSugorokuDeck } from '../../../src/game/save';
+import { boardReducer } from '../../../src/game/sugoroku';
 import { newFoundation } from '../../../src/learning/foundation';
 import { recordParentAnalyticsObservation } from '../../../src/game/parentAnalyticsV1';
 import { runDailyReport, sendReportNow } from '../src/v2/digest2';
@@ -148,8 +149,12 @@ it('accepts a calibrated save with a rotating Board in progress, unchanged and w
     const track={recommended:4,autoInitialized:true,guide:2,independent:12,recoveredTransfer:0,supported:8,unresolved:0,practiceOnly:0,byMode:{},window:[]};
     const old={...newPilotSave(id),learningEngineV1:{v:1,owner:id,recent:[],skills:{memory:track}}};
     const row={getItem:(k:string)=>k===pilotSaveKey(id)?JSON.stringify(old):null};
-    const local=prepareBoardStudy(startJourney(readPilotSave(id,row),id,()=>.37));
-    expect(local.sugoroku?.spatialVersion).toBe(7);
+    const started=startJourney(readPilotSave(id,row),id,()=>.37);
+    // One fresh ride, and one policy 6 ride moved to the shuffled deck half-way.
+    const local=prepareBoardStudy(id==='ao'?started:upgradeSugorokuDeck({...started,sugoroku:{...started.sugoroku!,spatialVersion:6,
+      board:boardReducer(started.sugoroku!.board,{type:'solve',index:0,slotId:'departure'})}}));
+    expect(local.sugoroku?.carried).toEqual(id==='ao'?undefined:['compose']);
+    expect(local.sugoroku?.spatialVersion).toBe(8);
     let restored:typeof local|undefined;
     const app=kaiserAdapter({safe:()=>true,apply:(_,s)=>{restored=s;return true;}},{getItem:k=>k===pilotSaveKey(id)?JSON.stringify(local):null},pwa);
     const {doc,token}=app.read(id);

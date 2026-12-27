@@ -70,7 +70,10 @@ export function createForcedBrain(kind:BrainKind,level:Lv4,rng:()=>number,avoid:
     },skip);
     const {shape}=parsePart(q.target);
     // An additional turn of a chiral part, still with one matching rotation.
-    return {...q,...grade,target:`${shape}@270`};
+    // L and flag only ever had this one turn, so every visit looked alike. The
+    // practice dial has 45° detents; the diagonals are the harder ones.
+    const turn=legacy ? 270 : [270,135,225,315][Math.floor(rng()*4)%4];
+    return {...q,...grade,target:`${shape}@${turn}`};
   }
   if(kind==='order') {
     // Five cars from the nose in either direction. Ask a pre-recorded ordinal

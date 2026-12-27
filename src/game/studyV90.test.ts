@@ -27,7 +27,7 @@ describe('v9.0 study in the saved game',()=>{
     const s=newPilotSave('ao');
     const run=makeSugorokuRun(s,()=>.4);
     const legacy=currentSugorokuQuestion(run);
-    expect(legacy?.kind).toBe('compose');
+    expect(legacy?.kind).toBe('complement');
     expect(prepareBoardStudy({...s,sugoroku:run}).sugoroku?.study).toBeUndefined();
     const offered=prepareBoardStudy({...s,sugoroku:{...run,learningVersion:1}}).sugoroku!;
     expect(offered.study).toMatchObject({ordinal:0,revision:0});

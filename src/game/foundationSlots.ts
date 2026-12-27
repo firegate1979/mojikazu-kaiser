@@ -21,9 +21,9 @@ export function freezeFoundation(save:Save,lane:Lane,id:string,q:Question,source
   const owner=save.journeyV1?.owner ?? save.foundationV1?.owner;
   if(!owner || frozenFoundation(save,lane,id))return save;
   const prior=save.foundationV1;
-  // The rotating deck has its own count and kana turns (at most one of each,
-  // plus one energy slot), so nothing else is replaced on that Board.
-  const rotating = lane === 'board' && save.sugoroku?.spatialVersion === 7;
+  // The rotating deck brings its own number and kana themes round (never more
+  // than two of them in one ride), so nothing else is replaced on that Board.
+  const rotating = lane === 'board' && (save.sugoroku?.spatialVersion ?? 0) >= 7;
   if (rotating && q.kind === 'load') return save;
   const question = rotating ? q : source === 'outfit' && q.kind === 'dots' ? {kind: 'count' as const}
     : source === 'switch' && q.kind === 'mora' ? {kind:'read' as const} : q;

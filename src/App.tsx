@@ -6,7 +6,8 @@ import { offeredBoardQuestion, prepareCognitiveFoundation } from './game/save';
 import { adaptQuestionLevel, equivalentQuestion } from './learning/adaptiveQuestions';
 import { learningAttempt, learningFact } from './learning/learningEngine';
 import { commitStudy, practiceVariant, stateForStudy, questionLevel, studyOffer, studySeed, updateStudyAttempt, type StudyGateState } from './game/studyV90';
-import { acknowledgeParentAnalyticsGate, prepareBoardStudy } from './game/save';
+import { acknowledgeParentAnalyticsGate, prepareBoardStudy, upgradeSugorokuDeck } from './game/save';
+import { applyUpdate, calmForUpdate, subscribeUpdate, updateReady } from './updates';
 import { analyticsReasonBits, noteParentAnalyticsDay } from './game/parentAnalyticsV1';
 import { cancelFocus, readFocus, reserveFocus, settlePracticeFocus, withPracticeFocus, type FocusKind } from './game/parentFocusV101';
 import { FIGHT_SECONDS } from './game/fight';
@@ -319,7 +320,8 @@ export default function App() {
     return kaiserCloud.listen();
   },[slots]);
   const calmScreen = screen==='title' || screen==='home';
-  useEffect(()=>{ if (calmScreen) void kaiserCloud.syncAll('home'); },[calmScreen]);
+  useEffect(()=>{ if (calmScreen) { void kaiserCloud.syncAll('home'); calmForUpdate(); } },[calmScreen]);
+  const newVersion = useSyncExternalStore(subscribeUpdate,updateReady);
   const pickPilot = (id:PilotId) => { if (id!==activePilot) beforePlay(id,()=>changePilot(id)); };
 
   function changePilot(id:PilotId) {
@@ -561,7 +563,7 @@ export default function App() {
   function launchBoard(ready:Save,requested?:WorldId,tour:JourneyTour='day') {
     if (ready.sugoroku?.journeyRide && ready.sugoroku.journeyRide.owner!==activePilot) return;
     const launched = ready.sugoroku
-      ? commitSugorokuAnswer(syncSugorokuProgress(ready))
+      ? upgradeSugorokuDeck(commitSugorokuAnswer(syncSugorokuProgress(ready)))
       : startJourney(ready,activePilot,Math.random,requested,tour);
     if (!launched.sugoroku) return;
     const next=noteParentAnalyticsDay(prepareBoardStudy(launched),activePilot);
@@ -1434,7 +1436,8 @@ export default function App() {
             <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
           </div>
         </div>
-        <small className="version">3D v11.2</small>
+        {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
+          : <small className="version">v12.0 カイザーマン</small>}
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -1628,7 +1631,7 @@ export default function App() {
             gridMapInput={boardRun.gridMapInput} onGridMapProgress={input=>updateBoardGridMap(boardRun,board.solved,input)}
             tier2Input={boardRun.tier2Input} onTier2Progress={input=>updateBoardTier2(boardRun,board.solved,input)}
             storyInput={boardRun.storyInput} onStoryProgress={input=>updateBoardStory(boardRun,board.solved,input)} mazeProgress={boardRun.mazeProgress}
-            onMazeProgress={boardSlot==='maze' ? p => updateBoardMaze(boardRun,board.solved,p) : undefined}
+            onMazeProgress={boardQuestion.kind==='maze' ? p => updateBoardMaze(boardRun,board.solved,p) : undefined}
             turntableAngle={boardRun.turntableAngle} onTurntableAngle={a=>turnBoard(boardRun,board.solved,a)}
             index={boardIndex} segmentLength={boardLength} variant={boardOpponent}
             robot={robotLook(save)} stars={equippedStars(save)} reduced={reduced} voiceAllowed={save.sound && save.voice} legacyGuidance={legacyGuidance} foundationNumbers={foundationNumbers} foundationKana={foundationKana}

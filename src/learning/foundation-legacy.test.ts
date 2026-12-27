@@ -15,7 +15,7 @@ it('matches the 20f585e OFF deck, ordered choices, voice IDs, adaptation, reward
   vi.setSystemTime(new Date('2026-12-20T03:00:00Z'));
   try {
     const digest = createHash('sha256');
-    const add = (value: unknown) => digest.update(JSON.stringify(value));
+    const add = (value: unknown) => digest.update(JSON.stringify(value, (key, x) => key === 'seen' && Array.isArray(x) ? undefined : x)); // v12 history, not in 20f585e
     for (const seed of [1, 4, 4073, 7399]) {
       let save: Save = newPilotSave('riku');
       const run = {...makeSugorokuRun(save, random(seed), undefined, 3, 6), seed};

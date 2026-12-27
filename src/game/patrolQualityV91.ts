@@ -24,10 +24,11 @@ const sessionOf=(run:SugorokuRun)=>'board:'+run.seed.toString(36)+':'+run.atPlay
 const isKind=(k:unknown):k is Kind=>typeof k==='string';
 /** On the rotating Board every required gate is an opportunity, whatever its
  * theme this time. Older Boards keep their fixed stations. */
-const accepts=(run:SugorokuRun,slot:BoardSlotId,k:Kind)=>run.spatialVersion===7 ? !slot.startsWith('detour-') :
+const rotates=(run:SugorokuRun)=>(run.spatialVersion??0)>=7;
+const accepts=(run:SugorokuRun,slot:BoardSlotId,k:Kind)=>rotates(run) ? !slot.startsWith('detour-') :
   Object.hasOwn(slots,k) && (slots[k as keyof typeof slots] as readonly BoardSlotId[]).includes(slot);
-const eligible=(r:SugorokuRun)=>r.learningVersion===1 && r.board.v===3 && (r.spatialVersion===6 || r.spatialVersion===7);
-const construction=(kind:Kind)=>kind==='maze'||kind==='bridge'||kind==='memory'||kind==='trace'||kind==='dots'||kind==='tangram';
+const eligible=(r:SugorokuRun)=>r.learningVersion===1 && r.board.v===3 && (r.spatialVersion??0)>=6;
+const construction=(kind:Kind)=>kind==='maze'||kind==='bridge'||kind==='memory'||kind==='trace'||kind==='dots'||kind==='tangram'||kind==='word';
 
 /** Validate the final position of the journey, not just the hit callback.
  * The maze checkpoints every step EXCEPT its goal. MemoryMission emits its
@@ -88,7 +89,7 @@ function readEntry(value:unknown,run:SugorokuRun,slot:BoardSlotId,ordinal:number
 /** Scores are derived, never loaded. Recheck already-advanced ordinals against
  * the replayed route and the generated deck, including both flexible cards. */
 export function readPatrolQuality(value:unknown,run:SugorokuRun,kindAt:(slot:BoardSlotId)=>Question['kind']):PatrolQuality|undefined {
-  if(!value || typeof value!=='object' || run.board.v!==3 || (run.spatialVersion!==6 && run.spatialVersion!==7))return;
+  if(!value || typeof value!=='object' || run.board.v!==3 || (run.spatialVersion??0)<6)return;
   const raw=value as Partial<PatrolQuality>;
   if(raw.v!==1)return;
   const result=newPatrolQuality();
@@ -146,7 +147,7 @@ export function patrolQualityCount(run:SugorokuRun,owner?:PilotId):number {
   let count=anchors;
   // The rotating Board brings different relatives every ride: any second
   // choice corroborates the first there.
-  const families:readonly (readonly Kind[])[]=run.spatialVersion===7 ? [[...confirmed.keys()].filter(kind=>!construction(kind))] :
+  const families:readonly (readonly Kind[])[]=rotates(run) ? [[...confirmed.keys()].filter(kind=>!construction(kind))] :
     [['compose','cargo','complement'],['turntable','camera']];
   for(const family of families) {
     const matched=family.filter(kind=>confirmed.has(kind));

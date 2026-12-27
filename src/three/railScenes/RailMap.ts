@@ -22,10 +22,11 @@ export const boreStartsAt = (v: BoardState['v']) => v === 1 ? 14 : v === 2 ? 28 
 export const inRailBore = (v: BoardState['v'], pos:number) => pos>=boreStartsAt(v) &&
   pos<(v===1 ? 16 : railPlatformAt(v));
 
+// Any theme can come up at any gate, so no name may promise one.
 const gateLooks = {
-  power: {icon:'あ', label:'もじの えき', color:0x87ddff},
-  switch:{icon:'🎵', label:'しりとりの えき', color:0xf5a5ff},
-  maze:  {icon:'🌀', label:'めいろの えき', color:0x8de2b2},
+  power: {icon:'💡', label:'ひかりの えき', color:0x87ddff},
+  switch:{icon:'🔀', label:'わかれみちの えき', color:0xf5a5ff},
+  maze:  {icon:'🌲', label:'もりの えき', color:0x8de2b2},
   middle:{icon:'⚡', label:'なかボス', color:0xff9891},
   rescue:{icon:'▤', label:'しゃこ', color:0xffd675},
   outfit:{icon:'🔧', label:'せいびの えき', color:0xafd0ff},

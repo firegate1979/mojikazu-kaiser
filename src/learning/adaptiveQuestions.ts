@@ -49,7 +49,7 @@ function draw(q:Question,level:Lv4,rng:()=>number,avoid:Set<string>,profile?:Pro
   if(isBrain(q)) {
     const next=createForcedBrain(q.kind,level,rng,avoid,{
       known:profile?.known,dotsProgress:profile?.dotsProgress,tangramProgress:profile?.tangramProgress,
-    });
+    },q.voice===sugorokuLines.turntable);  // the old final station's dial only has right angles
     if(next.kind==='maze' && q.kind==='maze') next.rings??=q.rings ?? 'bright';
     if(q.voice.startsWith(lines.bossScan(''))) next.voice=lines.bossScan(next.voice);
     if(q.voice===sugorokuLines.turntable && next.kind==='shape' && next.task==='rotate')
@@ -126,9 +126,25 @@ function redraw(q:Question,seed:number,level:Lv4,revision:number,profile?:Profil
   return fresh[(revision-1)%fresh.length];
 }
 
+export const OPENINGS=40;
 /** Initial offer, including modernization of a private legacy Board seed. */
 export function adaptQuestionLevel(q:Question,seed:number,level:Lv4,profile?:Profile):Question {
   return redraw(q,seed,level,1,profile,true);
+}
+/** The n-th other opening of the same theme and level, in any of its modes. */
+export function anotherOpening(q:Question,seed:number,n:number,profile?:Profile):Question {
+  const level=questionPoolLevel(q,profile?.progressSettings);
+  const next=draw(q,level,stream(seed+Math.imul(n,0x9e3779b1)),new Set(q.kind==='memory' ? ['heard'] : []),profile);
+  return next.kind===q.kind && questionPoolLevel(next,profile?.progressSettings)===level ? next : q;
+}
+/** 0 keeps the offer; otherwise the opening not asked for the longest time. */
+export function freshestOpening(q:Question,seed:number,recent:readonly string[],profile?:Profile):number {
+  let best=0, age=recent.lastIndexOf(learningFact(q));
+  for(let n=1;n<=OPENINGS && age>=0;n++) {
+    const at=recent.lastIndexOf(learningFact(anotherOpening(q,seed,n,profile)));
+    if(at<age) { best=n; age=at; }
+  }
+  return best;
 }
 export function adaptiveQuestion(q:Question,seed:number,level?:Lv4,profile?:Profile):Question {
   return redraw(q,seed,level??questionPoolLevel(q,profile?.progressSettings),1,profile);

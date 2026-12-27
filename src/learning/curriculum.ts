@@ -153,6 +153,8 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
   // A patrol always keeps one letter question: the ⭐ pen slot gives way when a route took the other letter slot.
   const penAt = kinds.findIndex((kind, i) => mode === 'patrol' && i < 3 && kind === 'dots');
   if (penAt >= 0 && !kinds.some(kind => kind === 'read' || kind === 'word' || kind === 'trace')) kinds[penAt] = 'trace';
+  // Any of the four may open a station patrol, not the counting question every time.
+  if (!requested && mode === 'patrol') kinds.push(...kinds.splice(0, plays % kinds.length));
   const bossScan = boss && mode === 'patrol';
   if (boss) kinds.push(bossScan ? pickBrain(brain, plays + 1, rng, kinds.filter(isBrainKind)) : line === 2 ? 'word' : 'count');
   const used = new Set<string>();
@@ -296,17 +298,21 @@ export function boardV3SilentSwitch(profile:Profile,plays:number,rng:()=>number,
 type BoardSpatialKind = 'bridge'|'camera'|'turntable'|'cargo';
 type BoardStationKind = BoardSpatialKind|'share'|'gridMap'|'story'|'balance'|'fold';
 export type BoardSpatialLevels = Readonly<Partial<Record<BoardStationKind,Lv4>>>;
-export type BoardSpatialVersion = 1|2|3|4|5|6|7;
+export type BoardSpatialVersion = 1|2|3|4|5|6|7|8;
 type FlexibleStation = 'power'|'rescue'|'outfit';
 const expandedPairs = [
   ['power','rescue'], ['power','rescue'], ['power','outfit'], ['rescue','outfit'],
 ] as const satisfies readonly (readonly [FlexibleStation,FlexibleStation])[];
 
 export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,line:number,cognitive?:CognitiveDeck,
-  spatialVersion:BoardSpatialVersion|boolean=false,spatialAuto?:BoardSpatialLevels,legacyRescue=true):BoardV3Deck {
+  spatialVersion:BoardSpatialVersion|boolean=false,spatialAuto?:BoardSpatialLevels,legacyRescue=true,done:BoardKinds={}):BoardV3Deck {
   // `true` is the old in-process API for the v7.9 policy (marker 1).
   // Keep older policies' private streams and draws verbatim.
-  if(spatialVersion===7) return createRotatingDeck(profile,plays,rng,line,cognitive,spatialAuto);
+  if(spatialVersion===7 || spatialVersion===8) {
+    const voice=cognitive?.voice===true;
+    return createRotatingDeck(spatialVersion===8 ? rotatingKinds(plays,voice,done) : rotatingKindsV7(plays,voice),
+      profile,plays,rng,line,cognitive,spatialAuto);
+  }
   const policy=spatialVersion===true ? 1 : spatialVersion===false ? 0 : spatialVersion;
   const spatialEnabled=policy>=1 && policy<=6;
   const random = Object.fromEntries(BOARD_SLOT_IDS.map(id=>[id,boardRng(rng)])) as Record<BoardSlotId,()=>number>;
@@ -428,7 +434,64 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
 }
 
 type SlotKind = Exclude<Question['kind'],'teens'>;
-/** Policy 7: every station draws from its own family, and `turn` (the ride's
+export type BoardKinds = Partial<Record<BoardSlotId,SlotKind>>;
+
+/** Policy 8: two rings of 13 themes, tap-a-choice and hands-on. A ride takes
+ * the next five of each, so two rides in a row share no required theme, any
+ * three in a row bring all of them round, and 26 rides open with 26 different
+ * themes. The ring order keeps every ride at no more than two number, letter,
+ * 3D or figure themes, with at least two constructions (patrolQuality). */
+const choiceRing = ['complement','order','count','odd','story','compose','balance','read','pattern','compare','mora','gridMap','fold'] as const satisfies readonly SlotKind[];
+const handsRing = ['camera','dots','word','maze','shape','bridge','turntable','tangram','load','share','memory','cargo','trace'] as const satisfies readonly SlotKind[];
+const RING=13, STEP=5;
+const boardKinds:readonly SlotKind[] = [...choiceRing,'pods',...handsRing];
+export const isBoardKind=(k:unknown):k is SlotKind=>boardKinds.some(kind=>kind===k);
+const isHands=(k:SlotKind)=>handsRing.some(kind=>kind===k);
+const gesture=(k:SlotKind)=>k==='trace'||k==='dots' ? 'draw' : k==='bridge'||k==='tangram' ? 'build'
+  : k==='word'||k==='load' ? 'sequence' : isHands(k) ? k : 'choice';
+const requiredRoute = ['departure','power','switch','maze','middle-scan','middle-link','rescue','outfit','final-scan','final-charge'] as const;
+const detourRoute = [['detour-first','power','switch'],['detour-second','maze','middle-scan'],['detour-third','rescue','outfit']] as const;
+// Every cycle (rings, first theme, count/pods, compose pictures) divides 52.
+const ringTurn=(turn:number)=>turn%52_000;
+/** How many times compose has come round, whichever ride asks. */
+export const composeVisit=(turn:number)=>Math.floor((ringTurn(turn)*STEP+STEP-1-choiceRing.indexOf('compose'))/RING)+1;
+
+/** `done` keeps the themes a Board had already asked before it changed to
+ * this policy; they are not asked again on the stations still ahead. */
+export function rotatingKinds(turn:number,voice:boolean,done:BoardKinds={}):Record<BoardSlotId,SlotKind> {
+  const t=ringTurn(turn), rng=boardRng(()=>t/0x100000000);
+  const at=(ring:readonly SlotKind[],i:number):SlotKind=>{
+    const n=t*STEP+i, kind=ring[n%RING];
+    // Both core-counting games share one place. A muted ride hears no mora.
+    return kind==='mora' && !voice ? 'pods' : kind==='count' && voice && Math.floor(n/RING)%2 ? 'pods' : kind;
+  };
+  const five=(ring:readonly SlotKind[],first:boolean)=>{
+    const [a,b,c,d,e]=[0,1,2,3,4].map(i=>at(ring,i));
+    return first ? [a,...shuffle([b,c,d,e],rng)] : [...shuffle([a,b,d,e],rng),c];
+  };
+  // Hands-on themes alternate with choices, and rides take turns to open.
+  const opens=t%2 ? handsRing : choiceRing, follows=t%2 ? choiceRing : handsRing;
+  const odd=five(opens,true), even=five(follows,false);
+  const kinds:BoardKinds={};
+  requiredRoute.forEach((slot,i)=>{ kinds[slot]=(i%2 ? even : odd)[i>>1]; });
+  const asked=new Set(Object.values(done));
+  const used=()=>new Set([...asked,...Object.values(kinds)]);
+  const spare=(fits:(kind:SlotKind)=>boolean)=>{
+    const taken=used(), pool=shuffle(boardKinds.filter(k=>!taken.has(k) && (voice || k!=='mora')),rng);
+    return pool.find(fits) ?? pool[0];
+  };
+  for(const slot of requiredRoute) {
+    const kind=kinds[slot]!;
+    if(done[slot]) kinds[slot]=done[slot];
+    else if(asked.has(kind)) kinds[slot]=spare(k=>isHands(k)===isHands(kind));
+  }
+  // A detour is a third hands-on theme, unlike either neighbour.
+  for(const [slot,before,after] of detourRoute) kinds[slot]=done[slot] ??
+    spare(k=>isHands(k) && gesture(k)!==gesture(kinds[before]!) && gesture(k)!==gesture(kinds[after]!));
+  return kinds as Record<BoardSlotId,SlotKind>;
+}
+
+/** Policy 7 (only to read a Board that has not moved to 8 yet): every station draws from its own family, and `turn` (the ride's
  * serial) walks each family in order, so a theme never fills two rides in a
  * row and all of them come round within a few. Tap-a-choice families sit at
  * the 1st, 3rd, 5th, 7th and 10th gates with hands-on ones between them. */
@@ -442,7 +505,7 @@ const rotation = {
   space:['bridge','turntable','cargo','camera'],
 } as const satisfies Record<string,readonly SlotKind[]>;
 
-export function rotatingKinds(turn:number,voice:boolean):Record<BoardSlotId,SlotKind> {
+export function rotatingKindsV7(turn:number,voice:boolean):Record<BoardSlotId,SlotKind> {
   const at=<T>(family:readonly T[],i:number)=>family[i%family.length];
   const {numbers,hands,search,think,space}=rotation, words=voice ? rotation.words : rotation.quiet;
   const pair=turn*2;
@@ -454,11 +517,10 @@ export function rotatingKinds(turn:number,voice:boolean):Record<BoardSlotId,Slot
   };
 }
 
-function createRotatingDeck(profile:Profile,turn:number,rng:()=>number,line:number,cognitive?:CognitiveDeck,
+function createRotatingDeck(kinds:Record<BoardSlotId,SlotKind>,profile:Profile,turn:number,rng:()=>number,line:number,cognitive?:CognitiveDeck,
   auto?:BoardSpatialLevels):BoardV3Deck {
   const theme=Math.max(0,Math.min(3,Math.trunc(line)||0)), brain=profile.brain ?? {};
   const ctx={known:profile.known,dotsProgress:profile.dotsProgress,tangramProgress:profile.tangramProgress};
-  const kinds=rotatingKinds(turn,cognitive?.voice===true);
   const level=(kind:BoardStationKind|'compose'|'mora')=>progressLevel(profile.progressSettings,kind)
     ?? (kind==='compose'||kind==='mora' ? cognitive?.[kind] : auto?.[kind]) ?? 1;
   const create=(kind:SlotKind,random:()=>number):Question=>{

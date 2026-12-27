@@ -4,7 +4,7 @@ import { places, type Arena } from '../game/stages';
 import { awakenedName, awakenedSet } from '../game/sets';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { sound } from '../audio/sound';
-import { lines } from '../audio/lines';
+import { lines, sugorokuLines } from '../audio/lines';
 import { attackDuration, missionMoves, attackFor, isCannon, autoFireDelay, beamDuration, chargeDuration,
   specialName } from '../anim/moves';
 import { MissionActors } from '../three/MissionOperand3D';
@@ -198,7 +198,8 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
       ? <SpatialMission key={lessonKey??question.id} question={question} robot={robot} stars={stars} reduced={reduced}
           voiceAllowed={voiceAllowed} progress={spatialInput} onProgress={onSpatialProgress}
           onCommit={onSolve} onSolve={attack}/>
-      : slotId==='final-scan' && question.kind==='shape' && question.task==='rotate'
+      // Only the old fixed final station: its four-position dial cannot turn by 45°.
+      : slotId==='final-scan' && question.kind==='shape' && question.task==='rotate' && question.voice===sugorokuLines.turntable
       ? <BoardTurntable key={lessonKey??slotId} question={question} onSolve={attack}
           onMiss={() => {onCognitiveMiss?.(); guard();}} assisted={cognitiveAssisted} reduced={reduced}
           angle={turntableAngle} onAngle={onTurntableAngle} voiceAllowed={voiceAllowed}/>

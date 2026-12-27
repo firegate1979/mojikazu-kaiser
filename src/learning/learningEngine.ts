@@ -22,6 +22,8 @@ export type LearningTrack = Ladder & Counts & {
   recommended:Lv4; autoInitialized:boolean; lastOutcome?:LearningOutcome;
   byMode:Record<string,Counts>; window:Evidence[];
   fixed?:Ladder & {level:Lv4}; changedSession?:string;
+  /** The last few stimuli asked, oldest first, so a Board can bring another. */
+  seen?:string[];
 };
 export type LearningEngineV1 = {
   v:1; owner:PilotId; skills:Record<string,LearningTrack>; recent:string[];
@@ -70,7 +72,7 @@ export function learningFact(q:Question):string {
   return q.kind+':'+(hash>>>0).toString(36);
 }
 
-const RECENT=96, PAUSED=12, MAX_COUNT=99999;
+const RECENT=96, PAUSED=12, SEEN=6, MAX_COUNT=99999;
 const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object' && v!==null && !Array.isArray(v);
 const pilot=(v:unknown):v is PilotId=>v==='ao'||v==='riku';
 const skillKey=(v:unknown):v is string=>typeof v==='string' && Object.hasOwn(kinds,v);
@@ -101,7 +103,8 @@ function track(v:Record<string,unknown>):LearningTrack {
   return {...counts(v),...ladder(v),recommended:level(v.recommended),autoInitialized:v.autoInitialized===true,
     byMode,window,...(outcomeKey(v.lastOutcome)?{lastOutcome:v.lastOutcome}:{}),
     ...(obj(v.fixed)?{fixed:{level:level(v.fixed.level),...ladder(v.fixed)}}:{}),
-    ...(token(v.changedSession)?{changedSession:v.changedSession}:{})};
+    ...(token(v.changedSession)?{changedSession:v.changedSession}:{}),
+    ...(Array.isArray(v.seen)?{seen:v.seen.filter(token).slice(-SEEN)}:{})};
 }
 function snapshot(v:unknown):LearningAttempt|undefined {
   if (!obj(v) || !token(v.id) || !skillKey(v.skill)) return;
@@ -136,6 +139,17 @@ export function readLearningEngine(value:unknown,owner?:PilotId):LearningEngineV
 function empty(owner:PilotId):LearningEngineV1 {return {v:1,owner,skills:{},recent:[]};}
 export function learningAttempt(engine:LearningEngineV1|undefined,id:string):LearningAttempt|undefined {
   return engine?.active?.id===id?engine.active:engine?.paused?.find(a=>a.id===id);
+}
+/** Facts to steer away from. Before `seen` existed, the scoring window. */
+export function recentFacts(engine:LearningEngineV1|undefined,skill:string):readonly string[] {
+  const s=engine?.skills[skill];
+  return s?.seen ?? s?.window.map(e=>e.fact) ?? [];
+}
+/** Forget an unanswered attempt whose question is being replaced. */
+export function dropAttempt(engine:LearningEngineV1|undefined,id:string):LearningEngineV1|undefined {
+  if (!engine || !learningAttempt(engine,id)) return engine;
+  const {active,paused,...rest}=engine, others=paused?.filter(a=>a.id!==id);
+  return {...rest,...(active&&active.id!==id?{active}:{}),...(others?.length?{paused:others}:{})};
 }
 /** Keep a suspended Board slot while a practice task occupies the foreground.
  * Never let a stale render, retry or pilot switch erase the first response. */
@@ -278,6 +292,8 @@ export function recordLearning(engine:LearningEngineV1|undefined,e:LearningEvent
   bucket[outcome]=bounded(bucket[outcome]+1);
   const s:LearningTrack={...prior,byMode:{...prior.byMode,[mode]:bucket},lastOutcome:outcome};
   s[outcome]=bounded(s[outcome]+1);
+  const shown=[...(a?.fact && a.fact!==e.fact?[a.fact]:[]),e.fact];
+  s.seen=[...recentFacts(state,e.skill).filter(f=>!shown.includes(f)),...shown].slice(-SEEN);
   if (outcome!=='practiceOnly') {
     // A late recovery deserves recognition, not a rung of independent
     // evidence. Count that task once, against the original stimulus.
