@@ -1507,7 +1507,7 @@ export default function App() {
         resume={save.sugorokuReward?'reward':pendingGate?'gate':boardRun?'ride':undefined}
         onTravel={id=>requestRide(id,mapTour)} onReplay={openGateReplay} onResume={startSugoroku} onPractice={()=>go('map','えきを タップ！')}/>}
       {screen === 'map' && <RouteMap save={save} start={distance => start('patrol', undefined, false, distance)}/>}
-      {screen === 'numbers' && <section className="stack" data-screen="numbers">
+      {screen === 'numbers' && <section className="stack" data-screen="numbers" data-numeral-menu={foundationNumbers || undefined}>
         <h1>🔢 かず</h1>
         <Tap className="gold full" onClick={() => start('numbers')}>🎲 おまかせ</Tap>
         <Tap className="blue full" onClick={() => openCognitive('compose','numbers')}>🚃 {cognitiveLabels.compose}</Tap>
