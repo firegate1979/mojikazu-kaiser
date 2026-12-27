@@ -13,7 +13,7 @@ export type LearningAttempt = {
 };
 export type LearningEvent = {
   owner:PilotId; skill:string; id:string; session:string; fact:string; mode?:string;
-  level:number; fixed?:boolean; legacy?:boolean; outcome:LearningOutcome; variant?:number;
+  level:number; fixed?:boolean; outcome:LearningOutcome; variant?:number;
 };
 type Counts = Record<LearningOutcome, number>;
 type Evidence = {session:string; fact:string; outcome:Exclude<LearningOutcome,'practiceOnly'>};
@@ -168,14 +168,15 @@ export function learningOffer(engine:LearningEngineV1|undefined,skill:string,fal
     return {recommended,level:target,guide:s?.fixed?.level===target?s.fixed.guide:0};
   }
   const help=s?.guide??0;
-  return {recommended,level:level(recommended-(help?1:0)),guide:help};
+  // The recommendation itself moves down promptly; it is the level to ask.
+  return {recommended,level:recommended,guide:help};
 }
 
 function success(outcome:LearningOutcome) {
   return outcome==='independent' || outcome==='recoveredTransfer';
 }
-/** Change only after two distinct tasks. Retrying a single fact cannot
- * repeatedly lower the offer, nor can it fade the cue by repetition. */
+/** The cue changes only after two distinct tasks. Retrying a single fact
+ * can neither raise it nor fade it by repetition. */
 function updateLadder(l:Ladder,fact:string,outcome:LearningOutcome) {
   if (!success(outcome)) {
     delete l.successFact;
@@ -212,32 +213,50 @@ function updateRecommendation(s:LearningTrack,e:LearningEvent,outcome:Evidence['
     return;
   }
   if (!s.autoInitialized) {s.autoInitialized=true; s.recommended=actual;}
-  const prior=s.guide;
   // A pre-generated Board card may be out of step with newer practice.
   // Keep observations, but only the expected rung can move the ladder.
-  if (actual!==level(s.recommended-(prior?1:0))) return;
-  const guidedFailure = s.struggleFact;
+  if (actual!==s.recommended) return;
+  const prior=s.guide;
   updateLadder(s,fact,outcome);
-  if (!prior || (e.legacy===false && !success(outcome))) s.window=[...s.window,{session,fact,outcome}].slice(-5);
-  if (e.legacy===false && prior && !success(outcome) && s.recommended>1 && s.window.length>=2) {
-    const [previous,current]=s.window.slice(-2);
-    if (!success(previous.outcome) && previous.fact!==current.fact && guidedFailure===previous.fact) {
-      adjust(s,-1,session);
-      s.guide=2;
-      return;
+  // Success with a visible cue fades that cue first; it is not a rung.
+  if (!prior || outcome!=='independent') s.window=[...s.window,{session,fact,outcome}].slice(-5);
+  // Two of the latest three tasks not solved unaided at the first try (hence
+  // any two in a row): step down now, in any session. The cleared window
+  // leaves at least two fresh tasks before another step.
+  if (s.recommended>1 && s.window.slice(-3).filter(e=>e.outcome!=='independent').length>=2) {
+    adjust(s,-1,session);
+    return;
+  }
+  if (prior || s.changedSession===session || s.recommended===4 || s.window.length<5) return;
+  // Only first-try solves count, so chance alone rarely climbs.
+  const wins=s.window.filter(e=>e.outcome==='independent');
+  if (outcome==='independent' && wins.length>=4 &&
+    new Set(wins.map(e=>e.fact)).size>=3 && new Set(wins.map(e=>e.session)).size>=2) adjust(s,1,session);
+}
+
+/** One-time marker, kept in the already whitelisted byMode map with zero
+ * counts. It survives every released client and the Worker unchanged, and it
+ * travels with its own track when the cloud merge picks one device's engine. */
+const CALIBRATED='zpd:1';
+const struggling=(independent:number,total:number,least:number)=>total>=least && independent<=total*.6;
+/** Tracks from before the prompt step-down could stay on a hard rung for
+ * weeks. Move each struggling one down a single level, exactly once. */
+export function calibrateLearning(engine:LearningEngineV1|undefined,
+  atLevel?:(skill:string,level:Lv4)=>{independent:number;total:number}|undefined):LearningEngineV1|undefined {
+  if (!engine || Object.values(engine.skills).every(s=>Object.hasOwn(s.byMode,CALIBRATED))) return engine;
+  return {...engine,skills:Object.fromEntries(Object.entries(engine.skills).map(([skill,old])=>{
+    if (Object.hasOwn(old.byMode,CALIBRATED)) return [skill,old];
+    const s:LearningTrack={...old,byMode:{...old.byMode,[CALIBRATED]:counts()}};
+    const seen=atLevel?.(skill,s.recommended);
+    if (s.autoInitialized && s.recommended>1 && (s.guide>0 ||
+      struggling(s.window.filter(e=>e.outcome==='independent').length,s.window.length,3) ||
+      struggling(s.independent,s.independent+s.recoveredTransfer+s.supported+s.unresolved,5) ||
+      (!!seen && struggling(seen.independent,seen.total,5)))) {
+      adjust(s,-1,'');
+      delete s.changedSession;
     }
-  }
-  if (s.changedSession===session) return;
-  if (prior===2 && s.guide===1 && s.recommended>1) {
-    const struggles=s.window.filter(e=>!success(e.outcome));
-    if (struggles.length>=3 && new Set(struggles.map(e=>e.session)).size>=2)
-      adjust(s,-1,session);
-  } else if (!prior && s.recommended<4 && success(outcome) && s.window.length===5) {
-    const wins=s.window.filter(e=>success(e.outcome));
-    if (wins.length>=4 && wins.filter(e=>e.outcome==='independent').length>=2 &&
-      new Set(wins.map(e=>e.fact)).size>=3 && new Set(wins.map(e=>e.session)).size>=2)
-      adjust(s,1,session);
-  }
+    return [skill,s];
+  }))};
 }
 
 /** Settle a single slot. The UI certifies recoveredTransfer only on a fresh
@@ -252,7 +271,7 @@ export function recordLearning(engine:LearningEngineV1|undefined,e:LearningEvent
   let outcome=a?.practiceOnly?'practiceOnly':e.outcome;
   if (outcome==='independent' && a && (a.misses>0 || a.assisted || a.variant>0)) outcome='supported';
   if (outcome==='recoveredTransfer' && a?.fact===e.fact) outcome='supported';
-  const prior=state.skills[e.skill]??track({recommended:e.level});
+  const prior=state.skills[e.skill]??track({recommended:e.level,byMode:{[CALIBRATED]:{}}});
   const mode=modeKey(e.mode) && (Object.hasOwn(prior.byMode,e.mode) || Object.keys(prior.byMode).length<31)
     ? e.mode:e.skill;
   const bucket={...(prior.byMode[mode]??counts())};

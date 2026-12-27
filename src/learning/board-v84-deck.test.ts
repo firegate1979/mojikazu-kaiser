@@ -50,8 +50,9 @@ describe('シーソー・かさね／かがみ／おりがみと Board v3',()=>{
         progressSettings:{preset:'auto',perTheme:{numbers:3,letters:2,bridge:4,camera:3,shape:2,turntable:3,cargo:4,share:2,gridMap:3,story:2}}};
       digest.update(JSON.stringify(createBoardV3Deck(input,seed%7,rng(seed^0x13579),line,{...voice,voice:seed%2===0},5,auto)));
     }
-    // Captured from an unmodified archive of public main 64f979c.
-    expect(digest.digest('hex')).toBe('658b6f7d5bebcf7bcc68b311f8016bab8bfa46da35e1211f20263199a8a5de5d');
+    // Captured from an unmodified archive of public main 64f979c. Re-pinned after v11.2:
+    // only cargo choices and the engine-independent dots/tangram pick differ.
+    expect(digest.digest('hex')).toBe('3521354d5024c42e208baef070e44b997dc4b3a48c159ed0c6995d4278fa0fb4');
   });
 
   it('過去の旅では新テーマの指定を無視し、再開時の出題も保つ',()=>{
@@ -113,7 +114,7 @@ describe('シーソー・かさね／かがみ／おりがみと Board v3',()=>{
 
   it.each([1,2,3,4] as const)('Lv%sを片側だけ指定。もう一方の自動値とその他の問題は全5景の復帰後も維持',level=>{
     for(const [draw,kind] of [[.47,'balance'],[.682,'fold']] as const) {
-      const fresh=makeSugorokuRun(newSave(),()=>draw,false);
+      const fresh=makeSugorokuRun(newSave(),()=>draw,false,3,6);
       expect(fresh.spatialVersion).toBe(6);
       expect(questionsForSugoroku(fresh)[at('rescue')]).toMatchObject({kind,level:1});
       const run={...fresh,board:trip(6,'reward','rescue'),spatialAuto:{...fresh.spatialAuto,balance:2 as const,fold:3 as const}};
@@ -133,7 +134,7 @@ describe('シーソー・かさね／かがみ／おりがみと Board v3',()=>{
 
   it('寄り道での保留中にレベルを変えても、元の問題を一度だけ記録してから次に反映',()=>{
     const base=newSave(),board=trip(1,'thrill','detour-second');
-    const run={...makeSugorokuRun(base,()=>.47,false),board};
+    const run={...makeSugorokuRun(base,()=>.47,false,3,6),board};
     const q=currentSugorokuQuestion(run);
     if(q?.kind!=='fold') throw new Error('Expected a Fold detour');
     const solved=storeSugorokuTier2(run,{id:q.id,choice:q.answer});

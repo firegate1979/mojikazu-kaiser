@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { composeVoices, createCompose, isComposeAnswer, sameComposePair } from './compose';
+import { composeVoices, createCompose, isComposeAnswer, sameComposePair, type ComposePair } from './compose';
 import type { Lv4 } from './brainTypes';
 
 const rng = (seed: number) => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 0x100000000);
@@ -19,8 +19,7 @@ it('keeps 1–4 deterministic, with one correct choice and correct totals even a
       expect(q.choices.filter(choice => isComposeAnswer(q, choice))).toHaveLength(1);
       if (q.level === 4) {
         expect(q.choices.flat().every(x => x > 0 && x <= 5)).toBe(true);
-        expect(q.choices.some(pair => sameComposePair(pair, q.parts))).toBe(true);
-        expect(isComposeAnswer(q, [q.parts[1], q.parts[0]])).toBe(false);
+        expect(q.choices.some(pair => sameComposePair(pair, q.parts))).toBe(false);
         const alt = q.choices.find(pair => isComposeAnswer(q, pair))!;
         expect(alt[0] + alt[1]).toBe(q.total);
       } else if (q.level === 3) {
@@ -29,6 +28,20 @@ it('keeps 1–4 deterministic, with one correct choice and correct totals even a
     }
     expect(createCompose(level, rng(392407))).toEqual(createCompose(level, rng(392407)));
   }
+});
+
+it('never marks a choice with the right total as wrong, nor gives the answer away by its rank', () => {
+  const ranks = [0, 0, 0];
+  for (let i = 0; i < 4000; i++) {
+    const q = createCompose(4, rng(i * 7919));
+    if (q.level !== 4) throw new Error('level');
+    const sum = ([a, b]: ComposePair) => a + b;
+    for (const pair of q.choices) expect(isComposeAnswer(q, pair)).toBe(sum(pair) === q.total);
+    expect(q.choices.filter(pair => sum(pair) === q.total)).toHaveLength(1);
+    expect(q.choices.every(pair => !sameComposePair(pair, q.parts))).toBe(true);
+    ranks[q.choices.map(sum).sort((a, b) => a - b).indexOf(q.total)]++;
+  }
+  for (const n of ranks) expect(n / 4000).toBeGreaterThan(.29);
 });
 
 it('does not manufacture new facts from the same set of cars, or from left/right alone', () => {
@@ -58,7 +71,7 @@ it('does not manufacture new facts from the same set of cars, or from left/right
 
 it('ships a finite kana-only list for prompts and all assist feedback', () => {
   const voices = composeVoices();
-  expect(new Set(voices).size).toBe(12);
+  expect(new Set(voices).size).toBe(11);
   for (const voice of voices) expect(voice).not.toMatch(/\p{Script=Han}/u);
   for (const level of levels) expect(voices).toContain(createCompose(level, rng(83)).voice);
 });

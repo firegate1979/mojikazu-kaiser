@@ -33,14 +33,13 @@ const hint = {
 export const composeCopy = {
   hint,
   retry: 'もう いちど かぞえて みよう！',
-  mirror: 'いれかえただけだね。べつの わけかたを さがそう！',
   success: 'ぴったり！',
   garage: 'しゃこが ひらいた！',
 } as const;
 
 export function composeVoices(): readonly string[] {
   return [...Object.values(instruction), ...Object.values(hint),
-    composeCopy.retry, composeCopy.mirror, composeCopy.success, composeCopy.garage];
+    composeCopy.retry, composeCopy.success, composeCopy.garage];
 }
 
 function take(n: number, rng: () => number) {
@@ -94,16 +93,22 @@ export function createCompose(level: Lv4, rng: () => number, avoid?: ReadonlySet
   if (level === 4) {
     const other = partitions(total).filter(option => !sameComposePair(option, pair));
     const alternate = other[take(other.length, rng)];
-    const wrongTotal: ComposePair = [parts[0], parts[1] + (parts[1] === 5 || take(2, rng) ? -1 : 1)];
-    const safeWrong: ComposePair = wrongTotal[1] > 0 ? wrongTotal : [parts[0], parts[1] + 1];
-    return { ...common, level, choices: shuffle3([invert(parts),
-      take(2, rng) ? invert(alternate) : alternate, safeWrong], rng) };
+    // Every distractor has a different total. The shown pair (either way
+    // round) also adds up, so it must never be offered as a "wrong" answer.
+    // The answer's rank among the three totals varies: no middle giveaway.
+    const wrong = (shift: number): ComposePair => {
+      const pairs = partitions(total + shift).filter(option => option[1] <= 5);
+      const option = pairs[take(pairs.length, rng)];
+      return take(2, rng) ? invert(option) : option;
+    };
+    const [a, b] = ([[-2, -1], [-1, 1], [1, 2]] as const)[take(3, rng)];
+    return { ...common, level, choices: shuffle3([take(2, rng) ? invert(alternate) : alternate, wrong(a), wrong(b)], rng) };
   }
   return { ...common, level, choices: shuffle3([total, total - 1, total + 1], rng) };
 }
 
 export function isComposeAnswer(question: ComposeQuestion, option: ComposePair | number): boolean {
   return question.level === 4
-    ? typeof option !== 'number' && option[0] + option[1] === question.total && !sameComposePair(option, question.parts)
+    ? typeof option !== 'number' && option[0] + option[1] === question.total
     : typeof option === 'number' && option === (question.level === 3 ? question.parts[question.hidden] : question.total);
 }

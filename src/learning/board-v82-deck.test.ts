@@ -48,8 +48,9 @@ describe('しれい マップえき・Board v3',()=>{
         progressSettings:{preset:'auto',perTheme:{numbers:3,letters:2,bridge:4,camera:3,shape:2,turntable:3,cargo:4,share:2}}};
       digest.update(JSON.stringify(createBoardV3Deck(input,seed%7,rng(seed^0x13579),line,{...voice,voice:seed%2===0},3,auto)));
     }
-    // Captured from public main 44b6b14 before adding Grid Map.
-    expect(digest.digest('hex')).toBe('83a4f649831a92d549a75bc76a17af09cc87dcd7ba4f750e9d4c746a614f1553');
+    // Captured from public main 44b6b14 before adding Grid Map. Re-pinned after v11.2:
+    // only cargo choices and the engine-independent dots/tangram pick differ.
+    expect(digest.digest('hex')).toBe('50a66baa9664aff6652cd24d54d34ae00c32b1cb41477f0d7925fac6000c40ff');
   });
 
   it('追加は既存の可変枠に最大1問。両分岐・全寄り道の組合せで10〜13問と操作交互を守る',()=>{

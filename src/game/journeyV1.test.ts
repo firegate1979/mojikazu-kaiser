@@ -52,7 +52,7 @@ describe('v9.4 one paid board, one sealed frontier',()=>{
     const first=startJourney(loaded,'ao',seed), run=first.sugoroku!;
     expect(run).toMatchObject({atDistance:15,atPlay:63,theme:1,journeyRide:{worldId:'ocean',owner:'ao',serial:1}});
     expect(arenaFor(run)).toBe('ocean'); // not the old odd-distance 'sky'
-    expect(questionsForSugoroku(run)).toEqual(questionsForSugoroku(makeSugorokuRun(loaded,seed)));
+    expect(questionsForSugoroku(run)).toEqual(questionsForSugoroku({...makeSugorokuRun(loaded,seed),journeyRide:run.journeyRide}));
     const adjusted=syncSugorokuProgress({...first,progressSettings:{preset:'first',route:0}});
     expect(reload(adjusted).sugoroku?.journeyRide).toEqual(run.journeyRide);
     const result=completeSugoroku(drive(adjusted));

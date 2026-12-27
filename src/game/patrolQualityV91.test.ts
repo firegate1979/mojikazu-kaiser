@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { learningFact } from '../learning/learningEngine';
 import { mazeStart, mazeStep } from '../learning/maze';
 import { memoryTap } from '../learning/memory';
+import { SHARE_DEPOT, shareCarCapacity, shareClassification } from '../learning/share';
 import { editBridge } from '../learning/spatial';
 import { newPilotSave, readPilotSave, type PilotId } from './pilotProfiles';
 import { patrolProof, patrolQualityCount, patrolQualityTier } from './patrolQualityV91';
@@ -13,9 +14,9 @@ import {
 import { commitStudy, updateStudyAttempt } from './studyV90';
 import { boardReducer, currentBoardChallenge } from './sugoroku';
 
-function start(owner:PilotId='ao',seed=.4,voice=false) {
+function start(owner:PilotId='ao',seed=.4,voice=false,version:6|7=6,turn=0) {
   const save=newPilotSave(owner);
-  return prepareBoardStudy({...save,sugoroku:{...makeSugorokuRun(save,()=>seed,voice),learningVersion:1}});
+  return prepareBoardStudy({...save,sugoroku:{...makeSugorokuRun(save,()=>seed,voice,3,version),atPlay:turn,learningVersion:1}});
 }
 
 const session=(r:SugorokuRun)=>'board:'+r.seed.toString(36)+':'+r.atPlay;
@@ -32,14 +33,14 @@ function solve(s:Save,owner:PilotId='ao',first=true,eligible=true) {
 
 // Exercise the actual Board path without feeding an answer count to the
 // economy. Only the spare, switched or detour slots skip the lesson renderer.
-function tour(face:1|6,seed:number,voice:boolean,owner:PilotId='ao',hands=true) {
-  let s=start(owner,seed,voice);
+function tour(face:1|6,seed:number,voice:boolean,owner:PilotId='ao',hands=true,version:6|7=6,turn=0) {
+  let s=start(owner,seed,voice,version,turn);
   while(s.sugoroku!.board.phase!=='complete') {
     let run=s.sugoroku!;
     const b=run.board;
     if(b.v!==3)throw Error('Expected Board v3');
     const slotId=currentBoardChallenge(b)?.slotId, q=currentSugorokuQuestion(run);
-    if(q && (slotId==='power'||slotId==='rescue'||slotId==='outfit'?q.kind==='turntable'||q.kind==='cargo':
+    if(q && (version===7 ? !slotId?.startsWith('detour-') : slotId==='power'||slotId==='rescue'||slotId==='outfit'?q.kind==='turntable'||q.kind==='cargo':
       slotId!=='switch'&&!slotId?.startsWith('detour-'))) {
       if(hands && q.kind==='bridge') {
         let house=q.initial;
@@ -67,6 +68,13 @@ function tour(face:1|6,seed:number,voice:boolean,owner:PilotId='ao',hands=true) 
         }
         expect(found.length).toBeGreaterThanOrEqual(2);
       }
+      if(q.kind==='share')run={...run,shareInput:{id:q.id,state:q.level===4 ? {kind:'cars',destinations:
+        Array.from({length:q.passengers},(_,i)=>i<shareCarCapacity(q)*q.carriages ? i%q.carriages : SHARE_DEPOT)} :
+        {kind:'pairs',pairs:Array.from({length:Math.min(q.passengers,q.seats)},(_,i)=>[i,i] as const),
+          ...(q.level>1 ? {classification:shareClassification(q)} : {})}}};
+      if(q.kind==='balance'||q.kind==='fold')run={...run,tier2Input:{id:q.id,choice:q.answer}};
+      if(q.kind==='story')run={...run,storyInput:{id:q.id,exposure:'visual',answers:[...q.answer]}};
+      if(q.kind==='gridMap')run={...run,gridMapInput:{id:q.id,choice:q.answer}};
       const accepted=solve({...s,sugoroku:run},owner);
       const next=commitSugorokuAnswer(reload(accepted,owner));
       expect(commitSugorokuAnswer(next)).toBe(next);
@@ -84,6 +92,20 @@ function tour(face:1|6,seed:number,voice:boolean,owner:PilotId='ao',hands=true) 
   }
   return s;
 }
+
+describe('rotating Board proofs',()=>{
+  it('どの順番の旅でも、全駅を初回自力で解けば最高ランクに届く。当てずっぽうの一択だけでは上がらない',()=>{
+    for(const owner of ['ao','riku'] as const)for(let turn=0;turn<20;turn++) {
+      const s=tour(6,.42,turn%2===0,owner,true,7,turn);
+      expect(patrolQualityCount(s.sugoroku!,owner),owner+turn).toBeGreaterThanOrEqual(6);
+      expect(completeSugoroku(s).sugorokuReward).toMatchObject({qualityTier:2,drops:[]});
+    }
+    const s=tour(6,.42,false,'riku',true,7), r=s.sugoroku!;
+    const choices=r.patrolQuality!.entries.filter(e=>!['maze','memory','bridge','trace','dots','tangram'].includes(e.kind));
+    expect(choices.length).toBeGreaterThan(3);
+    expect(patrolQualityTier({...r,patrolQuality:{v:1,entries:choices}})).toBe(0);
+  });
+});
 
 describe('v9.1 real Board proofs',()=>{
   it.each([[6,.42,false,'ao'],[1,.9,true,'riku'],[6,.19,true,'riku'],[1,.13,false,'ao']] as const)(

@@ -1,4 +1,3 @@
-import { foundationMode } from '../learning/foundation';
 import type { Question, Profile } from '../learning/curriculum';
 import type { Lv4 } from '../learning/brainTypes';
 import { adaptQuestionLevel, equivalentQuestion, questionPoolLevel } from '../learning/adaptiveQuestions';
@@ -91,8 +90,7 @@ export function commitStudy(save:Save,pilot:PilotId,id:string,session:string,q:Q
   const fixedOffer=fixed??(progressLevel(save.progressSettings,skillTheme(q))!==undefined);
   const old=save.learningEngineV1;
   const learningEngineV1=recordLearning(old,{owner:pilot,skill,mode,
-    id,session,fact,level:askedLevel,fixed:fixedOffer,outcome,
-    legacy:pilot==='riku'&&foundationMode(save.foundationV1,pilot,'numbers')==='off'&&foundationMode(save.foundationV1,pilot,'kana')==='off'});
+    id,session,fact,level:askedLevel,fixed:fixedOffer,outcome});
   if(!learningEngineV1||learningEngineV1===old)return save;
   const learned={...save,learningEngineV1};
   const prior=old?.skills[skill],track=learningEngineV1.skills[skill];

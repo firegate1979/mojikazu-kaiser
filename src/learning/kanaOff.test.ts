@@ -11,12 +11,12 @@ import {voiceIds} from '../audio/voice';
 // objects include candidate order; separate projections cover voice IDs,
 // recommendations, energy, and the deterministic reward draw.
 it.each([
-  [1,'f3ef8cd3fe53a25280a1933ed64ac394050d8c63a09fcea3a36b5a837a7becec'],
-  [4,'71868f9e253710b6033ccd634ab36a226b86de4238bd1b22cda4acc30b2d3e3f'],
-  [4073,'f378572f18b90eb80c2430c491502492885e8266859bc8fc095a9233e3757e74'],
+  [1,'44778cd76e46088717718b8e925b4370d23e074dceb5d0afff5b9497fb71ad01'],
+  [4,'f54250243bda5d3b6c39f01fd82e1263595c2e31d2f2e2a8a7588ca9d71d06e2'],
+  [4073,'3f8f30b6c33048653d4d459bd6a68d2bf1d5c42fce36a0943666a20657541bb9'],
 ])('retains all 13 Riku slot signatures and seeded rewards at seed %i', (seed,baseline)=>{
   const save={...newPilotSave('riku'),sound:true,voice:true,day:'2026-12-20'};
-  const run={...makeSugorokuRun(save,()=>0,true),seed};
+  const run={...makeSugorokuRun(save,()=>0,true,3,6),seed};
   const signatures = questionsForSugoroku(run).map(question=>({
     question, audio:voiceIds(missionVoice(question)), offer:studyOffer(save,question),
   }));

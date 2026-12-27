@@ -1,14 +1,16 @@
 import {lineUpTrain} from './turn-helpers';
 import { expect, type Locator, type Page } from '@playwright/test';
 import {
-  currentSugorokuQuestion, type Save, type SugorokuRun,
+  currentSugorokuQuestion, startJourney, type Save, type SugorokuRun,
 } from '../src/game/save';
 import { activePilotKey, newPilotSave, pilotSaveKey, type PilotId } from '../src/game/pilotProfiles';
 import {
   boardReducer, currentBoardChallenge, type BoardAction, type BoardSlotId,
 } from '../src/game/sugoroku';
 import type { ShareQuestion } from '../src/learning/share';
-import { isBrain } from '../src/learning/curriculum';
+import { isBrain, rotatingKinds } from '../src/learning/curriculum';
+import { newFoundation } from '../src/learning/foundation';
+import { acknowledgeGate, newJourney, settleJourney } from '../src/game/journeyV1';
 import { isComposeAnswer } from '../src/learning/compose';
 import { bridgeHint, bridgeMatches, editBridge } from '../src/learning/spatial';
 import { strokes } from '../src/learning/strokes';
@@ -129,7 +131,6 @@ const mandatory = [
   ['final-scan', 39], ['final-charge', 39],
 ] as const satisfies readonly (readonly [BoardSlotId, number])[];
 export const questionSlot = (field: Locator) => field.locator('.battle-mission[data-question-slot]');
-const firstSide = ['power', 'rescue', 'outfit'] as const;
 
 async function rollSix(field: Locator, target: number) {
   await expect(field).toHaveAttribute('data-phase', 'idle', { timeout: 30000 });
@@ -321,38 +322,58 @@ export async function launchBoard(page: Page, stableDraw?: number) {
   return field;
 }
 
-/** Exercise an ordinary new patrol. Freeze only its initial draw and each die. */
-export async function allSix(page: Page, browserName: string, save: Save, stableDraw: number,
-  lesson: Lesson['kind'], expectedSlot: BoardSlotId, solveLesson: LessonSolver) {
+/** A pilot whose next departure is ride number `serial` of the rotating deck. */
+export function beforeRide(fixture: Save, id: PilotId, serial: number): Save {
+  let journeyV1 = newJourney(id);
+  for (let i = 1; i < serial; i++) {
+    const away = startJourney({...fixture, journeyV1}, id);
+    const landed = settleJourney(away, away.sugoroku!.journeyRide!)!;
+    journeyV1 = acknowledgeGate({...fixture, journeyV1: landed}, id, landed.pendingGate!).journeyV1!;
+  }
+  expect(journeyV1.lastSettledSerial).toBe(serial - 1);
+  return {...fixture, journeyV1, foundationV1: {...newFoundation(id), policy: {numbers: 'off', kana: 'off'}}};
+}
+
+async function companion(field: Locator, q: Lesson) {
+  if (q.kind === 'balance') await field.locator('[data-balance-choice="' + q.answer + '"]').tap();
+  else if (q.kind === 'share' && q.level === 1) {
+    for (let i = 0; i < Math.min(q.passengers, q.seats); i++) {
+      await field.locator('[data-share-passenger="' + i + '"]').tap();
+      await field.locator('[data-share-seat="' + i + '"]').tap();
+    }
+    await field.locator('[data-share-confirm]').tap();
+  } else throw Error('No plain solution for ' + q.kind);
+}
+
+/** Exercise an ordinary new patrol. Freeze only its initial draw and each die.
+ * The ride number picks the themes: take a muted ride where `lesson` meets as
+ * few of the other lesson themes as possible, and play those plainly. */
+export async function allSix(page: Page, browserName: string, fixture: Save, stableDraw: number,
+  lesson: Lesson['kind'], solveLesson: LessonSolver) {
+  const others = (serial: number) => {
+    const kinds: string[] = mandatory.map(([slot]) => rotatingKinds(serial, false)[slot]);
+    return kinds.includes(lesson) ? kinds.filter(kind => ['share', 'gridMap', 'story', 'balance', 'fold'].includes(kind)).length : 9;
+  };
+  const serial = Array.from({ length: 11 }, (_, i) => i + 1).sort((a, b) => others(a) - others(b))[0];
+  const deck = rotatingKinds(serial, false), save = beforeRide(fixture, 'ao', serial);
   const errors = await prepare(page, save, browserName === 'webkit');
   const field = await launchBoard(page, stableDraw);
   const fresh = await run(page);
-  expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 6, learningVersion: 1 });
+  expect(fresh).toMatchObject({ seed: Math.floor(stableDraw * 0x100000000), spatialVersion: 7, learningVersion: 1, journeyRide: { serial } });
   expect(fresh.journeyRide?.eventVersion).toBe(1);
   let pos = 0;
-  const themes = new Map<string, BoardSlotId>();
   for (const [i, [slot, target]] of mandatory.entries()) {
     if (target !== pos) {
       await rollSix(field, target);
       pos = target;
     }
-    if (slot === 'switch') await field.getByLabel('ごほうびせん').tap();
+    if (slot === 'switch') await field.locator('[data-route-choice=reward] .gold').tap(); // named after the world
     await expect(field).toHaveAttribute('data-phase', 'question');
     await expect(field).toHaveAttribute('data-pos', String(target));
     await expect(questionSlot(field)).toHaveAttribute('data-question-slot', slot);
     await expect(questionSlot(field)).toHaveAttribute('data-question-ordinal', String(i));
-    const kind = await solveBoard(field, browserName, solveLesson);
-    if (kind === lesson || kind === 'turntable' || kind === 'cargo') expect(firstSide).toContain(slot);
-    if ([lesson, 'turntable', 'cargo', 'maze', 'camera', 'bridge'].includes(kind)) {
-      expect(themes.get(kind)).toBeUndefined();
-      themes.set(kind, slot);
-    }
-    if (slot === 'maze') expect(kind).toBe('maze');
-    if (slot === 'middle-link') expect(kind).toBe('bridge');
-    if (slot === 'final-scan') expect(kind).toBe('camera');
+    expect(await solveBoard(field, browserName, q => q.kind === lesson ? solveLesson(q) : companion(field, q))).toBe(deck[slot]);
   }
-  expect([...themes.keys()].sort()).toEqual(['bridge', 'camera', 'cargo', 'maze', lesson, 'turntable'].sort());
-  expect(themes.get(lesson)).toBe(expectedSlot);
   await expect(field).toHaveAttribute('data-phase', 'complete');
   expect((await run(page)).board).toMatchObject({ v: 3, solved: 10, remaining: 0, events: { high: 39, used: 20 },
     rolls: [6, 6, 6, 6, 6, 6, 6], completedSlots: mandatory.map(([slot]) => slot) });
@@ -361,7 +382,8 @@ export async function allSix(page: Page, browserName: string, save: Save, stable
   const scored = await stored(page);
   expect(scored).toMatchObject({ plays: 1, distance: 1, stamps: 1,
     sugorokuReward: { phase: 'theater', capsuleIndex: 0 },
-    spatialScores: { bridge: { seen: 1 }, camera: { seen: 1 }, cargo: { seen: 1 }, turntable: { seen: 1 } } });
+    spatialScores: Object.fromEntries(mandatory.map(([slot]) => deck[slot])
+      .filter(kind => ['bridge', 'camera', 'cargo', 'turntable'].includes(kind)).map(kind => [kind, { seen: 1 }])) });
   expect(scored?.sugoroku).toBeUndefined();
   await page.reload({ waitUntil: 'domcontentloaded' });
   const saved = await stored(page);

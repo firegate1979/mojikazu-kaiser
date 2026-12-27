@@ -12,7 +12,7 @@ it.each([1,4,4073])('blocks abstract complements for seed %i at every mandatory/
   for(const policy of ['auto','on'] as const) for(const fixed of [false,true]) {
     const initial={...newFoundation('ao'),policy:{numbers:policy,kana:policy}};
     const base={...ao,foundationV1:initial,progressSettings:fixed?{preset:'auto' as const,perTheme:{numbers:4 as const,compose:4 as const}}:undefined};
-    const run={...makeSugorokuRun(base,()=>0),seed};
+    const run={...makeSugorokuRun(base,()=>0,undefined,3,6),seed};
     const final=seek(run,'final-charge');
     expect(currentSugorokuQuestion(final)).toMatchObject({kind:'complement'});
     for (const revision of [0,1,2]) {
@@ -52,7 +52,7 @@ it('walks 3→4→5 and requires distinct sessions, exact matches and separate n
 
 it('preserves the frozen lesson and first card across a save, learns once, and leaves legacy mastery and parts intact',()=>{
   const base=newPilotSave('ao');
-  const run=seek({...makeSugorokuRun(base,()=>0),seed:4073},'final-charge');
+  const run=seek({...makeSugorokuRun(base,()=>0,undefined,3,6),seed:4073},'final-charge');
   let s=prepareBoardStudy({...base,plays:7,stamps:5,sugoroku:run,foundationV1:{...newFoundation('ao'),stage:'B',total:5}});
   const id=boardFoundationId(run), lesson=frozenFoundation(s,'board',id)!;
   const plan=lesson.plan;
@@ -79,12 +79,13 @@ it('does not use starter kana or old mastery as grounds for an audio-only challe
   expect(foundationMode(undefined,'riku','numbers')).toBe('off');
 });
 
-it('records the first guided miss and lowers after a second distinct guided miss',()=>{
+it.each(['ao','riku'] as const)('lowers %s one level per two misses, then offers the cue at the floor',owner=>{
   let engine:ReturnType<typeof recordLearning>;
-  for(let i=0;i<4;i++) {
-    engine=recordLearning(engine,{owner:'ao',skill:'compose',id:'q'+i,fact:'f'+i,level:i<2?3:2,
-      session:'s',outcome:'supported',legacy:false});
-    if(i===2) expect(engine?.skills.compose.window.at(-1)).toMatchObject({fact:'f2',outcome:'supported'});
+  const seen=[];
+  for(let i=0;i<6;i++) {
+    engine=recordLearning(engine,{owner,skill:'compose',id:'q'+i,fact:'f'+i,
+      level:learningOffer(engine,'compose',3).level,session:'s',outcome:'supported'});
+    seen.push(learningOffer(engine,'compose',3));
   }
-  expect(learningOffer(engine,'compose',3)).toEqual({recommended:2,level:1,guide:2});
+  expect(seen.map(o=>[o.recommended,o.level,o.guide])).toEqual([[3,3,0],[2,2,0],[2,2,0],[1,1,0],[1,1,0],[1,1,2]]);
 });

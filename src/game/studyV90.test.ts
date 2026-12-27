@@ -37,11 +37,11 @@ describe('v9.0 study in the saved game',()=>{
     expect(learningFact(currentSugorokuQuestion(reloaded!)!)).toBe(learningFact(currentSugorokuQuestion(fresh)!));
     expect(learningFact(currentSugorokuQuestion(fresh)!)).not.toBe(learningFact(legacy!));
   });
-  it('two distinct struggles lower the next offer; saved collections and other pilot are untouched',()=>{
+  it('two struggles lower the next offer by one level for good; saved collections and other pilot are untouched',()=>{
     let a=newPilotSave('ao');
     a=commitStudy(a,'ao','first','session',cargoQuestion(7),false,true,3,false);
     a=commitStudy(a,'ao','second','session',cargoQuestion(8),false,true,3,false);
-    expect(studyOffer(a,cargoQuestion(9))).toMatchObject({level:2,guide:2,recommended:3});
+    expect(studyOffer(a,cargoQuestion(9))).toMatchObject({level:2,guide:0,recommended:2});
     expect(studyOffer(a,cargoQuestion(9),{preset:'auto',perTheme:{numbers:3}})).toMatchObject({level:3,fixed:true});
     const storage=new Map<string,string>();
     persistPilotSave('ao',a,{setItem:(k,v)=>void storage.set(k,v)});

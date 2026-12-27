@@ -53,7 +53,7 @@ describe.each(['balance','fold'] as const)('%s evidence and answer are independe
 
 it.each([['balance',.47],['fold',.18]] as const)('Board %s revalidates its latched answer on reload; awards one fixed charge', (kind,seed)=>{
   const s={...newPilotSave('ao'),sound:false,progressSettings:setProgressTheme(undefined,kind,4)};
-  let run=makeSugorokuRun(s,()=>seed,false);
+  let run=makeSugorokuRun(s,()=>seed,false,3,6);
   for(let i=0;i<160;i++){
     const q=currentSugorokuQuestion(run), b=run.board;
     if(isTier2(q)&&q.kind===kind)break;

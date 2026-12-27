@@ -115,7 +115,7 @@ test('v9.1 全6・実際の10問から初期チャージ2と最初の弱点だ�
   test.setTimeout(460000);
   const ao=empty('ao');
   ao.progressSettings={preset:'auto',perTheme:{balance:3,turntable:4,cargo:4,bridge:3,camera:4}};
-  const scored=await allSix(page,browserName,ao,.47,'balance','rescue',async q=>{
+  const scored=await allSix(page,browserName,ao,.47,'balance',async q=>{
     if (q.kind!=='balance') throw Error('Unexpected rescue lesson');
     await page.locator('[data-balance-choice="'+q.answer+'"]').tap();
   });

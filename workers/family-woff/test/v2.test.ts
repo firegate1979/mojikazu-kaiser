@@ -13,7 +13,8 @@ import { kaiserCard as projectKaiserCard } from '../../../src/cloud/kaiserCloud'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
 import { kaiserAdapter } from '../../../src/cloud/kaiserCloud';
-import { newPilotSave,pilotSaveKey } from '../../../src/game/pilotProfiles';
+import { newPilotSave,pilotSaveKey,readPilotSave } from '../../../src/game/pilotProfiles';
+import { prepareBoardStudy,startJourney } from '../../../src/game/save';
 import { newFoundation } from '../../../src/learning/foundation';
 import { recordParentAnalyticsObservation } from '../../../src/game/parentAnalyticsV1';
 import { runDailyReport, sendReportNow } from '../src/v2/digest2';
@@ -138,6 +139,29 @@ it('accepts the v10.6 document, view and daily cards and preserves foundations o
     }
   } finally {
     vi.useRealTimers();
+  }
+});
+
+it('accepts a calibrated save with a rotating Board in progress, unchanged and without E_SCHEMA', async () => {
+  const dev=await login('kaiser');
+  for (const id of ['ao','riku'] as const) {
+    const track={recommended:4,autoInitialized:true,guide:2,independent:12,recoveredTransfer:0,supported:8,unresolved:0,practiceOnly:0,byMode:{},window:[]};
+    const old={...newPilotSave(id),learningEngineV1:{v:1,owner:id,recent:[],skills:{memory:track}}};
+    const row={getItem:(k:string)=>k===pilotSaveKey(id)?JSON.stringify(old):null};
+    const local=prepareBoardStudy(startJourney(readPilotSave(id,row),id,()=>.37));
+    expect(local.sugoroku?.spatialVersion).toBe(7);
+    let restored:typeof local|undefined;
+    const app=kaiserAdapter({safe:()=>true,apply:(_,s)=>{restored=s;return true;}},{getItem:k=>k===pilotSaveKey(id)?JSON.stringify(local):null},pwa);
+    const {doc,token}=app.read(id);
+    expect(Object.keys(doc!).filter(k=>!(k in local))).toEqual([]);
+    const receipt=await push(dev,id,0,doc!,app.manifest(doc!),{cards:app.cards(id,doc!),view:app.view(id,doc!)});
+    expect(receipt.status).toBe(200);
+    expect(await receipt.json()).not.toHaveProperty('code');
+    const cloud=await (await pull(dev,id)).json() as {doc:NonNullable<typeof doc>};
+    expect(cloud.doc).toEqual(doc);
+    expect(app.write(id,cloud.doc,token)).toBe(true);
+    expect(restored?.learningEngineV1).toEqual(local.learningEngineV1);
+    expect(restored?.learningEngineV1?.skills.memory).toMatchObject({recommended:3,guide:0});
   }
 });
 

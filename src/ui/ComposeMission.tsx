@@ -2,7 +2,7 @@ import { PlayCue } from './PlayCue';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
-import { composeCopy, isComposeAnswer, sameComposePair, type ComposePair, type ComposeQuestion } from '../learning/compose';
+import { composeCopy, isComposeAnswer, type ComposePair, type ComposeQuestion } from '../learning/compose';
 import { HapticButton } from './HapticButton';
 import '../compose.css';
 
@@ -120,11 +120,9 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
       setIncorrect([...attempted.current]);
       noteAssistance();
       onMiss();
-      const same = q.level === 4 && typeof choice !== 'number' && sameComposePair(choice, q.parts);
-      const line = same ? composeCopy.mirror : composeCopy.retry;
-      setFeedback(line);
+      setFeedback(composeCopy.retry);
       sound.effect('hint');
-      speak(line);
+      speak(composeCopy.retry);
       return;
     }
     const first = !assisted && !assistanceRecorded.current;

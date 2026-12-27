@@ -7,10 +7,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { CloudSave } from './client';
 import { fakeCloud } from './fakeServer';
 import { kaiserAdapter, kaiserCard, kaiserRules, REPORT_SKILLS } from './kaiserCloud';
-import { committedPilot, newPilotSave, pilotSaveKey, type PilotId } from '../game/pilotProfiles';
+import { committedPilot, newPilotSave, pilotSaveKey, readPilotSave, type PilotId } from '../game/pilotProfiles';
 import type { Save } from '../game/save';
 import { parentAnalyticsDayNumber, recordParentAnalyticsCompletion, recordParentAnalyticsObservation, type AnalyticsObservation } from '../game/parentAnalyticsV1';
 import { commitFoundation, newFoundation, planLesson } from '../learning/foundation';
+import { recordLearning } from '../learning/learningEngine';
 import { themeInfo } from '../../workers/family-woff/src/viewer';
 import { readCard } from '../../workers/family-woff/src/v2/report';
 import { merge3 } from './merge3';
@@ -190,5 +191,29 @@ describe('モジカズ・カイザー family cloud', () => {
     const cards = adapter.cards('ao', s as never);
     expect(cards.map(c => c.day)).toEqual([label(back(2)), label(back(1)), label(back(0))]);   // ≤ 3: the Worker's limit and window
     for (const c of cards) expect(readCard('ao', c)).not.toBeNull();
+  });
+  it('a lowered level survives the merge: the other iPad gets it, and an un-calibrated copy cannot raise it again', async () => {
+    const cloud = fakeCloud(ORIGIN), a = ipad(cloud), b = ipad(cloud);
+    await a.login(); await b.login();
+    const track = {recommended: 4, autoInitialized: true, guide: 0, independent: 12, recoveredTransfer: 0, supported: 8,
+      unresolved: 0, practiceOnly: 0, byMode: {}, window: []};
+    const old = JSON.stringify({...newPilotSave('riku'), learningEngineV1: {v: 1, owner: 'riku', recent: [], skills: {memory: track}}});
+    for (const pad of [a, b]) pad.rows.set(pilotSaveKey('riku'), old);
+    const read = (pad: typeof a) => readPilotSave('riku', {getItem: k => pad.rows.get(k) ?? null}); // what the app opens
+    const level = (pad: typeof a) => read(pad).learningEngineV1!.skills.memory.recommended;
+    a.play('riku', () => ({...read(a), plays: 1}));
+    expect((await a.client.sync('riku')).state).toBe('synced');
+    expect((await b.client.sync('riku')).state).toBe('synced');
+    expect([level(a), level(b)]).toEqual([3, 3]);
+    // B struggles twice more; A only collects a part at the same time.
+    const s0 = read(b).learningEngineV1;
+    b.play('riku', () => ({...read(b), learningEngineV1: ['x', 'y'].reduce((e, id) => recordLearning(e, {owner: 'riku', skill: 'memory', mode: 'memory',
+      id, session: id, fact: id, level: 3, outcome: 'supported'}), s0)}));
+    a.play('riku', () => ({...read(a), owned: [...read(a).owned, 'head:2']}));
+    for (const pad of [b, a, b]) expect((await pad.client.sync('riku')).state).toBe('synced');
+    for (const pad of [a, b]) {
+      expect(level(pad)).toBe(2);
+      expect(pad.save('riku').owned).toContain('head:2');
+    }
   });
 });

@@ -117,11 +117,12 @@ const profile:Profile={
 };
 const seeds=[0,1,5,57,88,127,255,2147483648];
 const expected={
-  1:'85d2fe5be1324ada6164a1547657c5bf8ff41fa888709daa5705fe732a06ec6e',
-  2:'7cef94523842434c732e4a7c5189ad5c2601053044df7f940c62c60c975111c4',
+  1:'fd98ab505594b09919d2923033ccd915a2386916fcb65bbbd249570205029f5a',
+  2:'24112995682caa2bc36850fe33982cf4f72bbd8206dd897adcc2f77e3794854a',
 };
 // SHA-256 of complete question objects from the published 66cbe29 v7.5
-// curriculum (8 seeds/locations/plays, not just prompt names).
+// curriculum (8 seeds/locations/plays, not just prompt names). Re-pinned after
+// v11.2: only the engine-independent dots/tangram pick differs.
 test('公開v7.5のv1/v2両デッキは、既存セーブの再開で内容・順番とも一致',()=>{
   for(const v of [1,2] as const) {
     const deck=seeds.map((seed,i)=>{

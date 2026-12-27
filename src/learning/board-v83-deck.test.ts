@@ -48,8 +48,9 @@ describe('おはなし はいたつえき・Board v3',()=>{
         progressSettings:{preset:'auto',perTheme:{numbers:3,letters:2,bridge:4,camera:3,shape:2,turntable:3,cargo:4,share:2,gridMap:3}}};
       digest.update(JSON.stringify(createBoardV3Deck(input,seed%7,rng(seed^0x13579),line,{...voice,voice:seed%2===0},4,auto)));
     }
-    // Captured from public main 539da2a before adding Story.
-    expect(digest.digest('hex')).toBe('edb3d4908a5a4ebf32d43de1bc4dbb391901fbe959fc872c598f9191449d7adc');
+    // Captured from public main 539da2a before adding Story. Re-pinned after v11.2:
+    // only cargo choices and the engine-independent dots/tangram pick differ.
+    expect(digest.digest('hex')).toBe('a761c116a690987b80e52da11aca47647cf6e2bd4762889b2e430c3337b019b0');
   });
 
   it.each([4,5] as const)('マーカー%s のマップ保留中におはなし設定を変えても、同じ問題を一度だけ確定',marker=>{

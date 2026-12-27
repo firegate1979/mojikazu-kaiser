@@ -311,7 +311,8 @@ export default function App() {
         slots.read(id);
         const result=slots.commit(id,merged);
         if (!('saved' in result)) return false;
-        if (id===owner.current.id) { saveRef.current=result.saved; setSave(result.saved); }
+        // Through the normal reader, exactly like a reload would open it.
+        if (id===owner.current.id) { saveRef.current=slots.read(id); setSave(saveRef.current); }
         return true;
       },
     });
@@ -678,7 +679,9 @@ export default function App() {
         eligible=false;
       } else if(run.learningVersion&&q){
         const id=boardStudyId(run,index),g=stateForStudy(previous,id);
-        const qualified=eligible!==false&&!learningAttempt(previous.learningEngineV1,id)?.practiceOnly;
+        // An ear-only kana answered after muting is practice, as in a patrol.
+        const heard=q.kind!=='read'||q.support||previous.sound&&previous.voice;
+        const qualified=eligible!==false&&heard&&!learningAttempt(previous.learningEngineV1,id)?.practiceOnly;
         // Only the accepted answer is observed. The pending animation,
         // resume, advance and Board settlement must not count it again.
         state=commitStudy(previous,activePilot,id,boardStudySession(run),q,first,qualified,

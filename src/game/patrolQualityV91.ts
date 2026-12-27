@@ -13,7 +13,7 @@ const slots = {
   camera:['final-scan'], complement:['final-charge'],
   turntable:['power','rescue','outfit'], cargo:['power','rescue','outfit'],
 } as const satisfies Partial<Record<Question['kind'], readonly BoardSlotId[]>>;
-type Kind = keyof typeof slots;
+type Kind = Question['kind'];
 export type PatrolProof = {
   owner:PilotId; session:string; ordinal:number; slot:BoardSlotId; kind:Kind;
   outcome:'independent'|'recoveredTransfer';
@@ -21,10 +21,13 @@ export type PatrolProof = {
 export type PatrolQuality = {v:1; entries:PatrolProof[]};
 export const newPatrolQuality=():PatrolQuality=>({v:1,entries:[]});
 const sessionOf=(run:SugorokuRun)=>'board:'+run.seed.toString(36)+':'+run.atPlay;
-const isKind=(k:unknown):k is Kind=>typeof k==='string' && Object.hasOwn(slots,k);
-const accepts=(slot:BoardSlotId,k:Kind)=>(slots[k] as readonly BoardSlotId[]).includes(slot);
-const eligible=(r:SugorokuRun)=>r.learningVersion===1 && r.board.v===3 && r.spatialVersion===6;
-const construction=(kind:Kind)=>kind==='maze'||kind==='bridge'||kind==='memory';
+const isKind=(k:unknown):k is Kind=>typeof k==='string';
+/** On the rotating Board every required gate is an opportunity, whatever its
+ * theme this time. Older Boards keep their fixed stations. */
+const accepts=(run:SugorokuRun,slot:BoardSlotId,k:Kind)=>run.spatialVersion===7 ? !slot.startsWith('detour-') :
+  Object.hasOwn(slots,k) && (slots[k as keyof typeof slots] as readonly BoardSlotId[]).includes(slot);
+const eligible=(r:SugorokuRun)=>r.learningVersion===1 && r.board.v===3 && (r.spatialVersion===6 || r.spatialVersion===7);
+const construction=(kind:Kind)=>kind==='maze'||kind==='bridge'||kind==='memory'||kind==='trace'||kind==='dots'||kind==='tangram';
 
 /** Validate the final position of the journey, not just the hit callback.
  * The maze checkpoints every step EXCEPT its goal. MemoryMission emits its
@@ -43,8 +46,11 @@ function demonstrated(run:SugorokuRun,q:Question):boolean {
     case 'compose': return !run.cognitiveAssisted && !run.cognitiveUnassessed;
     case 'camera': case 'cargo': case 'turntable':
       return !run.spatialInput?.assisted && !run.spatialInput?.wrong;
-    case 'complement': return true;
-    default: return false;
+    case 'share': return !run.shareInput?.assisted && !run.shareInput?.wrong;
+    case 'gridMap': return !run.gridMapInput?.assisted && !run.gridMapInput?.wrong;
+    case 'story': return !run.storyInput?.replayed && !run.storyInput?.wrong;
+    case 'balance': case 'fold': return !run.tier2Input?.assisted && !run.tier2Input?.wrong;
+    default: return true;
   }
 }
 
@@ -54,7 +60,7 @@ function demonstrated(run:SugorokuRun,q:Question):boolean {
 export function patrolProof(before:Save,after:Save,run:SugorokuRun,q:Question,first:boolean,slips=0):PatrolProof|undefined {
   const slot=currentBoardChallenge(run.board)?.slotId, kind=q.kind;
   if(!first || slips!==0 || !slot || !eligible(run) || run.patrolQuality?.v!==1 || !run.study ||
-    run.pending || run!==before.sugoroku || !isKind(kind) || !accepts(slot,kind) || !demonstrated(run,q))return;
+    run.pending || run!==before.sugoroku || !accepts(run,slot,kind) || !demonstrated(run,q))return;
   const session=sessionOf(run), ordinal=run.board.solved, id=session+':'+ordinal;
   const old=before.learningEngineV1, engine=after.learningEngineV1;
   if(!engine || engine===old || old?.recent.includes(id) || engine.recent.at(-1)!==id ||
@@ -74,7 +80,7 @@ export function patrolProof(before:Save,after:Save,run:SugorokuRun,q:Question,fi
 function readEntry(value:unknown,run:SugorokuRun,slot:BoardSlotId,ordinal:number):PatrolProof|undefined {
   if(!value || typeof value!=='object' || !eligible(run))return;
   const p=value as Partial<PatrolProof>;
-  if(p.session!==sessionOf(run) || p.ordinal!==ordinal || p.slot!==slot || !isKind(p.kind) || !accepts(slot,p.kind) ||
+  if(p.session!==sessionOf(run) || p.ordinal!==ordinal || p.slot!==slot || !isKind(p.kind) || !accepts(run,slot,p.kind) ||
      (p.owner!=='ao' && p.owner!=='riku') || (p.outcome!=='independent' && p.outcome!=='recoveredTransfer'))return;
   return {owner:p.owner,session:p.session,ordinal,slot,kind:p.kind,outcome:p.outcome};
 }
@@ -82,14 +88,14 @@ function readEntry(value:unknown,run:SugorokuRun,slot:BoardSlotId,ordinal:number
 /** Scores are derived, never loaded. Recheck already-advanced ordinals against
  * the replayed route and the generated deck, including both flexible cards. */
 export function readPatrolQuality(value:unknown,run:SugorokuRun,kindAt:(slot:BoardSlotId)=>Question['kind']):PatrolQuality|undefined {
-  if(!value || typeof value!=='object' || run.board.v!==3 || run.spatialVersion!==6)return;
+  if(!value || typeof value!=='object' || run.board.v!==3 || (run.spatialVersion!==6 && run.spatialVersion!==7))return;
   const raw=value as Partial<PatrolQuality>;
   if(raw.v!==1)return;
   const result=newPatrolQuality();
   // A damaged ledger should fall back to today's base reward, not the old
   // automatic capsule path. An absent marker still means a legacy Board.
   if(!Array.isArray(raw.entries))return result;
-  for(const item of raw.entries.slice(0,8)) {
+  for(const item of raw.entries.slice(0,10)) {
     if(!item || !Number.isInteger(item.ordinal) || item.ordinal<0 || item.ordinal>=run.board.solved)continue;
     const slot=run.board.completedSlots[item.ordinal];
     const p=readEntry(item,run,slot,item.ordinal);
@@ -126,7 +132,7 @@ export function patrolQualityCount(run:SugorokuRun,owner?:PilotId):number {
   const pilot=owner??entries[0]?.owner;
   const confirmed=new Map<Kind,PatrolProof>();
   const used=new Set<BoardSlotId>();
-  for(const entry of entries.slice(0,8)) {
+  for(const entry of entries.slice(0,10)) {
     if(!entry || !Number.isInteger(entry.ordinal) || used.has(entry.slot))continue;
     const p=readEntry(entry,run,run.board.completedSlots[entry.ordinal],entry.ordinal);
     if(p && p.owner===pilot) { confirmed.set(p.kind,p); used.add(p.slot); }
@@ -138,7 +144,11 @@ export function patrolQualityCount(run:SugorokuRun,owner?:PilotId):number {
   const anchors=[...confirmed.keys()].filter(construction).length;
   if(anchors<2)return anchors;
   let count=anchors;
-  for(const family of [['compose','cargo','complement'],['turntable','camera']] as const) {
+  // The rotating Board brings different relatives every ride: any second
+  // choice corroborates the first there.
+  const families:readonly (readonly Kind[])[]=run.spatialVersion===7 ? [[...confirmed.keys()].filter(kind=>!construction(kind))] :
+    [['compose','cargo','complement'],['turntable','camera']];
+  for(const family of families) {
     const matched=family.filter(kind=>confirmed.has(kind));
     count+=matched.length>=2 ? matched.length :
       matched.filter(kind=>confirmed.get(kind)?.outcome==='recoveredTransfer').length;

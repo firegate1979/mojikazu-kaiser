@@ -64,7 +64,7 @@ describe('3D v8.0 saved learning integration',()=>{
     persistPilotSave('ao',finishSpatialPractice(latchSpatialPractice(a,'turntable',id,true),'turntable',id),store);
     expect(data.get(pilotSaveKey('riku'))).toBe(bBytes);
     expect(readPilotSave('riku',store).spatialScores).toBeUndefined();
-    const board=(s:Save)=>questionsForSugoroku(makeSugorokuRun(s,()=>.23)).flatMap(q=>q.kind==='cargo'||q.kind==='turntable'?[[q.kind,q.level]]:[]).sort();
+    const board=(s:Save)=>questionsForSugoroku(makeSugorokuRun(s,()=>.23,undefined,3,6)).flatMap(q=>q.kind==='cargo'||q.kind==='turntable'?[[q.kind,q.level]]:[]).sort();
     expect(board(readPilotSave('ao',store))).toEqual([['cargo',2],['turntable',4]]);
     expect(board(readPilotSave('riku',store))).toEqual([['cargo',2],['turntable',1]]);
   });

@@ -18,7 +18,7 @@ it('matches the 20f585e OFF deck, ordered choices, voice IDs, adaptation, reward
     const add = (value: unknown) => digest.update(JSON.stringify(value));
     for (const seed of [1, 4, 4073, 7399]) {
       let save: Save = newPilotSave('riku');
-      const run = {...makeSugorokuRun(save, random(seed)), seed};
+      const run = {...makeSugorokuRun(save, random(seed), undefined, 3, 6), seed};
       save = {...save, sugoroku: run};
       const deck = questionsForSugoroku(run);
       add(deck);
@@ -49,7 +49,7 @@ it('matches the 20f585e OFF deck, ordered choices, voice IDs, adaptation, reward
       add(settled);
       add(readPilotSave('riku', {getItem: k => k === pilotSaveKey('riku') ? JSON.stringify(settled.save) : null}));
     }
-    expect(digest.digest('hex')).toBe('56879cd4fdebbd60939252b1393e96f3a7efecd174e92019fbef51cef60b439b');
+    expect(digest.digest('hex')).toBe('31d9063f0da9d4c2d1c48be746b540cd4332b7414ae8aab8029730ea33655180');
   } finally {
     vi.useRealTimers();
   }

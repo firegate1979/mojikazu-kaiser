@@ -91,7 +91,7 @@ describe('わけっこ しゃこ per-pilot evidence',()=>{
   it('pins Board input and settings on the active slot and commits validated work after reload',()=>{
     const s=newSave();
     s.progressSettings=setProgressTheme(undefined,'share',3);
-    const active=seekShare(makeSugorokuRun(s,()=>.03,true));
+    const active=seekShare(makeSugorokuRun(s,()=>.03,true,3,6));
     const q=currentSugorokuQuestion(active)!;
     if(q.kind!=='share')throw Error('fixture');
     expect(q.level).toBe(3);

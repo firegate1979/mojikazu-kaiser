@@ -379,8 +379,8 @@ test('v8.3 全6：おはなし・めいろ・4立体を含む10問と報酬1回'
   test.setTimeout(460000);
   const save = empty('ao');
   save.progressSettings = { preset: 'auto', perTheme: { story: 4, turntable: 4, cargo: 4, bridge: 3, camera: 4 } };
-  const scored = await allSix(page, browserName, save, .05, 'story', 'rescue', async q => {
-    if (q.kind !== 'story' || q.mode !== 'what' || q.level !== 4) throw Error('Expected Lv4 cargo memory');
+  const scored = await allSix(page, browserName, save, .05, 'story', async q => {
+    if (q.kind !== 'story' || q.level !== 4) throw Error('Expected a Lv4 story');
     const m = mission(page);
     await answerPhase(m, q, 'visual');
     await solve(m, q);

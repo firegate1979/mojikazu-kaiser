@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sound } from '../audio/sound';
-import { composeCopy, createCompose, isComposeAnswer, sameComposePair } from '../learning/compose';
+import { composeCopy, createCompose, isComposeAnswer } from '../learning/compose';
 import type { Lv4 } from '../learning/brainTypes';
 import { ComposeMission } from './ComposeMission';
 
@@ -68,12 +68,12 @@ it('leaves the garage count out of sight until a correct answer, reveals the ful
   expect(solve).toHaveBeenCalledExactlyOnceWith(true, 2);
 });
 
-it('rejects just swapping sides, gives visual feedback with voice off, and reports assistance once', () => {
+it('rejects a different total, gives visual feedback with voice off, and reports assistance once', () => {
   const q = show(4, { voiceAllowed: false });
   if (q.level !== 4) throw new Error('level');
-  press(choice(q.choices.findIndex(x => sameComposePair(x, q.parts))), true);
+  press(choice(q.choices.findIndex(x => !isComposeAnswer(q, x))), true);
   expect(miss).toHaveBeenCalledTimes(1);
-  expect(rootNode.textContent).toContain(composeCopy.mirror);
+  expect(rootNode.textContent).toContain(composeCopy.retry);
   press('.compose-hint');
   expect(assist).toHaveBeenCalledTimes(1);
   expect(sound.say).not.toHaveBeenCalled();

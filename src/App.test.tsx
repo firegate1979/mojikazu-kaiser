@@ -12,6 +12,7 @@ import { newFoundation } from './learning/foundation';
 const legacyFoundation={...newFoundation('ao'),policy:{numbers:'off',kana:'off'} as const};
 const persist=(save:Save) => persistPilotSave('ao',{...save,foundationV1:save.foundationV1??legacyFoundation});
 const readSave=() => readPilotSave('ao');
+import { kaiserCloud } from './cloud/kaiserCloud';
 import { worldOrder } from './game/worlds';
 import { progression } from './game/progressionV91';
 import { boardReducer, currentBoardChallenge, newBoard, type BoardSlotId } from './game/sugoroku';
@@ -22,14 +23,17 @@ import { Parent } from './ui/Parent';
 import { SHARE_DEPOT, shareCarCapacity, shareClassification } from './learning/share';
 import type { ShareInput } from './game/sharePractice';
 import type { Tier2Input } from './game/tier2Practice';
+import type { StoryInput } from './game/storyPractice';
+import type { GridMapInput } from './game/gridMapPractice';
 
 vi.mock('./audio/sound', () => ({ sound: {
   listen: vi.fn(), layer: vi.fn(), prefetch: vi.fn(), configure: vi.fn(), unlock: vi.fn(), say: vi.fn(), stopVoice: vi.fn(), stop:vi.fn(),
   stopLaser: vi.fn(), music: vi.fn(), effect: vi.fn(), chargePower: vi.fn(),
   diceLanding: vi.fn(), diceResult: vi.fn(), diceCount: vi.fn(),
 } }));
-vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ question, onShareProgress, onTier2Progress, onSolve, next, finish, index, segmentLength }: {
+vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ question, onShareProgress, onTier2Progress, onStoryProgress, onGridMapProgress, onSolve, next, finish, index, segmentLength }: {
   question:curriculum.Question; onShareProgress?:(input:ShareInput)=>void; onTier2Progress?:(input:Tier2Input)=>void;
+  onStoryProgress?:(input:StoryInput)=>void; onGridMapProgress?:(input:GridMapInput)=>void;
   onSolve: (first: boolean, energy: 2) => void; next: () => void; finish: () => void; index: number; segmentLength?: number;
 }) => <button onClick={() => {
   if(question.kind==='share') {
@@ -40,6 +44,8 @@ vi.mock('./ui/BattleMission', () => ({ BattleMission: ({ question, onShareProgre
         ...(q.level>1?{classification:shareClassification(q)}:{})}});
   }
   if(question.kind==='balance'||question.kind==='fold') onTier2Progress?.({id:question.id,choice:question.answer});
+  if(question.kind==='story') onStoryProgress?.({id:question.id,exposure:'visual',answers:[...question.answer]});
+  if(question.kind==='gridMap') onGridMapProgress?.({id:question.id,choice:question.answer});
   onSolve(true, 2); if (index + 1 < (segmentLength ?? 4)) next(); else finish();
 }}>テスト解答 {index + 1}</button> }));
 
@@ -607,7 +613,7 @@ describe('てつどう すごろく', () => {
     const pendingGate={owner:'ao',serial:1,kind:'next',from:'ocean',to:'dino'};
     expect(readSave()).toMatchObject({distance:1,plays:1,
       journeyV1:{serial:1,lastSettledSerial:1,daySeals:['ocean'],pendingGate},
-      sugorokuReward:{phase:'theater',qualityTier:0,drops:[],journeyRide:{worldId:'ocean',serial:1,owner:'ao'}}});
+      sugorokuReward:{phase:'theater',qualityTier:2,drops:[],journeyRide:{worldId:'ocean',serial:1,owner:'ao'}}});
     expect(progression(readSave())).toMatchObject({xp:4,cores:0,stamps:0,vouchers:0});
     expect(observedToday()).toMatchObject({board:1,mission:0,practice:0});
     blockedClick('スキップ');
@@ -1261,5 +1267,17 @@ describe('v10: one completed Board, one presentation',()=>{
     expect(readSave().autoGachaV100).toBeUndefined();
     expect(readSave().sugorokuReward).toBeUndefined();
     expect(container.querySelector('[data-screen=finish]')).toBeTruthy();
+  });
+  it('ホームで旧版の端末の記録を受け取っても、再読み込みを待たずに校正済みのLvで出発する', () => {
+    startApp();
+    const track={recommended:4,autoInitialized:true,guide:0,independent:12,recoveredTransfer:0,supported:8,
+      unresolved:0,practiceOnly:0,byMode:{},window:[]};
+    const token=localStorage.getItem(pilotSaveKey('ao'));
+    const doc={...JSON.parse(token!),learningEngineV1:{v:1,owner:'ao',recent:[],skills:{memory:track}}};
+    act(()=>{ expect(kaiserCloud.adapter.write('ao',doc,token)).toBe(true); });
+    click('しゅつどう');
+    const disk=JSON.parse(localStorage.getItem(pilotSaveKey('ao'))!) as Save;
+    expect(disk.sugoroku?.spatialVersion).toBe(7);
+    expect(disk.learningEngineV1?.skills.memory.recommended).toBe(3);
   });
 });

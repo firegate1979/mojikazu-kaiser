@@ -296,7 +296,7 @@ export function boardV3SilentSwitch(profile:Profile,plays:number,rng:()=>number,
 type BoardSpatialKind = 'bridge'|'camera'|'turntable'|'cargo';
 type BoardStationKind = BoardSpatialKind|'share'|'gridMap'|'story'|'balance'|'fold';
 export type BoardSpatialLevels = Readonly<Partial<Record<BoardStationKind,Lv4>>>;
-export type BoardSpatialVersion = 1|2|3|4|5|6;
+export type BoardSpatialVersion = 1|2|3|4|5|6|7;
 type FlexibleStation = 'power'|'rescue'|'outfit';
 const expandedPairs = [
   ['power','rescue'], ['power','rescue'], ['power','outfit'], ['rescue','outfit'],
@@ -306,6 +306,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
   spatialVersion:BoardSpatialVersion|boolean=false,spatialAuto?:BoardSpatialLevels,legacyRescue=true):BoardV3Deck {
   // `true` is the old in-process API for the v7.9 policy (marker 1).
   // Keep older policies' private streams and draws verbatim.
+  if(spatialVersion===7) return createRotatingDeck(profile,plays,rng,line,cognitive,spatialAuto);
   const policy=spatialVersion===true ? 1 : spatialVersion===false ? 0 : spatialVersion;
   const spatialEnabled=policy>=1 && policy<=6;
   const random = Object.fromEntries(BOARD_SLOT_IDS.map(id=>[id,boardRng(rng)])) as Record<BoardSlotId,()=>number>;
@@ -338,7 +339,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
     const [turntable,cargo]=flexible()<.5 ? [a,b] : [b,a];
     const seed=(slot:FlexibleStation)=>Math.floor(random[slot]()*0x100000000)>>>0;
     expansion[turntable]=createTurntableQuestion(stationLevel('turntable'),seed(turntable));
-    expansion[cargo]=createCargoQuestion(stationLevel('cargo'),seed(cargo),true);
+    expansion[cargo]=createCargoQuestion(stationLevel('cargo'),seed(cargo));
     if(policy>=3) {
       // Share is playable on an existing required gate without requiring a
       // lucky detour. Keep rescue after hands-on bridge work short whenever
@@ -424,4 +425,67 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
     'detour-second':expansion['detour-second'] ?? useBrain('pattern','detour-second',2),
     'detour-third':createMission('patrol',profile,plays,random['detour-third'],Math.min(1,theme),false,['load'])[0],
   };
+}
+
+type SlotKind = Exclude<Question['kind'],'teens'>;
+/** Policy 7: every station draws from its own family, and `turn` (the ride's
+ * serial) walks each family in order, so a theme never fills two rides in a
+ * row and all of them come round within a few. Tap-a-choice families sit at
+ * the 1st, 3rd, 5th, 7th and 10th gates with hands-on ones between them. */
+const rotation = {
+  numbers:['compose','count','complement','pods'],
+  words:['mora','read','story'],
+  quiet:['read','story'],
+  hands:['trace','shape','dots','share','tangram'],
+  search:['maze','memory'],
+  think:['compare','balance','order','gridMap','odd','fold','pattern'],
+  space:['bridge','turntable','cargo','camera'],
+} as const satisfies Record<string,readonly SlotKind[]>;
+
+export function rotatingKinds(turn:number,voice:boolean):Record<BoardSlotId,SlotKind> {
+  const at=<T>(family:readonly T[],i:number)=>family[i%family.length];
+  const {numbers,hands,search,think,space}=rotation, words=voice ? rotation.words : rotation.quiet;
+  const pair=turn*2;
+  return {
+    departure:at(numbers,pair), power:at(hands,pair), switch:at(words,turn), maze:at(search,turn),
+    'middle-scan':at(think,pair), 'middle-link':at(space,pair), rescue:at(think,pair+1),
+    outfit:at(hands,pair+1), 'final-scan':at(space,pair+1), 'final-charge':at(numbers,pair+1),
+    'detour-first':'word', 'detour-second':'load', 'detour-third':at(hands,pair+2),
+  };
+}
+
+function createRotatingDeck(profile:Profile,turn:number,rng:()=>number,line:number,cognitive?:CognitiveDeck,
+  auto?:BoardSpatialLevels):BoardV3Deck {
+  const theme=Math.max(0,Math.min(3,Math.trunc(line)||0)), brain=profile.brain ?? {};
+  const ctx={known:profile.known,dotsProgress:profile.dotsProgress,tangramProgress:profile.tangramProgress};
+  const kinds=rotatingKinds(turn,cognitive?.voice===true);
+  const level=(kind:BoardStationKind|'compose'|'mora')=>progressLevel(profile.progressSettings,kind)
+    ?? (kind==='compose'||kind==='mora' ? cognitive?.[kind] : auto?.[kind]) ?? 1;
+  const create=(kind:SlotKind,random:()=>number):Question=>{
+    if(isBrainKind(kind)) {
+      const forced=progressLevel(profile.progressSettings,brainProgressTheme(kind));
+      // A gate must stay playable if sound is turned off mid-run.
+      const avoid=new Set(kind==='memory' ? ['heard'] : []);
+      const q=createForcedBrain(kind,forced ?? Math.min(2,brainLevel(kind,brain,theme,random)) as Lv4,random,avoid,ctx);
+      if(q.kind==='maze') q.rings??=(brain[`maze:${q.level}`] ?? 0)>=1 ? 'soft' : 'bright';
+      return q;
+    }
+    const seed=()=>Math.floor(random()*0x100000000)>>>0;
+    switch(kind) {
+      case 'compose': case 'mora': return cognitiveGames[kind].create(level(kind),random);
+      case 'bridge': return createBridgeQuestion(level(kind),random);
+      case 'camera': return createCameraQuestion(level(kind),random);
+      case 'turntable': return createTurntableQuestion(level(kind),seed());
+      case 'cargo': return createCargoQuestion(level(kind),seed());
+      case 'share': return createShareQuestion(level(kind),random);
+      case 'gridMap': return createGridMapQuestion(level(kind),random);
+      case 'story': return createStoryQuestion(level(kind),random);
+      case 'balance': return createBalanceQuestion(level(kind),random);
+      case 'fold': return createFoldQuestion(level(kind),random);
+      case 'read': if(!cognitive?.voice) return boardV3SilentSwitch(profile,turn,random,theme);
+    }
+    return createMission('patrol',profile,turn,random,kind==='load' ? Math.min(1,theme) : theme,false,[kind])[0];
+  };
+  // One private stream per station, as in the older policies.
+  return Object.fromEntries(BOARD_SLOT_IDS.map(id=>[id,create(kinds[id],boardRng(rng))])) as BoardV3Deck;
 }

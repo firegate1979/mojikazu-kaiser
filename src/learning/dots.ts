@@ -147,7 +147,9 @@ export function pickFigure(level: Lv4, rng: () => number, avoid: ReadonlySet<str
     const knownRow = f.labels ? f.labels.filter(ch => known.has(ch)).length / f.labels.length : 1;
     return (avoid.has(`dots:${f.id}`) ? 1000 : 0) + (r?.rank === 3 ? 20 : 0) + (r?.plays ?? 0) * 2 - knownRow * 6 + rng();
   };
-  return [...pool].sort((a, b) => score(a) - score(b))[0];
+  // Draw once per figure. A random comparator gives each JS engine (V8 / Safari)
+  // its own figure for the same saved seed.
+  return pool.map(f => ({ f, s: score(f) })).sort((a, b) => a.s - b.s)[0].f;
 }
 
 export const dotsBadge = (f: DotFigure): Badge => ({ icon: '⭐', text: `${dotLabel(f, 0)}→${dotLabel(f, 1)}→${dotLabel(f, 2)}` });

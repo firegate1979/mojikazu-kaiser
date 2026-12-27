@@ -109,7 +109,7 @@ describe('kana foundations',()=>{
 
   it('freezes a regular voiced switch, preserves support through reload, and settles once',()=>{
     const base=newPilotSave('ao');
-    const run=seek(makeSugorokuRun(base,()=>0,true),'switch');
+    const run=seek({...makeSugorokuRun(base,()=>0,true),atPlay:1},'switch');
     const state={...newFoundation('ao'),kanaProgress:{...kanaStart,letters:{あ:{level:1}},priority:['あ' as const]}};
     const started=prepareBoardStudy({...base,foundationV1:state,sugoroku:run});
     const id=boardFoundationId(run), lesson=frozenFoundation(started,'board',id)!;

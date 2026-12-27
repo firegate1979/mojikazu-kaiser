@@ -154,7 +154,8 @@ export function pickPuzzle(level: Lv4, rng: () => number, avoid: ReadonlySet<str
   const progress = ctx.tangramProgress ?? {};
   const score = (p: TangramPuzzle) => (avoid.has(`tangram:${p.id}`) ? 1000 : 0) + (progress[p.id]?.stage === 3 ? 20 : 0)
     + (progress[p.id]?.plays ?? 0) * 2 + rng();
-  return [...tangramPuzzles.filter(p => p.lv === level)].sort((x, y) => score(x) - score(y))[0];
+  // One draw per puzzle: the same seed must pick the same silhouette on every engine.
+  return tangramPuzzles.filter(p => p.lv === level).map(p => ({ p, s: score(p) })).sort((x, y) => x.s - y.s)[0].p;
 }
 
 export function createTangram(level: Lv4, rng: () => number, avoid: ReadonlySet<string> = new Set(), ctx: BrainContext = {}): TangramQuestion {

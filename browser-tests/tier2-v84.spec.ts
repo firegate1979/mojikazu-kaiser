@@ -209,7 +209,7 @@ for (const kind of kinds) {
     const ao = empty('ao');
     const level = kind === 'balance' ? 3 : 4;
     ao.progressSettings = { preset: 'auto', perTheme: { [kind]: level, turntable: 4, cargo: 4, bridge: 3, camera: 4 } };
-    const scored = await allSix(page, browserName, ao, draws[kind], kind, 'rescue', async q => {
+    const scored = await allSix(page, browserName, ao, draws[kind], kind, async q => {
       if (q.kind !== kind || q.level !== level) throw Error('Incorrect manual board level');
       await check(page, q);
       await solve(page, q, true);

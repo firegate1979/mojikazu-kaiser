@@ -38,8 +38,9 @@ describe('v8.1盤の「おなじ・わける」',()=>{
         progressSettings:{preset:'auto',perTheme:{numbers:3,letters:2,bridge:4,camera:3,shape:2,turntable:3,cargo:4}}};
       digest.update(JSON.stringify(createBoardV3Deck(input,seed%7,rng(seed^0x13579),line,{...voice,voice:seed%2===0},2,auto)));
     }
-    // Captured from public main at 9778d0a before adding Share.
-    expect(digest.digest('hex')).toBe('0359b356f56fbfab4da50a588328b537ef43feb1ec7f4cba9b022b97c4313f23');
+    // Captured from public main at 9778d0a before adding Share. Re-pinned after v11.2:
+    // only cargo choices and the engine-independent dots/tangram pick differ.
+    expect(digest.digest('hex')).toBe('f3234cc176ef3ba3f624710d5e01d259f4217ff93bd6252348960ae70e26f70b');
   });
 
   it('新しい盤だけに0〜1問。全5景と両ルートで迷路＋空間4問を守り、全6は10問・全1は13問',()=>{

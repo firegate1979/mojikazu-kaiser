@@ -372,7 +372,7 @@ test('v8.1 全6：必須めいろ・従来4立体・わけっこ1問・全10問�
   test.setTimeout(460000);
   const save = empty('ao');
   save.progressSettings = { preset: 'auto', perTheme: { share: 1, turntable: 4, cargo: 4, bridge: 3, camera: 4 } };
-  const scored = await allSix(page, browserName, save, .03, 'share', 'power', async q => {
+  const scored = await allSix(page, browserName, save, .03, 'share', async q => {
     if (q.kind !== 'share') throw Error('Expected the v8.1 Share slot');
     const mission = share(page);
     await expect(mission).toHaveAttribute('data-share-level', String(q.level));

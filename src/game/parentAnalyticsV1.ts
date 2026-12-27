@@ -239,6 +239,22 @@ export function readParentAnalytics(raw:unknown,owner:PilotId):ParentAnalyticsV1
   return compact(a);
 }
 
+/** The dashboard's own reading of one skill at one level: the most played
+ * mode over the last two weeks, outside parent-fixed practice. */
+export function analyticsLevelCounts(a:SavedParentAnalytics|undefined,kind:string,level:number) {
+  const modes:Record<string,{independent:number;total:number}>={};
+  if(a?.v===1&&'days' in a)for(const [day,row] of Object.entries(a.days)) {
+    if(Number(day)<=a.latestDay-14)continue;
+    for(const [key,{counts:c}] of Object.entries(row.cells)) {
+      const id=parseAnalyticsCellKey(key);
+      if(id?.kind!==kind||id.level!==level||id.lane!=='auto')continue;
+      const m=modes[id.mode]??={independent:0,total:0};
+      m.independent+=c.independent;
+      m.total+=c.independent+c.recoveredTransfer+c.supported+c.unresolved;
+    }
+  }
+  return Object.values(modes).sort((x,y)=>y.total-x.total)[0];
+}
 export function readParentAnalyticsBranch(raw:unknown,owner:PilotId|undefined):SavedParentAnalytics|undefined {
   if(!owner||!obj(raw)||raw.owner!==owner)return;
   if(raw.v===1)return readParentAnalytics(raw,owner);
