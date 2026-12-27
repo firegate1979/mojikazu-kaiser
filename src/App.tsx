@@ -1405,7 +1405,7 @@ export default function App() {
         : <strong aria-label={'きょう '+todayRuns+'かい'}>⭐ ×{todayRuns}</strong>)}
       {screen === 'hangar' && picker}
       {screen === 'hangar' && <Tap className="theater-trigger" label="ガッタイ" onClick={() => openTheater(true)}>🎬</Tap>}
-      {screen === 'hangar' && <Tap className="giant-trigger" label="ホシノオー きょじんバトル" onClick={() => go('giant')}>🌟</Tap>}
+      {screen === 'hangar' && <Tap className="giant-trigger" label="カイザーマン きょじんバトル" onClick={() => go('giant')}>🌟</Tap>}
       {screen!=='parent' && <button className="utility audio" aria-label="おと" aria-pressed={save.sound}
         onClick={toggleSound}>{save.sound ? '🔊' : '🔇'}</button>}
     </header>}

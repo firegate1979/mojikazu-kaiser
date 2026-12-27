@@ -1,4 +1,4 @@
-// ホシノオー: a tap-and-swipe giant battle for a four-year-old.
+// カイザーマン: a tap-and-swipe giant battle for a four-year-old.
 // Pure rules in milliseconds; the 3D view and the sounds only read this state.
 // Nothing here is saved, and the hero can be hurt but never loses.
 import { hitHeight, type Bands, type Height } from './fight';

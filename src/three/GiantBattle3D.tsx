@@ -61,7 +61,7 @@ export default function GiantBattle3D({ reduced = false, onExit }: { reduced?: b
 
   useLayoutEffect(() => {
     const screen = canvas.current!;
-    screen.setAttribute('aria-label', 'ほしの きょじん ホシノオーと かいじゅうの たたかい');
+    screen.setAttribute('aria-label', 'ひかりの きょじん カイザーマンと かいじゅうの たたかい');
     return mount(screen, recovery, giantFrame(screen, view, reduced, (g, events) => {
       for (const event of events) {
         hear(event, g);
@@ -131,11 +131,11 @@ export default function GiantBattle3D({ reduced = false, onExit }: { reduced?: b
     <div className="giant-top">
       <Tap className="giant-ui giant-back" label="もどる" onClick={onExit}>↩</Tap>
       {hud.phase !== 'entrance' && <>
-        <div className="giant-life" aria-label="ホシノオー"><b aria-hidden="true">🌟</b><span><i style={{ width: `${100 * hud.hp / HERO_HP}%` }}/></span></div>
+        <div className="giant-life" aria-label="カイザーマン"><b aria-hidden="true">🌟</b><span><i style={{ width: `${100 * hud.hp / HERO_HP}%` }}/></span></div>
         <div className="giant-life foe" aria-label="かいじゅう"><span><i style={{ width: `${100 * hud.foeHp / FOE_HP}%` }}/></span><b aria-hidden="true">🦖</b></div>
       </>}
     </div>
-    {hud.phase === 'entrance' && <p className="giant-name" key={round.current}>ひかりの きょじん<strong>ホシノオー</strong></p>}
+    {hud.phase === 'entrance' && <p className="giant-name" key={round.current}>ひかりの きょじん<strong>カイザーマン</strong></p>}
     {call && hud.phase !== 'entrance' && !hud.finished && <p key={call.id} className="giant-call" data-big={call.big || undefined} role="status">{call.word}</p>}
     {hud.warn && <p className="giant-warn" aria-hidden="true">⚠️</p>}
     {fighting && !hud.ready && <div className="giant-gauge" aria-label={`ひっさつ ${hud.gauge}`}>
