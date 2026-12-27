@@ -250,9 +250,9 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
       const mid = pos.clone().lerp(boss.g.position, .5);
       if (tunnelView) {
         const u = seg(phaseAge, 0, ARRIVE_MS), wide = Math.max(1, .74 / aspect);
-        aim.copy(TUNNEL).add(V(0, .55, -4));
-        offset.copy(TUNNEL).add(V(0, .1, lerp(6.6, 3.7, u * u) * wide));
-        wantFov = 58;
+        aim.copy(TUNNEL).add(V(0, .75, -1.6));
+        offset.copy(TUNNEL).add(V(.2, -.15, lerp(6.6, 3.1, u * u) * wide));
+        wantFov = 54;
         blend = 1;
       } else if (g.phase === 'entrance') {
         aim.copy(pos).add(V(1.0, 1.7 + drop * .35, 0));
@@ -260,22 +260,22 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
         wantFov = 44;
         blend = first || phaseAge - ARRIVE_MS < 60 ? 1 : damp(9, dt);
       } else if (inSuper && phaseAge < SUPER.beam - 40) {
-        // Swing around to the hero's face while the star is drawn.
+        // Swing around to the hero's front-quarter face (+x front, +z right side).
         const u = ease(seg(phaseAge, 0, SUPER.swing)), narrow = Math.max(1, .8 / aspect);
-        // First the face and the star core, then wide enough for the halo.
-        const wide = ease(seg(phaseAge, 800, 1200)), radius = lerp(lerp(8.5, 2.6, u), 6.5, wide) * narrow;
-        const angle = lerp(-.3, .98, u);
-        aim.copy(pos).add(V(lerp(0, .2, wide), lerp(3.42, 2.5, wide), 0));
-        offset.copy(pos).add(V(Math.sin(angle) * radius, lerp(3.2, 1.45, wide), Math.cos(angle) * radius));
-        wantFov = 42;
-        blend = damp(9, dt);
+        const wide = ease(seg(phaseAge, 950, 1450)), radius = lerp(lerp(6.8, 2.75, u), 5.6, wide) * narrow;
+        // angle=PI/2 is dead-front (+x); PI/2 - .38 is front-right 3/4 view showing mask, fin, eyes, and timer!
+        const angle = lerp(PI / 2 - .82, PI / 2 - .34, u);
+        aim.copy(pos).add(V(0, lerp(3.15, 2.8, wide), 0));
+        offset.copy(pos).add(V(Math.sin(angle) * radius, lerp(3.05, 2.35, wide), Math.cos(angle) * radius));
+        wantFov = 40;
+        blend = damp(10, dt);
       } else if (inSuper) {
         const back = seg(phaseAge, SUPER.end - 300, SUPER.end);
-        const orbit = lerp(lerp(-.62, -.3, seg(phaseAge, SUPER.beam, SUPER.end)), lerp(turn, -1.02, tall * (1 - back)), Math.max(back, tall));
+        const orbit = lerp(lerp(.28, .08, seg(phaseAge, SUPER.beam, SUPER.end)), lerp(turn, -1.02, tall * (1 - back)), Math.max(back, tall));
         side.set(Math.sin(orbit), 0, Math.cos(orbit));
-        aim.copy(mid).add(V(.2, 2.15, 0));
-        offset.copy(aim).addScaledVector(side, 8).setY(1.7 + tall * 2.6);
-        wantFov = lerp(42, 47, tall);
+        aim.copy(mid).add(V(-.1, 2.25, 0));
+        offset.copy(aim).addScaledVector(side, 7.8).setY(2.1 + tall * 2.2);
+        wantFov = lerp(40, 47, tall);
         fit = 1;
         blend = beamAge < 60 && beamAge > -45 ? 1 : damp(8, dt);
       } else if (g.phase === 'won') {
@@ -317,8 +317,9 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
 
       const front = ease(seg(phaseAge, SUPER.beam - 400, SUPER.beam - 150));
       const away = pos.clone().sub(camera.position).setY(0).normalize();
-      const sigilAt = pos.clone().addScaledVector(away, 1.1).add(V(0, 3.15, 0)).lerp(world(hero.J.haR).add(V(1.0, .1, 0)), front);
-      const muzzle = world(hero.J.haR).add(V(.14, 0, 0));
+      const crossOrigin = world(hero.J.elR).lerp(world(hero.J.haR), .55);
+      const sigilAt = pos.clone().addScaledVector(away, 1.1).add(V(0, 3.05, 0)).lerp(crossOrigin.clone().add(V(.7, 0, 0)), front);
+      const muzzle = crossOrigin.clone().add(V(.18, 0, 0));
       const aimAt = chest.clone().add(V(-.3, .1, 0));
       comet.update(time, sigilAt, aimAt, camera, inSuper ? seg(phaseAge, SUPER.draw, SUPER.beam - 420) : 0,
         inSuper ? seg(phaseAge, SUPER.beam, SUPER.end - 250) : 0, front, muzzle);

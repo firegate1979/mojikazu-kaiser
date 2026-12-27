@@ -68,8 +68,8 @@ export default function GiantBattle3D({ reduced = false, onExit }: { reduced?: b
         if (event.type === 'hit') setCall({ word: strikes[event.strike].word, id: g.seq, big: !!strikes[event.strike].heavy });
         else if (event.type === 'evade') setCall({ word: 'ひらり！', id: g.seq, big: true });
         else if (event.type === 'super') setCall(null);
-        else if (event.type === 'beam') setCall({ word: 'りゅうせい ビーム！！', id: g.seq, big: true });
-        else if (event.type === 'pinch') setCall({ word: 'ほしの ちから めざめ！', id: g.seq, big: true });
+        else if (event.type === 'beam') setCall({ word: 'クロス こうせん！！', id: g.seq, big: true });
+        else if (event.type === 'pinch') setCall({ word: 'ひかりの ちから ぜんかい！', id: g.seq, big: true });
       }
       if (g.hero || g.dodge) touched.current = g.now;
       const next = hudOf(g, touched.current), key = JSON.stringify(next);
@@ -135,13 +135,13 @@ export default function GiantBattle3D({ reduced = false, onExit }: { reduced?: b
         <div className="giant-life foe" aria-label="かいじゅう"><span><i style={{ width: `${100 * hud.foeHp / FOE_HP}%` }}/></span><b aria-hidden="true">🦖</b></div>
       </>}
     </div>
-    {hud.phase === 'entrance' && <p className="giant-name" key={round.current}>ほしの きょじん<strong>ホシノオー</strong></p>}
+    {hud.phase === 'entrance' && <p className="giant-name" key={round.current}>ひかりの きょじん<strong>ホシノオー</strong></p>}
     {call && hud.phase !== 'entrance' && !hud.finished && <p key={call.id} className="giant-call" data-big={call.big || undefined} role="status">{call.word}</p>}
     {hud.warn && <p className="giant-warn" aria-hidden="true">⚠️</p>}
     {fighting && !hud.ready && <div className="giant-gauge" aria-label={`ひっさつ ${hud.gauge}`}>
       {Array.from({ length: 5 }, (_, i) => <i key={i} data-on={i < hud.gauge || undefined}>★</i>)}
     </div>}
-    {hud.ready && <Tap className="giant-ui giant-special" label="ひっさつ りゅうせいビーム" onClick={special}><span aria-hidden="true">⭐</span>ひっさつ ビーム！</Tap>}
+    {hud.ready && <Tap className="giant-ui giant-special" label="ひっさつ クロスこうせん" onClick={special}><span aria-hidden="true">✨</span>ひっさつ こうせん！</Tap>}
     {hud.hint && !hud.ready && <div className="giant-hint" aria-hidden="true"><span>👆</span></div>}
     {hud.finished && <div className="giant-win">
       <strong>だいしょうり！</strong>

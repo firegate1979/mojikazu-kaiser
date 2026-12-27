@@ -59,7 +59,8 @@ test('entrance and finisher poses cover their whole timeline', () => {
   expect(entranceMotion(0, false).depth).toBe(1);
   expect(entranceMotion(ENTRANCE_MS, false)).toMatchObject({ depth: 0, drop: 0 });
   expect(superMotion(SUPER.draw).pose.openR).toBe(true);
-  expect(superMotion(SUPER.contact).pose.openR).toBeUndefined();
+  expect(superMotion(SUPER.contact).pose.openR).toBe(true);
+  expect(superMotion(SUPER.contact).pose.openL).toBe(true);
   expect(superMotion(SUPER.end).pose).toBe(guardPose);
 });
 

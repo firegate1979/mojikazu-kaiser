@@ -15,15 +15,15 @@ export type Motion = {
 };
 const still = (pose: GiantPose, speed = 12): Motion => ({ pose, speed, lift: 0, pitch: 0, yaw: 0, roll: 0, air: .12 });
 
-/** Low, side-on guard with an open leading hand. */
+/** Low, forward-leaning mid-crouch stance with open chop hands (手刀). */
 export const guardPose: GiantPose = {
-  hips: [.1, -.62, 0], waist: [.12, -.05, 0], chest: [.06, -.12, 0], head: [-.16, .66, 0],
-  shL: [-1.12, 0, .72], elL: [-.72, 0, 0], haL: [-.3, 0, 0], openL: true,
-  shR: [.2, 0, -.5], elR: [-1.95, 0, .2],
-  leL: [-.82, 0, .42], knL: [.86, 0, 0], anL: [-.14, 0, -.36],
-  leR: [.3, 0, -.46], knR: [.62, 0, 0], anR: [-1.0, 0, .4],
+  hips: [.16, -.6, 0], waist: [.16, -.04, 0], chest: [.1, -.12, 0], head: [-.22, .68, 0],
+  shL: [-1.18, 0, .62], elL: [-.88, 0, -.12], haL: [-.15, 0, 0], openL: true,
+  shR: [.18, 0, -.48], elR: [-1.88, 0, .24], haR: [-.1, 0, 0], openR: true,
+  leL: [-.92, 0, .42], knL: [1.0, 0, 0], anL: [-.18, 0, -.36],
+  leR: [.32, 0, -.48], knR: [.72, 0, 0], anR: [-1.06, 0, .4],
 };
-const from = (pose: GiantPose): GiantPose => ({ ...guardPose, openL: false, ...pose });
+const from = (pose: GiantPose): GiantPose => ({ ...guardPose, openL: false, openR: false, ...pose });
 const kickLegs: GiantPose = { leL: [-.12, 0, .1], knL: [.22, 0, 0], anL: [-.16, 0, -.06] };
 const tuck: GiantPose = {
   waist: [.5, 0, 0], chest: [.35, 0, 0], head: [.2, 0, 0], shR: [-1, 0, -.25], elR: [-1.7, 0, 0], shL: [-1, 0, .25], elL: [-1.7, 0, 0],
@@ -34,16 +34,16 @@ export const flightPose: GiantPose = {
   shR: [-2.95, 0, .1], elR: [-.06, 0, 0], shL: [.42, 0, .62], elL: [-.3, 0, 0], openL: true,
   leR: [.1, 0, -.05], knR: [.16, 0, 0], anR: [.85, 0, 0], leL: [-.42, 0, .06], knL: [1.05, 0, 0], anL: [.8, 0, 0],
 };
-/** Arms and legs flung wide: the body itself draws a five-pointed star. */
-export const starPose: GiantPose = {
-  waist: [-.1, 0, 0], chest: [-.18, 0, 0], head: [-.02, 0, 0],
-  shR: [-.1, 0, -1.98], elR: [-.06, 0, 0], shL: [-.1, 0, 1.98], elL: [-.06, 0, 0], openR: true, openL: true,
-  leR: [-.08, 0, -.56], knR: [.06, 0, 0], anR: [.5, 0, 0], leL: [-.08, 0, .56], knL: [.06, 0, 0], anL: [.5, 0, 0],
+/** Classic "gungun" rise pose: right fist thrust forward toward the camera, left arm tucked tight. */
+export const gungunPose: GiantPose = {
+  hips: [-.06, .08, -.06], waist: [-.12, .06, .04], chest: [-.16, -.12, -.06], head: [-.18, .08, .04],
+  shR: [-2.72, .04, -.06], elR: [-.08, 0, 0], openR: false,
+  shL: [-.42, 0, .52], elL: [-1.85, -.25, -.3], openL: false,
+  leR: [.16, 0, -.12], knR: [.2, 0, 0], anR: [.6, 0, 0],
+  leL: [-.46, 0, .14], knL: [1.1, 0, 0], anL: [.5, 0, 0],
 };
-const sweptPose: GiantPose = {
-  waist: [-.1, 0, 0], chest: [-.1, 0, 0], head: [-1.05, 0, 0], shR: [.5, 0, -.6], elR: [-.12, 0, 0], shL: [.5, 0, .6], elL: [-.12, 0, 0],
-  openR: true, openL: true, leR: [.1, 0, -.04], knR: [.1, 0, 0], anR: [.9, 0, 0], leL: [.02, 0, .04], knL: [.2, 0, 0], anL: [.9, 0, 0],
-};
+export const starPose: GiantPose = gungunPose;
+const sweptPose: GiantPose = gungunPose;
 const landingPose: GiantPose = {
   hips: [.35, -.5, 0], waist: [.5, 0, 0], chest: [.25, -.1, 0], head: [-.75, .5, 0],
   shR: [-.95, 0, .12], elR: [-.1, 0, 0], shL: [.75, 0, .9], elL: [-.2, 0, 0], openL: true,
@@ -171,37 +171,41 @@ export function idleMotion(time: number, pinched: boolean, reduced: boolean): Mo
     leR: [.3 - b * .035, 0, -.46], knR: [.62 + b * .07, 0, 0], anR: [-1 - b * .035, 0, .4],
   }, 11);
 }
-/** Finisher: draw a wide circle, hold the star, then punch straight through it. */
+/** Classic Cross (+) arm pose: right forearm straight up, left forearm horizontal across the wrist. */
+export const crossBeamPose: GiantPose = {
+  hips: [.1, -.22, 0], waist: [.08, .08, 0], chest: [.04, .18, 0], head: [-.1, -.18, 0],
+  shR: [-1.18, 0, .6], elR: [-2.034, .549, .255], haR: [0, PI / 2, 0], openR: true,
+  shL: [-1.52, 0, -.58], elL: [1.51, .579, -1.538], haL: [0, 0, 0], openL: true,
+  leL: [-.62, 0, .38], knL: [.68, 0, 0], anL: [-.14, 0, -.32],
+  leR: [.28, 0, -.42], knR: [.48, 0, 0], anR: [-.72, 0, .36],
+};
+/** Finisher: draw energy wide, then snap cleanly into the iconic Cross (+) beam pose. */
 export function superMotion(age: number): Motion {
   if (age >= SUPER.end - 250) return still(guardPose, 9);
-  if (age >= SUPER.beam - 60) return { ...still({
-    hips: [.1, -.18, 0], waist: [.14, .1, 0], chest: [.06, .3, 0], head: [-.2, -.2, 0],
-    shR: [-1.55, 0, .3], elR: [-.02, 0, 0], shL: [.55, 0, .45], elL: [-2, 0, 0],
-    leL: [-1.0, 0, .3], knL: [1.0, 0, 0], anL: [-.12, 0, -.2], leR: [.5, 0, -.38], knR: [.3, 0, 0], anR: [-.9, 0, .3],
-  }, 34), air: 1.15 };
-  if (age >= SUPER.beam - 330) return { ...still({
-    hips: [.05, -.62, 0], waist: [.08, -.2, 0], chest: [-.05, -.35, 0], head: [-.08, 1.0, 0],
-    shR: [.7, 0, -.35], elR: [-2, 0, 0], shL: [-1.5, 0, 1.05], elL: [-.1, 0, 0], haL: [-1.2, 0, 0], openL: true,
-    leL: [-.7, 0, .4], knL: [.8, 0, 0], anL: [-.15, 0, -.3], leR: [.3, 0, -.5], knR: [.6, 0, 0], anR: [-.95, 0, .4],
-  }, 22), air: .5 };
+  if (age >= SUPER.beam - 120) return { ...still(crossBeamPose, 30), air: 1.15 };
+  if (age >= SUPER.beam - 420) return { ...still({
+    ...crossBeamPose,
+    shR: [-1.05, 0, .42], elR: [-1.9, .4, .2],
+    shL: [-1.2, 0, -.3], elL: [.9, .3, -1.1],
+  }, 20), air: .6 };
   const sweep = ease(seg(age, SUPER.draw - 420, SUPER.beam - 420));
-  const a = lerp(.35, 2.95, sweep);
+  const a = lerp(.45, 2.25, sweep);
   return { ...still({
-    waist: [-.05, 0, 0], chest: [-.1 - .1 * sweep, 0, 0], head: [-.05 - .12 * sweep, -.5, 0],
-    shR: [-.35, 0, -a], elR: [-.12, 0, 0], shL: [-.35, 0, a], elL: [-.12, 0, 0], openR: true, openL: true,
+    waist: [-.04, 0, 0], chest: [-.08 - .06 * sweep, 0, 0], head: [-.06 - .08 * sweep, -.25, 0],
+    shR: [-.4, 0, -a], elR: [-.2, 0, 0], shL: [-.4, 0, a], elL: [-.2, 0, 0], openR: true, openL: true,
     leR: [0, 0, -.27], knR: [.04, 0, 0], anR: [0, 0, .25], leL: [0, 0, .27], knL: [.04, 0, 0], anL: [0, 0, -.25],
   }, 16), air: .35 + sweep * .4 };
 }
 
-/** The tunnel ends here; the landing on the town follows. */
+/** The crimson rise ends here; the landing on the town follows. */
 export const ARRIVE_MS = 1420;
 export function entranceMotion(age: number, reduced: boolean): Motion & { depth: number; drop: number } {
   if (age < ARRIVE_MS) {
-    const u = seg(age, 0, ARRIVE_MS), open = ease(seg(u, .5, .74));
+    const u = seg(age, 0, ARRIVE_MS);
     return {
-      pose: u < .52 ? sweptPose : starPose, speed: 15, lift: 0,
-      pitch: lerp(1.18, -.04, open), yaw: 0, roll: reduced ? 0 : TAU * 2 * (1 - ease(seg(u, 0, .7))),
-      air: lerp(1.3, .75, open), depth: Math.pow(1 - u, 1.7), drop: 0,
+      pose: gungunPose, speed: 24, lift: 0,
+      pitch: lerp(.42, .12, ease(u)), yaw: -.12 * (1 - u), roll: reduced ? 0 : lerp(-.12, .02, ease(u)),
+      air: 1.25, depth: Math.pow(1 - u, 1.55), drop: 0,
     };
   }
   const u = seg(age, ARRIVE_MS, ENTRANCE_MS), fall = seg(u, 0, .42);

@@ -11,7 +11,7 @@ const OUT = `
 const paint = (color: string, k = 1.1, opacity = 1) => new THREE.MeshBasicMaterial({ color: hdr(color, k), transparent: true, opacity,
   depthWrite: false, side: THREE.DoubleSide, fog: false });
 
-/** Night-sky tunnel for the entrance: indigo walls, gold and aqua star streaks. */
+/** Crimson red starburst tunnel for the classic "gungun" transformation rise. */
 export function starTunnel(scene: THREE.Object3D) {
   const root = grp(scene);
   root.name = 'star-tunnel';
@@ -24,38 +24,38 @@ export function starTunnel(scene: THREE.Object3D) {
     fragmentShader: `varying vec2 vUv; uniform float uTime,uGlow;
       float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
       void main(){
-        float depth=vUv.y, turn=vUv.x+depth*.55-uTime*.05;
-        float arms=.5+.5*sin(turn*6.28318*5.);
-        vec3 c=mix(vec3(.035,.05,.28),vec3(.22,.12,.62),arms);
-        c=mix(c,vec3(.05,.42,.72),pow(.5+.5*sin(turn*6.28318*3.+2.),3.)*.7);
+        float depth=vUv.y, turn=vUv.x+depth*.35-uTime*.08;
+        float swirl=.5+.5*sin(turn*6.28318*6.);
+        vec3 c=mix(vec3(.52,.03,.05),vec3(.96,.12,.11),swirl);
+        c=mix(c,vec3(1.,.28,.14),pow(.5+.5*sin(turn*6.28318*3.+1.6),2.)*.55);
         for(int i=0;i<3;i++){
-          float n=60.+float(i)*34.; float lane=floor(vUv.x*n); float r=hash(vec2(lane,float(i)*7.));
-          float y=fract(depth*(1.2+r)+uTime*(1.1+r*1.3)*(i==0?1.:1.5)+r*9.);
+          float n=68.+float(i)*36.; float lane=floor(vUv.x*n); float r=hash(vec2(lane,float(i)*7.));
+          float y=fract(depth*(1.1+r)+uTime*(1.4+r*1.6)*(i==0?1.:1.4)+r*9.);
           float across=abs(fract(vUv.x*n)-.5);
-          float streak=smoothstep(.0,.05,y)*smoothstep(.34,.05,y)*smoothstep(.5,.08,across)*step(.62,r);
-          c+=streak*(r>.82?vec3(1.9,1.35,.5):vec3(.55,1.5,1.9));
+          float streak=smoothstep(.0,.05,y)*smoothstep(.38,.05,y)*smoothstep(.5,.09,across)*step(.55,r);
+          c+=streak*(r>.78?vec3(2.1,1.9,1.2):vec3(1.6,1.15,.55));
         }
-        float far=smoothstep(.62,1.,1.-depth);
-        c=mix(c,vec3(.62,.86,1.5),far*far*(.55+uGlow*.3));
+        float far=smoothstep(.52,1.,1.-depth);
+        c=mix(c,vec3(2.0,1.45,.85),far*far*(.65+uGlow*.25));
         gl_FragColor=vec4(c,1.);${OUT}}`,
   }));
   wall.frustumCulled = false;
   wall.renderOrder = -5;
   root.add(wall);
-  // A bright star-shaped gate behind the hero.
-  const gate = mesh(new THREE.ShapeGeometry(new THREE.Shape(starShape(7, .56).map(([x, y]) => new THREE.Vector2(x, y)))),
-    paint('#ffc93a', 1.15, 1), root, [0, 0, -70], [0, 0, 0], null, false);
-  const inner = mesh(gate.geometry, paint('#fffbe0', 2.2, 1), gate, [0, 0, .2], [0, 0, 0], null, false);
-  inner.scale.setScalar(.72);
-  // Sunburst that melts into the tunnel instead of ending in a hard edge.
-  const halo = new THREE.Mesh(new THREE.CircleGeometry(17, 48), new THREE.ShaderMaterial({
+  // Soft sunburst behind the rising giant (no hard disc edge).
+  const gate = mesh(new THREE.RingGeometry(2.8, 7.6, 48),
+    paint('#ffdf8a', 1.1, .18), root, [0, 0, -70], [0, 0, 0], null, false);
+  const inner = mesh(new THREE.CircleGeometry(3.4, 48), paint('#fff9e6', 1.9, .35), gate, [0, 0, .2], [0, 0, 0], null, false);
+  inner.scale.setScalar(.85);
+  // Radiant white-gold speed-line burst melting into the crimson swirl.
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(18, 48), new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, fog: false,
-    vertexShader: 'varying vec2 vP; void main(){ vP=position.xy/17.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    vertexShader: 'varying vec2 vP; void main(){ vP=position.xy/18.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `varying vec2 vP; uniform float uTime;
       void main(){ float r=length(vP), a=atan(vP.y,vP.x);
-        float rays=.72+.28*sin(a*14.+uTime*2.)*sin(a*5.-uTime*3.);
-        float glow=pow(max(0.,1.-r),1.6)*mix(1.,rays,smoothstep(.1,.5,r));
-        gl_FragColor=vec4(mix(vec3(.5,1.5,2.3),vec3(3.,2.7,1.9),smoothstep(.25,.75,1.-r)),min(1.,glow*2.));${OUT}}`,
+        float rays=.66+.34*sin(a*18.+uTime*2.5)*sin(a*7.-uTime*3.5);
+        float glow=pow(max(0.,1.-r),1.4)*mix(1.,rays,smoothstep(.08,.45,r));
+        gl_FragColor=vec4(mix(vec3(1.5,.28,.16),vec3(2.8,2.55,1.95),smoothstep(.2,.72,1.-r)),min(1.,glow*1.9));${OUT}}`,
   }));
   halo.position.z = -72;
   root.add(halo);
@@ -64,9 +64,9 @@ export function starTunnel(scene: THREE.Object3D) {
     update(time: number, u: number) {
       uniforms.uTime.value = time;
       uniforms.uGlow.value = u;
-      gate.rotation.z = time * .9;
-      gate.scale.setScalar(.6 + u * 1.5);
-      halo.scale.setScalar(.8 + u);
+      gate.rotation.z = time * .7;
+      gate.scale.setScalar(.65 + u * 1.45);
+      halo.scale.setScalar(.85 + u * 1.1);
     },
   };
 }
@@ -81,8 +81,8 @@ export function cometBeam(scene: THREE.Object3D, reduced: boolean) {
 
   const beam = grp(scene);
   const uniforms = { uTime: { value: 0 }, uLen: { value: 1 } };
-  // Narrow at the fist, then it swells to its full width.
-  const cone = (radius: number) => lathe([[.16, 0], [.42, .035], [.72, .09], [.92, .16], [1, .25], [1, 1]].map(([r, y]) => [r * radius, y]), 36);
+  // Narrow at the crossed forearm, then swelling cleanly into a blazing beam.
+  const cone = (radius: number) => lathe([[.08, 0], [.26, .04], [.52, .1], [.76, .18], [.94, .26], [1, 1]].map(([r, y]) => [r * radius, y]), 36);
   const skin = (radius: number, inner: string, outer: string, k: number, alpha: number) => {
     const g = cone(radius);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -102,17 +102,17 @@ export function cometBeam(scene: THREE.Object3D, reduced: boolean) {
     beam.add(m);
     return m;
   };
-  const layers = [skin(1.12, '#35c6ff', '#0a4dff', 1.3, .86), skin(.78, '#ffdc3a', '#ff7a0a', 1.4, 1)];
-  const coreMat = paint('#fffbe0', 2);
-  const coreGeo = cone(.4);
+  const layers = [skin(.86, '#5cd6ff', '#0077ff', 1.35, .86), skin(.54, '#e6fbff', '#38b6ff', 1.5, .96)];
+  const coreMat = paint('#ffffff', 2.1);
+  const coreGeo = cone(.28);
   layers.push(mesh(coreGeo, coreMat, beam, [0, 0, 0], [0, 0, 0], null, false) as unknown as typeof layers[0]);
   layers[2].renderOrder = 13;
   const comets = Array.from({ length: reduced ? 4 : 12 }, (_, i) =>
-    mesh(ext(starShape(.3, .48), .06, .02), paint(i % 3 ? '#ffd42e' : '#eafcff', 1.3), beam, [0, 0, 0], [0, 0, 0], null, false));
+    mesh(ext(starShape(.24, .5), .05, .02), paint(i % 2 ? '#e6fbff' : '#fff7cf', 1.35), beam, [0, 0, 0], [0, 0, 0], null, false));
   comets.forEach(m => { m.renderOrder = 14; });
   const burst = grp(scene), facing = new THREE.Quaternion();
-  const flares = [1.65, 1.0].map((r, i) => mesh(ext(starShape(r, .38), .02, 0), paint(i ? '#fffbe4' : '#ff9d1c', 1.25, .95), burst, [0, 0, i * .05], [0, 0, 0], null, false));
-  const glow = mesh(new THREE.SphereGeometry(1, 24, 16), paint('#ffd43a', 1.1, .34), burst, [0, 0, 0], [0, 0, 0], null, false);
+  const flares = [1.65, 1.0].map((r, i) => mesh(ext(starShape(r, .38), .02, 0), paint(i ? '#ffffff' : '#66d9ff', 1.3, .95), burst, [0, 0, i * .05], [0, 0, 0], null, false));
+  const glow = mesh(new THREE.SphereGeometry(1, 24, 16), paint('#c8f4ff', 1.15, .36), burst, [0, 0, 0], [0, 0, 0], null, false);
 
   flares.forEach((m, i) => { m.renderOrder = 15 + i; });
   return {

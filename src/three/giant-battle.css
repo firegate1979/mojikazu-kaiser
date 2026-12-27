@@ -18,15 +18,15 @@
 .giant-life span { flex:1; height:16px; padding:2px; border-radius:99px; background:#14306bcc; box-shadow:0 0 0 2px #ffffffd9,0 2px 6px #0b1f4a55; overflow:hidden; }
 .giant-life i { display:block; height:100%; border-radius:99px; background:linear-gradient(#7ff3ff,#21a5f3); transition:width .18s ease-out; }
 .giant-life.foe i { margin-left:auto; background:linear-gradient(#ffd36a,#ff5b3d); }
-.giant-battle[data-pinched] .giant-life:not(.foe) i { background:linear-gradient(#fff2a6,#ff9d1e); animation:giant-pulse .86s ease-in-out infinite; }
+.giant-battle[data-pinched] .giant-life:not(.foe) i { background:linear-gradient(#ff9b9b,#ff2424); animation:giant-pulse .86s ease-in-out infinite; }
 
 .giant-call { position:absolute; left:0; right:0; top:calc(var(--safe-top,0px) + clamp(64px,12%,120px)); margin:0; text-align:center; pointer-events:none;
   color:#fff; font-size:clamp(24px,5.4vmin,44px); font-weight:900; -webkit-text-stroke:8px #1d3f9c; paint-order:stroke fill; animation:giant-call .62s ease-out both; }
 .giant-call[data-big] { color:#ffe66a; font-size:clamp(30px,7.4vmin,62px); -webkit-text-stroke-color:#d0431c; animation-duration:.95s; }
 .giant-warn { position:absolute; right:clamp(18px,14%,190px); top:clamp(76px,17%,150px); margin:0; font-size:clamp(38px,9vmin,68px); line-height:1; pointer-events:none; animation:giant-pulse .3s infinite; }
 .giant-name { position:absolute; left:0; right:0; bottom:calc(var(--safe-bottom,0px) + 6%); margin:0; text-align:center; pointer-events:none; color:#fff; font-size:clamp(16px,3.4vmin,26px); font-weight:800;
-  -webkit-text-stroke:6px #14235c; paint-order:stroke fill; }
-.giant-name strong { display:block; color:#ffd95e; font-size:clamp(38px,10vmin,84px); line-height:1.1; -webkit-text-stroke:11px #14235c; paint-order:stroke fill; letter-spacing:.04em; }
+  -webkit-text-stroke:6px #6b0812; paint-order:stroke fill; }
+.giant-name strong { display:block; color:#ffe66a; font-size:clamp(38px,10vmin,84px); line-height:1.1; -webkit-text-stroke:11px #6b0812; paint-order:stroke fill; letter-spacing:.04em; }
 
 .giant-gauge { position:absolute; left:50%; bottom:calc(var(--safe-bottom,0px) + var(--giant-edge)); translate:-50% 0; display:flex; gap:4px; padding:3px 14px 5px; border-radius:99px;
   background:#14306b99; pointer-events:none; }
