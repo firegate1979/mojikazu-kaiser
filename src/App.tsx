@@ -25,7 +25,7 @@ import { JourneyTicket } from './ui/JourneyTicket';
 import { acknowledgeGate, isNightUnlocked, journeyMap, migrateIdleJourney, nextWorld, replayGate, sameRide, type JourneyRide, type JourneyTour, type PendingGate } from './game/journeyV1';
 import { arenaFor, worldFor, worlds, type WorldId } from './game/worlds';
 import { stageFor, places, visit, type Arena } from './game/stages';
-import { View, Zukan3D, Hangar3D, HomeRobo3D } from './three/View';
+import { View, Zukan3D, Hangar3D, HomeRobo3D, GiantBattle3D } from './three/View';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { applyKaiserFoundationCommands, beforePlay, bindKaiserCloud, cloudLoading, kaiserCloud } from './cloud/kaiserCloud';
 import { CloudLoading } from './cloud/ui';
@@ -94,7 +94,7 @@ import { Tier2Mission } from './ui/Tier2Mission';
 import {isTier2,tier2AttemptId,tier2QuestionFor,tier2Solved,type Tier2Input,type Tier2Kind} from './game/tier2Practice';
 import {advanceTier2Practice,finishTier2Practice,latchTier2Practice,saveTier2PracticeInput,startTier2Practice,storeSugorokuTier2} from './game/save';
 
-type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'giant' | 'book' | 'parent' | 'dock' | 'practice';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'|'journeyRide'>;
 const boardStudyId=(b:BoardRunKey,n:number)=>boardStudySession(b)+':'+n;
@@ -434,7 +434,7 @@ export default function App() {
     if (destination !== 'theater' && destination !== 'parent') {
       const battle = destination === 'mission' || destination === 'pilot' || destination === 'wanted';
       const track = battle && (boss || arena === 'dark-orbit') ? 'boss'
-        : destination === 'pilot' || destination === 'wanted' ? 'pilot'
+        : destination === 'pilot' || destination === 'wanted' || destination === 'giant' ? 'pilot'
         : destination === 'mission' || destination === 'test' ? 'belt'
         : destination === 'capsule' || destination === 'saved-gift' || destination === 'book' ? 'capsule' : 'base';
       sound.music(track, { stage: arena });
@@ -1368,6 +1368,13 @@ export default function App() {
         }}/>
     </div>;
   }
+  if (screen === 'giant') return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
+    <section className="giant-screen" data-screen="giant">
+      <View fallback={<Tap onClick={() => go('hangar')}>🏠 もどる</Tap>}>
+        <GiantBattle3D key={pilotEpoch} reduced={reduced} onExit={() => go('hangar')}/>
+      </View>
+    </section>
+  </div>;
   if (screen === 'theater') return <div className="app theater-app" data-reduced={reduced || undefined}>
     <Theater weaponLevel={battleStats(save).weaponLv} arena={movie.gallery ? stageFor(save) : mission!.arena} key={movie.run} robot={robotLook(save)} stars={equippedStars(save)} reduced={reduced}
       full={movie.gallery || Boolean(result?.fullMovie)} gallery={movie.gallery}
@@ -1398,6 +1405,7 @@ export default function App() {
         : <strong aria-label={'きょう '+todayRuns+'かい'}>⭐ ×{todayRuns}</strong>)}
       {screen === 'hangar' && picker}
       {screen === 'hangar' && <Tap className="theater-trigger" label="ガッタイ" onClick={() => openTheater(true)}>🎬</Tap>}
+      {screen === 'hangar' && <Tap className="giant-trigger" label="ホシノオー きょじんバトル" onClick={() => go('giant')}>🌟</Tap>}
       {screen!=='parent' && <button className="utility audio" aria-label="おと" aria-pressed={save.sound}
         onClick={toggleSound}>{save.sound ? '🔊' : '🔇'}</button>}
     </header>}

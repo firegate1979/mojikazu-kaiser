@@ -8,6 +8,7 @@ export { default as Theater3D } from './Theater3D';
 export { default as HomeRobo3D } from './HomeRobo3D';
 export { default as Hangar3D } from './Hangar3D';
 export { default as Pilot3D } from './Pilot3D';
+export { default as GiantBattle3D } from './GiantBattle3D';
 
 class Boundary extends Component<{ retry: () => void; children: ReactNode }> {
   state = { failed: false };

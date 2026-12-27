@@ -1,4 +1,4 @@
-import type { Arena } from '../game/stages';
+import type { StageSet } from './stages';
 import { themes } from './stages/themes.js';
 import { software3D } from './Software3D';
 import { createContext, useContext, useLayoutEffect, useRef } from 'react';
@@ -68,7 +68,7 @@ type DirectSurface = { camera: THREE.OrthographicCamera; onReady: () => void; on
 };
 
 export function mount(canvas: HTMLCanvasElement, recovery: React.ContextType<typeof Recovery>, setup: (stage: Stage) => Frame,
-  mode: 'stage' | 'movie' | 'home' | 'duel' | 'rail' | 'gacha' = 'stage', reduced = false, arena?: Arena, direct?: DirectSurface, night=false) {
+  mode: 'stage' | 'movie' | 'home' | 'duel' | 'rail' | 'gacha' = 'stage', reduced = false, arena?: StageSet, direct?: DirectSurface, night=false) {
   active?.();
   active = dispose;
   dirty.add(canvas);

@@ -9,13 +9,15 @@ import { skyUniforms, skyDome, rng, puffs, columns, shards, ribbonRail } from '.
 
 const nightWorld:Partial<Record<Arena,WorldId>>={ocean:'ocean',dino:'dino',volcano:'volcano',abyss:'abyss',toy:'toy',city:'city',desert:'desert',glacier:'snow',skyrail:'skyrail',galaxy:'space',moon:'moon'};
 
-export function buildStage(id: Arena, scene: THREE.Scene, quality: 'lite'|'movie'|'full', reduced: boolean, fx?: ReturnType<typeof particles>, night=false) {
+/** Arenas can be saved and picked; 'town' is a set for the giant battle only. */
+export type StageSet = Arena | 'town';
+export function buildStage(id: StageSet, scene: THREE.Scene, quality: 'lite'|'movie'|'full', reduced: boolean, fx?: ReturnType<typeof particles>, night=false) {
   const def = themes[id];
   const root = grp(scene);
   const lite = quality === 'lite';
   // The quiz and the movie face the hero from the opposite side of the arena.
   if (quality !== 'full') root.rotation.y = Math.PI;
-  const world=nightWorld[id];
+  const world=id === 'town' ? undefined : nightWorld[id];
   const colors=night && world ? nightPalette[world] : undefined;
   const U = skyUniforms(colors ? {...def.sky, top:colors.sky,hor:'#233759',bot:'#0c1434',stars:1.17,sunCol:'#dcecff',glowCol:colors.accent} : def.sky);
   if (quality !== 'full') {

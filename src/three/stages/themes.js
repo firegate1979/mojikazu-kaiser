@@ -11,6 +11,7 @@ import { volcano } from './volcano.js';
 import { glacier } from './glacier.js';
 import { canyon } from './canyon.js';
 import { galaxy } from './galaxy.js';
+import { town } from './town.js';
 
 export const STAGES = {
   sky: {
@@ -99,4 +100,12 @@ const dark = {
   sky: {...orbit.sky, hor:'#34072c', nebula:1.6, sunCol:'#ff6a86'},
   hemi:['#ba87fd','#30041b',0.65], accent:['#ff0038',45], rim:['#ff1044',3],
 };
-export const themes = {...STAGES, 'dark-orbit': dark};
+// Only the giant's battle uses this set. It is not an Arena, so it can never be
+// stored in a save or appear in the stage picker.
+const miniature = {
+  alt: 0, bob: 0, build: town,
+  rail: ['#ffffff', '#ffc24a', '#ffffff'], railArc: .5,
+  sky: { top: '#0f62d8', hor: '#8fd0ff', bot: '#a9cf9c', sun: [-0.5, 0.72, 0.62], sunCol: '#fff4dc', sunSize: 0.0016, glow: 0.16, glowCol: '#ffcf9a' },
+  fog: ['#b9dcf5', 0.0034], hemi: ['#e4f2ff', '#a89878', 0.62], key: ['#fff0d8', 2.5], rim: ['#8fdcff', 2.0], accent: ['#ffffff', 0], exposure: 0.88, bloom: [0.24, 0.32, 1.7], env: 0.5, shadow: true,
+};
+export const themes = {...STAGES, 'dark-orbit': dark, town: miniature};
