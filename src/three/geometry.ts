@@ -68,7 +68,8 @@ export function mergeStatic(root: THREE.Object3D) {
   for (const node of nodes) {
     const by = new Map<string, THREE.Mesh[]>();
     for (const c of node.children)
-      if (c instanceof THREE.Mesh && !(c instanceof THREE.InstancedMesh) && !c.material.transparent && !c.userData.keep) {
+      if (c instanceof THREE.Mesh && !(c instanceof THREE.InstancedMesh) && !(c instanceof THREE.SkinnedMesh)
+        && !c.material.transparent && !c.userData.keep) {
         const k = c.material.uuid + (c.castShadow ? 's' : '');
         (by.get(k) || by.set(k, []).get(k)!).push(c);
       }
@@ -109,6 +110,7 @@ export function disposeTree(root: THREE.Object3D) {
   }
   root.traverse((o) => {
     if (o instanceof THREE.InstancedMesh) resources.add(o);
+    if (o instanceof THREE.SkinnedMesh) resources.add(o.skeleton);
     if (o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points) {
       resources.add(o.geometry);
       for (const m of [o.material].flat()) {

@@ -15,13 +15,12 @@ export type Motion = {
 };
 const still = (pose: GiantPose, speed = 12): Motion => ({ pose, speed, lift: 0, pitch: 0, yaw: 0, roll: 0, air: .12 });
 
-/** Low, forward-leaning mid-crouch stance with open chop hands (手刀). */
 export const guardPose: GiantPose = {
-  hips: [.16, -.6, 0], waist: [.16, -.04, 0], chest: [.1, -.12, 0], head: [-.22, .68, 0],
-  shL: [-1.18, 0, .62], elL: [-.88, 0, -.12], haL: [-.15, 0, 0], openL: true,
-  shR: [.18, 0, -.48], elR: [-1.88, 0, .24], haR: [-.1, 0, 0], openR: true,
-  leL: [-.92, 0, .42], knL: [1.0, 0, 0], anL: [-.18, 0, -.36],
-  leR: [.32, 0, -.48], knR: [.72, 0, 0], anR: [-1.06, 0, .4],
+  hips: [.15, -.41, -.035], waist: [.20, -.11, .02], chest: [.12, -.18, -.025], head: [-.39, .69, .015],
+  shL: [-1.32, -.1, .46], elL: [-.65, .05, -.14], haL: [.20, .55, .06], openL: true,
+  shR: [.24, -.10, -.52], elR: [-1.76, .22, .23], haR: [-.18, -.43, 0], openR: true,
+  leL: [-1.08, .03, .36], knL: [1.32, 0, 0], anL: [-.40, -.18, -.28],
+  leR: [-.11, -.12, -.41], knR: [1.00, 0, 0], anR: [-.99, .25, .34],
 };
 const from = (pose: GiantPose): GiantPose => ({ ...guardPose, openL: false, openR: false, ...pose });
 const kickLegs: GiantPose = { leL: [-.12, 0, .1], knL: [.22, 0, 0], anL: [-.16, 0, -.06] };
@@ -36,9 +35,9 @@ export const flightPose: GiantPose = {
 };
 /** Classic "gungun" rise pose: right fist thrust forward toward the camera, left arm tucked tight. */
 export const gungunPose: GiantPose = {
-  hips: [-.06, .08, -.06], waist: [-.12, .06, .04], chest: [-.16, -.12, -.06], head: [-.18, .08, .04],
-  shR: [-2.72, .04, -.06], elR: [-.08, 0, 0], openR: false,
-  shL: [-.42, 0, .52], elL: [-1.85, -.25, -.3], openL: false,
+  hips: [-.06, .08, -.06], waist: [-.08, .08, .04], chest: [-.08, -.14, -.07], head: [-.20, .03, .06],
+  shR: [-1.83, -.16, -.24], elR: [-.08, .03, .09], haR: [.25, -1.08, -.14], openR: false,
+  shL: [.06, 0, .58], elL: [-1.88, -.25, -.22], openL: false,
   leR: [.16, 0, -.12], knR: [.2, 0, 0], anR: [.6, 0, 0],
   leL: [-.46, 0, .14], knL: [1.1, 0, 0], anL: [.5, 0, 0],
 };
@@ -165,17 +164,16 @@ export function idleMotion(time: number, pinched: boolean, reduced: boolean): Mo
   const g = guardPose;
   return still({
     ...g,
-    waist: [.12 + b * .035, -.05, 0],
-    shL: [-1.12 + b * .06, 0, .72], shR: [.2 - b * .06, 0, -.5],
-    leL: [-.82 - b * .035, 0, .42], knL: [.86 + b * .07, 0, 0], anL: [-.14 - b * .035, 0, -.36],
-    leR: [.3 - b * .035, 0, -.46], knR: [.62 + b * .07, 0, 0], anR: [-1 - b * .035, 0, .4],
+    waist: [.20 + b * .023, -.11, .02],
+    shL: [-1.32 + b * .045, -.1, .46], shR: [.24 - b * .038, -.10, -.52],
+    knL: [1.32 + b * .035, 0, 0], knR: [1.00 + b * .042, 0, 0],
   }, 11);
 }
 /** Classic Cross (+) arm pose: right forearm straight up, left forearm horizontal across the wrist. */
 export const crossBeamPose: GiantPose = {
-  hips: [.1, -.22, 0], waist: [.08, .08, 0], chest: [.04, .18, 0], head: [-.1, -.18, 0],
-  shR: [-1.18, 0, .6], elR: [-2.034, .549, .255], haR: [0, PI / 2, 0], openR: true,
-  shL: [-1.52, 0, -.58], elL: [1.51, .579, -1.538], haL: [0, 0, 0], openL: true,
+  hips: [.10, -.19, 0], waist: [-.05, .06, 0], chest: [-.05, .14, 0], head: [-.05, -.05, 0],
+  shR: [-.7752, -.1745, .4222], elR: [-2.3664, .1745, .4222], haR: [0, .86, 0], openR: true,
+  shL: [-1.4719, .5376, -.5905], elL: [1.4719, .5376, -.9803], haL: [0, .26, 0], openL: true,
   leL: [-.62, 0, .38], knL: [.68, 0, 0], anL: [-.14, 0, -.32],
   leR: [.28, 0, -.42], knR: [.48, 0, 0], anR: [-.72, 0, .36],
 };
@@ -204,7 +202,7 @@ export function entranceMotion(age: number, reduced: boolean): Motion & { depth:
     const u = seg(age, 0, ARRIVE_MS);
     return {
       pose: gungunPose, speed: 24, lift: 0,
-      pitch: lerp(.42, .12, ease(u)), yaw: -.12 * (1 - u), roll: reduced ? 0 : lerp(-.12, .02, ease(u)),
+      pitch: lerp(.34, .16, ease(u)), yaw: -.12 * (1 - u), roll: reduced ? 0 : lerp(-.12, .02, ease(u)),
       air: 1.25, depth: Math.pow(1 - u, 1.55), drop: 0,
     };
   }

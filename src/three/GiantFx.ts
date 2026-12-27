@@ -32,11 +32,11 @@ export function starTunnel(scene: THREE.Object3D) {
           float n=68.+float(i)*36.; float lane=floor(vUv.x*n); float r=hash(vec2(lane,float(i)*7.));
           float y=fract(depth*(1.1+r)+uTime*(1.4+r*1.6)*(i==0?1.:1.4)+r*9.);
           float across=abs(fract(vUv.x*n)-.5);
-          float streak=smoothstep(.0,.05,y)*smoothstep(.38,.05,y)*smoothstep(.5,.09,across)*step(.55,r);
+          float streak=smoothstep(.0,.05,y)*(1.-smoothstep(.05,.38,y))*(1.-smoothstep(.09,.5,across))*step(.55,r);
           c+=streak*(r>.78?vec3(2.1,1.9,1.2):vec3(1.6,1.15,.55));
         }
         float far=smoothstep(.52,1.,1.-depth);
-        c=mix(c,vec3(2.0,1.45,.85),far*far*(.65+uGlow*.25));
+        c=mix(c,vec3(2.0,1.45,.85),far*far*(.46+uGlow*.17));
         gl_FragColor=vec4(c,1.);${OUT}}`,
   }));
   wall.frustumCulled = false;
@@ -82,7 +82,7 @@ export function cometBeam(scene: THREE.Object3D, reduced: boolean) {
   const beam = grp(scene);
   const uniforms = { uTime: { value: 0 }, uLen: { value: 1 } };
   // Narrow at the crossed forearm, then swelling cleanly into a blazing beam.
-  const cone = (radius: number) => lathe([[.08, 0], [.26, .04], [.52, .1], [.76, .18], [.94, .26], [1, 1]].map(([r, y]) => [r * radius, y]), 36);
+  const cone = (radius: number) => lathe([[.12, 0], [.24, .04], [.52, .1], [.76, .18], [.94, .26], [1, 1]].map(([r, y]) => [r * radius, y]), 36);
   const skin = (radius: number, inner: string, outer: string, k: number, alpha: number) => {
     const g = cone(radius);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -110,6 +110,24 @@ export function cometBeam(scene: THREE.Object3D, reduced: boolean) {
   const comets = Array.from({ length: reduced ? 4 : 12 }, (_, i) =>
     mesh(ext(starShape(.24, .5), .05, .02), paint(i % 2 ? '#e6fbff' : '#fff7cf', 1.35), beam, [0, 0, 0], [0, 0, 0], null, false));
   comets.forEach(m => { m.renderOrder = 14; });
+  const streakCount = reduced ? 28 : 104;
+  const streaks = new THREE.BufferGeometry();
+  const endpoints = new THREE.BufferAttribute(new Float32Array(streakCount * 6), 3);
+  endpoints.setUsage(THREE.DynamicDrawUsage);
+  streaks.setAttribute('position', endpoints);
+  const tints = new Float32Array(streakCount * 6);
+  for (let i = 0; i < streakCount; i++) {
+    const tint = hdr(i % 3 ? '#83dcff' : '#fff2bc', 2.2);
+    tint.toArray(tints, i * 6);
+    tint.toArray(tints, i * 6 + 3);
+  }
+  streaks.setAttribute('color', new THREE.BufferAttribute(tints, 3));
+  const streams = new THREE.LineSegments(streaks, new THREE.LineBasicMaterial({
+    vertexColors: true, transparent: true, opacity: .85, depthWrite: false, fog: false,
+  }));
+  streams.frustumCulled = false;
+  streams.renderOrder = 14;
+  scene.add(streams);
   const burst = grp(scene), facing = new THREE.Quaternion();
   const flares = [1.65, 1.0].map((r, i) => mesh(ext(starShape(r, .38), .02, 0), paint(i ? '#ffffff' : '#66d9ff', 1.3, .95), burst, [0, 0, i * .05], [0, 0, 0], null, false));
   const glow = mesh(new THREE.SphereGeometry(1, 24, 16), paint('#c8f4ff', 1.15, .36), burst, [0, 0, 0], [0, 0, 0], null, false);
@@ -118,8 +136,8 @@ export function cometBeam(scene: THREE.Object3D, reduced: boolean) {
   return {
     sigil, beam, burst,
     /** @param draw 0..1 while the star is drawn, @param fire 0..1 over the beam's life */
-    update(time: number, at: THREE.Vector3, target: THREE.Vector3, camera: THREE.Camera, draw: number, fire: number, front: number, muzzle: THREE.Vector3) {
-      sigil.visible = draw > 0 && fire < .3;
+    update(time: number, at: THREE.Vector3, target: THREE.Vector3, camera: THREE.Camera, draw: number, fire: number, front: number, muzzle: THREE.Vector3, edge: THREE.Vector3) {
+      sigil.visible = draw > 0 && fire < .15;
       if (sigil.visible) {
         const s = ease(draw) * (1 + fire * 4.5);
         sigil.position.copy(at);
@@ -128,7 +146,7 @@ export function cometBeam(scene: THREE.Object3D, reduced: boolean) {
         facing.copy(sigil.quaternion);
         sigil.quaternion.copy(camera.quaternion).slerp(facing, front);
         sigil.scale.setScalar(Math.max(.001, s * lerp(1.5, 1.05, front)));
-        const fade = 1 - seg(fire, .04, .3);
+        const fade = 1 - seg(fire, .015, .15);
         for (const m of [line, heart, ...rings, ...motes]) m.material.opacity = .92 * fade;
         line.rotation.z = time * .8;
         heart.rotation.z = -time * 1.7;
@@ -140,7 +158,7 @@ export function cometBeam(scene: THREE.Object3D, reduced: boolean) {
         });
       }
       const alive = fire > 0 && fire < 1;
-      beam.visible = burst.visible = alive;
+      beam.visible = burst.visible = streams.visible = alive;
       if (!alive) return;
       const dir = target.clone().sub(muzzle), full = dir.length();
       const len = full * seg(fire, 0, .13);
@@ -156,6 +174,20 @@ export function cometBeam(scene: THREE.Object3D, reduced: boolean) {
         m.rotation.set(time * 6 + i, i, time * 5);
         m.scale.setScalar(Math.max(.001, width * (.65 + .5 * Math.sin(p * PI))));
       });
+      // Streamlines start along the outer edge of the vertical forearm.
+      const origin = V(), point = V();
+      for (let i = 0; i < streakCount; i++) {
+        const seed = i * .61803398875 % 1, lane = (i / streakCount - .5) * 1.05;
+        const age = (time * (2.2 + seed * 2.7) + seed) % 1;
+        const distance = age ** 2 * len, tail = Math.min(.21 + seed * .60, len - distance);
+        origin.copy(muzzle).addScaledVector(edge, lane * (1 - age * .78));
+        origin.z += .065 * Math.sin(i * 5.72);
+        point.copy(origin).addScaledVector(dir, distance);
+        endpoints.setXYZ(i * 2, point.x, point.y, point.z);
+        point.addScaledVector(dir, tail);
+        endpoints.setXYZ(i * 2 + 1, point.x, point.y, point.z);
+      }
+      endpoints.needsUpdate = true;
       const boom = seg(fire, .12, .2) * (1 - seg(fire, .8, 1));
       burst.position.copy(target).addScaledVector(dir, -.9);
       burst.quaternion.copy(camera.quaternion);

@@ -34,6 +34,11 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
     const hero = Giant3D();
     scene.add(hero.root);
     const tunnel = starTunnel(scene);
+    const tunnelKey = new THREE.PointLight('#fff1dc', 18, 20);
+    const tunnelRim = new THREE.PointLight('#a5cdff', 22, 20);
+    tunnelKey.position.set(-2.5, 3, 3.4);
+    tunnelRim.position.set(2.4, 1.2, -.7);
+    tunnel.root.add(tunnelKey, tunnelRim);
     tunnel.root.position.copy(TUNNEL);
     const comet = cometBeam(scene, reduced);
     const shots = starShots(scene), stars = hitStars(scene);
@@ -154,7 +159,7 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
       hero.root.visible = true;
       hero.body.rotation.set(motion.pitch, motion.yaw, 0);
       if (tunnelView) {
-        hero.root.position.copy(TUNNEL).add(V(0, -.2, -46 * depth));
+        hero.root.position.copy(TUNNEL).add(V(0, -.15, -17 * depth));
         hero.root.rotation.set(0, 0, 0);
         hero.body.rotation.set(motion.pitch, 0, motion.roll);
         hero.body.position.y = 0;
@@ -246,13 +251,15 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
       const turn = lerp(-.24, -1.24, tall);
       const aim = V(), offset = V(), side = V(Math.sin(turn), 0, Math.cos(turn));
       let wantFov = lerp(38, 47, tall), blend = damp(7, dt), fit = 0;
+      let crossClose = 0;
       const foeRadius = 2.45 * FOE_FIT * boss.base * (boss.type === 'wyvern' ? 1.35 : 1.1);
       const mid = pos.clone().lerp(boss.g.position, .5);
       if (tunnelView) {
-        const u = seg(phaseAge, 0, ARRIVE_MS), wide = Math.max(1, .74 / aspect);
-        aim.copy(TUNNEL).add(V(0, .75, -1.6));
-        offset.copy(TUNNEL).add(V(.2, -.15, lerp(6.6, 3.1, u * u) * wide));
-        wantFov = 54;
+        const u = seg(phaseAge, 0, ARRIVE_MS), narrow = Math.max(1, .83 / aspect);
+        const close = ease(seg(u, .43, .94)), follow = -17 * depth * close;
+        aim.copy(TUNNEL).add(V(-.17, 1.01, .10 + follow));
+        offset.copy(TUNNEL).add(V(-.84, .68, lerp(4.5, 1.98, close) * narrow + follow));
+        wantFov = 58;
         blend = 1;
       } else if (g.phase === 'entrance') {
         aim.copy(pos).add(V(1.0, 1.7 + drop * .35, 0));
@@ -271,12 +278,13 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
         blend = damp(10, dt);
       } else if (inSuper) {
         const back = seg(phaseAge, SUPER.end - 300, SUPER.end);
-        const orbit = lerp(lerp(.28, .08, seg(phaseAge, SUPER.beam, SUPER.end)), lerp(turn, -1.02, tall * (1 - back)), Math.max(back, tall));
+        const orbit = lerp(lerp(.56, .19, seg(phaseAge, SUPER.beam, SUPER.end)), lerp(turn, -1.02, tall * (1 - back)), Math.max(back, tall));
         side.set(Math.sin(orbit), 0, Math.cos(orbit));
         aim.copy(mid).add(V(-.1, 2.25, 0));
         offset.copy(aim).addScaledVector(side, 7.8).setY(2.1 + tall * 2.2);
         wantFov = lerp(40, 47, tall);
         fit = 1;
+        crossClose = (1 - tall) * (1 - ease(seg(beamAge, 380, 850))) * (reduced ? .43 : 1);
         blend = beamAge < 60 && beamAge > -45 ? 1 : damp(8, dt);
       } else if (g.phase === 'won') {
         const u = ease(seg(phaseAge, 1300, 2700));
@@ -300,6 +308,11 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
         }
         offset.lerp(aim.clone().addScaledVector(dir, need), fit);
       }
+      if (crossClose > 0) {
+        // Let the crossed wrists read before easing out to the beam impact.
+        aim.lerp(pos.clone().add(V(1.32, 2.40, 0)), crossClose);
+        offset.lerp(pos.clone().add(V(4.0, 2.40, 3.30)), crossClose);
+      }
       if (first) blend = 1;
       eye.lerp(offset, blend);
       look.lerp(aim, blend);
@@ -317,12 +330,15 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
 
       const front = ease(seg(phaseAge, SUPER.beam - 400, SUPER.beam - 150));
       const away = pos.clone().sub(camera.position).setY(0).normalize();
-      const crossOrigin = world(hero.J.elR).lerp(world(hero.J.haR), .55);
+      const emitterStart = world(hero.J.elR);
+      const emitterEnd = world(hero.J.haR);
+      const crossOrigin = emitterStart.clone().lerp(emitterEnd, .52);
       const sigilAt = pos.clone().addScaledVector(away, 1.1).add(V(0, 3.05, 0)).lerp(crossOrigin.clone().add(V(.7, 0, 0)), front);
-      const muzzle = crossOrigin.clone().add(V(.18, 0, 0));
+      const edge = emitterEnd.clone().sub(emitterStart);
+      const muzzle = crossOrigin.clone().add(V(.105, 0, 0));
       const aimAt = chest.clone().add(V(-.3, .1, 0));
       comet.update(time, sigilAt, aimAt, camera, inSuper ? seg(phaseAge, SUPER.draw, SUPER.beam - 420) : 0,
-        inSuper ? seg(phaseAge, SUPER.beam, SUPER.end - 250) : 0, front, muzzle);
+        inSuper ? seg(phaseAge, SUPER.beam, SUPER.end - 250) : 0, front, muzzle, edge);
       shots.update(time, contact, camera);
       stars.update(time, camera);
 
