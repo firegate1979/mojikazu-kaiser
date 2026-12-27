@@ -42,6 +42,8 @@ import { RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
 import { Pilot } from './ui/Pilot';
 import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, recordBrain, withToday, type Category, type Save, type SugorokuReward, type BoardAngle, isBoardAngle, startJourney, questionsForSugoroku, storeSugorokuMaze, markMoraAttempt, startSpatialPractice, advanceSpatialPractice, saveSpatialPracticeInput, latchSpatialPractice, finishSpatialPractice, storeSugorokuSpatial, syncSugorokuProgress, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
+import { chargeGiantQuestion, giantTicketState, spendGiantTicket } from './game/giantTicket';
+import './three/giant-battle.css';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { PilotSwitch } from './ui/PilotSwitch';
 import { familySync } from './family/sync';
@@ -179,6 +181,7 @@ export default function App() {
     setParentView(view);
   }
   const [screen, setScreen] = useState<Screen>('title');
+  const [showGiantNeed, setShowGiantNeed] = useState(false);
   const liveScreen = useRef<Screen>('title');
   const [replayFrom,setReplayFrom]=useState<WorldId>();
   const [mapTour,setMapTour]=useState<JourneyTour>('day');
@@ -1114,7 +1117,7 @@ export default function App() {
     if(missionStudyId&&answeredStudy.current===missionStudyId)return;
     if(foundation&&missionFoundation){
       answeredStudy.current=missionFoundation.id;
-      update(s=>settleFoundation(s,activePilot,missionFoundation,mission.learningSession!,foundation));
+      update(s=>chargeGiantQuestion(settleFoundation(s,activePilot,missionFoundation,mission.learningSession!,foundation)));
       energy.current+=charge;
       return;
     }
@@ -1128,9 +1131,9 @@ export default function App() {
         const handPicked=mission.chosenGlyph && index===0 && question.kind==='trace' && !question.adaptiveLevel;
         const level=handPicked && !ranks.some(row=>row.includes(question.value)) ? 0
           : questionLevel(question,handPicked ? undefined : s.progressSettings);
-        return commitStudy(s,activePilot,missionStudyId,mission.learningSession!,question,first,eligible,
+        return chargeGiantQuestion(commitStudy(s,activePilot,missionStudyId,mission.learningSession!,question,first,eligible,
           missionOffer?.level,missionOffer?.fixed,!!slips,undefined,{source:'mission',guide:missionOffer?.guide,
-            level,reasons:studyReasons(gate,slips,!eligible)});
+            level,reasons:studyReasons(gate,slips,!eligible)}));
       });
       first=first&&!gate.assisted&&!gate.misses&&!gate.practiceOnly
         && (question.kind!=='read'||question.support||saveRef.current.sound&&saveRef.current.voice);
@@ -1145,7 +1148,8 @@ export default function App() {
         // ⭐ / 🧩: the figure's assist and rank, the silhouette's guide stage (v6.8–6.9).
         const progress = question.kind === 'dots' ? { dotsProgress: recordDots(previous.dotsProgress ?? {}, question.figure, question.assist, slips) }
           : question.kind === 'tangram' ? { tangramProgress: recordTangram(previous.tangramProgress ?? {}, question.puzzle, question.guide, slips) } : {};
-        return recordBrain({ ...withToday(previous), brain, ...progress }, question.kind, first);
+        const next = recordBrain({ ...withToday(previous), brain, ...progress }, question.kind, first);
+        return missionStudyId ? next : chargeGiantQuestion(next);
       });
       return;
     }
@@ -1162,7 +1166,8 @@ export default function App() {
         const stats = quick[key] ?? { seen: 0, fast: 0 };
         quick = { ...quick, [key]: { seen: stats.seen + 1, fast: stats.fast + Number(charge === 4) } };
       }
-      return { ...withToday(previous), quick, [domain]: levels };
+      const next = { ...withToday(previous), quick, [domain]: levels };
+      return missionStudyId ? next : chargeGiantQuestion(next);
     });
   }
 
@@ -1370,13 +1375,20 @@ export default function App() {
         }}/>
     </div>;
   }
-  if (screen === 'giant') return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
-    <section className="giant-screen" data-screen="giant">
-      <View fallback={<Tap onClick={() => go('hangar')}>🏠 もどる</Tap>}>
-        <GiantBattle3D key={pilotEpoch} reduced={reduced} onExit={() => go('hangar')}/>
-      </View>
-    </section>
-  </div>;
+  if (screen === 'giant') {
+    const giantState = giantTicketState(save);
+    return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
+      <section className="giant-screen" data-screen="giant">
+        <View fallback={<Tap onClick={() => go('hangar')}>🏠 もどる</Tap>}>
+          <GiantBattle3D key={pilotEpoch} reduced={reduced}
+            tickets={giantState.tickets} gauge={giantState.gauge} goal={giantState.goal}
+            onWin={() => update(previous => spendGiantTicket(previous), true)}
+            onStudy={() => { go('home'); beforePlay(activePilot, startSugoroku); }}
+            onExit={() => go('hangar')}/>
+        </View>
+      </section>
+    </div>;
+  }
   if (screen === 'theater') return <div className="app theater-app" data-reduced={reduced || undefined}>
     <Theater weaponLevel={battleStats(save).weaponLv} arena={movie.gallery ? stageFor(save) : mission!.arena} key={movie.run} robot={robotLook(save)} stars={equippedStars(save)} reduced={reduced}
       full={movie.gallery || Boolean(result?.fullMovie)} gallery={movie.gallery}
@@ -1392,6 +1404,19 @@ export default function App() {
 
   const pairProps={ robot:robotLook(save),stars:equippedStars(save),weaponLevel:battleStats(save).weaponLv,
     reduced,arena:stageFor(save),variant:[2,4,6,8][save.plays%4] };
+  const giantTicket = giantTicketState(save);
+  const openGiant = () => {
+    if (giantTicketState(saveRef.current).tickets >= 1) {
+      setShowGiantNeed(false);
+      go('giant');
+    } else {
+      sound.effect('small');
+      setShowGiantNeed(true);
+    }
+  };
+  const giantTrigger = <Tap className="giant-trigger" data-ready={giantTicket.tickets >= 1 || undefined}
+    label={giantTicket.tickets >= 1 ? `カイザーマン ×${giantTicket.tickets}` : `カイザーマン あと${giantTicket.remaining}もん`}
+    onClick={openGiant}>{giantTicket.tickets >= 1 ? `🌟 ×${giantTicket.tickets}` : `⚡ ${giantTicket.gauge}/${giantTicket.goal}`}</Tap>;
   const fromHirameki=screen==='spatial-practice'||screen==='share-practice'||screen==='gridmap-practice'||screen==='story-practice'||screen==='tier2-practice';
   return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
     {saveNotice && <div className="pilot-save-notice" role="status">{saveNotice}</div>}
@@ -1405,12 +1430,28 @@ export default function App() {
       {screen === 'home' && (save.voucherRevealV91 ?
         <Tap label="カプセルを あける" data-saved-gift="" onClick={()=>go('saved-gift')}>🎁</Tap>
         : <strong aria-label={'きょう '+todayRuns+'かい'}>⭐ ×{todayRuns}</strong>)}
+      {screen === 'home' && giantTrigger}
       {screen === 'hangar' && picker}
       {screen === 'hangar' && <Tap className="theater-trigger" label="ガッタイ" onClick={() => openTheater(true)}>🎬</Tap>}
-      {screen === 'hangar' && <Tap className="giant-trigger" label="カイザーマン きょじんバトル" onClick={() => go('giant')}>🌟</Tap>}
+      {screen === 'hangar' && giantTrigger}
       {screen!=='parent' && <button className="utility audio" aria-label="おと" aria-pressed={save.sound}
         onClick={toggleSound}>{save.sound ? '🔊' : '🔇'}</button>}
     </header>}
+    {showGiantNeed && <div className="giant-ticket-modal" role="dialog" aria-modal="true" aria-label="カイザーマン へんしんエネルギー"
+      onClick={e => { if (e.target === e.currentTarget) setShowGiantNeed(false); }}>
+      <div className="giant-ticket-card">
+        <h2>🌟 あと {giantTicket.remaining}もんで へんしん！</h2>
+        <p>もんだいを クリアして<br/>ひかりの パワーを ためよう！</p>
+        <div className="giant-ticket-meter">
+          <div><i style={{ width: `${(100 * giantTicket.gauge) / giantTicket.goal}%` }}/></div>
+          <b>⚡ {giantTicket.gauge}/{giantTicket.goal}</b>
+        </div>
+        <div className="giant-ticket-actions">
+          <Tap className="gold" label="パワーを ためる" onClick={() => { setShowGiantNeed(false); beforePlay(activePilot, startSugoroku); }}>🚀 しゅつどう！</Tap>
+          <Tap label="とじる" onClick={() => setShowGiantNeed(false)}>とじる</Tap>
+        </div>
+      </div>
+    </div>}
     <main key={screen === 'title' || screen === 'home' || screen === 'parent' ? screen : pilotEpoch} ref={content} className={`content content-${screen}`} data-pilot={activePilot}>
       {screen === 'title' && <section className="title-screen" data-screen="title">
         <div className="title-head"><h1>モジカズ<span>・</span><br/>カイザー</h1></div>
@@ -1437,7 +1478,7 @@ export default function App() {
           </div>
         </div>
         {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
-          : <small className="version">v12.0 カイザーマン</small>}
+          : <small className="version">v12.1 カイザーマン</small>}
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {

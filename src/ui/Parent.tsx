@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { sanitizePilotLabel, withToday, type Save, updateName } from '../game/save';
+import { giantTicketState, grantGiantTicket } from '../game/giantTicket';
 import { battleStats, progression } from '../game/progressionV91';
 import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
 import { brainKinds, brainLevels, type BrainKind } from '../learning/brain';
@@ -675,6 +676,11 @@ function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,targe
         checked={save.limit !== 0 && save.eyeBreak} onChange={event =>
         update(previous => ({ ...previous, eyeBreak: event.target.checked }))}/></label>
       <p>目安は、かず・もじ・パトロール・テスト操縦の合計です。ごほうび操縦の追加消費はありません。</p>
+      <div className="parent-giant-ticket">
+        <p>カイザーマン 変身チケット：<strong>{giantTicketState(save).tickets}枚</strong>（チャージ {giantTicketState(save).gauge}/{giantTicketState(save).goal}）</p>
+        <button type="button" className="utility" data-parent-grant-giant=""
+          onClick={() => update(previous => grantGiantTicket(previous))}>🌟 カイザーマン チケット +1</button>
+      </div>
     </div>
     {pilot && <ParentJourney key={'rail:'+pilot.active} save={save} owner={pilot.active} reduced={reduced} update={update}/>}
     <ProgressPanel key={pilot?.active ?? 'default'} {...{save,update,target}} alias={pilot && pilotInfo[pilot.active].alias}/>

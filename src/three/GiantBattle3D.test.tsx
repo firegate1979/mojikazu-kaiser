@@ -39,7 +39,8 @@ afterEach(() => { act(() => root.unmount()); container.remove(); vi.restoreAllMo
 
 test('one battle by touch alone: skip, tap, swipe, finisher, win, next rival, leave', () => {
   const onExit = vi.fn();
-  act(() => root.render(<GiantBattle3D reduced onExit={onExit}/>));
+  const onWin = vi.fn();
+  act(() => root.render(<GiantBattle3D reduced tickets={2} gauge={3} onWin={onWin} onExit={onExit}/>));
   expect(mount.mock.calls[0][5]).toBe('town');
   scene = new Scene();
   frame = mount.mock.calls[0][2]({ scene, camera: new PerspectiveCamera(40, 1.33, .1, 2000), key: new DirectionalLight(), pink: new PointLight(), cleanup: () => {} });
@@ -72,13 +73,40 @@ test('one battle by touch alone: skip, tap, swipe, finisher, win, next rival, le
     draw(160);
   }
   expect(screen().phase).toBe('won');
+  expect(onWin).toHaveBeenCalledTimes(1);
   expect(sound.effect).toHaveBeenCalledWith('cannon');
   expect(sound.say).toHaveBeenCalledWith('だいしょうり！');
   draw(2600);
+  // Still only 1 onWin call after victory animation frames.
+  expect(onWin).toHaveBeenCalledTimes(1);
   act(() => container.querySelector<HTMLElement>('[aria-label="つぎの かいじゅう"]')!.click());
   draw(80);
   expect(screen().phase).toBe('entrance');
   expect(screen().foeHp).toBe('320');
   act(() => container.querySelector<HTMLElement>('.giant-back')!.click());
   expect(onExit).toHaveBeenCalledOnce();
+});
+
+test('shows study prompt and blocks rematch when tickets drop to 0 after winning', () => {
+  const onExit = vi.fn();
+  const onStudy = vi.fn();
+  act(() => root.render(<GiantBattle3D reduced tickets={0} gauge={4} goal={10} onStudy={onStudy} onExit={onExit}/>));
+  scene = new Scene();
+  frame = mount.mock.calls[0][2]({ scene, camera: new PerspectiveCamera(40, 1.33, .1, 2000), key: new DirectionalLight(), pink: new PointLight(), cleanup: () => {} });
+  field().getBoundingClientRect = () => ({ top: 0, left: 0, width: 400, height: 300 }) as DOMRect;
+  draw(120);
+  tap();
+  draw(80);
+  for (let i = 0; i < 700 && screen().phase !== 'won'; i++) {
+    const special = container.querySelector<HTMLElement>('.giant-special');
+    if (special) act(() => special.click()); else tap();
+    draw(160);
+  }
+  expect(screen().phase).toBe('won');
+  draw(2600);
+  expect(container.querySelector('[aria-label="つぎの かいじゅう"]')).toBeNull();
+  expect(container.textContent).toContain('あと 6もんで へんしん！');
+  expect(container.textContent).toContain('4/10');
+  act(() => container.querySelector<HTMLElement>('[aria-label="パワーを ためる"]')!.click());
+  expect(onStudy).toHaveBeenCalledOnce();
 });

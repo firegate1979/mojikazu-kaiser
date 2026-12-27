@@ -53,6 +53,7 @@ import { analyticsLevelCounts, readParentAnalyticsBranch, recordParentAnalyticsC
 import { readParentFocus, type ParentFocus } from './parentFocusV101';
 import type { BossId, PatrolBoost } from './wanted';
 import { patrolQualityTier, newPatrolQuality, readPatrolQuality, pendingPatrolProof, commitPatrolQuality, type PatrolProof, type PatrolQuality } from './patrolQualityV91';
+import { chargeGiantQuestion, chargeGiantSugorokuComplete, readGiantEnergy, type GiantEnergy } from './giantTicket';
 
 export type Save = Profile & {
   /** Local generation marker, written atomically with an explicit pilot reset. */
@@ -72,6 +73,8 @@ export type Save = Profile & {
   parentFocusV101?: ParentFocus;
   /** Optional label for a parent on this device, separate from the learner's kana name. */
   parentPilotLabel?: string;
+  /** Kaiserman transformation energy & ticket ledger (monotone counters for cloud merge). */
+  giantEnergy?: GiantEnergy;
   foundationV1?: FoundationV1;
   sugoroku?: SugorokuRun;
   sugorokuReward?: SugorokuReward;
@@ -249,6 +252,7 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
       parentAnalyticsLimitedV1:privateOwner && value.parentAnalyticsLimitedV1===true?true:undefined,
       parentFocusV101:privateOwner?readParentFocus(value.parentFocusV101,privateOwner):undefined,
       parentPilotLabel: sanitizePilotLabel(value.parentPilotLabel) || undefined,
+      giantEnergy: readGiantEnergy(value.giantEnergy),
       sugoroku: readSugorokuRun(value.sugoroku),
       sugorokuReward: readSugorokuReward(value.sugorokuReward),
       autoGachaV100:readAutoGacha(value.autoGachaV100,owned,defaults.journeyV1?.owner??journeyV1?.owner),
@@ -518,9 +522,9 @@ export function commitCognitiveAnswer(save:Save,id:string,a:CognitiveAnswer):Sav
   if(run.mode==='redo') return {...save,cognitiveRun:{...run,mode:'answered'}};
   const s=withToday(save), q=questionForCognitive(run)!;
   const eligible=q.kind==='mora' ? !run.unassessed && s.sound && s.voice && a.eligible===true : a.eligible!==false;
-  return {...s,...(run.kind==='mora'?{moraCourse:2 as const}:{}),cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily ?? 0)+1),
+  return chargeGiantQuestion({...s,...(run.kind==='mora'?{moraCourse:2 as const}:{}),cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily ?? 0)+1),
     cognitiveProgress:recordCognitive(s.cognitiveProgress,q,{...a,first:a.first && run.moraWrong!==true,eligible},run.assisted===true),
-    cognitiveRun:{...run,mode:'answered'}};
+    cognitiveRun:{...run,mode:'answered'}});
 }
 
 /** An answer is latched before its animation. On reopening, a pending answer
@@ -560,9 +564,9 @@ export function finishSpatialPractice(save:Save,kind:SpatialKind,id:string):Save
   const e=save.spatialExercises?.[kind];
   if(!e?.pending||e.answered||spatialAttemptId(kind,e)!==id) return save;
   const today=withToday(save);
-  return {...today,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(today.cognitiveDaily??0)+1),
+  return chargeGiantQuestion({...today,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(today.cognitiveDaily??0)+1),
     spatialScores:recordSpatial(today.spatialScores,kind,e.level,e.pending.first),
-    spatialExercises:{...today.spatialExercises,[kind]:{...e,pending:undefined,answered:true}}};
+    spatialExercises:{...today.spatialExercises,[kind]:{...e,pending:undefined,answered:true}}});
 }
 /** The activity is separate from all other exercise records and uses one
  * resumable, validated cursor per pilot. Evaluation latches before the reveal. */
@@ -596,9 +600,9 @@ export function finishSharePractice(save:Save,id:string):Save {
   const e=save.shareExercise;
   if(!e?.pending||e.answered||shareAttemptId(e)!==id||!shareInputSolved(shareQuestionFor(e),e.progress))return save;
   const s=withToday(save);
-  return {...s,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily??0)+1),
+  return chargeGiantQuestion({...s,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily??0)+1),
     shareProgress:recordShareObservation(s.shareProgress,e.level,e.pending.first),
-    shareExercise:{...e,pending:undefined,answered:true}};
+    shareExercise:{...e,pending:undefined,answered:true}});
 }
 export function startGridMapPractice(save:Save,random=Math.random):Save {
   let s=withToday(save);
@@ -630,9 +634,9 @@ export function finishGridMapPractice(save:Save,id:string):Save {
   const e=save.gridMapExercise;
   if(!e?.pending||e.answered||gridMapAttemptId(e)!==id||!gridMapInputSolved(gridMapQuestionFor(e),e.progress))return save;
   const s=withToday(save);
-  return {...s,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily??0)+1),
+  return chargeGiantQuestion({...s,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily??0)+1),
     gridMapProgress:recordGridMapObservation(s.gridMapProgress,e.level,e.pending.first),
-    gridMapExercise:{...e,pending:undefined,answered:true}};
+    gridMapExercise:{...e,pending:undefined,answered:true}});
 }
 export function startStoryPractice(save:Save,random=Math.random):Save {
   let s=withToday(save);
@@ -665,9 +669,9 @@ export function finishStoryPractice(save:Save,id:string):Save {
   const e=save.storyExercise;
   if(!e?.pending||e.answered||storyAttemptId(e)!==id||!storyInputSolved(storyQuestionFor(e),e.progress))return save;
   const s=withToday(save);
-  return {...s,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily??0)+1),
+  return chargeGiantQuestion({...s,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily??0)+1),
     storyProgress:recordStoryObservation(s.storyProgress,e.level,e.pending.evidence),
-    storyExercise:{...e,pending:undefined,answered:true}};
+    storyExercise:{...e,pending:undefined,answered:true}});
 }
 function copyLevels(input: unknown): Record<string, number> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
@@ -707,8 +711,8 @@ export function finishTier2Practice(save:Save,kind:Tier2Kind,id:string):Save {
   if(!e?.pending||e.answered||tier2AttemptId(kind,e)!==id)return save;
   const q=tier2QuestionFor(kind,e), s=withToday(save);
   if(!tier2Solved(q,e.progress)||dailyLimitReached(s))return s;
-  return {...s,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily??0)+1),
-    [obs]:recordTier2Observation(s[obs],q,e.pending.first),[key]:{...e,pending:undefined,answered:true}};
+  return chargeGiantQuestion({...s,cognitiveDaily:Math.min(Number.MAX_SAFE_INTEGER,(s.cognitiveDaily??0)+1),
+    [obs]:recordTier2Observation(s[obs],q,e.pending.first),[key]:{...e,pending:undefined,answered:true}});
 }
 
 function boardProfile(value: unknown,settings?:ProgressSettings): DeckProfile {
@@ -1113,8 +1117,8 @@ export function commitSugorokuAnswer(save: Save): Save {
     earned:Math.min(board.v===1?40:4*board.solved,run.earned+charge),
     pending:undefined,study:undefined,cognitiveAssisted:undefined,cognitiveUnassessed:undefined,mazeProgress:undefined,turntableAngle:undefined,spatialInput:undefined,shareInput:undefined,gridMapInput:undefined,storyInput:undefined,tier2Input:undefined,
     diceOrigin:diceOrigin(run.diceOrigin,board) };
-  return {...next,sugoroku:run.nextProgressSettings!==undefined
-    ? useBoardDifficulty(finalized,run.nextProgressSettings??undefined):finalized};
+  return chargeGiantQuestion({...next,sugoroku:run.nextProgressSettings!==undefined
+    ? useBoardDifficulty(finalized,run.nextProgressSettings??undefined):finalized});
 }
 /** Award once to the true long-route station, never to the optional visual boss. */
 export function completeSugoroku(save: Save, random = Math.random, day = dayKey()): Save {
@@ -1144,7 +1148,7 @@ export function completeSugoroku(save: Save, random = Math.random, day = dayKey(
     save.journeyV1?.daySeals.includes(ride.worldId)||save.journeyV1?.historicalSeals?.includes(ride.worldId));
   const observed=ride && settled && ride.mode==='frontier' && !alreadyStamped
     ? recordParentAnalyticsJourney(completed,ride.owner,day,'world',ride.worldId,ride.tour??'day') : completed;
-  const next=grantJourneyV100(observed,tier);
+  const next=chargeGiantSugorokuComplete(grantJourneyV100(observed,tier),run.board.solved);
   return { ...next, ...(settled ? {journeyV1:settled} : {}), sugoroku:undefined,
     sugorokuReward:{ ...reward, v:1, theme:run.theme, ...(ride ? {journeyRide:ride} : {}),
     atDistance:run.atDistance, tripDistance:trip.distance, phase:'theater', capsuleIndex:0,

@@ -39,8 +39,38 @@
 .giant-hint { position:absolute; left:62%; top:46%; font-size:clamp(46px,11vmin,84px); pointer-events:none; filter:drop-shadow(0 3px 4px #0007); animation:giant-tap .75s ease-in-out infinite; }
 .giant-win { position:absolute; inset:auto 0 calc(var(--safe-bottom,0px) + 4%); display:grid; justify-items:center; gap:10px; pointer-events:none; animation:giant-call-in .4s ease-out both; }
 .giant-win strong { color:#ffe66a; font-size:clamp(38px,10vmin,82px); font-weight:900; line-height:1.1; -webkit-text-stroke:11px #d0431c; paint-order:stroke fill; }
-.giant-win > div { display:flex; gap:10px; pointer-events:auto; }
+.giant-win > div { display:flex; gap:10px; pointer-events:auto; flex-wrap:wrap; justify-content:center; }
 .giant-win .tap { width:auto; min-height:62px; padding:6px 20px; font-size:clamp(18px,4vmin,27px); white-space:nowrap; }
+.giant-win-empty { flex-direction:column; align-items:center; gap:8px; max-width:min(92vw,420px); }
+.giant-win-charge { margin:0; padding:8px 18px; border-radius:99px; background:#14306be6; border:3px solid #ffe66a; color:#fff;
+  display:flex; align-items:center; gap:10px; font-size:clamp(16px,3.6vmin,22px); font-weight:800; box-shadow:0 4px 16px #08173699; }
+.giant-win-charge small { color:#ffe66a; font-size:0.95em; white-space:nowrap; }
+.giant-win-actions { display:flex; gap:10px; justify-content:center; }
+
+/* Topbar ticket trigger (home & hangar) and friendly "need energy" dialog */
+.topbar .tap.giant-trigger { width:auto; min-width:52px; min-height:42px; padding:4px 12px; gap:4px; border-radius:99px;
+  font-size:clamp(14px,3.2vmin,17px); font-weight:900; white-space:nowrap; }
+.topbar .tap.giant-trigger[data-ready] {
+  background:linear-gradient(120deg,#c94210,#f97316 55%,#f59e0b); color:#fff; border:2px solid #fff3b0;
+  text-shadow:0 1px 2px #7c2d12aa;
+  box-shadow:0 0 0 3px #ffd84d66,0 0 16px #ffd84daa; animation:giant-ready 1.2s ease-in-out infinite alternate;
+}
+.topbar .tap.giant-trigger:not([data-ready]) {
+  background:#17356ecc; color:#d8ebff; border:2px solid #79b8ffaa;
+}
+.giant-ticket-modal { position:fixed; inset:0; z-index:40; display:grid; place-items:center; padding:16px;
+  background:#081633b8; backdrop-filter:blur(4px); }
+.giant-ticket-card { width:min(92vw,360px); padding:22px 20px; border-radius:24px; text-align:center;
+  background:linear-gradient(180deg,#1d4088,#112659); border:3px solid #ffe054; color:#fff;
+  box-shadow:0 12px 36px #040d24cc; display:grid; gap:12px; justify-items:center; }
+.giant-ticket-card h2 { margin:0; font-size:clamp(22px,5.4vmin,28px); color:#ffe66a; line-height:1.25; }
+.giant-ticket-card p { margin:0; font-size:clamp(15px,3.8vmin,18px); color:#e6f2ff; line-height:1.4; }
+.giant-ticket-meter { width:100%; display:grid; gap:6px; }
+.giant-ticket-meter > div { height:18px; padding:2px; border-radius:99px; background:#0b1a40; border:2px solid #79b8ff; overflow:hidden; }
+.giant-ticket-meter i { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,#4fdcff,#ffe054); transition:width .25s ease-out; }
+.giant-ticket-meter b { font-size:18px; color:#ffe66a; }
+.giant-ticket-actions { display:flex; gap:10px; width:100%; justify-content:center; flex-wrap:wrap; }
+.giant-ticket-actions .tap { flex:1; min-width:130px; min-height:54px; font-size:18px; }
 
 @keyframes giant-call { 0% { opacity:0; scale:.5 } 18% { opacity:1; scale:1.18 } 34% { scale:1 } 72% { opacity:1 } 100% { opacity:0; scale:1.02 } }
 @keyframes giant-call-in { from { opacity:0; translate:0 24px } }

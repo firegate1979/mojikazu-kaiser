@@ -65,6 +65,7 @@ export const kaiserRules: Rules = [
   ['stars.*', 'max'], ['numbers.*', 'max'], ['read.*', 'max'], ['trace.*', 'max'], ['brain.*', 'max'],
   ['cardCount', 'max'], ['stampDays', 'max'], ['moraCourse', 'max'],
   ['plays', 'add'], ['distance', 'add'], ['totalTests', 'add'], ['energy', 'add'], ['capsuleGauge', 'add'], ['stamps', 'add'],
+  ['giantEnergy.charge', 'add'], ['giantEnergy.bonus', 'add'], ['giantEnergy.used', 'add'],
   ['brainStats.*.seen', 'add'], ['brainStats.*.first', 'add'], ['quick.*.seen', 'add'], ['quick.*.fast', 'add'],
   ['todayRuns', 'max'], ['cognitiveDaily', 'max'], ['day', 'lww'], ['tests', 'lww'],
   // parent analytics: evidence of both iPads adds up, calendar bits OR, milestones union

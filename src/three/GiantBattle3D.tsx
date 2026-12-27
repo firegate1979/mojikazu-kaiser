@@ -49,8 +49,27 @@ function hear(event: GiantEvent, g: Giant) {
   }
 }
 
-export default function GiantBattle3D({ reduced = false, onExit }: { reduced?: boolean; onExit: () => void }) {
+export default function GiantBattle3D({
+  reduced = false,
+  tickets = 1,
+  gauge = 0,
+  goal = 10,
+  onWin,
+  onStudy,
+  onExit,
+}: {
+  reduced?: boolean;
+  tickets?: number;
+  gauge?: number;
+  goal?: number;
+  onWin?: () => void;
+  onStudy?: () => void;
+  onExit: () => void;
+}) {
   const round = useRef(0);
+  const wonRound = useRef(false);
+  const onWinRef = useRef(onWin);
+  onWinRef.current = onWin;
   const view = useRef<GiantView>(null!);
   view.current ??= { state: newGiant(GIANT_RIVALS[0]), bands: null };
   const touched = useRef(0);
@@ -70,6 +89,10 @@ export default function GiantBattle3D({ reduced = false, onExit }: { reduced?: b
         else if (event.type === 'super') setCall(null);
         else if (event.type === 'beam') setCall({ word: 'クロス こうせん！！', id: g.seq, big: true });
         else if (event.type === 'pinch') setCall({ word: 'ひかりの ちから ぜんかい！', id: g.seq, big: true });
+        else if (event.type === 'won' && !wonRound.current) {
+          wonRound.current = true;
+          onWinRef.current?.();
+        }
       }
       if (g.hero || g.dodge) touched.current = g.now;
       const next = hudOf(g, touched.current), key = JSON.stringify(next);
@@ -108,12 +131,14 @@ export default function GiantBattle3D({ reduced = false, onExit }: { reduced?: b
     finisher(view.current.state);
   }, []);
   const again = useCallback(() => {
+    if (tickets < 1) return;
     round.current++;
+    wonRound.current = false;
     touched.current = 0;
     setCall(null);
     view.current.state = newGiant(GIANT_RIVALS[round.current % GIANT_RIVALS.length]);
     sound.effect('transform');
-  }, []);
+  }, [tickets]);
 
   const fighting = hud.phase === 'fight';
   return <div className="giant-battle" data-phase={hud.phase} data-pinched={hud.pinched || undefined} data-reduced={reduced || undefined}
@@ -145,10 +170,19 @@ export default function GiantBattle3D({ reduced = false, onExit }: { reduced?: b
     {hud.hint && !hud.ready && <div className="giant-hint" aria-hidden="true"><span>👆</span></div>}
     {hud.finished && <div className="giant-win">
       <strong>だいしょうり！</strong>
-      <div>
-        <Tap className="giant-ui gold" label="つぎの かいじゅう" onClick={again}>🦖 つぎの かいじゅう！</Tap>
+      {tickets >= 1 ? <div>
+        <Tap className="giant-ui gold" label="つぎの かいじゅう" onClick={again}>🦖 つぎの かいじゅう！（🌟 ×{tickets}）</Tap>
         <Tap className="giant-ui" label="きちへ もどる" onClick={onExit}>🏠</Tap>
-      </div>
+      </div> : <div className="giant-win-empty" role="status">
+        <p className="giant-win-charge">
+          <span>🌟 あと {Math.max(1, goal - gauge)}もんで へんしん！</span>
+          <small>⚡ {gauge}/{goal}</small>
+        </p>
+        <div className="giant-win-actions">
+          <Tap className="giant-ui gold" label="パワーを ためる" onClick={onStudy ?? onExit}>🚀 しゅつどう！</Tap>
+          <Tap className="giant-ui" label="きちへ もどる" onClick={onExit}>🏠</Tap>
+        </div>
+      </div>}
     </div>}
   </div>;
 }
