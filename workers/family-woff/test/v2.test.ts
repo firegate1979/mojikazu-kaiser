@@ -103,6 +103,30 @@ function push(d: Dev, slot: string, baseRev: number, doc: object, manifest: Reco
     base: {resetEpoch: extra.baseEpoch ?? 0, revision: baseRev}, opSeq: ++seq, resetEpoch: extra.resetEpoch ?? 0, schemaV: extra.schemaV ?? 1,
     doc, manifest, cards: extra.cards ?? [], view: extra.view ?? null}, d.key);
 }
+it('accepts numeral 0 and 10 progress and the v1 day card through actual push and pull', async () => {
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(noonJst);
+  try {
+    const dev = await login('kaiser');
+    const local = ([10,0] as const).reduce((save,digit)=>settleFoundation(save,'ao',{
+      id:'numeral:'+digit,source:'practice',plan:{kind:'numeral',digit,level:0,choices:[]},
+    },'test','numeral-explored'),newPilotSave('ao'));
+    const app = kaiserAdapter({safe:()=>true,apply:()=>true},
+      {getItem:key=>key===pilotSaveKey('ao')?JSON.stringify(local):null},pwa);
+    const {doc} = app.read('ao');
+    expect(doc).not.toBeNull();
+    const cards = app.cards('ao',doc!);
+    expect(cards).toEqual([expect.objectContaining({foundation:{
+      events:2,numerals:[10],fills:[],independent:[],letters:[],
+    }})]);
+    expect((await push(dev,'ao',0,doc!,app.manifest(doc!),{cards,view:app.view('ao',doc!)})).status).toBe(200);
+    const cloud = await (await pull(dev,'ao')).json();
+    expect(cloud.doc.foundationV1.numerals.digits).toEqual({0:{level:1},10:{level:1}});
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 const kakeCard = (day: string, events: number, ind = events) => ({v: 1, day, events, ind, ops: {mul: [events, ind]}, dan: 7, clears: [],
   strong: [['mul', 7, 8], ['mul', 6, 7]], weak: events > ind ? [['mul', 8, 7, events - ind]] : []});
 const kaiserCard = (day: string, events: number) => ({v: 1, day, events, plays: 2, i: events - 3, t: 1, s: 1, u: 1, p: 0,

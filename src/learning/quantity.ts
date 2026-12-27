@@ -64,7 +64,7 @@ export function validQuantityChoice(plan: QuantityPlan, choice: unknown) {
     : typeof choice === 'number' && plan.choices.includes(choice);
 }
 
-export type QuantityContext = { session?: string; voice?: boolean; autoLevel?: number };
+export type QuantityContext = { session?: string; voice?: boolean; board?: boolean; autoLevel?: number };
 
 export function planQuantity(
   state: QuantityState, policy: FoundationMode, base: Pick<Question, 'kind'>,

@@ -104,7 +104,7 @@ function tour(save: Save, run: SugorokuRun, visit: (s: Save) => void, latest = (
 }
 it.each(['auto','on'] as const)('きそモード %s の置き換えは1周2枠まで。1問目に固定されず、普通の問題から始まる周が大半', mode => {
   const save = {...newPilotSave('ao'), foundationV1: {...newFoundation('ao'), policy: {numbers: mode, kana: mode}}};
-  const total = {fill: 0, quantity: 0, kana: 0}, slots = new Set<string>();
+  const total = {fill: 0, numeral: 0, kana: 0}, slots = new Set<string>();
   let opened = 0;
   for (let i = 0; i < 26; i++) {
     let count = 0;
@@ -114,12 +114,15 @@ it.each(['auto','on'] as const)('きそモード %s の置き換えは1周2枠�
       const slot = currentBoardChallenge(s.sugoroku!.board)!.slotId;
       count++; slots.add(slot);
       if (slot === 'departure') opened++;
-      total[kind === 'quantity' || kind === 'kana' ? kind : 'fill']++;
+      total[kind === 'numeral' || kind === 'kana' ? kind : 'fill']++;
     });
     expect(count).toBeLessThanOrEqual(2);
   }
   // compose + complement, count/pods and read each keep coming round.
-  expect(total).toEqual({fill: 20, quantity: 10, kana: 10});
+  expect(total.kana).toBe(10);
+  expect(total.numeral + total.fill).toBe(30);
+  expect(total.numeral).toBeGreaterThan(10);
+  expect(total.fill).toBeGreaterThan(0);
   expect(slots.size).toBeGreaterThanOrEqual(6);
   expect(opened).toBeLessThanOrEqual(4);
 });

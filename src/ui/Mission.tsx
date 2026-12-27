@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
-import { lines } from '../audio/lines';
+import { lines, quantityLines } from '../audio/lines';
 import {isKanaLetter, kanaDictionary, kanaLines, kanaMoraVoice} from '../learning/kanaDictionary';
 import { connectCar, frame, numberFeedback, picture, type Question } from '../learning/curriculum';
 import type { CognitiveQuestion } from '../learning/cognitive';
@@ -126,6 +126,10 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     const traceLetter = foundationKana && q.kind==='trace' && isKanaLetter(q.value) ? kanaDictionary[q.value] : undefined;
     if (independent) sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
     if (traceLetter) sound.say(traceLetter.voice.tile);
+    else if (foundationNumbers && q.kind === 'trace' && /^([0-9]|10)$/.test(q.value)) {
+      const n = Number(q.value);
+      sound.say(quantityLines.name(n) + (n > 5 ? ' ' + quantityLines.group(n) : ''));
+    }
     else if (energy === 4) sound.say('イッパツ・フルチャージ！');
     else if (q.kind === 'count' || q.kind === 'pods') sound.say(numberFeedback(q.value));
     onSolve(first, energy);

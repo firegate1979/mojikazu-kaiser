@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {foundationLines} from '../audio/lines';
 import {sound} from '../audio/sound';
 import {energyPlacement,type FoundationPlan,type FoundationResult} from '../learning/foundation';
+import {NumeralMission} from './NumeralMission';
 import {KanaMission} from './KanaMission';
 import type {KanaAttempt} from '../learning/kanaFoundation';
 import {HapticButton} from './HapticButton';
@@ -19,6 +20,8 @@ type Props={plan:FoundationPlan; reduced:boolean; voiceAllowed?:boolean; onSolve
 export function FoundationMission({plan,reduced,onSolve,firstChoice,onChoice,support,onSupport,voiceAllowed=true,kanaAttempt,onKanaAttempt}:Props) {
   if (plan.kind==='kana') return <KanaMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed} onSolve={onSolve}
     attempt={kanaAttempt} onAttempt={onKanaAttempt}/>;
+  if (plan.kind==='numeral') return <NumeralMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed}
+    firstChoice={firstChoice} hinted={support==='hint'} onChoice={onChoice} onHint={()=>onSupport?.('hint')} onSolve={onSolve}/>;
   if (plan.kind==='fill')
     return <EnergySlot plan={plan} reduced={reduced} onSolve={onSolve} firstChoice={firstChoice} onChoice={onChoice}/>;
   const quantity = plan.kind==='quantity' ? plan : {

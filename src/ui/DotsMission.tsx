@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
-import { brainLines, lines } from '../audio/lines';
+import { brainLines, lines, quantityLines } from '../audio/lines';
 import {
   dotAt, dotEdges, dotLabel, dotLevels, dotsStart, dotsTouch, figureById, labelAt, recordDots,
   type DotsQuestion, type DotsState,
@@ -20,6 +20,7 @@ type Props = {
   onSolve: (first: boolean, energy: 1 | 2 | 4, slips?: number) => void;
   onMiss: () => void;
   reduced: boolean;
+  foundationNumbers?: boolean;
 };
 type P = { x: number; y: number };
 /** Assist 2: the next dot pulses only after this long without a new dot. */
@@ -27,7 +28,7 @@ export const dotsIdleMs = 3000;
 /** Any assist: after this long the voice says which dot is next (never counted as a slip). */
 const dotsSayMs = 7000;
 
-export function DotsMission({ question: q, onSolve, reduced }: Props) {
+export function DotsMission({ question: q, onSolve, reduced, foundationNumbers }: Props) {
   const gate=useAnswerScaffold();
   const revealed=useRef(gate.assisted && q.assist===2);
   const f = figureById(q.figure)!;
@@ -69,6 +70,7 @@ export function DotsMission({ question: q, onSolve, reduced }: Props) {
   useEffect(() => {
     // Built-in pulse and arrow are a teaching stage, not an unassisted test.
     if (q.assist<2) gate.support();
+    if (foundationNumbers && !f.labels) sound.prefetch(f.pts.map((_,i)=>quantityLines.name(Number(dotLabel(f,i)))));
     wake();
     return () => { clearTimeout(idleTimer.current); clearTimeout(sayTimer.current); sound.stopLaser(); };
   }, []);
@@ -90,7 +92,7 @@ export function DotsMission({ question: q, onSolve, reduced }: Props) {
     sound.effect('bigclank');
     sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
     const lead = energy === 4 ? brainLines.dotsPerfect + ' ' : '';
-    sound.say(`${lead}${q.win}${flawless && q.assist < 2 ? ' ' + brainLines.dotsLess : ''}`);
+    sound.say(`${lead}${q.win}${flawless && q.assist < 2 ? ' ' + brainLines.dotsLess : ''}`, foundationNumbers && !f.labels);
     onSolve(flawless, energy, slips);
   }
   /** The finger reached dot `i` (or tapped it). */
@@ -110,6 +112,7 @@ export function DotsMission({ question: q, onSolve, reduced }: Props) {
     }
     setSpark(-1);
     sound.effect(event === 'done' ? 'spark' : 'rail');
+    if (foundationNumbers && !f.labels) sound.say(quantityLines.name(Number(dotLabel(f,i))));
     if (event === 'done') finish(s);
     else wake();
   }

@@ -61,6 +61,10 @@ export const dotFigures: DotFigure[] = [
     pts: [[50, 4], [72, 19], [94, 36], [86, 62], [77, 87], [50, 88], [23, 87], [14, 62], [6, 36], [28, 19]],
     deco: '<circle cx="50" cy="52" r="22" fill="#ffd77a"/><circle cx="42" cy="47" r="3.5" fill="#222"/><circle cx="58" cy="47" r="3.5" fill="#222"/><path d="M45 57 L55 57 L50 63 Z" fill="#7a3b00"/><path d="M43 66 Q50 71 57 66" stroke="#7a3b00" stroke-width="2.5" fill="none"/>' },
   // ---------- Lv3: 11 → 20 (the teens) or 1 → 15; a dot pulses only after 3 s of thinking ----------
+  { id: 'rocket-five', lv: 2, start: 5, icon: '🚀', name: 'カイザーロケット', color: '#ff9b57',
+    pts: [[50, 12], [67, 39], [79, 77], [50, 65], [21, 77], [33, 39]], deco: '' },
+  { id: 'gem-five', lv: 2, start: 5, icon: '💎', name: 'ほうせき', color: '#6be2ff',
+    pts: [[33, 20], [67, 20], [86, 47], [69, 78], [31, 78], [14, 47]], deco: '' },
   { id: 'shuttle', lv: 3, start: 11, icon: '🛸', name: 'スペースシャトル', color: '#e8eef8',
     pts: [[50, 4], [62, 30], [62, 62], [90, 84], [60, 84], [50, 98], [40, 84], [10, 84], [38, 62], [38, 30]],
     deco: '<circle cx="50" cy="30" r="5" fill="#2b4a85"/><circle cx="50" cy="46" r="5" fill="#2b4a85"/><path d="M44 96 L50 104 L56 96 Z" fill="#ff9f1c"/><path d="M14 82 H36 M64 82 H86" stroke="#ff4d6d" stroke-width="3"/>' },
@@ -132,7 +136,9 @@ export function recordDots(progress: Readonly<Record<string, DotsRecord>>, figur
   const earned = flawless && assist === 2 ? 3 : flawless && assist >= 1 ? 2 : 1;
   return { ...progress, [figure]: { assist: next, rank: Math.max(old.rank, earned) as DotsRecord['rank'], plays: old.plays + 1 } };
 }
-export const dotsGold = (progress: BrainContext['dotsProgress'] = {}) => dotFigures.filter(f => progress[f.id]?.rank === 3).length;
+export const availableDotFigures = (numeralDots = false) => dotFigures.filter(f => numeralDots || f.start !== 5);
+export const dotsGold = (progress: BrainContext['dotsProgress'] = {}, numeralDots = false) =>
+  availableDotFigures(numeralDots).filter(f => progress[f.id]?.rank === 3).length;
 
 /**
  * The figure for a question: new or not-yet-gold figures first (spaced review), fewest plays first.
@@ -141,7 +147,7 @@ export const dotsGold = (progress: BrainContext['dotsProgress'] = {}) => dotFigu
 export function pickFigure(level: Lv4, rng: () => number, avoid: ReadonlySet<string>, ctx: BrainContext = {}): DotFigure {
   const progress = ctx.dotsProgress ?? {};
   const known = new Set(ctx.known ?? []);
-  const pool = dotFigures.filter(f => f.lv === level);
+  const pool = availableDotFigures(ctx.numeralDots).filter(f => f.lv === level);
   const score = (f: DotFigure) => {
     const r = progress[f.id];
     const knownRow = f.labels ? f.labels.filter(ch => known.has(ch)).length / f.labels.length : 1;
@@ -159,7 +165,7 @@ export function createDots(level: Lv4, rng: () => number, avoid: ReadonlySet<str
   const progress = ctx.dotsProgress ?? {};
   return {
     kind: 'dots', level, figure: f.id, assist: dotsAssist(f, progress), rank: progress[f.id]?.rank ?? 0,
-    gold: dotsGold(progress), total: dotFigures.length,
+    gold: dotsGold(progress, ctx.numeralDots), total: availableDotFigures(ctx.numeralDots).length,
     prompt: '⭐', badge: dotsBadge(f), options: [], value: 'done',
     voice: `${lines.dotStart(dotLabel(f, 0))} ${brainLines.dotsWhat}`, hint: lines.dotNext(dotLabel(f, 1)), win: lines.dotWin(f.name),
   };

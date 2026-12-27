@@ -2,6 +2,7 @@ import type { PilotId } from '../game/pilotProfiles';
 import type { Save } from '../game/save';
 import { foundationModes, foundationStage, newFoundation, type FoundationDomain, type FoundationMode } from '../learning/foundation';
 
+import {numeralDigits} from '../learning/numeralFoundation';
 import {kanaLetters} from '../learning/kanaDictionary';
 import {familiarKana, kanaStart} from '../learning/kanaFoundation';
 import {quantityStage, quantityStart} from '../learning/quantity';
@@ -11,6 +12,7 @@ const domains:Record<FoundationDomain,string>={numbers:'かず',kana:'ひらが�
 const outcomes={filled:'装填',independent:'初手ぴったり',short:'不足を修正',spill:'余りを修正',visible:'見えている数を選択',retry:'支援あり','probe-correct':'初手正解',
   'quantity-match':'点と量を照合','quantity-counted':'指差しで数えた','quantity-independent':'初手正解',
   'kana-explored':'絵と拍の練習','kana-independent':'自力で正解','kana-supported':'支援あり','kana-unavailable':'音なしで練習','kana-compared':'字の形を比較',
+  'numeral-explored':'字の名前を聞いた','numeral-independent':'自力で正解','numeral-supported':'支援あり','numeral-unavailable':'音なしで練習',
   'quantity-repaired':'同じ盤で修正','quantity-loaded':'目標まで装填','quantity-practice':'支援あり'};
 
 export function FoundationCard({owner,save,update}:{owner:PilotId;save:Save;update:(fn:(s:Save)=>Save)=>unknown}) {
@@ -34,6 +36,12 @@ export function FoundationCard({owner,save,update}:{owner:PilotId;save:Save;upda
       <p data-foundation-stage={domain}>{foundationStage(state,domain)}</p>
     </div>)}
     <p data-foundation-stage="quantity">すうじ（かぞえる・数字えらび）：{quantityStage(state.quantity??quantityStart,state.policy.numbers)}</p>
+    {state.policy.numbers !== 'off' && <p data-foundation-stage="numerals">すうじ コール：
+      {numeralDigits.map(digit=>{
+        const record=state.numerals?.digits[digit];
+        return digit + ' ' + (record?.mastered ? '習得' : 'N' + (record?.level ?? 0));
+      }).join('・')}
+    </p>}
     <div className="foundation-kana-progress">
       <p>とくいな字：{familiar.join('・')||'まだありません'}</p>
       <p>れんしゅう中の字：{practising.join('・')||'まだありません'}</p>

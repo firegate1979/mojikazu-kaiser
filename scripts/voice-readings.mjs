@@ -449,6 +449,8 @@ Object.assign(exact, {
 });
 
 const patterns = [
+  [/^それは「(10|[0-9])」。$/u, (m,n) => 'それは、' + numberWord(+n) + '。'],
+  [/^「(10|[0-9])」は こっち！$/u, (m,n) => numberWord(+n) + 'は、こっち！'],
   [/^それは「(.)」。$/u, (m,c) => 'それは、' + letter(c) + '。'],
   [/^「(.)」は こっち！$/u, (m,c) => letter(c) + 'は、こっち！'],
   [/^([ぁ-ゖ]+)の「(.)」だね！$/u, (m,w,c) => (kanaWords[w] ?? katakana(w)) + 'の' + letter(c) + 'だね！'],

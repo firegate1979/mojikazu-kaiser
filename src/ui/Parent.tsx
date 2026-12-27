@@ -4,7 +4,8 @@ import { giantTicketState, grantGiantTicket } from '../game/giantTicket';
 import { battleStats, progression } from '../game/progressionV91';
 import { digits, kana, voiced, type LevelMap, type Profile } from '../learning/curriculum';
 import { brainKinds, brainLevels, type BrainKind } from '../learning/brain';
-import { dotFigures, dotsGold } from '../learning/dots';
+import {foundationMode} from '../learning/foundation';
+import { availableDotFigures, dotsGold } from '../learning/dots';
 import { tangramPuzzles } from '../learning/tangram';
 import { cognitiveKinds, progressFor } from '../learning/cognitive';
 import { spatialStations } from '../learning/spatial';
@@ -646,6 +647,7 @@ function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,targe
   const paid=progression(save), stats=battleStats(save);
   const dedicated=paid.weaponCores['weapon:'+save.robot.weapon]??0;
   const reward=save.sugorokuReward;
+  const numeralDots = foundationMode(save.foundationV1,save.foundationV1?.owner ?? pilot?.active,'numbers') !== 'off';
   return <>
     <div className="panel settings">
       <h2>音と遊ぶ時間</h2>
@@ -783,7 +785,7 @@ function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,targe
           {kindNames[kind].replace(/（.*）/, '')}<small>{brainLevels(kind).map(l => ['○', '◐', '●'][save.brain[`${kind}:${l}`] ?? 0]).join('')}</small>
         </span>)}</div>
         <p className="puzzle-progress" data-puzzle-progress>
-          ⭐ てんつなぎ 金バッジ（ガイドなし・ノーミス） {dotsGold(save.dotsProgress)} / {dotFigures.length} ・
+          ⭐ てんつなぎ 金バッジ（ガイドなし・ノーミス） {dotsGold(save.dotsProgress, numeralDots)} / {availableDotFigures(numeralDots).length} ・
           🧩 タングラム ノーヒント達成 {tangramPuzzles.filter(p => save.tangramProgress?.[p.id]?.stage === 3).length} / {tangramPuzzles.length}
           （ガイドなしの影でクリア {tangramPuzzles.filter(p => (save.tangramProgress?.[p.id]?.stage ?? 0) >= 2).length}）
         </p>

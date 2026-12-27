@@ -9,6 +9,9 @@ import {isQuantityResult, planQuantity, quantityStart, readQuantity, recordQuant
 import {isKanaResult, kanaStage, kanaStart, kanaTitles, planKana, readKana, readKanaAttempt, recordKana, validKanaPlan,
   type KanaAttempt, type KanaPlan, type KanaProgress, type KanaResult} from './kanaFoundation';
 
+import {isNumeralResult, numeralRangeReady, numeralStart, numeralsMastered, planNumeral, readNumerals, recordNumeral, validNumeralPlan,
+  type NumeralPlan, type NumeralProgress, type NumeralResult} from './numeralFoundation';
+
 export const foundationModes = ['auto', 'on', 'off'] as const;
 export type FoundationMode = typeof foundationModes[number];
 export type FoundationDomain = 'numbers' | 'kana';
@@ -18,16 +21,18 @@ type FillResult = 'filled' | 'independent' | 'short' | 'spill' | 'visible' | 're
 type Observation = {session: string; total: number; held: number; result: FillResult};
 export type FoundationPlan =
   | {kind: 'fill'; stage: Exclude<Stage, 'legacy'>; total: number; held: number; choices: number[]; dots: 0 | 1 | 2}
-  | QuantityPlan | KanaPlan
+  | QuantityPlan | KanaPlan | NumeralPlan
   | {kind: 'probe'; probe: Probe; value: number; choices: number[]; check?: true};
 export type FrozenLesson = {id: string; plan: FoundationPlan; source: string; firstChoice?: number; support?: QuantitySupport; initial?: number; presented?: number; fixed?: boolean; kanaAttempt?: KanaAttempt};
-export type FoundationResult = FillResult | 'probe-correct' | QuantityResult | KanaResult;
+export type FoundationResult = FillResult | 'probe-correct' | QuantityResult | KanaResult | NumeralResult;
 export type FoundationV1 = {
   v: 1; owner: PilotId; policy: Record<FoundationDomain, FoundationMode>;
   stage: Stage; total: number; window: Observation[]; recovery: number;
   coverage: Record<Probe, number[]>; kana: Record<string, number>;
   kanaProgress?: KanaProgress;
   lastKana?: {lesson: FrozenLesson; result: KanaResult};
+  numerals?: NumeralProgress;
+  lastNumeral?: {lesson: FrozenLesson; result: NumeralResult};
   quantity?: ReturnType<typeof readQuantity>;
   lessons: Partial<Record<'board' | 'practice', FrozenLesson>>;
   days?: Record<string, FoundationDay>;
@@ -60,6 +65,9 @@ export function readFoundation(value: unknown, owner: PilotId | undefined): Foun
     if (!x || typeof x.id !== 'string' || x.id.length > 128 || typeof x.source !== 'string' || x.source.length > 48) return;
     const p = x.plan;
     if (p?.kind === 'kana') return validKanaPlan(p) ? {...x,firstChoice:undefined,support:undefined,kanaAttempt:readKanaAttempt(x.kanaAttempt,p)} : undefined;
+    if (p?.kind === 'numeral') return validNumeralPlan(p) ? {...x,
+      firstChoice: x.firstChoice !== undefined && p.choices.includes(x.firstChoice) ? x.firstChoice : undefined,
+      support: x.support === 'hint' ? x.support : undefined} : undefined;
     if (!p || !Array.isArray(p.choices) || p.choices.length > 3 || new Set(p.choices).size !== p.choices.length ||
       !p.choices.every(n => integer(n, 1, p.kind === 'quantity' ? 20 : 10))) return;
     const hasChoice = p.kind === 'quantity' ? validQuantityChoice(p,x.firstChoice) : p.choices.includes(x.firstChoice??0);
@@ -89,6 +97,9 @@ export function readFoundation(value: unknown, owner: PilotId | undefined): Foun
     ...(raw.kanaProgress ? {kanaProgress: readKana(raw.kanaProgress)} : {}),
     lastKana: raw.lastKana?.lesson?.plan?.kind==='kana' && isKanaResult(raw.lastKana.result) && lesson(raw.lastKana.lesson)
       ? {lesson:lesson(raw.lastKana.lesson)!,result:raw.lastKana.result} : undefined,
+    ...(raw.numerals ? {numerals: readNumerals(raw.numerals)} : {}),
+    lastNumeral: raw.lastNumeral?.lesson?.plan?.kind === 'numeral' && isNumeralResult(raw.lastNumeral.result) && lesson(raw.lastNumeral.lesson)
+      ? {lesson: lesson(raw.lastNumeral.lesson)!, result: raw.lastNumeral.result} : undefined,
     ...(raw.quantity ? {quantity: readQuantity(raw.quantity)} : {}),
     last: lesson(raw.last?.lesson) && (raw.last!.result === 'probe-correct' || isQuantityResult(raw.last!.result) ||
       results.some(result => result === raw.last!.result)) ? {lesson:lesson(raw.last!.lesson)!,result:raw.last!.result} : undefined,
@@ -149,7 +160,12 @@ export function planLesson(owner: PilotId, state: FoundationV1 | undefined, base
   const {total,recovery} = current;
   seed = (seed ^ 0x536c6f74) >>> 0;
   const next = () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0) / 2 ** 32);
-  const quantity = current.quantity ?? quantityStart;
+  const numerals = current.numerals ?? numeralStart;
+  if (context?.board && context.voice && (base.kind === 'count' || base.kind === 'pods' ||
+    ((base.kind === 'complement' || base.kind === 'compose') && next() < 0.5))) {
+    if (!numeralsMastered(numerals) || next() < 0.25) return planNumeral(numerals, next, context.session);
+  }
+  const quantity = unlockedQuantity(current.quantity ?? quantityStart, numerals);
   if (current.review?.numbers && policy === 'auto') {
     const value = Math.min(5,Math.max(1,quantity.window.at(-1)?.value ?? 3));
     return {kind:'probe',probe:'objectToNumber',value,choices:shuffle(value > 3 ? [value-2,value-1,value] : [1,2,3],next),check:true};
@@ -199,7 +215,13 @@ export function commitFoundation(state: FoundationV1, lesson: FrozenLesson, sess
     return {...state, ...(review ? {review} : {}), lastKana:{lesson,result},
       kanaProgress:recordKana(state.kanaProgress ?? kanaStart,plan,session,result,state.policy.kana)};
   }
-  if (isKanaResult(result)) return state;
+  if (plan.kind === 'numeral') {
+    if (!isNumeralResult(result) || state.lastNumeral?.lesson.id === lesson.id) return state;
+    const numerals = recordNumeral(state.numerals ?? numeralStart, plan, session, result);
+    const quantity = unlockedQuantity(state.quantity ?? quantityStart, numerals);
+    return {...state, numerals, quantity, lastNumeral: {lesson, result}};
+  }
+  if (isKanaResult(result) || isNumeralResult(result)) return state;
   const s = {...state, last: {lesson, result}};
   if (plan.kind === 'quantity') {
     if (!isQuantityResult(result)) return state;
@@ -248,6 +270,10 @@ export function commitFoundation(state: FoundationV1, lesson: FrozenLesson, sess
     case 'C2': return qualified(s.window,3,true) && !missingProbe(s) ? advance('legacy') : s;
     default: return s;
   }
+}
+
+export function unlockedQuantity(quantity: typeof quantityStart, numerals: NumeralProgress) {
+  return quantity.max === 5 && numeralRangeReady(numerals) ? {...quantity, max: 10 as const} : quantity;
 }
 
 export function foundationStage(state: FoundationV1, domain: FoundationDomain) {

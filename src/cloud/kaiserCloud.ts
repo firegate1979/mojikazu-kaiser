@@ -9,7 +9,9 @@
 // only on the title / home screens.
 import { CloudSave, type CloudAdapter, type Doc } from './client';
 import { deepEqual, merge3, stripLocal, type Rules } from './merge3';
-import { newFoundation, readFoundation, type FoundationV1 } from '../learning/foundation';
+import { newFoundation, readFoundation, unlockedQuantity, type FoundationV1 } from '../learning/foundation';
+import type {DigitProgress} from '../learning/numeralFoundation';
+import {quantityStart} from '../learning/quantity';
 import { kanaLetters } from '../learning/kanaDictionary';
 import { readFoundationDays } from '../learning/foundationReport';
 import { foundationDomains, readFoundationCommands, type FoundationCommands } from '../learning/foundationRemote';
@@ -31,9 +33,17 @@ const cell = (base: string): Rules => [
 const numberState = ({stage,total,window,recovery,coverage,quantity,last}: FoundationV1) =>
   ({stage,total,window,recovery,coverage,quantity,last});
 const numberRules: Rules = [['state','lww']];
+const mergeNumeralDigit: Extract<Rules[number][1], Function> = (_shadow, local, remote, preferLocal) => {
+  const l = local as DigitProgress, r = remote as DigitProgress;
+  if (l.mastered || r.mastered) return l.mastered ? l : r;
+  if (l.level === 3 && r.level === 3 && l.session && r.session && l.session !== r.session)
+    return {level: 3, session: preferLocal ? l.session : r.session, mastered: true};
+  return preferLocal ? l : r;
+};
 const foundationRules: Rules = [
   ['policy.*','lww'], ['kanaProgress.letters.*','lww'], ['kanaProgress.priority','lww'],
   ['kanaProgress.recent','lww'], ['kanaProgress.turn','lww'], ['kanaProgress.lastReview','lww'], ['lastKana','lww'],
+  ['numerals.digits.*',mergeNumeralDigit], ['numerals.recent','lww'], ['lastNumeral','lww'],
   ['remote.*','max'], ['review.*','lww'], ['days.*.events','add'], ['days.*.*','union'],
 ];
 function mergeFoundation(shadow:unknown, local:unknown, remote:unknown, preferLocal:boolean) {
@@ -53,6 +63,11 @@ function mergeFoundation(shadow:unknown, local:unknown, remote:unknown, preferLo
   const numbers = !!s && conflict(numberState(s),numberState(l),numberState(r));
   const kana = s && kanaLetters.find(k => conflict(s.kanaProgress?.letters[k],l.kanaProgress?.letters[k],r.kanaProgress?.letters[k]));
   const review = numbers || kana ? {...next.review,...(numbers ? {numbers:true} : {}),...(kana ? {kana} : {})} : next.review;
+  if (next.numerals) {
+    const quantity = numeric.quantity ?? quantityStart;
+    numeric.quantity = l.quantity?.max === 10 || r.quantity?.max === 10
+      ? {...quantity, max: 10} : unlockedQuantity(quantity, next.numerals);
+  }
   return {...next,...numeric,review,days:readFoundationDays(next.days),lessons:undefined};
 }
 

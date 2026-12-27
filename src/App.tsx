@@ -1,4 +1,5 @@
 import { AnswerScaffold } from './ui/AnswerScaffold';
+import {numeralStart, planNumeral} from './learning/numeralFoundation';
 import { FoundationMission } from './ui/FoundationMission';
 import { foundationMode, planLesson, supportedKana, type FoundationResult, type FrozenLesson } from './learning/foundation';
 import { boardFoundationId, boardStudySession, frozenFoundation, rememberFoundationChoice, rememberFoundationSupport, rememberKanaAttempt, settleFoundation } from './game/foundationSlots';
@@ -97,14 +98,14 @@ import { Tier2Mission } from './ui/Tier2Mission';
 import {isTier2,tier2AttemptId,tier2QuestionFor,tier2Solved,type Tier2Input,type Tier2Kind} from './game/tier2Practice';
 import {advanceTier2Practice,finishTier2Practice,latchTier2Practice,saveTier2PracticeInput,startTier2Practice,storeSugorokuTier2} from './game/save';
 
-type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'giant' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'numeral-practice' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'giant' | 'book' | 'parent' | 'dock' | 'practice';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'|'journeyRide'>;
 const boardStudyId=(b:BoardRunKey,n:number)=>boardStudySession(b)+':'+n;
 const voiceOwnsPrompt=(q:Question)=>q.kind==='story'||q.kind==='mora'||(q.kind==='read'&&!q.support)||(q.kind==='memory'&&q.task==='heard');
 const sameBoard = (a:BoardRunKey,b:BoardRunKey) => a.v===b.v && a.seed===b.seed && a.atPlay===b.atPlay && a.atDistance===b.atDistance && sameRide(a.journeyRide,b.journeyRide);
 
-const foundationCharge=(result:FoundationResult):1|2 => ['independent','probe-correct','quantity-match','quantity-counted','quantity-independent','quantity-loaded','kana-independent'].includes(result)?2:1;
+const foundationCharge=(result:FoundationResult):1|2 => ['independent','probe-correct','quantity-match','quantity-counted','quantity-independent','quantity-loaded','kana-independent','numeral-independent'].includes(result)?2:1;
 
 function saveMessage(result:PilotCommit) {
   if ('error' in result) {
@@ -181,6 +182,7 @@ export default function App() {
     setParentView(view);
   }
   const [screen, setScreen] = useState<Screen>('title');
+  const [numeralPractice, setNumeralPractice] = useState<{index: number; lesson: FrozenLesson}>();
   const [showGiantNeed, setShowGiantNeed] = useState(false);
   const liveScreen = useRef<Screen>('title');
   const [replayFrom,setReplayFrom]=useState<WorldId>();
@@ -476,7 +478,7 @@ export default function App() {
     const trip = mode !== 'patrol' ? undefined
       : distance === rivalStage.distance ? rivalStage : station(distance ?? routeLimit(current.distance,current.progressSettings));
     const line = trip?.line ?? station(current.distance).line;
-    const questions = createMission(mode, current, current.plays, Math.random, line, trip?.boss);
+    const questions = createMission(mode, {...current, numeralDots: foundationMode(current.foundationV1,activePilot,'numbers')!=='off'}, current.plays, Math.random, line, trip?.boss);
     if (glyph) {
       const prompt = lines.trace(glyph);
       const existing = questions.findIndex(question => !isCognitive(question) && !isSpatial(question) && !isShare(question) && !isGridMap(question) && !isStory(question) && question.value === glyph);
@@ -981,6 +983,21 @@ export default function App() {
     }
   }
 
+  function setNumeralQuestion(current: Save, index: number) {
+    setNumeralPractice({index,lesson:{
+      id: studySession.current + ':numeral:' + index,
+      source: 'すうじ コール',
+      plan: planNumeral(current.foundationV1?.numerals ?? numeralStart, Math.random, studySession.current),
+    }});
+  }
+
+  function openNumeralPractice() {
+    const current = saveRef.current;
+    if (dailyLimitReached(current)) { openDock(current); return; }
+    go('numeral-practice');
+    setNumeralQuestion(current,0);
+  }
+
   function openCognitive(kind: CognitiveKind, back: 'numbers'|'letters'|'brain') {
     const previous = saveRef.current;
     if (dailyLimitReached(previous)) { openDock(previous); return; }
@@ -1424,7 +1441,7 @@ export default function App() {
     {screen !== 'title' && screen !== 'finish' && <header className="topbar">
       <div className="top-left">
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
-          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : screen==='cognitive'||fromHirameki ? 'あそびを えらぶ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : fromHirameki ? 'brain' : 'home')} >{screen === 'practice' ? '↩️' : '🏠'}</button>}
+          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : screen === 'numeral-practice' ? 'かず' : screen==='cognitive'||fromHirameki ? 'あそびを えらぶ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : screen === 'numeral-practice' ? 'numbers' : fromHirameki ? 'brain' : 'home')} >{screen === 'practice' || screen === 'numeral-practice' ? '↩️' : '🏠'}</button>}
       </div>
       {screen === 'home' && <Tap className="map-link" label="えきで れんしゅう" onClick={() => go('map','えきを タップ！')}>🚉</Tap>}
       {screen === 'home' && (save.voucherRevealV91 ?
@@ -1478,7 +1495,7 @@ export default function App() {
           </div>
         </div>
         {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
-          : <small className="version">v12.1 カイザーマン</small>}
+          : <small className="version">v12.2 すうじコール</small>}
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -1494,6 +1511,18 @@ export default function App() {
         <h1>🔢 かず</h1>
         <Tap className="gold full" onClick={() => start('numbers')}>🎲 おまかせ</Tap>
         <Tap className="blue full" onClick={() => openCognitive('compose','numbers')}>🚃 {cognitiveLabels.compose}</Tap>
+        {foundationNumbers && <Tap className="blue full" onClick={openNumeralPractice}>🔢 すうじ コール</Tap>}
+      </section>}
+      {screen === 'numeral-practice' && numeralPractice && <section className="stack" data-screen="numeral-practice">
+        <h1>🔢 すうじ コール</h1>
+        <span className="board-meter">{Math.min(numeralPractice.index + 1,5)} / 5</span>
+        {numeralPractice.index === 5 ? <Tap className="gold" onClick={() => go('numbers')}>おしまい</Tap> :
+          <FoundationMission key={numeralPractice.lesson.id} plan={numeralPractice.lesson.plan} reduced={reduced}
+            voiceAllowed={save.sound && save.voice} onSolve={result=>{
+              if (liveScreen.current!=='numeral-practice' || studySession.current!==renderedStudySession || !isCurrentPilot()) return;
+              const next = update(s=>settleFoundation(s,activePilot,numeralPractice.lesson,studySession.current,result));
+              setNumeralQuestion(next,numeralPractice.index+1);
+            }}/>}
       </section>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
         <Tap className="gold full" onClick={() => start('letters')}>🎲 おまかせ</Tap>

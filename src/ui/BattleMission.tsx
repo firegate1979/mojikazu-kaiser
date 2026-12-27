@@ -210,7 +210,7 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
           onFirstAssist={onCognitiveAssist ?? (() => {})} onSolve={first=>attack(first, first ? 2 : 1, undefined,true)}
           onPracticeComplete={()=>attack(false,1,undefined,false)}/>
       : isBrain(question)
-      ? <BrainMission key={lessonKey??index} question={question} voiceAllowed={voiceAllowed} onSolve={attack} onMiss={guard} reduced={reduced}
+      ? <BrainMission key={lessonKey??index} question={question} voiceAllowed={voiceAllowed} foundationNumbers={foundationNumbers} onSolve={attack} onMiss={guard} reduced={reduced}
           mazeProgress={mazeProgress} onMazeProgress={onMazeProgress}/>
       : <Mission key={lessonKey??index} question={question} onSolve={attack} onMiss={guard} onLoadMiss={guard}
         voiceAllowed={voiceAllowed} reduced={reduced} legacyGuidance={legacyGuidance} foundationNumbers={foundationNumbers} foundationKana={foundationKana}/>;

@@ -28,7 +28,7 @@ export function freezeFoundation(save:Save,lane:Lane,id:string,q:Question,source
   const question = rotating ? q : source === 'outfit' && q.kind === 'dots' ? {kind: 'count' as const}
     : source === 'switch' && q.kind === 'mora' ? {kind:'read' as const} : q;
   const plan=planLesson(owner,prior,question,studySeed(id),{
-    session, voice:save.sound&&save.voice, autoLevel:offer?.fixed ? undefined : offer?.level,
+    session, board: rotating, voice:save.sound&&save.voice, autoLevel:offer?.fixed ? undefined : offer?.level,
   });
   if(!plan)return save;
   const state=prior??newFoundation(owner);

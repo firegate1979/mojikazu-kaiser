@@ -25,6 +25,7 @@ import { QBadge } from './QBadge';
 import { ScanChoices, ScanStage } from './ScanViews';
 
 type Props = {
+  foundationNumbers?: boolean;
   question: BrainQuestion;
   /** `slips` (⭐ wrong dots, 🧩 💡 hints) feed the per-figure progress. */
   onSolve: (first: boolean, energy: 1 | 2 | 4, slips?: number) => void;

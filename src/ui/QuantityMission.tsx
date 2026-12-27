@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {foundationLines, lines, quantityLines} from '../audio/lines';
+import {foundationLines, lines, numeralLines, quantityLines} from '../audio/lines';
 import {sound} from '../audio/sound';
 import type {CueLevel, QuantityPlan, QuantityResult, QuantitySupport} from '../learning/quantity';
 import {HapticButton} from './HapticButton';
@@ -133,6 +133,7 @@ function ChooseQuantity({plan, reduced, voiceAllowed, firstChoice, support, onCh
   const assisted = useRef(support !== undefined);
   const mistaken = useRef(wrong !== undefined);
   const prompt = ear ? quantityLines.listenForNumber : inverse ? foundationLines.findQuantity : foundationLines.findNumeral;
+  const spokenPrompt = inverse && !ear ? quantityLines.name(value) + ' ' + prompt : prompt;
   const fallback = hint || ear && !voiceAllowed;
   const repaired = wrong !== undefined;
   const help = fallback || repaired;
@@ -160,13 +161,14 @@ function ChooseQuantity({plan, reduced, voiceAllowed, firstChoice, support, onCh
 
   useEffect(() => {
     active.current = true;
-    sound.prefetch([...indices(value).map(i => quantityLines.count(i + 1)), quantityLines.total(value), quantityLines.group(value)]);
+    sound.prefetch([...indices(value).map(i => quantityLines.count(i + 1)), quantityLines.total(value), quantityLines.group(value),
+      ...(!inverse ? choices.map(n => n <= 10 ? numeralLines.wrong(n) : quantityLines.name(n)) : [])]);
     if (ear && voiceAllowed && !support && firstChoice === undefined) void hear();
-    else if (!ear) sound.say(prompt);
+    else if (!ear) sound.say(spokenPrompt);
     return () => {
       active.current = false;
       audioAttempt.current++;
-      if (ear) sound.cancelStory();
+      sound.cancelStory();
     };
   // The frozen lesson owns playback. Turning sound off exposes the visual fallback.
   }, []);
@@ -196,6 +198,12 @@ function ChooseQuantity({plan, reduced, voiceAllowed, firstChoice, support, onCh
     onChoice?.(n);
     if (n !== value) {
       mistaken.current = true;
+      if (!inverse) {
+        setCountFinishing(true);
+        await sound.playStory([n <= 10 ? numeralLines.wrong(n) : quantityLines.name(n)]);
+        if (!active.current) return;
+        setCountFinishing(false);
+      }
       setWrong(n);
       sound.say(quantityLines.compare, true);
       return;
@@ -216,14 +224,14 @@ function ChooseQuantity({plan, reduced, voiceAllowed, firstChoice, support, onCh
       <h2 aria-live="polite">{message}</h2>
       <Listen disabled={countFinishing || (ear && !voiceAllowed)} onClick={() => {
         if (ear && !help) void hear();
-        else sound.say(message);
+        else sound.say(message === prompt ? spokenPrompt : message);
       }}/>
     </header>
     <div className="quantity-board" data-compare={repaired || undefined}>
       {ear && !help ? <span className="quantity-ear" aria-hidden="true">🔊</span>
         : inverse && !repaired || ear && !repaired ? <NumeralCue value={value} dots={dots} rows={rows}/>
         : <FiveFrame value={value} order={order} complete={complete} flash={flash}
-          onCount={!probe || help ? i => void count(i) : undefined}/>}
+          onCount={!countFinishing && (!probe || help) ? i => void count(i) : undefined}/>}
       {repaired && <span className="compare-choice"><NumeralCue value={wrong} dots={2} rows={rows}/></span>}
     </div>
     <div className="energy-actions quantity-choices">

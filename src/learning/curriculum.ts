@@ -69,6 +69,7 @@ export type Profile = {
   /** ひらめき mastery, `${kind}:${level}` → 0..2. Kept apart from numbers/read. */
   brain: LevelMap;
   /** ⭐ per figure (assist and best rank) and 🧩 per silhouette (guide stage), v6.8–6.9. */
+  numeralDots?: boolean;
   dotsProgress?: Record<string, DotsRecord>;
   tangramProgress?: Record<string, TangramRecord>;
   /** Parent selection; distinct from everything the child has earned. */
@@ -169,7 +170,7 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     return value;
   };
   const brainUsed = new Set<string>();
-  const ctx = { known: profile.known, dotsProgress: profile.dotsProgress, tangramProgress: profile.tangramProgress, legacy };
+  const ctx = { known: profile.known, dotsProgress: profile.dotsProgress, tangramProgress: profile.tangramProgress, numeralDots: profile.numeralDots, legacy };
   return kinds.map((kind, index): TraditionalQuestion => {
     if (isBrainKind(kind)) {
       const game = brainGames[kind];

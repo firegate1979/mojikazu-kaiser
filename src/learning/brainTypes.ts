@@ -20,6 +20,7 @@ export type BrainContext = {
   /** Only when replaying a saved board with the pre-v9 generator policy. */
   legacy?: boolean;
   known?: readonly string[];
+  numeralDots?: boolean;
   dotsProgress?: Readonly<Record<string, DotsRecord>>;
   tangramProgress?: Readonly<Record<string, TangramRecord>>;
 };

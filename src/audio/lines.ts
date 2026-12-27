@@ -31,6 +31,14 @@ export const quantityLines = {
     : n === 20 ? 'じゅう と じゅう で、にじゅう！' : 'じゅう と ' + numberNames[n - 10] + ' で、' + namesToTwenty[n] + '！',
 };
 
+export const numeralLines = {
+  explore: 'すうじを タッチ！',
+  touch: 'さわって きいて、もういちど おしてね！',
+  wrong: (n: number) => `それは「${n}」。`,
+  guide: (n: number) => `「${n}」は こっち！`,
+  feedback: (n: number) => n > 5 ? quantityLines.group(n) : quantityLines.name(n),
+};
+
 export const lines = {
   dock: (setName: string) =>
     `きょうの エネルギー 100パーセント！ あしたは『${setName}セット』の スペシャルとっきゅうびんが くるよ！ おやすみ〜！`,

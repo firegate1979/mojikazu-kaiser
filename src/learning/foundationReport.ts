@@ -33,6 +33,8 @@ export function noteFoundationDay(state:FoundationV1, day:string, {plan}:FrozenL
     next.fills = add(prior.fills,missing);
     if (result === 'independent' || result === 'filled') next.independent = add(prior.independent,missing);
   } else if (plan.kind === 'kana') next.letters = add(prior.letters,plan.letter);
-  else next.numerals = add(prior.numerals,plan.value);
+  else if (plan.kind === 'numeral') {
+    if (plan.digit > 0) next.numerals = add(prior.numerals, plan.digit);
+  } else next.numerals = add(prior.numerals,plan.value);
   return {...state,days:readFoundationDays({...state.days,[day]:next})};
 }

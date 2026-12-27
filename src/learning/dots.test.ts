@@ -19,11 +19,14 @@ const segDist = ([px, py]: [number, number], [ax, ay]: [number, number], [bx, by
 };
 
 describe('⭐ てんつなぎ figures', () => {
-  it('has 24 figures: Lv1 6 (3–5 dots), Lv2 8 (6–10), Lv3 6 (7–15, from 11 or 1), Lv4 4 kana rows (5)', () => {
+  it('has 26 figures: Lv1 6 (3–5 dots), Lv2 10 (6–10), Lv3 6 (7–15, from 11 or 1), Lv4 4 kana rows (5)', () => {
     const count = (lv: number) => dotFigures.filter(f => f.lv === lv);
-    expect(dotFigures).toHaveLength(24);
+    expect(dotFigures).toHaveLength(26);
     expect(count(1)).toHaveLength(6);
-    expect(count(2)).toHaveLength(8);
+    expect(count(2)).toHaveLength(10);
+    expect(count(2).filter(f=>f.start===5).map(dotLabels)).toEqual([
+      ['5','6','7','8','9','10'],['5','6','7','8','9','10'],
+    ]);
     expect(count(3)).toHaveLength(6);
     expect(count(4)).toHaveLength(4);
     for (const f of count(1)) expect(f.pts.length).toBeGreaterThanOrEqual(3), expect(f.pts.length).toBeLessThanOrEqual(5);
@@ -31,8 +34,8 @@ describe('⭐ てんつなぎ figures', () => {
     for (const f of count(3)) expect(f.pts.length).toBeGreaterThanOrEqual(7), expect(f.pts.length).toBeLessThanOrEqual(15);
     for (const f of count(4)) expect(f.pts).toHaveLength(5);
     expect(count(3).filter(f => f.start === 11).map(f => f.id)).toEqual(expect.arrayContaining(['shuttle', 'dragon']));
-    expect(new Set(dotFigures.map(f => f.id)).size).toBe(24);
-    expect(new Set(dotFigures.map(f => f.name)).size).toBe(24);
+    expect(new Set(dotFigures.map(f => f.id)).size).toBe(26);
+    expect(new Set(dotFigures.map(f => f.name)).size).toBe(26);
   });
   it('keeps every dot inside 0..100 and at least two hit radii from every other dot', () => {
     for (const f of dotFigures) {
