@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { viewerHtml } from '../src/viewer';
+import { cogSlots, estimateProfile } from '../src/v2/cog-estimator';
 import { projectFamily } from '../../../src/family/project';
 import { dashboardDomains, dashboardThemes } from '../../../src/learning/parentDashboardV101';
 import { newPilotSave } from '../../../src/game/pilotProfiles';
@@ -29,11 +30,11 @@ afterEach(()=>{for(const dom of shells.splice(0))dom.window.close()});
 type Options={
   client?:boolean;status?:number;expired?:boolean;missing?:boolean;conflict?:boolean;
   noAccess?:boolean;diagnostic?:string;callback?:boolean;signedLaunch?:boolean;initFailure?:boolean;interrupt?:boolean;
-  serverSkew?:number;freshPair?:boolean;legacy?:boolean;kake?:boolean;
+  serverSkew?:number;freshPair?:boolean;legacy?:boolean;kake?:boolean;cog?:boolean;
   os?:string;loggedIn?:boolean;scanDisabled?:boolean;idThrows?:boolean;accessThrows?:boolean;invalidId?:boolean;emptyAccess?:boolean;
 };
 async function launch(options:Options={}){
-  const html=await viewerHtml('demo',options.kake).text();
+  const html=await viewerHtml('demo',options.kake,{v2:false,io:!!options.cog,cog:options.cog}).text();
   const data=fixture();
   if(options.legacy)delete data.ao.snapshot.cumulative;
   let reads=0;
@@ -41,7 +42,15 @@ async function launch(options:Options={}){
   let initUrl='',initState='';
   const scanQR=vi.fn(async()=>({value:'ABCDEFGH'}));
   const login=vi.fn();
+  let birthYm:string|null=null;
   const fetch=vi.fn(async(path:string,init:RequestInit)=>{
+    if(options.cog && ['/parent-api/v2/cog','/parent-api/v2/cog/settings'].includes(path)){
+      if(init.method==='POST')birthYm=JSON.parse(String(init.body)).birthYm;
+      return Response.json({profiles:cogSlots.map(slot=>{
+        const birth=slot==='ao'?birthYm:null;
+        return {...estimateProfile(slot,{},birth,Date.now()),birthYm:birth};
+      })});
+    }
     if(path===prefix+'kake/dashboard'&&options.kake)return Response.json({
       paired:true,pairEpoch:7,resetEpoch:0,revision:3,commandEpoch:9,receivedAt:Date.now(),command:null,
       snapshot:{version:1,asOf:today,currentDan:5,
@@ -118,6 +127,28 @@ async function launch(options:Options={}){
 }
 
 describe('WOFF dashboard shell',()=>{
+  it('shows the compass only in individual tabs, and sets and clears the baseline through the parent API',async()=>{
+    const result=await launch({cog:true,kake:true});
+    expect(result.$('.cog')).toBeNull();
+    expect(result.fetch.mock.calls.some(([path])=>path==='/parent-api/v2/cog')).toBe(false);
+    result.tap('あお');
+    await vi.waitFor(()=>expect(result.$('.cog').textContent).toContain('観察中'));
+    const input=result.$('.cog input') as HTMLInputElement;
+    input.value='2016-04';
+    result.tap('保存');
+    await vi.waitFor(()=>expect(result.all('.cog-marker')).toHaveLength(5));
+    expect(result.$('.cog').textContent).toContain('保存しました');
+    result.tap('設定を解除');
+    await vi.waitFor(()=>expect(result.all('.cog-marker')).toHaveLength(0));
+    result.tap('かけモン');
+    expect(result.$('.cog').textContent).toContain('Phase 2 月1おまつり試練で計測開始予定');
+    result.tap('いお');
+    expect(result.$('.cog').textContent).toContain('7ジャンルのあそび経験');
+    result.tap('りく');
+    expect(result.$('.cog').textContent).toContain('ひらがな清音');
+    result.tap('ふたり');
+    expect(result.$('.cog')).toBeNull();
+  });
   it('starts external login only on a fresh WOFF entry without either token',async()=>{
     const entry=await launch({client:false,missing:true,noAccess:true,signedLaunch:true});
     expect(entry.login).toHaveBeenCalledExactlyOnceWith({

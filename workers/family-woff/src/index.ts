@@ -9,11 +9,14 @@ import { isSnapshot as isTwinSnapshot } from '../../../src/familyProjection';
 import { isSnapshot as isKakeSnapshot } from './kakemon-schema';
 import { reportMinutes, reportPreview, runDailyReport, sendReportNow } from './v2/digest2';
 import { REPORT_CRONS } from './schedule';
+import { cogEnabled, cogParent, cogPath, cogSettingsPath, updateCogSnapshots } from './v2/cog';
 
 const syncHeaders = ['content-type','x-sync-timestamp','x-sync-nonce','x-sync-signature'];
 const parentRoutes = new Map<string,string>([
   ...kakeParents,
   ...v2ParentRoutes,
+  [cogPath,'GET'],
+  [cogSettingsPath,'POST'],
   ['/parent-api/v1/session','POST'],
   ['/parent-api/v1/dashboard','GET'],
   ['/parent-api/v1/pair/approve','POST'],
@@ -53,7 +56,7 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
     if (typeof env.WOFF_ID !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(env.WOFF_ID))
       throw new AuthFailure('E_CONFIG', 503);
     const v2 = cloudEnabled(env) && await v2Installed(env.DB);
-    const page = viewerHtml(env.WOFF_ID,validOrigin(env.KAKE_PWA_ORIGIN),{v2,io:v2&&!!appOrigin(env,'io')});
+    const page = viewerHtml(env.WOFF_ID,validOrigin(env.KAKE_PWA_ORIGIN),{v2,io:v2&&!!appOrigin(env,'io'),cog:cogEnabled(env)});
     if (['timestamp', 'nonce', 'signature'].every(name => url.searchParams.has(name))) {
       try {
         const launch = await issueLaunch(request, env);
@@ -133,6 +136,7 @@ async function dispatch(request: Request, env: Env, cors: Headers) {
     }
   }
   await requireParent(request, env);
+  if (path === cogPath || path === cogSettingsPath) return cogParent(request, env, path === cogSettingsPath);
   if (path === '/parent-api/v2/digest/send') {
     let forceDay: string|undefined;
     try {
@@ -185,6 +189,7 @@ export default {
       // A pre-migration DB has no sibling rows to sweep.
       ctx.waitUntil(kakeInstalled(env.DB).then(yes=>yes?sweepKake(env.DB,Date.now()):undefined));
       ctx.waitUntil(v2Installed(env.DB).then(yes=>yes?sweepV2(env.DB,Date.now()):undefined));
+      if (cogEnabled(env)) ctx.waitUntil(updateCogSnapshots(env, event.scheduledTime).catch(()=>undefined));
     }
     // v2 (after 0003): watermark report, 21:00 with 21:10/21:20 pre-POST retries.
     // Before 0003 or with cloud save off: the unchanged neutral v1 digest at 21:00.

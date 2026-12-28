@@ -27,6 +27,32 @@ export const cloudViewerCss = String.raw`
 .io-prizes span[data-open]{background:#dff3ea;color:#134b47;font-weight:700}
 .io-bars div{display:grid;grid-template-columns:7rem 1fr 3rem;align-items:center;gap:6px;margin:4px 0}
 .io-bars i{display:block;height:12px;border-radius:6px;background:#2366a4}
+
+.cog{border-top:4px solid #258678;display:grid;gap:12px}
+.cog h2,.cog h3,.cog p{margin:0}
+.cog h3{margin-top:8px}
+.cog details{border-top:1px solid var(--line);padding:8px 0}
+.cog summary{cursor:pointer;padding:4px 0}
+.cog details[open] summary{margin-bottom:8px}
+.cog-estimate{display:flex;gap:6px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+.cog-tier{font-size:.83rem;color:#145b56}
+.cog-axis{position:relative;height:12px;border-radius:6px;background:#edf1f5;margin:8px 4px 2px}
+.cog-band,.cog-zpd,.cog-open{position:absolute;height:100%;border-radius:6px;background:#278575;min-width:2px}
+.cog-zpd{background:repeating-linear-gradient(125deg,#a4d8c8 0 4px,#e7f5f0 4px 8px)}
+.cog-open{background:linear-gradient(to right,#278575,transparent)}
+.cog-marker{position:absolute;top:-4px;bottom:-4px;width:2px;background:#4f3a89}
+.cog-scale{display:flex;justify-content:space-between;color:var(--dim);font-size:.75rem}
+.cog-map{display:grid;gap:8px}
+.cog-map-row{display:grid;gap:3px}
+.cog-stack{display:flex;overflow:hidden;height:8px;border-radius:5px;background:#e5eaee}
+.cog-stack i:first-child{background:#278575}
+.cog-stack i:nth-child(2){background:#e9b83d}
+.cog-experience{display:grid;grid-template-columns:1fr;gap:5px;font-size:.86rem}
+.cog-experience>div{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(40px,1fr) auto;align-items:center;gap:6px}
+.cog-experience i{display:block;height:7px;border-radius:5px;background:#407ca7}
+.cog-setting{display:grid;gap:8px}
+.cog-setting input{font:inherit;max-width:100%}
+.cog-facts{font-size:.87rem;overflow-wrap:anywhere}
 `;
 
 export const cloudViewerClient = `const ioWords=${JSON.stringify(ioCatalog.map(([id,cat,name,pic]) => [id,cat,pic.startsWith('#') ? '🎨' : pic,name]))}; const ioCategories=${JSON.stringify(ioCategoryLabels)}; const ioGames=${JSON.stringify(ioGameLabels)}; const ioPlaces=${JSON.stringify(ioDestinations)};` + String.raw`
@@ -262,5 +288,144 @@ function ioContent(){
   const ideas=card(h('おうちでの あそびヒント'),box('callout',sub(ioCats[fresh]),p(cloud.io.today?.idea??ioIdeas[fresh])),
     note('写真なかまの画像は その端末の中だけに保存され、クラウドには送られません。'));
   return add(box1,words,steps,likes,cal,prizes,ideas);
+}
+
+let cogProfiles=null,cogController=null,cogHidden=false,cogStatus='',cogSaving=false;
+function clearCog(){
+  cogController?.abort();cogController=null;cogProfiles=null;cogStatus='';cogSaving=false;cogHidden=false;
+}
+function cogAge(months){return Math.floor(months/12)+'歳'+months%12+'ヶ月'}
+function cogBar(band,chron){
+  const percent=m=>Math.max(0,Math.min(100,(m-12)*100/132));
+  const bar=attrs(box('cog-axis'),{'aria-hidden':'true'});
+  function span(cls,from,to){
+    const line=node('i',cls);line.style.left=percent(from)+'%';line.style.width=(percent(to)-percent(from))+'%';bar.append(line);
+  }
+  if(band){
+    const {lowMonths,highMonths,zpdHighMonths,ceilingMonths}=band;
+    if(ceilingMonths!==null)span('cog-open',ceilingMonths,144);
+    else{
+      span('cog-band',lowMonths,highMonths);
+      if(zpdHighMonths>highMonths)span('cog-zpd',highMonths,zpdHighMonths);
+    }
+  }
+  if(Number.isInteger(chron)){
+    const line=node('i','cog-marker');line.style.left=percent(chron)+'%';bar.append(line);
+  }
+  return add(box(''),bar,attrs(box('cog-scale',node('span','','1歳'),node('span','','6歳'),node('span','','12歳')) ,{'aria-hidden':'true'}));
+}
+function cogArea(area,chron){
+  const band=area.band;
+  const estimate=!band ? 'データ蓄積中' : band.ceilingMonths!==null ?
+    cogAge(band.ceilingMonths)+'相当以上（現行課題の上限到達）' :
+    cogAge(band.lowMonths)+'〜'+cogAge(band.highMonths)+'相当';
+  const label={C:'観察中','B-':'★☆☆ 参考',B:'★★☆ 安定'}[area.tier];
+  const main=box('cog-estimate',node('span','',estimate),node('span','cog-tier',label));
+  const summary=add(node('summary'),node('strong','',area.label),main);
+  if(band||Number.isInteger(chron))summary.append(cogBar(band,chron));
+  const details=add(node('details'),summary);
+  details.append(note((area.task ? area.task+' '+area.level+'・' : '')+'初回自力 '+area.independent+'/'+area.trials+'問'));
+  if(band && band.zpdHighMonths>band.highMonths && band.ceilingMonths===null)
+    details.append(note('ヒントや別題で届く目安 '+cogAge(band.zpdHighMonths)+'相当'));
+  for(const text of area.context)details.append(note(text));
+  if(area.facts.length){
+    const facts=node('ul','cog-facts');
+    for(const f of area.facts){
+      const anchor=f.months ? '・暫定アンカー '+cogAge(f.months) : '';
+      const help=(f.transfer||f.supported) ? '・別題で回復 '+(f.transfer??0)+'／支援で到達 '+(f.supported??0) : '';
+      facts.append(node('li','',f.label+' '+f.level+'　初回自力 '+f.independent+'/'+f.trials+help+anchor));
+    }
+    details.append(facts);
+  }
+  details.append(p(area.tip));
+  return details;
+}
+function cogMilestone(m){
+  const stack=attrs(box('cog-stack'),{'aria-hidden':'true'});
+  for(const n of [m.retained,m.practicing]){
+    const bar=node('i');bar.style.width=(100*n/m.total)+'%';stack.append(bar);
+  }
+  const counts=m.id==='words' ? '接触 '+m.practicing+'/'+m.total+'語' :
+    '定着 '+m.retained+'・練習中 '+m.practicing+'・未確認 '+(m.total-m.retained-m.practicing);
+  return box('cog-map-row',node('strong','',m.label),stack,note(counts));
+}
+function cogExperience(items){
+  const max=Math.max(1,...items.map(e=>e.rounds));
+  return box('cog-experience',...items.map(e=>{
+    const bar=attrs(node('i'),{'aria-hidden':'true'});bar.style.width=(100*e.rounds/max)+'%';
+    return box('',node('span','',e.label),box('',bar),node('span','',e.rounds+'回'+(e.level===null?'':' · L'+e.level)));
+  }));
+}
+function cogCard(profile){
+  const setting=add(node('details'),node('summary','','📅 実月齢ライン設定（生年月 YYYY-MM・ご夫婦専用非公開）'));
+  const input=attrs(node('input'),{type:'month',min:'2015-01',max:'2030-12',required:true,autocomplete:'off','aria-label':'生年月（YYYY-MM）'});
+  input.value=profile.birthYm??'';
+  const status=attrs(note(cogSaving?'保存しています…':cogStatus),{role:'status'});
+  if(cogStatus||cogSaving)setting.open=true;
+  const save=button('保存',()=>{
+    if(!input.reportValidity())return;
+    if(!/^(?:201[5-9]|202[0-9]|2030)-(?:0[1-9]|1[0-2])$/.test(input.value)){
+      status.textContent='生年月は YYYY-MM で入力してください。';return;
+    }
+    void loadCog({slot:profile.slot,birthYm:input.value});
+  });
+  const reset=button('設定を解除',()=>void loadCog({slot:profile.slot,birthYm:null}));
+  save.disabled=cogSaving;input.disabled=cogSaving;reset.disabled=cogSaving||!profile.birthYm;
+  setting.append(box('cog-setting',input,box('row',save,reset),status));
+  const body=add(box('cog-private'),setting);
+  if(Number.isInteger(profile.chronMonths)){
+    const age=profile.chronMonths,edge=age<12||age>144?'（表示範囲の端にマーカー）':'';
+    body.append(note('紫の線　実月齢 '+cogAge(age)+edge));
+  }
+  if(profile.foundationModes){
+    const modes={auto:'自動',off:'オフ',on:'オン'};
+    body.append(note('きそモード　かず '+modes[profile.foundationModes.numbers]+'・もじ '+modes[profile.foundationModes.kana]));
+  }
+  if(profile.areas.some(a=>a.band))body.append(note('緑の帯は自力到達の範囲、しまの帯はヒントや別題で届く目安です。'));
+  for(const area of profile.areas)body.append(cogArea(area,profile.chronMonths));
+  for(const label of profile.planned)body.append(note(label+' · Phase 2 月1おまつり試練で計測開始予定'));
+  body.append(sub('学習・カリキュラム到達マップ'),box('cog-map',...profile.milestones.map(cogMilestone)));
+  if(profile.experience)body.append(sub('7ジャンルのあそび経験'),cogExperience(profile.experience));
+  if(profile.grades){
+    const rows=profile.grades.map(m=>{
+      const status=m.retained===m.total?'定着':m.retained+m.practicing?'練習中':'未確認';
+      return box('cog-estimate',node('span','',m.label),node('span','cog-tier',status));
+    });
+    body.append(sub('学年配当の目安'),box('cog-map',...rows));
+  }
+  body.append(note('※標準化対面検査やIQ数値ではなく、遊びの初回自力通過に基づく年齢相当レンジ（文献暫定アンカーv1）です。'));
+  return body;
+}
+function paintCog(){
+  const panel=app.querySelector('.cog');
+  if(!panel)return;
+  if(cogHidden){panel.remove();return}
+  const profile=cogProfiles?.find(p=>p.slot===owner);
+  const title=h('🧭 そだちの羅針盤');
+  const version=note('発達・認知プロファイル v1');
+  panel.replaceChildren(title,version,profile?cogCard(profile):cogStatus?
+    box('row',note(cogStatus),button('再取得',()=>void loadCog())):note('記録を確認しています…'));
+}
+async function loadCog(settings){
+  if(cogController||!live())return;
+  const ctl=new AbortController();cogController=ctl;cogSaving=!!settings;cogStatus='';paintCog();
+  try{
+    const r=await api(settings?'v2/cog/settings':'v2/cog',settings,ctl);
+    if(ctl.signal.aborted||!live())return;
+    if(!Array.isArray(r.profiles)||r.profiles.length!==4)throw Error();
+    cogProfiles=r.profiles;
+    if(settings)cogStatus=settings.birthYm===null?'設定を解除しました。':'保存しました。';
+  }catch(e){
+    if(ctl.signal.aborted||closed)return;
+    if(e===404)cogHidden=true;
+    else cogStatus=settings?'設定を保存できませんでした。':'羅針盤の記録を取得できませんでした。';
+  }finally{
+    if(cogController===ctl){cogController=null;cogSaving=false;paintCog()}
+  }
+}
+function mountCog(slot){
+  if(!cogEnabled||cogHidden||slot==='both')return;
+  const panel=card();panel.classList.add('cog');app.append(panel);paintCog();
+  if(!cogProfiles&&!cogStatus)void loadCog();
 }
 `;

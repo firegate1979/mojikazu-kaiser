@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { allowedParents } from '../src/auth';
 import worker from '../src/index';
 import type { Env } from '../src/types';
-import { createTestDb } from './sqlite';
+import { createTestDb, migration } from './sqlite';
 
 const base = 'https://family.invalid';
 const iss = 'https://auth.worksmobile.com';
@@ -112,6 +112,46 @@ async function failure(promise: Promise<Response>, status = 401, code?: string) 
 }
 
 describe('WOFF callback and Worker entry points', () => {
+  it('protects both compass routes with the existing parent session and origin requirements', async () => {
+    const path = '/parent-api/v2/cog';
+    const settings = (birthYm:unknown, authorization?:string, Origin=base) => send(path+'/settings',{
+      method:'POST',headers:{...headers,Origin,...(authorization ? {Authorization:authorization} : {})},
+      body:JSON.stringify({slot:'riku',birthYm}),
+    });
+    await failure(send(path),401,'E_SESSION');
+    await failure(settings(null),401,'E_SESSION');
+    await failure(settings(null,undefined,'https://else.invalid'),403,'E_ORIGIN');
+    expect((await send('/sync/v2/cog')).status).toBe(404);
+    answers.set(profile,{sub:'third'});
+    await failure(exchange(jwt({sub:'third'})),403,'E_ALLOWLIST');
+    answers.set(profile,{sub:'second'});
+    const {session} = await ok(exchange(jwt({sub:'second'})));
+    const authorization = 'Bearer '+session;
+    const get = () => send(path,{headers:{Authorization:authorization}});
+    const fallback = await get();
+    expect(fallback.status).toBe(200);
+    expect(await fallback.json()).toMatchObject({profiles:[{slot:'ao',birthYm:null},{slot:'riku',birthYm:null},
+      {slot:'kake',birthYm:null},{slot:'io',birthYm:null}],snapshots:[]});
+    db.raw.exec(migration('0003_cloud_save_and_iokun'));
+    db.raw.exec(migration('0004_cognitive_profile'));
+    const syntheticBirth = '2016-04';
+    for(const invalid of ['2015-01-01','2031-01','2015-00','2015-1','2015-13',42,undefined])
+      expect((await settings(invalid,authorization)).status).toBe(400);
+    const saved = await settings(syntheticBirth,authorization);
+    expect(saved.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(saved.status).toBe(200);
+    const result = await saved.json();
+    expect(result.profiles[1]).toMatchObject({slot:'riku',birthYm:syntheticBirth,chronMonths:121});
+    expect(result.snapshots).toHaveLength(4);
+    expect(JSON.stringify(result.snapshots)).not.toContain(syntheticBirth);
+    expect(JSON.stringify(result.snapshots)).not.toContain('chronMonths');
+    const cleared = await settings(null,authorization);
+    expect((await cleared.json()).profiles[1]).toMatchObject({birthYm:null,chronMonths:null});
+    env.COG_PROFILE_ENABLED='false';
+    expect((await get()).status).toBe(404);
+    expect((await settings(syntheticBirth,authorization)).status).toBe(404);
+    expect(db.raw.prepare('SELECT birth_ym FROM cog_parent_settings').get()).toEqual({birth_ym:null});
+  });
   it('returns a shell for first/second loads without consuming a ticket or reflecting OAuth data', async () => {
     const marker = randomBytes(32).toString('base64url');
     for (const path of ['/parent', '/parent/', '/parent/?woff.state=' + marker, '/parent/?code=' + marker + '&state=' + marker,

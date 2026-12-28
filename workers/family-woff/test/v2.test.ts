@@ -230,7 +230,7 @@ it.skipIf(!existsSync(new URL(ioSource+'cloud/ioCloud.ts',import.meta.url)))('ru
   const {ioAdapter,ioCard:projectCard,ioView,toDoc} = await load('cloud/ioCloud.ts');
   const {CloudSave} = await load('cloud/client.ts');
   const {WORDS,CATEGORIES} = await load('logic/catalog.ts');
-  const {dayKey,freshSave,noteWord,noteCount,noteRound,rollDay,SAVE_KEY,KINDS} = await load('logic/save.ts');
+  const {dayKey,freshSave,noteWord,noteCount,noteRound,rollDay,sanitizeSave,SAVE_KEY,KINDS} = await load('logic/save.ts');
 
   const day = dayKey(new Date(time));
   let current = freshSave(dayKey(new Date(time-14*86400000)));
@@ -243,7 +243,8 @@ it.skipIf(!existsSync(new URL(ioSource+'cloud/ioCloud.ts',import.meta.url)))('ru
   current.today = {...current.today,visits:{plaza:2,forest:4,harbor:3},trips:{forest:2,harbor:1},usedSec:1080};
   current.opened = 36;
   current.v2Opened = 25;
-  const doc = toDoc(current,2), snapshot = ioView(doc,day), activity = projectCard(doc,day);
+  // The adapter sanitizes the stored save, including the one-time ZPD migration.
+  const doc = toDoc(sanitizeSave(current,day),2), snapshot = ioView(doc,day), activity = projectCard(doc,day);
   expect(Object.keys(snapshot.words)).toHaveLength(120);
   expect(Object.keys(activity.cats)).toEqual(expect.arrayContaining(CATEGORIES));
   expect(activity).toMatchObject({v:2, trips:{forest:2,harbor:1,camp:0}, minutes:18});

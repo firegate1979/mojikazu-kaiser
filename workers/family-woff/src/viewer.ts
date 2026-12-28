@@ -20,7 +20,7 @@ function literal(value:unknown) {
   return JSON.stringify(value).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');
 }
 
-export function viewerHtml(woffId:string,kakeEnabled=false,flags:{v2:boolean;io:boolean}={v2:false,io:false}):Response {
+export function viewerHtml(woffId:string,kakeEnabled=false,flags:{v2:boolean;io:boolean;cog?:boolean}={v2:false,io:false}):Response {
   const nonce=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))));
   const policy=[
     "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'",
@@ -35,9 +35,9 @@ export function viewerHtml(woffId:string,kakeEnabled=false,flags:{v2:boolean;io:
 <body><main><header><span aria-hidden="true">✦</span><h1>まなびの車窓</h1><small>保護者用</small></header>
 <p id="status" role="status">LINE WORKS で確認しています…</p>
 <div id="app"></div><noscript>JavaScript が必要です。</noscript></main>
-<script nonce="${nonce}">(function(woffId, domains, themes, kakeEnabled, cloudV2, ioEnabled) {
+<script nonce="${nonce}">(function(woffId, domains, themes, kakeEnabled, cloudV2, ioEnabled, cogEnabled) {
 ${client}
-})(${literal(woffId)},${literal(domainNames)},${literal(themeInfo)},${literal(kakeEnabled)},${literal(flags.v2)},${literal(flags.io)});</script>
+})(${literal(woffId)},${literal(domainNames)},${literal(themeInfo)},${literal(kakeEnabled)},${literal(flags.v2)},${literal(flags.io)},${literal(flags.cog===true)});</script>
 </body></html>`;
   return new Response(html,{headers:{
     'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store, max-age=0',
@@ -632,8 +632,8 @@ function render(){
   const report=reportCard(),devices=devicesPanel();
   if(report)app.append(report);
   const quit=()=>button('表示を終了',()=>{stop('表示を終了しました。');try{if(window.woff.isInClient())window.woff.closeWindow?.()}catch{}});
-  if(owner==='kake'){app.append(kakeContent());if(devices)app.append(devices);app.append(quit());return}
-  if(owner==='io'){app.append(ioContent());if(devices)app.append(devices);add(app,box('row',button('記録を更新',()=>void update()),quit()));return}
+  if(owner==='kake'){app.append(kakeContent());mountCog(owner);if(devices)app.append(devices);app.append(quit());return}
+  if(owner==='io'){app.append(ioContent());mountCog(owner);if(devices)app.append(devices);add(app,box('row',button('記録を更新',()=>void update()),quit()));return}
   if(owner==='ao'||owner==='riku'){
     const foundation=foundationCard(owner);
     if(foundation)app.append(foundation);
@@ -641,6 +641,7 @@ function render(){
   if(needsGuide())app.append(guide());
   else if(owner==='both')app.append(box('pair',summary('ao'),summary('riku')));
   else individual();
+  if(owner!=='both')mountCog(owner);
   if(Object.values(records).some(waiting))app.append(box('callout',
     sub('最初の記録を待っています'),
     p('遊ぶ端末でアプリを開くと、これまでの記録が届きます。届かない場合は学習端末の「設定」で「承認を確認」または「今すぐ同期」を押し、ここで「記録を更新」を押してください。')));
@@ -661,6 +662,7 @@ function live(){
   return true;
 }
 function clear(){
+  clearCog();
   for(const d of app.querySelectorAll('dialog'))d.close?.();
   for(const i of app.querySelectorAll('input'))i.value='';
   app.replaceChildren();
@@ -672,10 +674,10 @@ function stop(message){
   clearTimeout(timer);clearTimeout(refresh);clearTimeout(kakeTimer);request?.abort();clear();
   notice.textContent=message;
 }
-async function api(path,payload){
+async function api(path,payload,controller){
   if(closed||(path!=='session'&&!live()))throw Error();
-  const ctl=new AbortController();
-  request=ctl;
+  const ctl=controller??new AbortController();
+  if(!controller)request=ctl;
   // Leave room for the server's bounded discovery + key + userinfo calls.
   const timeout=setTimeout(()=>ctl.abort(),path==='session'?22000:15000);
   try{
