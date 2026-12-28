@@ -1,10 +1,12 @@
 import type {CogApp,CogRt} from '../../../../src/cog/protocol';
-import {kakeErrorNotes,kakeResponseTimes,probeDefinition} from './cog-kake';
-import {jstDay,probeWindowMs,telemetryAnchor,type Phase2Evidence} from './cog-report';
+import {kakeErrorNotes,kakeResponseTimes} from './cog-kake';
+import {ioErrorNotes} from './cog-io';
+import {jstDay,probeDefinition,probeWindowMs,telemetryAnchor,type Phase2Evidence} from './cog-report';
 import type {CogSlot,Evidence,ObservationSet} from './cog-estimator';
 
 const patterns:Record<string,readonly [string,string]> = {
   ...kakeErrorNotes,
+  ...ioErrorNotes,
   storyReversed:['お話の順序の入れ替わり','「さいしょ」「つぎ」の絵を並べてみましょう。'],
   conservationLengthBias:['間隔が広い方を多いと選ぶ場面','一対ずつ結んでから、間を広げても個数が同じか見てみましょう。'],
   mirrorConfusion:['回転と鏡うつしで迷う場面','同じ向きに回した形と、鏡に映した形を並べてみましょう。'],
@@ -67,7 +69,7 @@ export function calibrate(slot:CogSlot,obs:ObservationSet,reports:Phase2Evidence
     const anchor=telemetryAnchor(app,key);
     if (!anchor) continue;
     replaced.add(matchKey(anchor));
-    telemetry.push({...anchor,independent:c.ind,trials:c.n,supported:c.scaffold,
+    telemetry.push({...anchor,independent:c.ind,trials:c.n,supported:c.scaffold,exactLevel:app==='io'||undefined,
       weight:0.15+0.20*c.novelN/c.n,sampleCap:Math.max(12,c.novelN)});
   }
   const regular=obs.evidence.filter(e=>!replaced.has(matchKey(e)));

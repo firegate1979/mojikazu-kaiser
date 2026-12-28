@@ -24,7 +24,7 @@ import { ALT_TEXT, buildReport, flexMessage, FLEX_LIMIT, type Pending } from '..
 import type { Env } from '../src/types';
 import { createTestDb, migration } from './sqlite';
 import { cogReportPath, probeAnchor } from '../../../src/cog/protocol';
-import {probeDefinition} from '../src/v2/cog-kake';
+import {probeDefinition} from '../src/v2/cog-report';
 
 const base = 'https://family.invalid';
 const pwa = 'https://pwa.invalid'; // the three PWAs share one GitHub Pages origin
@@ -1072,4 +1072,44 @@ it('fits all three Kake nonverbal axes and combines signed per-device timing and
   expect(kake.notes).toEqual(Array.from({length:5},()=>expect.objectContaining({count:2,opportunities:10})));
   expect(kake.kakeTiming.groups).toMatchObject([{key:'kukuSmall',n:12,meanMs:1500},{key:'kukuLarge',n:12,meanMs:3000}]);
   expect(kake.kakeTiming.sizeRatio).toBeCloseTo(2);
+});
+
+it('combines Io picnic forms and all seven exact-level cells with private error notes',async()=>{
+  db.raw.exec(migration('0004_cognitive_profile'));
+  db.raw.exec(migration('0005_cognitive_phase2'));
+  const token=grant();
+  const dev=await login('io',token);
+  const before=db.raw.prepare('SELECT * FROM save_parts').all();
+  const report=(payload:object)=>signedPost(cogReportPath,{app:'io',slot:'io',deviceId:dev.deviceId,resetEpoch:0,...payload},dev.key);
+  const levels=['word.5','feed.4','feed.5','feed.6','peek.5','match.6','wash.5','bake.5','ride.5'];
+  const cells=Object.fromEntries(levels.map((key,i)=>[key,{n:14,ind:4+i}]));
+  const keys=['extraTaps','twoWordPartial','preSwapTap','crossDimSlide'];
+  const errors=Object.fromEntries(keys.map(key=>[key,{n:3,opp:14}]));
+  for(const [i,form] of (['A','B','C'] as const).entries()){
+    const items=['wordPhrase','wordPicture','breadSign','matchShelf','peek2'].map(key=>{
+      const id=form+'.'+key;
+      const {label,...anchor}=probeDefinition('io',form,id)!;
+      return {id,...anchor,ind:i===1?0:1,firstMs:820};
+    });
+    const probe={sessionId:randomBytes(16).toString('hex'),day:today,form,motorMs:310,items};
+    expect(await (await report({probe,telemetry:{seq:i+1,cells,errors}})).json()).toMatchObject({state:'accepted'});
+    expect((await report({probe:{...probe,items:[{...items[0],guess:0.33}]}})).status).toBe(400);
+  }
+  expect((await report({telemetry:{seq:9,errors:{extraTaps:{n:1,opp:0}}}})).status).toBe(400);
+  expect((await report({telemetry:{seq:9,cells:{'word.6':{n:10,ind:0}}}})).status).toBe(400);
+  expect((await parent('cog',null)).status).toBe(401);
+  const io=(await (await parent('cog',token)).json()).profiles.find((p:{slot:string})=>p.slot==='io');
+  expect(io.source).toBe('combined');
+  expect(io.areas).toHaveLength(4);
+  for(const area of io.areas){
+    expect(area.novelN).toBeGreaterThanOrEqual(3);
+    expect(area.band).toEqual(expect.objectContaining({midMonths:expect.any(Number)}));
+  }
+  const quant=io.areas.find((area:{domain:string})=>area.domain==='Gq');
+  expect(quant.facts.filter((r:{exactLevel?:boolean})=>r.exactLevel).map((r:{level:string})=>r.level)).toEqual(['L4','L5','L6']);
+  expect(io.areas.flatMap((area:{facts:{exactLevel?:boolean}[]})=>area.facts.filter(r=>r.exactLevel))).toHaveLength(9);
+  expect(io.notes).toEqual(Array.from({length:4},()=>expect.objectContaining({count:3,opportunities:14,tip:expect.any(String)})));
+  const woff=await worker.fetch(new Request(base+'/parent/'),env);
+  expect(await woff.text()).toContain('（あそんだレベル）');
+  expect(db.raw.prepare('SELECT * FROM save_parts').all()).toEqual(before);
 });

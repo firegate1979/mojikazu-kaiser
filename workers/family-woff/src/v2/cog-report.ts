@@ -1,5 +1,6 @@
 import {cogForms,errorIds,rtIds,type CogApp,type CogCell,type CogError,type CogForm,type CogProbe,type CogRt,type CogTelemetry} from '../../../../src/cog/protocol';
-import {kakeErrorNotes,kakeRtGroups,probeDefinition} from './cog-kake';
+import {kakeErrorNotes,kakeRtGroups,probeDefinition as existingProbeDefinition} from './cog-kake';
+import {ioErrorNotes,ioProbeAnchor} from './cog-io';
 import {object,reject} from '../sync';
 import type {DB,Env} from '../types';
 import {arithmeticLabels,arithmeticMonths,divisionMonths,inverseMonths,ioTasks,kaiserTasks,multiplicationMonths,type IoGame} from './cog-catalog';
@@ -48,6 +49,10 @@ export function telemetryAnchor(app:CogApp,key:string):CellAnchor|undefined {
   }
 }
 
+export function probeDefinition(app:CogApp,form:CogForm,id:string) {
+  return (app==='io' ? ioProbeAnchor(form,id) : undefined) ?? existingProbeDefinition(app,form,id);
+}
+
 export function readProbe(app:CogApp,v:unknown,now:number):CogProbe|undefined {
   if (!keys(v,['sessionId','day','form','motorMs','items']) || typeof v.sessionId!=='string'||v.sessionId.length!==32||!/^[a-f0-9]{32}$/.test(v.sessionId) ||
       !validDay(v.day)||v.day>jstDay(now)||!includes(cogForms,v.form)||
@@ -86,10 +91,10 @@ function isRt(v:unknown):v is CogRt {
 
 export function readTelemetry(app:CogApp,v:unknown):CogTelemetry|undefined {
   if (!keys(v,['seq'],['cells','errors','rt'])||!integer(v.seq,1,Number.MAX_SAFE_INTEGER)||
-      encoded.encode(JSON.stringify(v)).length>(app==='kaiser'?4096:8192)) return;
+      encoded.encode(JSON.stringify(v)).length>(app==='kaiser'||app==='io'?4096:8192)) return;
   if (v.cells!==undefined&&(!object(v.cells)||!Object.entries(v.cells).every(([k,row])=>!!telemetryAnchor(app,k)&&isCell(row)))) return;
   if (v.errors!==undefined&&(!object(v.errors)||!Object.entries(v.errors).every(([k,row])=>
-    (includes(errorIds[app],k)||app==='kake'&&Object.hasOwn(kakeErrorNotes,k))&&isError(row)))) return;
+    (includes(errorIds[app],k)||app==='kake'&&Object.hasOwn(kakeErrorNotes,k)||app==='io'&&Object.hasOwn(ioErrorNotes,k))&&isError(row)))) return;
   if (v.rt!==undefined&&(!object(v.rt)||!Object.entries(v.rt).every(([k,row])=>
     (includes(rtIds[app],k)||app==='kake'&&Object.hasOwn(kakeRtGroups,k))&&isRt(row)))) return;
   if (!(Object.keys(v.cells??{}).length+Object.keys(v.errors??{}).length+Object.keys(v.rt??{}).length)) return;

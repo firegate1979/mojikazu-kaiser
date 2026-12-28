@@ -15,7 +15,7 @@ const ages = Array.from({length:maxMonths-minMonths+1}, (_,i) => Math.log(minMon
 export type Evidence = {
   domain: Domain; label: string; level: string; months: number; guess: number;
   independent: number; trials: number; transfer?: number; supported?: number;
-  weight: number; sampleCap?: number; days?: number; diversified?: boolean; ceiling?: boolean;
+  weight: number; sampleCap?: number; days?: number; diversified?: boolean; ceiling?: boolean; exactLevel?: boolean;
 };
 export type Milestone = {id:string; label:string; total:number; retained:number; practicing:number};
 export type ObservationSet = {
@@ -98,8 +98,8 @@ function estimateArea(domain: Domain, obs: ObservationSet, chronMonths: number|n
   const highest = evidence.reduce<Evidence|undefined>((best,e) => !best || e.months>best.months ? e : best,undefined);
   const ceiling = fitted.find(e=>e.ceiling && e.independent>=8 && e.independent/e.trials>=0.85 &&
     !novel.some(n=>n.months>e.months));
-  const facts = evidence.map(({label,level,months,guess,trials,independent,transfer,supported,weight}) =>
-    ({label,level,trials,independent,transfer,supported,...(effective>=10 && weight>0 ? {months,guess}: {})}));
+  const facts = evidence.map(({label,level,months,guess,trials,independent,transfer,supported,weight,exactLevel}) =>
+    ({label,level,trials,independent,transfer,supported,exactLevel,...(effective>=10 && weight>0 ? {months,guess}: {})}));
   const base = {domain,label,tip:domains[domain][1],independent,trials,effective,level:highest?.level ?? null,
     task:highest?.label ?? null,facts,context:obs.context[domain] ?? [],novelN:novel.length};
   const days = fitted.reduce((n,e)=>Math.max(n,e.days ?? 0),0);

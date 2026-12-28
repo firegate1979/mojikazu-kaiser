@@ -334,8 +334,9 @@ function cogArea(area,chron){
     const facts=node('ul','cog-facts');
     for(const f of area.facts){
       const anchor=f.months ? '・暫定アンカー '+cogAge(f.months) : '';
+      const measured=f.exactLevel ? '（あそんだレベル）' : '';
       const help=(f.transfer||f.supported) ? '・別題で回復 '+(f.transfer??0)+'／支援で到達 '+(f.supported??0) : '';
-      facts.append(node('li','',f.label+' '+f.level+'　初回自力 '+f.independent+'/'+f.trials+help+anchor));
+      facts.append(node('li','',f.label+' '+f.level+measured+'　初回自力 '+f.independent+'/'+f.trials+help+anchor));
     }
     details.append(facts);
   }
