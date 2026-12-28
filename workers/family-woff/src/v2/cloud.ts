@@ -283,17 +283,39 @@ async function push(env: Env, dev: DeviceRow, body: Obj) {
     if (Object.entries(old).some(([k, n]) => (manifest[k] ?? 0) < n)) return new Refused('E_REGRESS');
   }
   if (slot === 'ao' || slot === 'riku') {
-    const stored = epoch === row.reset_epoch && row.doc ? readFoundation(JSON.parse(row.doc).foundationV1,slot) : undefined;
+    const old = epoch === row.reset_epoch && row.doc ? JSON.parse(row.doc) as Obj : undefined;
+    const stored = readFoundation(old?.foundationV1,slot);
     const provided = (body.doc as Obj).foundationV1;
     const sent = readFoundation(provided,slot);
     if (provided !== undefined && !sent) reject();
-    if (!sent && stored) {
-      doc = JSON.stringify({...body.doc,foundationV1:stored});
+    const preserved = old?.kotobaV1 !== undefined && (body.doc as Obj).kotobaV1 === undefined;
+    let patchedFoundation = !sent ? stored : undefined;
+    if (slot==='ao' && sent?.days && stored?.days) {
+      const days={...sent.days};
+      for(const [day,summary] of Object.entries(days)) {
+        const topics=stored.days[day]?.topics;
+        if(topics?.length && !summary.topics?.length) {
+          days[day]={...summary,topics};
+          patchedFoundation={...sent,days};
+        }
+      }
+    }
+    if (patchedFoundation || preserved) {
+      doc = JSON.stringify({...body.doc,...(patchedFoundation?{foundationV1:patchedFoundation}:{}),
+        ...(preserved?{kotobaV1:old?.kotobaV1}:{})});
       bytes = utf8.encode(doc).byteLength;
       if (bytes > docLimit.kaiser) reject(413);
+    }
+    if (!sent && stored) {
       cards = cards.map(c => {
         const f = stored.days?.[c.day];
         return f ? {...c,foundation:f,events:Math.min(999999,c.events+f.events)} : c;
+      });
+    } else if(slot==='ao') {
+      cards=cards.map(c=>{
+        const foundation='foundation' in c?c.foundation:undefined;
+        const topics=(patchedFoundation??sent)?.days?.[c.day]?.topics ?? stored?.days?.[c.day]?.topics;
+        return foundation && topics?.length && !foundation.topics?.length ? {...c,foundation:{...foundation,topics}}:c;
       });
     }
   }

@@ -6,6 +6,7 @@ import { splitSpeech } from './voiceText';
 import { diceClipTexts, eventCalls } from './diceClips';
 import { createMission, digits, kana, picture, ranks, voiced, vocabulary } from '../learning/curriculum';
 import { strokes } from '../learning/strokes';
+import {kotobaVoiceLines} from '../learning/kotoba';
 import { cards, isBoss, lineTabs } from '../game/routes';
 import { parts } from '../game/parts';
 import { sets, awakenedName } from '../game/sets';
@@ -87,6 +88,7 @@ export function spokenTexts(): string[] {
   add(...storyVoices(), ...balanceVoices(), ...foldVoices());
   // Short board beats, plus the legacy stop, throw, and full-length step recordings.
   add(...Object.values(foundationLines).filter((line): line is string => typeof line === 'string'));
+  add(...kotobaVoiceLines());
   for (let n = 1; n <= 9; n++) add(foundationLines.count(n), foundationLines.spare(n), foundationLines.done(n));
   add(...kanaVoices(), ...vocabulary.flatMap(([word]) => [...word].map(kanaMoraVoice)));
   add(quantityLines.compare, quantityLines.listenForNumber, numeralLines.touch, numeralLines.explore, quantityLines.name(0));

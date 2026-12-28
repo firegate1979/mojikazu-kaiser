@@ -1,5 +1,6 @@
 import { AnswerScaffold } from './ui/AnswerScaffold';
 import {numeralStart, planNumeral} from './learning/numeralFoundation';
+import {circuits, planKotoba} from './learning/kotoba';
 import { FoundationMission } from './ui/FoundationMission';
 import { foundationMode, planLesson, supportedKana, type FoundationResult, type FrozenLesson } from './learning/foundation';
 import { boardFoundationId, boardStudySession, frozenFoundation, rememberFoundationChoice, rememberFoundationSupport, rememberKanaAttempt, settleFoundation } from './game/foundationSlots';
@@ -104,7 +105,7 @@ import { Tier2Mission } from './ui/Tier2Mission';
 import {isTier2,tier2AttemptId,tier2QuestionFor,tier2Solved,type Tier2Input,type Tier2Kind} from './game/tier2Practice';
 import {advanceTier2Practice,finishTier2Practice,latchTier2Practice,saveTier2PracticeInput,startTier2Practice,storeSugorokuTier2} from './game/save';
 
-type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'numeral-practice' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'giant' | 'book' | 'parent' | 'dock' | 'practice' | 'energy-check';
+type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'numeral-practice' | 'kotoba-practice' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'giant' | 'book' | 'parent' | 'dock' | 'practice' | 'energy-check';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'|'journeyRide'>;
 const boardStudyId=(b:BoardRunKey,n:number)=>boardStudySession(b)+':'+n;
@@ -192,6 +193,7 @@ export default function App() {
   const [energySkip,setEnergySkip]=useState<Partial<Record<PilotId,{epoch:number;day:string}>>>({});
   const [,setEnergyClock]=useState(0);
   const [numeralPractice, setNumeralPractice] = useState<{index: number; lesson: FrozenLesson}>();
+  const [kotobaPractice, setKotobaPractice] = useState<{mode:'comms'|'read';index:number;lesson:FrozenLesson}>();
   const [showGiantNeed, setShowGiantNeed] = useState(false);
   const liveScreen = useRef<Screen>('title');
   const [replayFrom,setReplayFrom]=useState<WorldId>();
@@ -216,7 +218,7 @@ export default function App() {
   const [tier2Kind,setTier2Kind]=useState<Tier2Kind>('balance');
   const [category, setCategory] = useState<Category | 'emblem'>('head');
   const [guide, setGuide] = useState('');
-  const [mission, setMission] = useState<{ arena: Arena; mode: Mode; questions: Question[]; id: number; variant: number; trip?: Station; sugoroku?: true; journeyRide?: JourneyRide; learningSession?:string; chosenGlyph?:string }>();
+  const [mission, setMission] = useState<{ arena: Arena; mode: Mode; questions: Question[]; id: number; variant: number; trip?: Station; sugoroku?: true; journeyRide?: JourneyRide; learningSession?:string; chosenGlyph?:string; circuit?:number }>();
   const [index, setIndex] = useState(0);
   const [result, setResult] = useState<Pick<SugorokuReward, 'fullMovie' | 'drops' | 'ownedBefore' | 'card'>>();
   const [movie, setMovie] = useState({ gallery: false, run: 0 });
@@ -524,7 +526,7 @@ export default function App() {
     go('theater', '', !gallery && !!mission?.trip?.boss, gallery ? stageFor(saveRef.current) : mission?.arena);
   }
 
-  function start(mode: Mode, glyph?: string, replay = false, distance?: number) {
+  function start(mode: Mode, glyph?: string, replay = false, distance?: number, circuit?:number) {
     const current = saveRef.current.day === dayKey() ? saveRef.current : update(withToday);
     if (dailyLimitReached(current)) {
       openDock(current);
@@ -536,7 +538,8 @@ export default function App() {
     const trip = mode !== 'patrol' ? undefined
       : distance === rivalStage.distance ? rivalStage : station(distance ?? routeLimit(current.distance,current.progressSettings));
     const line = trip?.line ?? station(current.distance).line;
-    const questions = createMission(mode, {...current, numeralDots: foundationMode(current.foundationV1,activePilot,'numbers')!=='off'}, current.plays, Math.random, line, trip?.boss);
+    const questions = createMission(mode, {...current, numeralDots: foundationMode(current.foundationV1,activePilot,'numbers')!=='off',
+      traceNamePriority:activePilot!=='ao'||foundationMode(current.foundationV1,activePilot,'kana')==='off'}, current.plays, Math.random, line, trip?.boss);
     if (glyph) {
       const prompt = lines.trace(glyph);
       const existing = questions.findIndex(question => !isCognitive(question) && !isSpatial(question) && !isShare(question) && !isGridMap(question) && !isStory(question) && question.value === glyph);
@@ -549,7 +552,7 @@ export default function App() {
         : typeof question.value === 'number' ? [numberFeedback(question.value)] : [])]);
     const arena = stageFor(current, trip);
     update(previous => noteParentAnalyticsDay(visit(previous, arena),activePilot));
-    setMission({ arena, mode, questions, id: ++serial.current, trip, chosenGlyph:glyph, learningSession:newStudySession(), variant: trip?.enemy ?? [2,4,6,8][current.plays % 4] });
+    setMission({ arena, mode, questions, id: ++serial.current, trip, chosenGlyph:glyph, circuit, learningSession:newStudySession(), variant: trip?.enemy ?? [2,4,6,8][current.plays % 4] });
     setIndex(0);
     energy.current = 0;
     completed.current = false;
@@ -725,19 +728,20 @@ export default function App() {
       const run = previous.sugoroku;
       if (!run || !sameBoard(run,expected) || run.pending || run.board.phase !== 'question' || run.board.solved !== index ||
         currentBoardChallenge(run.board)?.slotId!==slotId) return previous;
+      const lesson=foundation&&frozenFoundation(previous,'board',boardFoundationId(run));
+      const kotoba=lesson && lesson.plan.kind==='kotoba';
       if(run.spatialVersion&&run.spatialVersion>=3) {
         const q=offeredBoardQuestion(previous,run);
         if((q?.kind==='share'&&!shareInputSolved(q,run.shareInput))||
           (q?.kind==='gridMap'&&!gridMapInputSolved(q,run.gridMapInput))||
-          (q?.kind==='story'&&!storyInputSolved(q,run.storyInput))||
+          (q?.kind==='story'&&!kotoba&&!storyInputSolved(q,run.storyInput))||
           (isTier2(q)&&!tier2Solved(q,run.tier2Input)))return previous;
-        if(q?.kind==='story')eligible=eligible===true&&previous.sound&&previous.voice&&run.storyInput?.exposure==='heard';
+        if(q?.kind==='story'&&!kotoba)eligible=eligible===true&&previous.sound&&previous.voice&&run.storyInput?.exposure==='heard';
       }
       let state=previous;
       let proof:PatrolProof|undefined;
       const q=offeredBoardQuestion(previous,run);
       if(foundation){
-        const lesson=frozenFoundation(previous,'board',boardFoundationId(run));
         if(!lesson)return previous;
         state=settleFoundation(previous,activePilot,lesson,boardStudySession(run),foundation);
         first=false;
@@ -758,7 +762,7 @@ export default function App() {
         first=first&&!g.assisted&&!g.misses&&qualified;
         charge=first?charge:1;
       }
-      return { ...state, sugoroku:{ ...run, moraVersion:2, pending:{ index, first, charge, slips, ...(proof?{proof}:{}), ...(slotId ? {slotId} : {}), ...(eligible === undefined ? {} : {eligible}) } } };
+      return { ...state, sugoroku:{ ...run, moraVersion:2, pending:{ index, first, charge, slips, ...(kotoba?{kotoba:true as const}:{}), ...(proof?{proof}:{}), ...(slotId ? {slotId} : {}), ...(eligible === undefined ? {} : {eligible}) } } };
     });
   }
 
@@ -1054,6 +1058,27 @@ export default function App() {
     if (dailyLimitReached(current)) { openDock(current); return; }
     go('numeral-practice');
     setNumeralQuestion(current,0);
+  }
+
+  function setKotobaQuestion(current:Save,mode:'comms'|'read',index:number) {
+    const id=studySession.current+':kotoba:'+index;
+    const domain=mode==='read'?'reading':index%2?'dialogue':'listen';
+    setKotobaPractice({mode,index,lesson:{id,source:mode==='read'?'ことばよみ':'カイザーつうしん',
+      plan:planKotoba(current.kotobaV1,domain,studySeed(id),current.foundationV1?.kanaProgress)}});
+  }
+
+  function openKotobaPractice(mode:'comms'|'read') {
+    const current=saveRef.current;
+    if(dailyLimitReached(current)){openDock(current);return;}
+    go('kotoba-practice');
+    setKotobaQuestion(current,mode,0);
+  }
+
+  function settleMenuLesson(lesson:FrozenLesson,result:FoundationResult) {
+    return update(s=>{
+      const settled=settleFoundation(s,activePilot,lesson,studySession.current,result);
+      return settled===s?s:chargeGiantQuestion(settled);
+    });
   }
 
   function openCognitive(kind: CognitiveKind, back: 'numbers'|'letters'|'brain') {
@@ -1367,13 +1392,16 @@ export default function App() {
     [displayMissionQuestion,activePilot,save.foundationV1?.policy.kana]);
   const missionFoundation=useMemo<FrozenLesson|undefined>(()=>{
     if(!missionBase||!missionStudyId)return;
-    const plan=planLesson(activePilot,save.foundationV1,missionBase,studySeed(missionStudyId),{
+    const writing=missionBase.kind==='trace'&&activePilot==='ao'&&foundationMode(save.foundationV1,activePilot,'kana')!=='off'&&
+      (index>0||!mission?.chosenGlyph);
+    const plan=writing ? planKotoba(save.kotobaV1,'writing',studySeed(missionStudyId),save.foundationV1?.kanaProgress,index===0?mission?.circuit:undefined)
+      : planLesson(activePilot,save.foundationV1,missionBase,studySeed(missionStudyId),{
       session:mission?.learningSession, voice:save.sound&&save.voice,
       autoLevel:missionOffer?.fixed?undefined:missionOffer?.level,
     });
     if(plan)return {id:missionStudyId,plan,source:missionBase.kind,
       initial:missionOffer?.initialLevel,presented:missionOffer?.level,fixed:missionOffer?.fixed};
-  },[missionBase,missionStudyId,activePilot,missionOffer]);
+  },[missionBase,missionStudyId,activePilot,missionOffer,mission?.circuit,mission?.chosenGlyph,index]);
   useEffect(()=>{
     if(visibleMissionQuestion&&!missionFoundation&&!voiceOwnsPrompt(visibleMissionQuestion))speak(missionVoice(visibleMissionQuestion));
   },[visibleMissionQuestion,missionFoundation]);
@@ -1383,6 +1411,7 @@ export default function App() {
   const reduced = save.reducedFx || systemReduced;
   const foundationNumbers=foundationMode(save.foundationV1,activePilot,'numbers')!=='off';
   const foundationKana=foundationMode(save.foundationV1,activePilot,'kana')!=='off';
+  const letterPractice=screen==='practice'||screen==='kotoba-practice';
   const legacyGuidance=activePilot==='riku'&&!foundationNumbers&&
     foundationMode(save.foundationV1,activePilot,'kana')==='off';
   const awakened = awakenedSet(save.robot);
@@ -1505,7 +1534,7 @@ export default function App() {
     {screen !== 'title' && screen !== 'finish' && <header className="topbar">
       <div className="top-left">
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
-          : <button className="utility back" aria-label={screen === 'practice' ? 'もじ' : screen === 'numeral-practice' ? 'かず' : screen==='cognitive'||fromHirameki ? 'あそびを えらぶ' : 'きち'} onClick={() => go(screen === 'practice' ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : screen === 'numeral-practice' ? 'numbers' : fromHirameki ? 'brain' : 'home')} >{screen === 'practice' || screen === 'numeral-practice' ? '↩️' : '🏠'}</button>}
+          : <button className="utility back" aria-label={letterPractice ? 'もじ' : screen === 'numeral-practice' ? 'かず' : screen==='cognitive'||fromHirameki ? 'あそびを えらぶ' : 'きち'} onClick={() => go(letterPractice ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : screen === 'numeral-practice' ? 'numbers' : fromHirameki ? 'brain' : 'home')} >{letterPractice || screen === 'numeral-practice' ? '↩️' : '🏠'}</button>}
       </div>
       {screen === 'home' && <Tap className="map-link" label="えきで れんしゅう" onClick={() => go('map','えきを タップ！')}>🚉</Tap>}
       {screen === 'home' && (save.voucherRevealV91 ?
@@ -1563,7 +1592,7 @@ export default function App() {
           </div>
         </div>
         {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
-          : <small className="version">v12.2 すうじコール</small>}
+          : <small className="version">v12.3 ことばプラス</small>}
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -1588,8 +1617,19 @@ export default function App() {
           <FoundationMission key={numeralPractice.lesson.id} plan={numeralPractice.lesson.plan} reduced={reduced}
             voiceAllowed={save.sound && save.voice} onSolve={result=>{
               if (liveScreen.current!=='numeral-practice' || studySession.current!==renderedStudySession || !isCurrentPilot()) return;
-              const next = update(s=>settleFoundation(s,activePilot,numeralPractice.lesson,studySession.current,result));
+              const next = settleMenuLesson(numeralPractice.lesson,result);
               setNumeralQuestion(next,numeralPractice.index+1);
+            }}/>}
+      </section>}
+      {screen==='kotoba-practice'&&kotobaPractice&&<section className="stack" data-screen="kotoba-practice">
+        <h1>{kotobaPractice.mode==='read'?'📖 ことばよみ':'📡 カイザーつうしん'}</h1>
+        <span className="board-meter">{Math.min(kotobaPractice.index+1,5)} / 5</span>
+        {kotobaPractice.index===5?<Tap className="gold" onClick={()=>go('letters')}>おしまい</Tap>:
+          <FoundationMission key={kotobaPractice.lesson.id} plan={kotobaPractice.lesson.plan} reduced={reduced}
+            voiceAllowed={save.sound&&save.voice} onSolve={result=>{
+              if(liveScreen.current!=='kotoba-practice'||studySession.current!==renderedStudySession||!isCurrentPilot())return;
+              const next=settleMenuLesson(kotobaPractice.lesson,result);
+              setKotobaQuestion(next,kotobaPractice.mode,kotobaPractice.index+1);
             }}/>}
       </section>}
       {screen === 'letters' && <section className="stack" data-screen="letters">
@@ -1597,6 +1637,10 @@ export default function App() {
         <div className="menu-grid">
           <Tap className="blue" onClick={() => start('read')}>🔤 よむ</Tap>
           <Tap className="blue" onClick={() => start('word')}>🚄 ことば</Tap>
+          {activePilot==='ao'&&foundationKana&&<>
+            <Tap className="blue" onClick={()=>openKotobaPractice('comms')}>📡 カイザーつうしん</Tap>
+            <Tap className="blue" onClick={()=>openKotobaPractice('read')}>📖 ことばよみ</Tap>
+          </>}
           <Tap className="purple" onClick={() => openCognitive('mora','letters')}>🔤 {cognitiveLabels.mora}</Tap>
           <Tap className="purple" onClick={() => start('trace')}>✏️ なぞる</Tap>
           <Tap onClick={() => go('practice','もじを えらぼう！')}>🔎 えらぶ</Tap>
@@ -1741,6 +1785,11 @@ export default function App() {
       </section>}
       {screen === 'practice' && <section className="stack" data-screen="practice">
         <h1>✏️ もじ</h1>
+        {activePilot==='ao'&&foundationKana&&<div className="panel">
+          <h2>⚡ エネルギーかいろ</h2>
+          <div className="letter-grid">{circuits.map(([label],i)=><Tap key={label} scrollable
+            onClick={()=>start('trace',undefined,false,undefined,i)}>{label}</Tap>)}</div>
+        </div>}
         {ranks.map((rank, i) => <div key={i} className="panel">
           <h2>⭐ {i + 1}</h2>
           <div className="letter-grid">{rank.map(char => <Tap key={char} scrollable onClick={() => start('trace', char)}>{char}</Tap>)}</div>

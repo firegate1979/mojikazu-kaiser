@@ -3,6 +3,8 @@ import {foundationDomains, readFoundationCommands, type FoundationCommands} from
 import {familiarKana, kanaStart} from '../../../../src/learning/kanaFoundation';
 import {kanaLetters} from '../../../../src/learning/kanaDictionary';
 import {quantityStage, quantityStart} from '../../../../src/learning/quantity';
+import {kotobaTopicLines} from '../../../../src/learning/kotobaTopics';
+import {jstDay} from './cog-report';
 import {reject} from '../sync';
 import type {DB} from '../types';
 
@@ -40,6 +42,7 @@ export async function foundationOverview(db:DB) {
     return [slot, {hasProgress:!!state, fill:foundationStage(effective,'numbers'),
       numbers:quantityStage(effective.quantity ?? quantityStart,foundationMode(effective,slot,'numbers')),
       kana:foundationStage(effective,'kana'), familiar,
+      ...(slot==='ao'?{kotobaToday:kotobaTopicLines(effective.days?.[jstDay(Date.now())]?.topics)}:{}),
       practicing:kanaLetters.filter(k => kana.letters[k] && !familiar.includes(k)),
       controls:Object.fromEntries(foundationDomains.map(d => {
         const command = commands[d];

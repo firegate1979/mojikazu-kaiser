@@ -17,6 +17,7 @@ import { newPilotSave,pilotSaveKey,readPilotSave } from '../../../src/game/pilot
 import { prepareBoardStudy,startJourney,upgradeSugorokuDeck } from '../../../src/game/save';
 import { boardReducer } from '../../../src/game/sugoroku';
 import { newFoundation } from '../../../src/learning/foundation';
+import {planKotoba} from '../../../src/learning/kotoba';
 import { recordParentAnalyticsObservation } from '../../../src/game/parentAnalyticsV1';
 import { runDailyReport, sendReportNow } from '../src/v2/digest2';
 import { ioCatalog } from '../src/v2/io-catalog';
@@ -131,6 +132,42 @@ it('accepts numeral 0 and 10 progress and the v1 day card through actual push an
 
 const kakeCard = (day: string, events: number, ind = events) => ({v: 1, day, events, ind, ops: {mul: [events, ind]}, dan: 7, clears: [],
   strong: [['mul', 7, 8], ['mul', 6, 7]], weak: events > ind ? [['mul', 8, 7, events - ind]] : []});
+
+it('旧5キー、新6キー、再び旧5キーのカードを受理し、新しい話題を維持する',async()=>{
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(noonJst);
+  try {
+    const token=grant(),dev=await login('kaiser',token);
+    const old=settleFoundation(newPilotSave('ao'),'ao',{
+      id:'numeral',source:'menu',plan:{kind:'numeral',digit:2,level:0,choices:[]},
+    },'old','numeral-explored');
+    const local=settleFoundation(old,'ao',{id:'kotoba',source:'menu',plan:planKotoba(undefined,'reading',1)},'new','kotoba-independent');
+    const app=kaiserAdapter({safe:()=>true,apply:()=>true},{getItem:()=>JSON.stringify(local)},pwa);
+    const oldCards=app.cards('ao',old);
+    const cards=app.cards('ao',local);
+    expect(oldCards[0]).not.toHaveProperty('foundation.topics');
+    expect(cards[0]).toHaveProperty('foundation.topics',[8]);
+    expect((await push(dev,'ao',0,old,app.manifest(old),{cards:oldCards})).status).toBe(200);
+    expect((await push(dev,'ao',1,local,app.manifest(local),{cards})).status).toBe(200);
+    expect((await push(dev,'ao',2,old,app.manifest(local),{cards:oldCards})).status).toBe(200);
+    const cloud=await (await pull(dev,'ao')).json();
+    expect(cloud.doc.kotobaV1).toEqual(local.kotobaV1);
+    expect(cloud.doc.foundationV1.days[today].topics).toEqual([8]);
+    expect(await (await parent('overview',token)).json()).toMatchObject({foundation:{ao:{kotobaToday:[expect.stringContaining('きょうの ことば'),
+      expect.stringContaining('おうちで1分')]}}});
+    const report=buildReport(today,[{slot:'ao',day:today,events:2,notified:0,
+      card:cards[0] as Pending['card'],notifiedCard:null}],()=>true);
+    const flex=flexMessage(report,'demo');
+    expect(flex).toContain('「いぬ」のことばよみ');
+    expect(flex).toContain('おうちで1分');
+    expect(enc.encode(flex).byteLength).toBeLessThan(FLEX_LIMIT);
+    expect((await push(dev,'ao',3,local,app.manifest(local),{cards:[
+      {...cards[0],foundation:{...local.foundationV1!.days![today],topics:[200]}},
+    ]})).status).toBe(400);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 const kaiserCard = (day: string, events: number) => ({v: 1, day, events, plays: 2, i: events - 3, t: 1, s: 1, u: 1, p: 0,
   strong: ['count'], weak: ['mora'], marks: ['independent']});
 const ioCard = (day: string, events: number) => ({v: 1, day, events, sessions: 2, word: 4, feed: 3, peek: 1, words: 9,
@@ -662,7 +699,9 @@ describe('21:00 JST report (played days only)', () => {
     const {posted} = provider();
     card('io', today, ioCard(today, 8), 8);
     card('riku', today, kaiserCard(today, 12), 12);
-    card('ao', today, kaiserCard(today, 10), 10);
+    card('ao', today, {...kaiserCard(today, 10),foundation:{
+      events:3,fills:[],independent:[],numerals:[],letters:[],topics:[3,6,19],
+    }}, 10);
     card('kake', today, kakeCard(today, 36, 32), 36);
     time = cronAt(today);
     expect(await runDailyReport(env, cronAt(today))).toBe('sent');
@@ -673,6 +712,8 @@ describe('21:00 JST report (played days only)', () => {
     expect(texts[1]).toBe('きょうは お姉ちゃん・あお・りく・いおくん が がんばりました！');
     expect(texts.join('\n')).toContain('36問（自力 89%）');
     expect(texts.join('\n')).toContain('8×7（4回つまずき）');
+    expect(texts.join('\n')).toContain('💬 きょうの ことば');
+    expect(texts.join('\n')).toContain('🏠 おうちで1分');
     expect(enc.encode(posted[0]).byteLength).toBeLessThanOrEqual(FLEX_LIMIT);
   });
   it('puts 20:30 play into the next day as a dated night line, never mixing numbers', async () => {
@@ -918,7 +959,9 @@ describe('production LINE WORKS response shapes + manual send', () => {
   });
   it('Flex lint: labels 1-20 chars, non-empty texts, #RRGGBB only, <12KB, no unsupported props', () => {
     const many: Pending[] = [
-      {slot: 'ao', day: today, events: 105, notified: 0, card: kaiserCard(today, 105), notifiedCard: null},
+      {slot: 'ao', day: today, events: 105, notified: 0, card: {...kaiserCard(today, 105),foundation:{
+        events:30,fills:[3,5],independent:[3],numerals:[2,4],letters:['あ','お'],topics:[3,6,19],
+      }}, notifiedCard: null},
       {slot: 'riku', day: today, events: 104, notified: 0, card: kaiserCard(today, 104), notifiedCard: null},
       {slot: 'kake', day: today, events: 58, notified: 0, card: kakeCard(today, 58, 50), notifiedCard: null},
     ];

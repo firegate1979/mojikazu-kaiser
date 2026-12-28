@@ -67,9 +67,9 @@ export function distance(a: Point, b: Point) {
 
 export const traceRadius = 9.5; // About 26 CSS pixels at a 280 px writing size.
 
-export function followCheckpoint(points: Point[], next: number, position: Point) {
+export function followCheckpoint(points: Point[], next: number, position: Point, width = traceRadius) {
   // Require checkpoints in order, and use a smaller target at the end of the stroke.
-  const radius = next === points.length - 1 ? traceRadius * 0.72 : traceRadius;
+  const radius = next === points.length - 1 ? Math.min(width * 0.72, 7) : width;
   return next < points.length && distance(points[next], position) <= radius ? next + 1 : next;
 }
 

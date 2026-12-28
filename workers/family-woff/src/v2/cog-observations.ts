@@ -3,6 +3,7 @@ import {foundationStage, newFoundation, readFoundation} from '../../../../src/le
 import {kanaLetters} from '../../../../src/learning/kanaDictionary';
 import {numeralDigits} from '../../../../src/learning/numeralFoundation';
 import {quantityStart} from '../../../../src/learning/quantity';
+import {readKotoba} from '../../../../src/learning/kotoba';
 import {
   arithmeticLabels, arithmeticMonths, divisionMonths, earlyMultiplication, inverseMonths, ioTasks, kaiserTasks,
   multiplicationMonths, type Domain, type IoGame, type Task,
@@ -90,6 +91,15 @@ function kaiser(core:Record<string,unknown>, slot:'ao'|'riku', today:number): Ob
       '量・音・数字がつながった数 '+milestones[0].retained+'/10',
       '数字だけで確認できた数 '+milestones[1].retained+'/8'],
   };
+  const kotoba=slot==='ao'?readKotoba(core.kotobaV1):undefined;
+  const language=[
+    ['文を聞いて選ぶ',kotoba?.domains.listen,1],
+    ['場面に合わせて答える',kotoba?.domains.dialogue,1],
+    ['かなをつなげて読む',kotoba?.domains.reading,1],
+  ] as const;
+  const languageContext=language.flatMap(([label,progress,start])=>progress ?
+    [label+' '+(progress.stage+start)+'段階目・直近'+progress.window.length+'問中 自力'+progress.window.filter(a=>a.independent).length+'問'] : []);
+  if(languageContext.length)context['Gc/Ga']=languageContext;
   return {areas:domains.kaiser,evidence,context,milestones,foundationModes:foundation.policy};
 }
 

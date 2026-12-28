@@ -349,6 +349,8 @@ f199267d53ee	ja-JP-NanamiNeural	あお、むらさき、あか！	青、紫、�
 af9f55bd5c6c	ja-JP-NanamiNeural	あお、むらさき、きいろ！	青、紫、黄色！
 20d802512ef2	ja-JP-NanamiNeural	あお、むらさき、むらさき！	青、紫、紫！
 f2aafa870708	ja-JP-NanamiNeural	あお、むらさき！	青、紫！
+5b5532845a23	ja-JP-NanamiNeural	あおい くるま。	青い車。
+020a718d28d7	ja-JP-NanamiNeural	あおい はこ。	青い箱。
 fb5bf5ebc14d	ja-JP-NanamiNeural	あおと あかを おしてね！	青と、赤を、押してね！
 24269ea3fdd8	ja-JP-NanamiNeural	あおと きいろを おしてね！	青と、黄色を、押してね！
 487aaa1e6681	ja-JP-NanamiNeural	あおと むらさきを おしてね！	青と、紫を、押してね！
@@ -368,7 +370,9 @@ b275df662da1	ja-JP-NanamiNeural	あか、きいろ！	赤、黄色！
 48e7d783fe33	ja-JP-NanamiNeural	あか、むらさき、きいろ！	赤、紫、黄色！
 dc8c0755f45b	ja-JP-NanamiNeural	あか、むらさき、むらさき！	赤、紫、紫！
 2b14479acc15	ja-JP-NanamiNeural	あか、むらさき！	赤、紫！
+875e6c48d596	ja-JP-NanamiNeural	あかい くるま。	赤い車。
 8ca38f15cec7	ja-JP-NanamiNeural	あかい てが ある ほうが みぎだよ！	赤い手があるほうが、右だよ！
+30ebd1894626	ja-JP-NanamiNeural	あかい はこ。	赤い箱。
 3d6ae719f891	ja-JP-NanamiNeural	あかと あおを おしてね！	赤と、青を、押してね！
 adc6497a83d9	ja-JP-NanamiNeural	あかと きいろを おしてね！	赤と、黄色を、押してね！
 4af2206d8d44	ja-JP-NanamiNeural	あかと むらさきを おしてね！	赤と、紫を、押してね！
@@ -414,12 +418,14 @@ bd8da44f92c4	ja-JP-NanamiNeural	あと ろっこ だったね	あと、ろっこ
 da8d3f4453ba	ja-JP-NanamiNeural	あなが でてきたね！	穴が出てきたね！
 be958aaec355	ja-JP-NanamiNeural	あまった にもつは しゃこに いれよう！	余った荷物は、車庫に入れよう！
 35f6aed6d6ef	ja-JP-NanamiNeural	あり。	あり。
+e9c53f3ab449	ja-JP-NanamiNeural	ありがとう！	ありがとう！
 5586990f2e0f	ja-JP-NanamiNeural	ありの「あ」だね！	アリの「ア」だね！
 e170da4e0b19	ja-JP-NanamiNeural	ありの「あ」は どれかな？	アリの「ア」は、どれかな？
 0d36289f6184	ja-JP-NanamiNeural	ぃ、そうび！	小さい「イ」、装備！
 ad04d6d3f92a	ja-JP-NanamiNeural	ぃの「ぃ」は どれかな？	小さい「イ」は、どれかな？
 d70a8606d469	ja-JP-NanamiNeural	い、そうび！	「イ」、装備！
 d1056b173722	ja-JP-NanamiNeural	いいね！	いいね！
+7673f44b7ec3	ja-JP-NanamiNeural	いいよ！	いいよ！
 22f6d6451f3e	ja-JP-NanamiNeural	いくつ あるかな？	いくつあるかな？
 8060ebaca02d	ja-JP-NanamiNeural	いし。	いし。
 a061e8af2893	ja-JP-NanamiNeural	いしの「い」だね！	石の「イ」だね！
@@ -446,6 +452,7 @@ ade500c90c90	ja-JP-NanamiNeural	いちばん ながいのは どれ？	一番長
 bd765a160f19	ja-JP-NanamiNeural	いち！	いち！
 27c6e7286c65	ja-JP-NanamiNeural	いっきに パワーアップ！	一気に、パワーアップ！
 6d4854bec80e	ja-JP-NanamiNeural	いっこ いれたら まんたん！	いっこ入れたら、満タン！
+fd4292cd4785	ja-JP-NanamiNeural	いっしょに いってみよう！	一緒に言ってみよう！
 de555002c09a	ja-JP-NanamiNeural	いっしょに はめたよ！	一緒に、はめたよ！
 eb7f40fd7dae	ja-JP-NanamiNeural	いっしょに やろう！	一緒にやろう！
 2f98234d2a6b	ja-JP-NanamiNeural	いつつの おだんごを くるりと まわすよ。	五つのおだんごを、くるりと回すよ。
@@ -498,8 +505,16 @@ f77b53546422	ja-JP-NanamiNeural	うえは 5こ、したは 3こ だよ！	上は
 5ebe7b71ba5b	ja-JP-NanamiNeural	うえは 5こ、したは 4こ だよ！	上は、ごこ。下は、よんこだよ！
 b5e1be4c289d	ja-JP-NanamiNeural	うえは 5こ、したは 5こ だよ！	上は、ごこ。下は、ごこだよ！
 ef8a86e2abaa	ja-JP-NanamiNeural	うさぎ。	うさぎ。
+aaa3cb705091	ja-JP-NanamiNeural	うさぎが くまを おしてる。	ウサギが、クマを、押してる。
+2f0aa36ad660	ja-JP-NanamiNeural	うさぎが くまを みがいてる。	ウサギが、クマを、磨いてる。
+eafd5dfc483d	ja-JP-NanamiNeural	うさぎが ねこを おしてる。	ウサギが、ネコを、押してる。
+7d1afe17b7d3	ja-JP-NanamiNeural	うさぎが ねこを みがいてる。	ウサギが、ネコを、磨いてる。
 aa50c03f1250	ja-JP-NanamiNeural	うさぎさんが、いちごを もって でんしゃに のりました。	ウサギさんが、イチゴを持って、電車に乗りました。
 ba4ed38d0e1f	ja-JP-NanamiNeural	うさぎさんが、ばななを もって でんしゃに のりました。	ウサギさんが、バナナを持って、電車に乗りました。
+7d24a6419b2b	ja-JP-NanamiNeural	うさぎを くまが おしてる。	ウサギを、クマが、押してる。
+d15c9a5e6008	ja-JP-NanamiNeural	うさぎを くまが みがいてる。	ウサギを、クマが、磨いてる。
+cb1820c8ae07	ja-JP-NanamiNeural	うさぎを ねこが おしてる。	ウサギを、ネコが、押してる。
+21b1d1021a61	ja-JP-NanamiNeural	うさぎを ねこが みがいてる。	ウサギを、ネコが、磨いてる。
 05fb46b0da6d	ja-JP-NanamiNeural	うし。	うし。
 7b599fd9e4ee	ja-JP-NanamiNeural	うちゅう	宇宙
 1e9fb47d41a5	ja-JP-NanamiNeural	うちゅう！	宇宙！
@@ -509,6 +524,7 @@ ba4ed38d0e1f	ja-JP-NanamiNeural	うさぎさんが、ばななを もって で�
 b8683f753317	ja-JP-NanamiNeural	うみの「う」は どれかな？	海の「ウ」は、どれかな？
 a738998a7eea	ja-JP-NanamiNeural	うみ！	海！
 bec98af0e87e	ja-JP-NanamiNeural	うらがえさないよ！	裏返さないよ！
+2e9a0039ac26	ja-JP-NanamiNeural	うれしい。	うれしい。
 d03bb21830e7	ja-JP-NanamiNeural	ぇ、そうび！	小さい「エ」、装備！
 20c3059fb772	ja-JP-NanamiNeural	ぇの「ぇ」は どれかな？	小さい「エ」は、どれかな？
 ee87b5b0b5a7	ja-JP-NanamiNeural	え、そうび！	「エ」、装備！
@@ -519,16 +535,22 @@ ee87b5b0b5a7	ja-JP-NanamiNeural	え、そうび！	「エ」、装備！
 6c2d48454e86	ja-JP-NanamiNeural	えび。	えび。
 0742a85b25a3	ja-JP-NanamiNeural	えびの「え」だね！	エビの「エ」だね！
 b4c0292bea52	ja-JP-NanamiNeural	えを みて かんがえよう！	絵を見て、考えよう！
+f919c6f46efb	ja-JP-NanamiNeural	えを みて、もじを ならべよう！	絵を見て、文字を並べよう！
 225377a39436	ja-JP-KeitaNeural	えんとつの いえ かんせい！	煙突の家、完成！
 ff6b37f492c6	ja-JP-NanamiNeural	ぉ、そうび！	小さい「オ」、装備！
 1f094476e90a	ja-JP-NanamiNeural	ぉの「ぉ」は どれかな？	小さい「オ」は、どれかな？
 3c8fbbcfb2ac	ja-JP-NanamiNeural	お、そうび！	「オ」、装備！
 622cd944c0da	ja-JP-KeitaNeural	おうち かんせい！	おうち、完成！
+e455e2a5006c	ja-JP-NanamiNeural	おうち。	おうち。
 53263ab35c70	ja-JP-NanamiNeural	おうちのひとが ながおし！	おうちの人が、長押し！
 f473d7f58c83	ja-JP-KeitaNeural	おおがた ロケット かんせい！	大型ロケット、完成！
+9ab6de05eb12	ja-JP-NanamiNeural	おおきい りんご。	大きいリンゴ。
+e20e208c846a	ja-JP-NanamiNeural	おおきい りんごを、あおい はこに いれて。	大きいリンゴを、青い箱に入れて。
+ee0a45318876	ja-JP-NanamiNeural	おおきい りんごを、あかい はこに いれて。	大きいリンゴを、赤い箱に入れて。
 d22e5f454454	ja-JP-NanamiNeural	おおきな くもで こどもを のせて はしるよ。	大きな雲に、子どもを乗せて走るよ。
 0148480bd105	ja-JP-KeitaNeural	おおきな さんかく かんせい！	大きな三角、完成！
 a565c5b34a39	ja-JP-NanamiNeural	おきゃくさんと ざせきを ひとつずつ つなごう！	お客さんと座席を、一つずつつなごう！
+eb7d0f8b9884	ja-JP-NanamiNeural	おこってる。	怒ってる。
 5326165aca11	ja-JP-NanamiNeural	おしい！	おしい！
 06bb850adcd5	ja-JP-NanamiNeural	おしかち！	おしかち！
 b2d347f72d46	ja-JP-NanamiNeural	おっと いきどまり！	おっと、行き止まり！
@@ -546,10 +568,15 @@ a2f7c4164d73	ja-JP-NanamiNeural	おなじ むきに まわして、わくに は
 01ac75d65692	ja-JP-NanamiNeural	おに。	おに。
 1fc3e1e3ec80	ja-JP-NanamiNeural	おにの「お」だね！	鬼の「オ」だね！
 6a55c3d5aa4b	ja-JP-NanamiNeural	おにの「お」は どれかな？	鬼の「オ」は、どれかな？
+39ac92fe6aa2	ja-JP-NanamiNeural	おはよう！	おはよう！
 dbe07028b72e	ja-JP-NanamiNeural	おもい ほうが さがったね！	重いほうが、下がったね！
 d1a85ee36cbd	ja-JP-NanamiNeural	おもいのは どっち？	重いのは、どっち？
+2f48ea20f846	ja-JP-NanamiNeural	おもちゃを かして もらったよ。	おもちゃを貸してもらったよ。
+6261b7be4add	ja-JP-NanamiNeural	おもちゃを かしてって いわれたよ。	おもちゃを貸してって言われたよ。
+9c29834a6bec	ja-JP-NanamiNeural	おもちゃを かりたいとき、なんて いう？	おもちゃを借りたいとき、何て言う？
 7e0c6838ede7	ja-JP-NanamiNeural	おもちゃ！	おもちゃ！
 602d3e177014	ja-JP-NanamiNeural	おやすみ〜！	おやすみー！
+72f2f4d0fc26	ja-JP-NanamiNeural	おやすみ！	おやすみ！
 48c723d7bb25	ja-JP-NanamiNeural	おりめの むこうにも あなが できるよ！	折り目の向こうにも、穴ができるよ！
 8f2815eede6e	ja-JP-NanamiNeural	か、そうび！	「カ」、装備！
 e9bb85a97025	ja-JP-KeitaNeural	かいじゅう かんせい！	怪獣、完成！
@@ -565,10 +592,13 @@ b1f7f931f5f7	ja-JP-NanamiNeural	かがみと おなじだね！	鏡と同じだ�
 e683c725ed03	ja-JP-NanamiNeural	かげを タップすると とんでいくよ！	影をタップすると、飛んでいくよ！
 b79466a1a620	ja-JP-NanamiNeural	かさ。	かさ。
 e2d30a67356a	ja-JP-NanamiNeural	かざん！	火山！
+3e9f3798af16	ja-JP-NanamiNeural	かして！	貸して！
+638ab68811c6	ja-JP-NanamiNeural	かせるとき、なんて いう？	貸せるとき、何て言う？
 ac93c4f68a2c	ja-JP-NanamiNeural	かたい いわを くだいて トンネルを ほるよ。	硬い岩を砕いて、トンネルを掘るよ。
 924a34a83eb6	ja-JP-NanamiNeural	かたち！	形！
 b02d7b8574bf	ja-JP-NanamiNeural	かどが ない まるだよ！	角がない、丸だよ！
 b2c56d27a6fc	ja-JP-NanamiNeural	かどの かずを みてみよう！	角の数を、見てみよう！
+0f62cfb73b2a	ja-JP-NanamiNeural	かなしい。	悲しい。
 1d6ff9497e7b	ja-JP-NanamiNeural	かに。	かに。
 aab3b9b37eea	ja-JP-NanamiNeural	かにの「か」だね！	カニの「カ」だね！
 880f2262f29d	ja-JP-NanamiNeural	かにの「か」は どれかな？	カニの「カ」は、どれかな？
@@ -617,16 +647,25 @@ d48ca8379dc6	ja-JP-NanamiNeural	きんの 10 に あおを たそう！	金の�
 ec849d03eecd	ja-JP-NanamiNeural	く、そうび！	「ク」、装備！
 41a2677d12ce	ja-JP-NanamiNeural	くしゃみを すると ながれぼしが とぶよ。	くしゃみをすると、流れ星が飛ぶよ。
 8f0589f08e47	ja-JP-NanamiNeural	くま。	くま。
+b378d7b0879c	ja-JP-NanamiNeural	くまが うさぎを おしてる。	クマが、ウサギを、押してる。
+1a8f67b5d54f	ja-JP-NanamiNeural	くまが うさぎを みがいてる。	クマが、ウサギを、磨いてる。
+8821c40fcdb7	ja-JP-NanamiNeural	くまが ねこを おしてる。	クマが、ネコを、押してる。
+09082d7e969a	ja-JP-NanamiNeural	くまが ねこを みがいてる。	クマが、ネコを、磨いてる。
 3a504845b782	ja-JP-NanamiNeural	くまさんが、ばななを もって でんしゃに のりました。	クマさんが、バナナを持って、電車に乗りました。
 257df1e889a4	ja-JP-NanamiNeural	くまさんが、りんごを もって でんしゃに のりました。	クマさんが、リンゴを持って、電車に乗りました。
 7d4ce0d50350	ja-JP-NanamiNeural	くまの「く」だね！	クマの「ク」だね！
 7eba82bef145	ja-JP-NanamiNeural	くまの「く」は どれかな？	クマの「ク」は、どれかな？
+74f3841a74bf	ja-JP-NanamiNeural	くまを うさぎが おしてる。	クマを、ウサギが、押してる。
+a2702d1a603f	ja-JP-NanamiNeural	くまを うさぎが みがいてる。	クマを、ウサギが、磨いてる。
+bbb786a3df7a	ja-JP-NanamiNeural	くまを ねこが おしてる。	クマを、ネコが、押してる。
+4e810e46875f	ja-JP-NanamiNeural	くまを ねこが みがいてる。	クマを、ネコが、磨いてる。
 3de7aaf9a8f4	ja-JP-NanamiNeural	くらい トンネルでも おとで みちが わかるよ。	暗いトンネルでも、音で道がわかるよ。
 1b08c58dc17f	ja-JP-NanamiNeural	くるくる まわって いるよ！	くるくる回っているよ！
 29b02b097b75	ja-JP-NanamiNeural	くるくる！	くるくる！
 cce32ab02b13	ja-JP-NanamiNeural	くるっと まわして みるよ！	くるっと回して、みるよ！
 d2d3c3863ea4	ja-JP-NanamiNeural	くるっと まわすと どれ？	くるっと回すと、どれ？
 4728fb7c79da	ja-JP-NanamiNeural	くるっと まわすと ぴったり はまるのは どれ？	くるっと回すと、ぴったりはまるのは、どれ？
+1d9c82ec0be3	ja-JP-NanamiNeural	くるま。	車。
 93fc77a991e4	ja-JP-NanamiNeural	くろい つばさと むらさきの ひかり。	黒い翼と、紫の光。
 37a5bdc98817	ja-JP-NanamiNeural	ぐ、そうび！	「グ」、装備！
 e29b47aebfee	ja-JP-NanamiNeural	ぐの「ぐ」は どれかな？	「グ」は、どれかな？
@@ -641,6 +680,7 @@ b52572d82361	ja-JP-NanamiNeural	げ、そうび！	「ゲ」、装備！
 9bd98dd435e4	ja-JP-NanamiNeural	こあら。	こあら。
 806dd568fb4d	ja-JP-NanamiNeural	こあらの「こ」だね！	コアラの「コ」だね！
 2411a2c15680	ja-JP-NanamiNeural	こあらの「こ」は どれかな？	コアラの「コ」は、どれかな？
+9c1f387db2c5	ja-JP-NanamiNeural	こうえん。	公園。
 60cd2bd7658b	ja-JP-NanamiNeural	こうてつアームだ！	鋼鉄アームだ！
 602755a0ceca	ja-JP-NanamiNeural	こおり！	氷！
 d4f0943c0b78	ja-JP-NanamiNeural	ここ、あいてるよ	ここ、空いてるよ。
@@ -649,9 +689,11 @@ b6f7d6c2ca0d	ja-JP-NanamiNeural	ここから つづきを はしろう！	ここ
 2b45e4981743	ja-JP-NanamiNeural	ここに、いれて！	ここに、いれて！
 3d42c6786230	ja-JP-NanamiNeural	ここは いち ます すすむよ！	ここは、1マス進むよ！
 250664e753f2	ja-JP-NanamiNeural	ここは に ます すすむよ！	ここは、2マス進むよ！
+481145f752e7	ja-JP-NanamiNeural	こっちが、	こっちが、
 3d14d7fa4d66	ja-JP-NanamiNeural	この かずは どれ？	この数はどれ？
 37380db729ca	ja-JP-NanamiNeural	この むきで はまるよ！	この向きで、はまるよ！
 feb78e0f359e	ja-JP-NanamiNeural	ころんだ！	ころんだ！
+afa0dced1ff0	ja-JP-NanamiNeural	こんどは きみが しれいを だそう！	今度は君が指令を出そう！
 d99c59568e4e	ja-JP-NanamiNeural	ご が でた！	ご が でた！
 72b2fe175961	ja-JP-NanamiNeural	ご と いち で、ろく！	ごと、いちで、ろく！
 ac632d606976	ja-JP-NanamiNeural	ご と ご で、じゅう！	ごと、ごで、じゅう！
@@ -754,6 +796,7 @@ f6148615a570	ja-JP-NanamiNeural	すうじを タッチ！	すうじを タッチ
 9eb7354c053a	ja-JP-NanamiNeural	すし。	寿司。
 f4817bb3c0dc	ja-JP-NanamiNeural	すしの「す」だね！	お寿司の「ス」だね！
 054bd5b80745	ja-JP-NanamiNeural	すしの「す」は どれかな？	お寿司の「ス」は、どれかな？
+3d4e0f81c757	ja-JP-NanamiNeural	すわってる。	座ってる。
 ad1e1e6bc563	ja-JP-NanamiNeural	ず、そうび！	「ズ」、装備！
 bfced79bb6f3	ja-JP-NanamiNeural	ずかんの「ず」は どれかな？	図鑑の「ズ」は、どれかな？
 58392756a0a0	ja-JP-NanamiNeural	せ、そうび！	「セ」、装備！
@@ -793,6 +836,7 @@ cca68116dd10	ja-JP-NanamiNeural	ぜんぶの せかいを たびしたよ！	全
 5917d74154de	ja-JP-NanamiNeural	そ、そうび！	「ソ」、装備！
 401cd4def26c	ja-JP-NanamiNeural	そうじゅう スタート！	操縦、スタート！
 3bd2ab40ba86	ja-JP-KeitaNeural	そうちゃく かんりょう！	装着、完了！
+064719624eb4	ja-JP-NanamiNeural	そっちは、	そっちは、
 1aabb9080057	ja-JP-NanamiNeural	そら。	そら。
 4866ea38e6f0	ja-JP-NanamiNeural	そらの「そ」だね！	空の「ソ」だね！
 19ba3e175215	ja-JP-NanamiNeural	そらの「そ」は どれかな？	空の「ソ」は、どれかな？
@@ -865,6 +909,7 @@ b1df880165b3	ja-JP-NanamiNeural	ぞの「ぞ」は どれかな？	「ゾ」は�
 f5258d36d5e8	ja-JP-KeitaNeural	たちつてと ハウス かんせい！	たちつてと、ハウス、完成！
 20e7f5695a30	ja-JP-NanamiNeural	たて	盾
 1daff21b57c8	ja-JP-NanamiNeural	たてと よこが あう ところだよ！	たてと横が合うところだよ！
+c7a991491b3a	ja-JP-NanamiNeural	たべてる。	食べてる。
 964f3fd0984c	ja-JP-NanamiNeural	たまご。	たまご。
 50070a745381	ja-JP-NanamiNeural	ためしぎり！	試し斬り！
 a2734d71a9f2	ja-JP-NanamiNeural	たりない ぶんを かぞえよう！	足りない分を数えよう！
@@ -872,9 +917,13 @@ a2734d71a9f2	ja-JP-NanamiNeural	たりない ぶんを かぞえよう！	足り
 767cbee69998	ja-JP-KeitaNeural	だいしょうり！	やったあ！大勝利！
 e4cf5b4c6956	ja-JP-NanamiNeural	だくてん	濁点
 2013c1d7a574	ja-JP-NanamiNeural	だれが のったかな？	誰が乗ったかな？
+4f40c0b8de8e	ja-JP-NanamiNeural	だれが？	誰が？
 f47f14443586	ja-JP-NanamiNeural	だんごの「だ」は どれかな？	おだんごの「ダ」は、どれかな？
 919bb67c5f90	ja-JP-NanamiNeural	だんだん おおきく なるね！	だんだん大きくなるね！
 7c7681071bcd	ja-JP-NanamiNeural	ち、そうび！	「チ」、装備！
+b498b66498f7	ja-JP-NanamiNeural	ちいさい りんご。	小さいリンゴ。
+997eb4d1675b	ja-JP-NanamiNeural	ちいさい りんごを、あおい はこに いれて。	小さいリンゴを、青い箱に入れて。
+2b8c581928bf	ja-JP-NanamiNeural	ちいさい りんごを、あかい はこに いれて。	小さいリンゴを、赤い箱に入れて。
 d8d15c3298af	ja-JP-NanamiNeural	ちいさい、ちゅうくらい、おおきい！	小さい、中くらい、大きい！
 a3b5737e42cf	ja-JP-NanamiNeural	ちがう ところを みくらべよう！	違うところを見比べよう！
 5ea987e2a3c7	ja-JP-NanamiNeural	ちきゅうの「ち」は どれかな？	地球の「チ」は、どれかな？
@@ -1006,13 +1055,17 @@ ad85bed2a027	ja-JP-NanamiNeural	とり。	とり。
 3055be3ff30b	ja-JP-NanamiNeural	とりの「と」だね！	鳥の「ト」だね！
 d92e060a9ab8	ja-JP-NanamiNeural	とりの「と」は どれかな？	鳥の「ト」は、どれかな？
 fec5c81942ae	ja-JP-NanamiNeural	ど、そうび！	「ド」、装備！
+b99104744c4f	ja-JP-NanamiNeural	どうして ないてるのかな？	どうして泣いてるのかな？
+7f188b3c13b6	ja-JP-NanamiNeural	どこで？	どこで？
 80e7dbce1ea9	ja-JP-NanamiNeural	どっちが おおいかな？	どっちが多いかな？
 adc252801b3d	ja-JP-NanamiNeural	どっちの せんろへ いく？	どっちの線路へ行く？
 f64f9a5015e0	ja-JP-NanamiNeural	どっちの でんしゃ？	どっちの電車？
+bd3eaf8a83ab	ja-JP-NanamiNeural	どの えかな？	どの絵かな？
 1627908d4114	ja-JP-NanamiNeural	どの えきに いったかな？	どの駅に行ったかな？
 6d0020ad20eb	ja-JP-NanamiNeural	どの かたむきに なる？	どの傾きになる？
 fcbceae54a4c	ja-JP-NanamiNeural	どれに する？	どれにする？
 aedfbac6833a	ja-JP-NanamiNeural	どれに なる？	どれになる？
+8b299d976cf9	ja-JP-NanamiNeural	どんな きもちかな？	どんな気持ちかな？
 4568d87db7c4	ja-JP-NanamiNeural	どーなつの「ど」は どれかな？	ドーナツの「ド」は、どれかな？
 868547be38a1	ja-JP-NanamiNeural	な、そうび！	「ナ」、装備！
 6fa91a4e3c4c	ja-JP-NanamiNeural	なかまを タップ！	仲間を、タップ！
@@ -1024,7 +1077,9 @@ f042fe49863c	ja-JP-NanamiNeural	なすの「な」は どれかな？	ナスの�
 32040fdb1249	ja-JP-NanamiNeural	なな！	なな！
 bb14d1b62b59	ja-JP-NanamiNeural	なにが できるかな？	何が、できるかな？
 3fc35823c597	ja-JP-NanamiNeural	なにを もっていたかな？	何を持っていたかな？
+e236f616d2ab	ja-JP-NanamiNeural	なにを？	何を？
 a98cb4d8530f	ja-JP-NanamiNeural	ならべて くらべよう！	並べて比べよう！
+4662c3c747db	ja-JP-NanamiNeural	なんて いう？	何て言う？
 8223e7b6cc70	ja-JP-NanamiNeural	に が でた！	に が でた！
 497b9459ab0b	ja-JP-NanamiNeural	に ます すすむよ！	2マス進むよ！
 190b8947d9dd	ja-JP-NanamiNeural	に ます！	に ます！
@@ -1047,10 +1102,19 @@ e095ae479c5a	ja-JP-NanamiNeural	ぬいぐるみの「ぬ」は どれかな？	�
 a95a25f78c9a	ja-JP-NanamiNeural	ぬのの「ぬ」だね！	布の「ヌ」だね！
 20aaae96f078	ja-JP-NanamiNeural	ね、そうび！	「ネ」、装備！
 d008c79cdb1c	ja-JP-NanamiNeural	ねこ。	ねこ。
+8771279c4df7	ja-JP-NanamiNeural	ねこが うさぎを おしてる。	ネコが、ウサギを、押してる。
+3356b8977128	ja-JP-NanamiNeural	ねこが うさぎを みがいてる。	ネコが、ウサギを、磨いてる。
+e099a251c135	ja-JP-NanamiNeural	ねこが くまを おしてる。	ネコが、クマを、押してる。
+c3ac8dbf9d52	ja-JP-NanamiNeural	ねこが くまを みがいてる。	ネコが、クマを、磨いてる。
 fabfd96ce89c	ja-JP-NanamiNeural	ねこさんが、いちごを もって でんしゃに のりました。	ネコさんが、イチゴを持って、電車に乗りました。
 12dfde19c126	ja-JP-NanamiNeural	ねこさんが、ぱんを もって でんしゃに のりました。	ネコさんが、パンを持って、電車に乗りました。
 c7817d6ade5a	ja-JP-NanamiNeural	ねこの「ね」だね！	猫の「ネ」だね！
 532a18a77c39	ja-JP-NanamiNeural	ねこの「ね」は どれかな？	猫の「ネ」は、どれかな？
+99fd191c07b6	ja-JP-NanamiNeural	ねこを うさぎが おしてる。	ネコを、ウサギが、押してる。
+bd3368e48ca2	ja-JP-NanamiNeural	ねこを うさぎが みがいてる。	ネコを、ウサギが、磨いてる。
+afd31037ff04	ja-JP-NanamiNeural	ねこを くまが おしてる。	ネコを、クマが、押してる。
+0c8d7d2222ff	ja-JP-NanamiNeural	ねこを くまが みがいてる。	ネコを、クマが、磨いてる。
+2210fb58d352	ja-JP-NanamiNeural	ねてる。	寝てる。
 d796349949ef	ja-JP-NanamiNeural	の、そうび！	「ノ」、装備！
 5b1cd8d714ff	ja-JP-NanamiNeural	のこった ざせきや おきゃくさんを みてね！	残った座席やお客さんを見てね！
 70e3e5cc4ce4	ja-JP-NanamiNeural	のこりの はんぶんは どれ？	残りの半分は、どれ？
@@ -1059,9 +1123,14 @@ cb9c8fa22952	ja-JP-NanamiNeural	のりの「の」だね！	海苔の「ノ」�
 1b442bc6046f	ja-JP-NanamiNeural	のーとの「の」は どれかな？	ノートの「ノ」は、どれかな？
 8f558a876cb6	ja-JP-NanamiNeural	は、そうび！	「ハ」、装備！
 981c8e5b6171	ja-JP-NanamiNeural	はいたつ せいこう！	配達、成功！
+f5caa5f71514	ja-JP-NanamiNeural	はこの うえ。	箱の上。
+3dd85774ca6a	ja-JP-NanamiNeural	はこの した。	箱の下。
+a0da361411a8	ja-JP-NanamiNeural	はこの なか。	箱の中。
+c5c186bc47cf	ja-JP-NanamiNeural	はこの まえ。	箱の前。
 81f9c1389aa1	ja-JP-NanamiNeural	はこは ぜんぶで いくつ？	箱は全部でいくつ？
 def94d98449f	ja-JP-NanamiNeural	はこを ひとつずつ かぞえよう！	箱をひとつずつ数えよう！
 a987bebe7e5b	ja-JP-NanamiNeural	はしが なおったよ！	橋が直ったよ！
+f889a06a2ed8	ja-JP-NanamiNeural	はしってる。	走ってる。
 95f12a7557b4	ja-JP-NanamiNeural	はしを そろえて くらべよう！	端をそろえて、比べよう！
 e4ffb377fee8	ja-JP-NanamiNeural	はじめの ひかりを おいかけて はしるよ。	始まりの光を、追いかけて走るよ。
 c1151be1f97b	ja-JP-NanamiNeural	はたに つく やじるしは どれ？	旗に着く矢印は、どれ？
@@ -1099,6 +1168,7 @@ a955f4d69ab2	ja-JP-NanamiNeural	ひかった ところを おしてね！	光っ
 dd758c856022	ja-JP-NanamiNeural	ひかり	ひかり
 d40a90c473f3	ja-JP-NanamiNeural	ひかりよ！	光よ！
 fa62417f401b	ja-JP-NanamiNeural	ひかりスター。	ひかりスター。
+d2078d143520	ja-JP-NanamiNeural	ひかる せんを なぞって、はたまで つなごう！	光る線をなぞって、旗までつなごう！
 b1a5ce8ae80d	ja-JP-NanamiNeural	ひかる わっかの ほうへ すすもう！	光る輪っかのほうへ、進もう！
 b06fe223bc9b	ja-JP-NanamiNeural	ひかる わっかを タップしてね！	光る輪っかを、タップしてね！
 d582a003545e	ja-JP-NanamiNeural	ひかる コアは いくつ？	光るコアは、いくつ？
@@ -1109,6 +1179,7 @@ f7a2675dca8b	ja-JP-NanamiNeural	ひかる コアを もういちど みよう！
 4bab291452b3	ja-JP-NanamiNeural	ひだりから 2ばんめは どこ？	左から、にばんめは、どこ？
 dda235065691	ja-JP-NanamiNeural	ひだりから 3ばんめは どこ？	左から、さんばんめは、どこ？
 601c3ea5efd2	ja-JP-NanamiNeural	ひだりから 4ばんめは どこ？	左から、よんばんめは、どこ？
+9f8a2ec1cc18	ja-JP-NanamiNeural	ひだりから おとを つなげよう！	左から、音をつなげよう！
 986f7e086aa5	ja-JP-NanamiNeural	ひっさつ こうせん！	必殺光線！
 f7cc6901bd91	ja-JP-NanamiNeural	ひっさつ、ウルトラきょだいか こうせん！	必殺、ウルトラ巨大化光線！
 d2c4325910a0	ja-JP-NanamiNeural	ひっさつ、シンカ超特急ぎり！	必殺、シンカ超特急斬り！
@@ -1243,6 +1314,7 @@ c07d284b3bb7	ja-JP-NanamiNeural	まえから かぞえよう！	前から、数�
 3c97c34e7e82	ja-JP-NanamiNeural	まえの カメラには どう うつる？	前のカメラにはどう映る？
 7a7dbb865b02	ja-JP-NanamiNeural	まず いち ます すすむよ！	まず、1マス進むよ！
 64229f8c6be5	ja-JP-NanamiNeural	まず に ます すすむよ！	まず、2マス進むよ！
+8cc0068bef23	ja-JP-NanamiNeural	またね！	またね！
 a9efb9ee7d8d	ja-JP-NanamiNeural	まだ つないでいない ところを みてね！	まだつないでいないところを見てね！
 5ea03364986f	ja-JP-NanamiNeural	まち！	街！
 b26faf786f9f	ja-JP-NanamiNeural	まっすぐなら おなじ おもさ！	まっすぐなら、同じ重さ！
@@ -1295,6 +1367,7 @@ e4f2a3ccc555	ja-JP-NanamiNeural	めがねの「め」だね！	メガネの「�
 be0fcd8d6e3d	ja-JP-NanamiNeural	もう いちど かぞえて みよう！	もう いちど かぞえて みよう！
 a7d3dabcd83b	ja-JP-NanamiNeural	もういちど いうよ！	もう一度、言うよ！
 a723cd1c385a	ja-JP-NanamiNeural	もういちど えらぼう！	もう一度選ぼう！
+82eafa9282d0	ja-JP-NanamiNeural	もういちど ためそう！	もう一度、試そう！
 af4763336559	ja-JP-NanamiNeural	もういちど ひかるよ！	もう一度、光るよ！
 3b0cd7f4bc33	ja-JP-NanamiNeural	もじの 車両を つないで、しゅっぱつ！	文字の車両をつないで、出発！
 cd6b10efad9e	ja-JP-NanamiNeural	もじを えらぼう！	文字を、選ぼう！
@@ -1401,6 +1474,7 @@ c0cdbd8e37de	ja-JP-NanamiNeural	ゔの「ゔ」は どれかな？	「ヴ」は�
 61b48651b57f	ja-JP-NanamiNeural	ゕの「ゕ」は どれかな？	小さい「カ」は、どれかな？
 7fc71246f063	ja-JP-NanamiNeural	ゖ、そうび！	小さい「ケ」、装備！
 92edb70538e5	ja-JP-NanamiNeural	ゖの「ゖ」は どれかな？	小さい「ケ」は、どれかな？
+95244817f1ab	ja-JP-NanamiNeural	アイスを おとしたから。	アイスを落としたから。
 d20e22d654f4	ja-JP-NanamiNeural	アワリン。	アワリン。
 593ee07228d5	ja-JP-KeitaNeural	イッパツ・フルチャージ！	一発、フルチャージ！
 c9c1d4437d2c	ja-JP-KeitaNeural	イッパツ・ルート！	一発、ルート！
@@ -1646,6 +1720,7 @@ d3f3909e9420	ja-JP-NanamiNeural	プラズマウイング、そうび！	プラ�
 151ade925cee	ja-JP-NanamiNeural	プラズマクロスハンド！	プラズマクロスハンド！
 22e52050f6ed	ja-JP-NanamiNeural	プラズマトサカヘッド、そうび！	プラズマトサカヘッド、装備！
 fddd38b2a1d5	ja-JP-NanamiNeural	プラズマトサカヘッド！	プラズマトサカヘッド！
+4f00e15ccb82	ja-JP-NanamiNeural	プレゼントを もらったから。	プレゼントをもらったから。
 dbb112876ee1	ja-JP-NanamiNeural	ベルトコアシールド、そうび！	ベルトコアシールド、装備！
 cbf04778042f	ja-JP-NanamiNeural	ベルトコアシールド！	ベルトコアシールド！
 04c3443b437b	ja-JP-NanamiNeural	ホシフリ。	ホシフリ。

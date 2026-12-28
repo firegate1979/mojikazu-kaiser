@@ -1,4 +1,5 @@
 import { foundationMode, foundationNumber, readFoundation } from '../learning/foundation';
+import {readKotoba, type KotobaV1} from '../learning/kotoba';
 import { readEnergyCheckReceipt, type EnergyCheckReceipt } from '../cog/energyCheck';
 import type { FoundationV1 } from '../learning/foundation';
 import {boardFoundationId,boardStudySession,freezeFoundation} from './foundationSlots';
@@ -78,6 +79,7 @@ export type Save = Profile & {
   giantEnergy?: GiantEnergy;
   energyCheckV1?: EnergyCheckReceipt;
   foundationV1?: FoundationV1;
+  kotobaV1?: KotobaV1;
   sugoroku?: SugorokuRun;
   sugorokuReward?: SugorokuReward;
   stagePick?: {id: StageId; day: string};
@@ -117,7 +119,7 @@ export type Save = Profile & {
 };
 export type BrainStat = { seen: number; first: number };
 type DeckProfile = Pick<Profile, 'known' | 'numbers' | 'read' | 'trace' | 'brain' | 'dotsProgress' | 'tangramProgress' | 'progressSettings'>;
-type BoardAnswer = CognitiveAnswer & { proof?:PatrolProof; index: number; charge: 1 | 2 | 4; slips?: number; slotId?: BoardSlotId; legacyMora?: true };
+type BoardAnswer = CognitiveAnswer & { proof?:PatrolProof; index: number; charge: 1 | 2 | 4; slips?: number; slotId?: BoardSlotId; legacyMora?: true; kotoba?:true };
 export type CognitiveRun = {
   v:1; kind:CognitiveKind; level:Lv4; seed:number; serial:number; index:number; id:string;
   mode:'practice'|'redo'|'answered'; avoid:string[]; forcedLevel?:Lv4; assisted?:boolean; unassessed?:boolean;
@@ -248,6 +250,7 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
       ...defaults, ...value, name, robot, owned, journeyV1, journeyReadOnly:undefined,
       wanted:value.wanted===undefined?undefined:readWanted(value.wanted),
       foundationV1:readFoundation(value.foundationV1,privateOwner),
+      ...(privateOwner==='ao' && value.kotobaV1 ? {kotobaV1:readKotoba(value.kotobaV1)} : {}),
       learningEngineV1:calibrateLearning(readLearningEngine(value.learningEngineV1,privateOwner),
         (skill,level)=>analyticsLevelCounts(parentAnalyticsV1,skill,level)),
       parentAnalyticsV1,
@@ -744,6 +747,7 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
       ...(active ? {slotId:active.slotId} : {}),
       ...(typeof a.qualified==='boolean' ? {qualified:a.qualified} : {}),
       ...(typeof a.eligible==='boolean' ? {eligible:a.eligible} : {}),
+      ...(a.kotoba===true && a.eligible===false ? {kotoba:true as const} : {}),
     } : undefined;
   const cognitiveDeck=board.v!==1 ? readCognitiveDeck(s.cognitiveDeck) : undefined;
   if(board.v===3 && !cognitiveDeck) return;
@@ -794,7 +798,7 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
       if(run.pending&&!gridMapInputSolved(q,run.gridMapInput))run.pending=undefined;
     } else if(q?.kind==='story'&&spatialVersion>=5) {
       run.storyInput=cleanStoryInput(q,s.storyInput);
-      if(run.pending&&!storyInputSolved(q,run.storyInput))run.pending=undefined;
+      if(run.pending&&!run.pending.kotoba&&!storyInputSolved(q,run.storyInput))run.pending=undefined;
     } else if(spatialVersion>=6&&isTier2(q)){
       run.tier2Input=cleanTier2Input(q,s.tier2Input);
       if(run.pending&&!tier2Solved(q,run.tier2Input))run.pending=undefined;
@@ -1059,16 +1063,19 @@ export function commitSugorokuAnswer(save: Save): Save {
   if (!run || !run.pending) return save;
   const a = run.pending;
   const question = offeredBoardQuestion(save,run);
+  const owner=save.journeyV1?.owner ?? save.foundationV1?.owner;
+  const kotobaRound=a.kotoba===true && a.eligible===false && owner==='ao' &&
+    (question?.kind==='word'||question?.kind==='story'||question?.kind==='trace');
   if(!question||(question.kind==='share'&&!shareInputSolved(question,run.shareInput))||
     (question.kind==='gridMap'&&!gridMapInputSolved(question,run.gridMapInput))||
-    (question.kind==='story'&&!storyInputSolved(question,run.storyInput))||
+    (question.kind==='story'&&!kotobaRound&&!storyInputSolved(question,run.storyInput))||
     (isTier2(question)&&!tier2Solved(question,run.tier2Input)))
     return {...save,sugoroku:{...run,pending:undefined}};
   const board = boardReducer(run.board, { type:'solve', index:a.index, slotId:a.slotId });
   if (board === run.board) return { ...save, sugoroku:{ ...run, pending:undefined } };
   let next = { ...withToday(save) };
   const kanaRound=save.foundationV1?.lastKana?.lesson.id===boardFoundationId(run);
-  const foundationRound=a.eligible===false&&(foundationNumber(question)||kanaRound||
+  const foundationRound=a.eligible===false&&(kotobaRound||foundationNumber(question)||kanaRound||
     question.kind==='read'&&foundationMode(save.foundationV1,save.journeyV1?.owner,'kana')!=='off');
   if(foundationRound) {
     // The existing eligibility bit survives on v2. A foundation result has no
@@ -1114,7 +1121,13 @@ export function commitSugorokuAnswer(save: Save): Save {
       next = { ...next, quick:{ ...next.quick, [key]:{ seen:q.seen+1, fast:q.fast+Number(a.charge===4) } } };
     }
   }
-  const charge=question.kind==='share'||question.kind==='gridMap'||question.kind==='story'||isTier2(question)?2:a.charge;
+  if(owner==='ao' && (kotobaRound && question.kind==='story' ||
+      question.kind==='word' && (kotobaRound || foundationMode(save.foundationV1,owner,'kana')!=='off'))) {
+    const progress=next.kotobaV1??{v:1 as const,domains:{}};
+    const key=question.kind==='story'?'boardStory':'boardWord';
+    next.kotobaV1={...progress,[key]:(progress[key]??0)+1};
+  }
+  const charge=!kotobaRound&&(question.kind==='share'||question.kind==='gridMap'||question.kind==='story'||isTier2(question))?2:a.charge;
   const finalized:SugorokuRun={ ...run, board,
     ...(run.patrolQuality ? {patrolQuality:commitPatrolQuality(run,question,save.learningEngineV1?.owner)} : {}),
     earned:Math.min(board.v===1?40:4*board.solved,run.earned+charge),

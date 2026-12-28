@@ -70,6 +70,7 @@ export type Profile = {
   brain: LevelMap;
   /** ⭐ per figure (assist and best rank) and 🧩 per silhouette (guide stage), v6.8–6.9. */
   numeralDots?: boolean;
+  traceNamePriority?: boolean;
   dotsProgress?: Record<string, DotsRecord>;
   tangramProgress?: Record<string, TangramRecord>;
   /** Parent selection; distinct from everything the child has earned. */
@@ -239,7 +240,7 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     const pool = letterLevel===undefined
       ? [...new Set([...(rank > 0 && rng() < .25 ? ranks.slice(0, rank).flat() : ranks[rank]), ...(line === 3 ? digits : []), ...nameKana.filter(char => strokes[char])])]
       : ranks[rank].filter(char=>kana.includes(char));
-    const value = pick(pool, char => (line === 0 && nameKana.includes(char) && (profile.trace[char] ?? 0) < 2 ? 8 : 0) + (known.has(char) ? 1 : 0)
+    const value = pick(pool, char => (profile.traceNamePriority!==false && line === 0 && nameKana.includes(char) && (profile.trace[char] ?? 0) < 2 ? 8 : 0) + (known.has(char) ? 1 : 0)
       + (rank === 3 ? 0 : ranks.findIndex(group => group.includes(char))) - 2 * (profile.trace[char] ?? 0));
     const prompt = lines.trace(value);
     return { kind: 'trace', value, prompt, voice: prompt };

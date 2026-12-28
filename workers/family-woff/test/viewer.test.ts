@@ -6,6 +6,7 @@ import { projectFamily } from '../../../src/family/project';
 import { dashboardDomains, dashboardThemes } from '../../../src/learning/parentDashboardV101';
 import { newPilotSave } from '../../../src/game/pilotProfiles';
 import { recordParentAnalyticsObservation, recordParentAnalyticsCompletion } from '../../../src/game/parentAnalyticsV1';
+import {kotobaTopicLines} from '../../../src/learning/kotobaTopics';
 
 const prefix='/parent-api/v1/';
 const today='2026-10-18';
@@ -31,10 +32,10 @@ type Options={
   client?:boolean;status?:number;expired?:boolean;missing?:boolean;conflict?:boolean;
   noAccess?:boolean;diagnostic?:string;callback?:boolean;signedLaunch?:boolean;initFailure?:boolean;interrupt?:boolean;
   serverSkew?:number;freshPair?:boolean;legacy?:boolean;kake?:boolean;cog?:boolean;
-  os?:string;loggedIn?:boolean;scanDisabled?:boolean;idThrows?:boolean;accessThrows?:boolean;invalidId?:boolean;emptyAccess?:boolean;
+  os?:string;loggedIn?:boolean;scanDisabled?:boolean;idThrows?:boolean;accessThrows?:boolean;invalidId?:boolean;emptyAccess?:boolean;kotoba?:boolean;
 };
 async function launch(options:Options={}){
-  const html=await viewerHtml('demo',options.kake,{v2:false,io:!!options.cog,cog:options.cog}).text();
+  const html=await viewerHtml('demo',options.kake,{v2:!!options.kotoba,io:!!options.cog,cog:options.cog}).text();
   const data=fixture();
   if(options.legacy)delete data.ao.snapshot.cumulative;
   let reads=0;
@@ -44,6 +45,11 @@ async function launch(options:Options={}){
   const login=vi.fn();
   let birthYm:string|null=null;
   const fetch=vi.fn(async(path:string,init:RequestInit)=>{
+    if(options.kotoba&&path==='/parent-api/v2/overview')return Response.json({
+      enabled:{kaiser:true},devices:[],logins:[],report:{day:today,state:'none',report:{sections:[]}},
+      foundation:{ao:{fill:'空席装填',numbers:'点つき',kana:'K0',familiar:[],practicing:[],
+        controls:{numbers:{mode:'auto'},kana:{mode:'auto'}},kotobaToday:kotobaTopicLines([3,6,19])}},
+    });
     if(options.cog && ['/parent-api/v2/cog','/parent-api/v2/cog/settings'].includes(path)){
       if(init.method==='POST')birthYm=JSON.parse(String(init.body)).birthYm;
       return Response.json({profiles:cogSlots.map(slot=>{
@@ -127,6 +133,14 @@ async function launch(options:Options={}){
 }
 
 describe('WOFF dashboard shell',()=>{
+  it('shows the fixed conversation topics and home prompt on the Ao tab',async()=>{
+    const ui=await launch({kotoba:true});
+    ui.tap('あお');
+    await vi.waitFor(()=>expect(ui.doc.body.textContent).toContain('「くるま」のことばよみ'));
+    expect(ui.doc.body.textContent).toContain('おうちで1分（会話のタネ）');
+    ui.tap('りく');
+    expect(ui.doc.body.textContent).not.toContain('おうちで1分（会話のタネ）');
+  });
   it('shows the compass only in individual tabs, and sets and clears the baseline through the parent API',async()=>{
     const result=await launch({cog:true,kake:true});
     expect(result.$('.cog')).toBeNull();

@@ -45,7 +45,11 @@ const foundationRules: Rules = [
   ['policy.*','lww'], ['kanaProgress.letters.*','lww'], ['kanaProgress.priority','lww'],
   ['kanaProgress.recent','lww'], ['kanaProgress.turn','lww'], ['kanaProgress.lastReview','lww'], ['lastKana','lww'],
   ['numerals.digits.*',mergeNumeralDigit], ['numerals.recent','lww'], ['lastNumeral','lww'],
-  ['remote.*','max'], ['review.*','lww'], ['days.*.events','add'], ['days.*.*','union'],
+  ['remote.*','max'], ['review.*','lww'], ['days.*.events','add'],
+  ['days.*.topics',(_base,local,remote,preferLocal) => {
+    const l=Array.isArray(local)?local:[], r=Array.isArray(remote)?remote:[];
+    return [...new Set(preferLocal?[...r,...l]:[...l,...r])].slice(-3);
+  }], ['days.*.*','union'],
 ];
 function mergeFoundation(shadow:unknown, local:unknown, remote:unknown, preferLocal:boolean) {
   const id = (local as FoundationV1).owner;
@@ -74,6 +78,7 @@ function mergeFoundation(shadow:unknown, local:unknown, remote:unknown, preferLo
 
 export const kaiserRules: Rules = [
   ['foundationV1',mergeFoundation], ['foundationV1.lessons','local'],
+  ['kotobaV1.domains.*','lww'], ['kotobaV1.boardWord','add'], ['kotobaV1.boardStory','add'],
   ['foundationV1.days.*.events','add'],
   ...KAISER_LOCAL.map(k => [k, 'local'] as const), ['energyCheckV1','local'],
   ['familyResetV102', 'max'], ['playSettingsVersion', 'max'],

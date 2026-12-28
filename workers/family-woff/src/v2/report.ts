@@ -2,6 +2,7 @@
 // and the fixed Japanese templates that turn them into a LINE WORKS Flex bubble.
 // No device-provided free text ever reaches the message.
 import { readFoundationDay, type FoundationDay } from '../../../../src/learning/foundationReport';
+import {kotobaTopicLines} from '../../../../src/learning/kotobaTopics';
 import { themeInfo } from '../viewer';
 import { ioCatalog, ioCategoryLabels, ioGameLabels, ioHomeIdeas } from './io-catalog';
 import { ioCounts, ioDestinations, ioExact, ioGames, ioTrips, type IoDoc } from './io-schema';
@@ -141,7 +142,7 @@ function kakeLines(c: KakeCard): Section['lines'] {
   }
   return lines;
 }
-function kaiserLines(c: KaiserCard): Section['lines'] {
+function kaiserLines(c: KaiserCard, ao:boolean): Section['lines'] {
   const lines: Section['lines'] = [];
   const assessed = c.i + c.t + c.s + c.u;
   const parts: string[] = [];
@@ -160,6 +161,7 @@ function kaiserLines(c: KaiserCard): Section['lines'] {
       kana ? 'ひらがな「' + kana + '」を絵や音で練習' : '',
     ].filter(Boolean);
     if (steps.length) lines.push({kind:'progress',text:'📈 きその歩み：' + steps.join('。')});
+    if (ao) for (const text of kotobaTopicLines(f.topics)) lines.push({kind:'progress',text});
   }
   const markText: Record<string,string> = {independent:'はじめての自力', transfer:'別の問題で自力', stable:'自力が安定', world:'冒険の印を獲得', gate:'新しい扉が開通'};
   if (assessed >= 3) {
@@ -180,7 +182,7 @@ function kaiserLines(c: KaiserCard): Section['lines'] {
   if (f?.independent.length && !lines.some(l => l.kind === 'strong')) {
     lines.push({kind:'strong',text:'🌟 よくできた点：空いたところを 一つずつ埋められました。'});
   }
-  if (f && !lines.some(l => l.kind === 'grow')) {
+  if (f && !f.topics?.length && !lines.some(l => l.kind === 'grow')) {
     const tip = f.letters.length ? '絵本で「' + f.letters.at(-1) + '」から始まるものを一緒にさがしてみましょう。'
       : f.fills.length ? 'お皿の空いたところに 一つずつ置いてみましょう。' : 'おやつを一つずつ指さして、数を声に出してみましょう。';
     lines.push({kind:'grow',text:'🌱 のびしろ：' + tip});
@@ -294,7 +296,7 @@ export function buildReport(day: string, pending: Pending[], enabled: (slot: Slo
     const today = mine.find(p => p.day === day);
     if (today) {
       const c = today.card;
-      lines.push(...(slot === 'kake' ? kakeLines(c as KakeCard) : slot === 'io' ? ioLines(c as IoCard|IoCard2) : kaiserLines(c as KaiserCard)));
+      lines.push(...(slot === 'kake' ? kakeLines(c as KakeCard) : slot === 'io' ? ioLines(c as IoCard|IoCard2) : kaiserLines(c as KaiserCard,slot==='ao')));
     }
     for (const p of mine.filter(p => p.day < day).sort((a, b) => a.day < b.day ? -1 : 1)) {
       lines.push({kind: 'night', text: nightLine(slot, p, day)});

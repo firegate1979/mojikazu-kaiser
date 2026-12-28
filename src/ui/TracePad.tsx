@@ -23,9 +23,9 @@ type Drawing = {
 };
 const freshDrawing = (): Drawing => ({ stroke: 0, next: 0, sparks: [] });
 
-export function TracePad({ glyph, disabled, onComplete, reducedFx, quantityLink }: { glyph: string; disabled: boolean; onComplete: () => void; reducedFx: boolean; quantityLink?: boolean }) {
+export function TracePad({ glyph, disabled, onComplete, reducedFx, quantityLink, guide, width=traceRadius }: { glyph: string; disabled: boolean; onComplete: () => void; reducedFx: boolean; quantityLink?: boolean; guide?:readonly string[]; width?:number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [paths] = useState(() => strokes[glyph].map(prepare));
+  const [paths] = useState(() => (guide??strokes[glyph]).map(prepare));
   const drawing = useRef(freshDrawing());
   const [stroke, setStroke] = useState(0);
   const quantity = quantityLink && /^(?:[1-9]|10)$/.test(glyph) ? Number(glyph) : 0;
@@ -185,7 +185,7 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx, quantityLink 
     if (disabled || !active || state.pointer !== undefined || event.button !== 0) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     const point = position(event, bounds);
-    if (distance(point, active.points[state.next]) > traceRadius * 1.35) {
+    if (distance(point, active.points[state.next]) > width * 1.35) {
       sound.effect('hint');
       return;
     }
@@ -194,7 +194,7 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx, quantityLink 
     state.bounds = bounds;
     state.lastTime = event.timeStamp;
     state.last = point;
-    state.next = followCheckpoint(active.points, state.next, point);
+    state.next = followCheckpoint(active.points, state.next, point,width);
     sound.startLaser();
   }
 
@@ -215,7 +215,7 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx, quantityLink 
     state.lastTime = event.timeStamp;
     const before = state.next;
     for (const sample of samplePointerSegment(state.last, point)) {
-      state.next = followCheckpoint(active.points, state.next, sample);
+      state.next = followCheckpoint(active.points, state.next, sample,width);
       if (state.next === active.points.length) break;
     }
     state.last = point;

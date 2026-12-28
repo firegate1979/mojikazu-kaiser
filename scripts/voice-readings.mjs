@@ -611,11 +611,50 @@ const quantityCounters = ['いっこ','にこ','さんこ','よんこ','ごこ',
 for (const count of [...quantityCounters, 'じゅっこ', ...quantityCounters.map(count => 'じゅう' + count), 'にじゅっこ'])
   exact['ぜんぶで ' + count + '！'] = 'ぜんぶで、' + count + '！';
 
+const kotobaReadings = {
+  'いぬ。':'いぬ。','いす。':'椅子。','かさ。':'かさ。','かめ。':'かめ。','きつね。':'キツネ。','くるま。':'車。',
+  'たべてる。':'食べてる。','ねてる。':'寝てる。','はしってる。':'走ってる。','すわってる。':'座ってる。',
+  'あかい くるま。':'赤い車。','あおい くるま。':'青い車。',
+  'あかい はこ。':'赤い箱。','あおい はこ。':'青い箱。',
+  'おおきい りんご。':'大きいリンゴ。','ちいさい りんご。':'小さいリンゴ。',
+  'そっちは、':'そっちは、','こっちが、':'こっちが、',
+  'もういちど ためそう！':'もう一度、試そう！','いっしょに いってみよう！':'一緒に言ってみよう！',
+  'いいね！':'いいね！','こんどは きみが しれいを だそう！':'今度は君が指令を出そう！',
+  'ひだりから おとを つなげよう！':'左から、音をつなげよう！','どの えかな？':'どの絵かな？',
+  'えを みて、もじを ならべよう！':'絵を見て、文字を並べよう！',
+  'ひかる せんを なぞって、はたまで つなごう！':'光る線をなぞって、旗までつなごう！',
+  'だれが？':'誰が？','なにを？':'何を？','どこで？':'どこで？',
+  'うさぎ。':'うさぎ。','こうえん。':'公園。','おうち。':'おうち。',
+  'おもちゃを かりたいとき、なんて いう？':'おもちゃを借りたいとき、何て言う？',
+  'おもちゃを かして もらったよ。':'おもちゃを貸してもらったよ。',
+  'なんて いう？':'何て言う？',
+  'おもちゃを かしてって いわれたよ。':'おもちゃを貸してって言われたよ。',
+  'かせるとき、なんて いう？':'貸せるとき、何て言う？',
+  'かして！':'貸して！','いいよ！':'いいよ！','ありがとう！':'ありがとう！',
+  'またね！':'またね！','おやすみ！':'おやすみ！','おはよう！':'おはよう！',
+  'どうして ないてるのかな？':'どうして泣いてるのかな？','どんな きもちかな？':'どんな気持ちかな？',
+  'アイスを おとしたから。':'アイスを落としたから。','プレゼントを もらったから。':'プレゼントをもらったから。',
+  'うれしい。':'うれしい。','かなしい。':'悲しい。','おこってる。':'怒ってる。',
+};
+
 export function reading(sentence) {
+  const role = sentence.match(/^(うさぎ|くま|ねこ)(が|を) (うさぎ|くま|ねこ)(が|を) (おしてる|みがいてる)。$/u);
+  if(role) {
+    const animals = {うさぎ:'ウサギ',くま:'クマ',ねこ:'ネコ'};
+    const verbs = {おしてる:'押してる',みがいてる:'磨いてる'};
+    return {...navigator,rate:'-12%',text:animals[role[1]]+role[2]+'、'+animals[role[3]]+role[4]+'、'+verbs[role[5]]+'。'};
+  }
+  const instruction = sentence.match(/^(おおきい|ちいさい) りんごを、(あかい|あおい) はこに いれて。$/u);
+  if(instruction) return {...navigator,text:(instruction[1]==='おおきい'?'大きい':'小さい')+
+    'リンゴを、'+(instruction[2]==='あかい'?'赤い':'青い')+'箱に入れて。'};
+  const position = sentence.match(/^はこの (なか|うえ|した|まえ)。$/u);
+  if(position) return {...navigator,text:'箱の'+({なか:'中',うえ:'上',した:'下',まえ:'前'})[position[1]]+'。'};
   if (['ビューン！','ラッキー！','つるん！','ぷくぷく！','くるくる！','ゴーゴー！','ぺこり！'].includes(sentence))
     return { ...navigator, rate: '+25%', text: sentence };
   if (exact[sentence] !== undefined)
     return { ...(heroLines.has(sentence) ? hero : navigator), text: exact[sentence] };
+  if (kotobaReadings[sentence] !== undefined)
+    return {...navigator,text:kotobaReadings[sentence]};
   // '10、そうび！' must not be caught by the single-character rule.
   const special = sentence === '10、そうび！' ? [patterns.find(p => String(p[0]) === String(/^10、そうび！$/))] : patterns;
   for (const [pattern, make, isHero] of special) {

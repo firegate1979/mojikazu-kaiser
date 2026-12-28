@@ -193,6 +193,7 @@ function foundationCard(owner){
   add(panel,p('あといくつ：'+f.fill.replace(/^あといくつ：?\s*/,'')),p('すうじ：'+f.numbers),p('ひらがな：'+f.kana),
     p('とくいな ひらがな：'+(f.familiar.join('・')||'記録待ち')),
     p('れんしゅう中の ひらがな：'+(f.practicing.join('・')||'記録待ち')));
+  if(owner==='ao')for(const line of f.kotobaToday??[])panel.append(p(line));
   for(const [domain,label] of [['numbers','かず'],['kana','ひらがな']]){
     const c=f.controls[domain];
     const selected=c.status==='pending'?c.requested:c.mode;

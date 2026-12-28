@@ -3,6 +3,7 @@ import { isKanaLetter, type KanaLetter } from './kanaDictionary';
 import { readFoundationDays, type FoundationDay } from './foundationReport';
 import { readFoundationRevisions, type FoundationRevisions } from './foundationRemote';
 import type { Question } from './curriculum';
+import {isKotobaResult, planKotoba, validKotobaPlan, type KotobaPlan, type KotobaResult, type KotobaV1} from './kotoba';
 import {isQuantityResult, planQuantity, quantityStart, readQuantity, recordQuantity, validQuantityChoice, validQuantityPlan,
   type QuantityContext, type QuantityPlan, type QuantityResult, type QuantitySupport} from './quantity';
 
@@ -21,10 +22,10 @@ type FillResult = 'filled' | 'independent' | 'short' | 'spill' | 'visible' | 're
 type Observation = {session: string; total: number; held: number; result: FillResult};
 export type FoundationPlan =
   | {kind: 'fill'; stage: Exclude<Stage, 'legacy'>; total: number; held: number; choices: number[]; dots: 0 | 1 | 2}
-  | QuantityPlan | KanaPlan | NumeralPlan
+  | QuantityPlan | KanaPlan | NumeralPlan | KotobaPlan
   | {kind: 'probe'; probe: Probe; value: number; choices: number[]; check?: true};
 export type FrozenLesson = {id: string; plan: FoundationPlan; source: string; firstChoice?: number; support?: QuantitySupport; initial?: number; presented?: number; fixed?: boolean; kanaAttempt?: KanaAttempt};
-export type FoundationResult = FillResult | 'probe-correct' | QuantityResult | KanaResult | NumeralResult;
+export type FoundationResult = FillResult | 'probe-correct' | QuantityResult | KanaResult | NumeralResult | KotobaResult;
 export type FoundationV1 = {
   v: 1; owner: PilotId; policy: Record<FoundationDomain, FoundationMode>;
   stage: Stage; total: number; window: Observation[]; recovery: number;
@@ -39,6 +40,7 @@ export type FoundationV1 = {
   remote?: FoundationRevisions;
   review?: {numbers?:boolean; kana?:KanaLetter|null};
   last?: {lesson: FrozenLesson; result: FoundationResult};
+  lastKotobaId?: string;
 };
 
 const stages = ['A','B','B-fade','B-number','C1','C2','legacy'] as const;
@@ -64,6 +66,8 @@ export function readFoundation(value: unknown, owner: PilotId | undefined): Foun
   const lesson = (x: FrozenLesson | undefined): FrozenLesson | undefined => {
     if (!x || typeof x.id !== 'string' || x.id.length > 128 || typeof x.source !== 'string' || x.source.length > 48) return;
     const p = x.plan;
+    if (p?.kind === 'kotoba') return validKotobaPlan(p) ? {id:x.id,plan:p,source:x.source,
+      ...(x.firstChoice===0?{firstChoice:0}:{}),...(x.support==='hint'?{support:'hint'}:{})} : undefined;
     if (p?.kind === 'kana') return validKanaPlan(p) ? {...x,firstChoice:undefined,support:undefined,kanaAttempt:readKanaAttempt(x.kanaAttempt,p)} : undefined;
     if (p?.kind === 'numeral') return validNumeralPlan(p) ? {...x,
       firstChoice: x.firstChoice !== undefined && p.choices.includes(x.firstChoice) ? x.firstChoice : undefined,
@@ -91,6 +95,7 @@ export function readFoundation(value: unknown, owner: PilotId | undefined): Foun
     kana: Object.fromEntries(Object.entries(raw.kana ?? {}).filter(([k,n]) => /^[ぁ-ゖ]$/u.test(k) && integer(n, 1, 2))),
     lessons: {board: lesson(raw.lessons?.board), practice: lesson(raw.lessons?.practice)},
     ...(raw.days ? {days:readFoundationDays(raw.days)} : {}),
+    ...(typeof raw.lastKotobaId==='string'&&raw.lastKotobaId.length<=128?{lastKotobaId:raw.lastKotobaId}:{}),
     ...(raw.remote ? {remote:readFoundationRevisions(raw.remote)} : {}),
     ...(raw.review ? {review:{numbers:raw.review.numbers === true,
       kana:isKanaLetter(raw.review.kana) ? raw.review.kana : null}} : {}),
@@ -144,7 +149,14 @@ function shuffle(items: number[], next: () => number) {
   return items;
 }
 
-export function planLesson(owner: PilotId, state: FoundationV1 | undefined, base: Pick<Question, 'kind'>, seed: number, context?: QuantityContext): FoundationPlan | undefined {
+export function planLesson(owner: PilotId, state: FoundationV1 | undefined, base: Pick<Question, 'kind'>, seed: number,
+  context?: QuantityContext & {kotoba?:KotobaV1; kotobaBoard?:boolean}): FoundationPlan | undefined {
+  if (context?.kotobaBoard && owner==='ao' && foundationMode(state,owner,'kana')!=='off') {
+    const progress = context.kotoba;
+    const domain = base.kind==='story' ? (progress?.boardStory??0)%2 ? 'dialogue' : 'listen'
+      : base.kind==='trace' ? 'writing' : base.kind==='word' && !((progress?.boardWord??0)%2) ? 'reading' : undefined;
+    if(domain) return planKotoba(progress,domain,seed,state?.kanaProgress);
+  }
   if (base.kind === 'read') {
     const policy = foundationMode(state, owner, 'kana');
     if (policy === 'off') return;
@@ -209,6 +221,10 @@ export function energyPlacement(total: number, held: number, selected: number) {
 export function commitFoundation(state: FoundationV1, lesson: FrozenLesson, session: string, result: FoundationResult): FoundationV1 {
   if (state.last?.lesson.id === lesson.id) return state;
   const plan = lesson.plan;
+  if (plan.kind==='kotoba') {
+    return !isKotobaResult(result) || state.lastKotobaId===lesson.id ? state : {...state,lastKotobaId:lesson.id};
+  }
+  if (isKotobaResult(result)) return state;
   if (plan.kind === 'kana') {
     if (!isKanaResult(result) || state.lastKana?.lesson.id===lesson.id) return state;
     const review = plan.letter === state.review?.kana ? {...state.review,kana:null} : state.review;

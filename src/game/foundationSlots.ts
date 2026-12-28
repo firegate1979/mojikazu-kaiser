@@ -6,6 +6,7 @@ import type { Save, SugorokuRun } from './save';
 import type { PilotId } from './pilotProfiles';
 import { studySeed } from './studyV90';
 import type { Question } from '../learning/curriculum';
+import {isKotobaResult, recordKotoba} from '../learning/kotoba';
 import { commitFoundation, newFoundation, planLesson, type FoundationResult, type FrozenLesson } from '../learning/foundation';
 
 type Lane = 'board' | 'practice';
@@ -29,6 +30,7 @@ export function freezeFoundation(save:Save,lane:Lane,id:string,q:Question,source
     : source === 'switch' && q.kind === 'mora' ? {kind:'read' as const} : q;
   const plan=planLesson(owner,prior,question,studySeed(id),{
     session, board: rotating, voice:save.sound&&save.voice, autoLevel:offer?.fixed ? undefined : offer?.level,
+    kotoba:save.kotobaV1,kotobaBoard:lane==='board',
   });
   if(!plan)return save;
   const state=prior??newFoundation(owner);
@@ -42,7 +44,8 @@ export function rememberFoundationChoice(save:Save,lane:Lane,id:string,choice:nu
   if(!state||!lesson||lesson.firstChoice!==undefined)return save;
   const plan=lesson.plan;
   if(plan.kind==='kana')return save;
-  if(!(plan.kind==='quantity'?validQuantityChoice(plan,choice):plan.choices.includes(choice)))return save;
+  if(plan.kind==='kotoba' && choice!==0)return save;
+  if(plan.kind!=='kotoba' && !(plan.kind==='quantity'?validQuantityChoice(plan,choice):plan.choices.includes(choice)))return save;
   return {...save,foundationV1:{...state,lessons:{...state.lessons,[lane]:{...lesson,firstChoice:choice}}}};
 }
 
@@ -66,7 +69,10 @@ export function settleFoundation(save:Save,owner:PilotId,lesson:FrozenLesson,ses
   const state=save.foundationV1??newFoundation(owner);
   if(state.owner!==owner)return save;
   const next=commitFoundation(state,lesson,session,result);
+  if(state===next)return save;
+  const plan=lesson.plan;
+  const kotobaV1=plan.kind==='kotoba' && isKotobaResult(result) ? recordKotoba(save.kotobaV1,plan,session,result) : save.kotobaV1;
   const day = parentAnalyticsDayNumber(new Date());
-  return state===next ? save : {...save,foundationV1:day === undefined ? next :
+  return {...save,...(kotobaV1?{kotobaV1}:{}),foundationV1:day === undefined ? next :
     noteFoundationDay(next,parentAnalyticsDayLabel(day),lesson,result)};
 }

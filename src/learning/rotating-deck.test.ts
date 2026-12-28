@@ -5,7 +5,8 @@ import { boardTurn, commitSugorokuAnswer, currentSugorokuQuestion, makeSugorokuR
 import { BOARD_SLOT_IDS, boardReducer, currentBoardChallenge, type BoardSlotId } from '../game/sugoroku';
 import { commitStudy, studyOffer } from '../game/studyV90';
 import { rotatingKinds, type Question } from './curriculum';
-import { boardStudySession } from '../game/foundationSlots';
+import { boardFoundationId, boardStudySession, settleFoundation } from '../game/foundationSlots';
+import {giantEnergyOf} from '../game/giantTicket';
 import { newFoundation, planLesson } from './foundation';
 import { learningFact, readLearningEngine } from './learningEngine';
 
@@ -110,7 +111,7 @@ it.each(['auto','on'] as const)('きそモード %s の置き換えは1周2枠�
     let count = 0;
     tour(save, {...lap(save, i, true), learningVersion: 1}, s => {
       const kind = s.foundationV1!.lessons.board?.plan.kind;
-      if (!kind) return;
+      if (!kind || kind==='kotoba') return;
       const slot = currentBoardChallenge(s.sugoroku!.board)!.slotId;
       count++; slots.add(slot);
       if (slot === 'departure') opened++;
@@ -125,6 +126,38 @@ it.each(['auto','on'] as const)('きそモード %s の置き換えは1周2枠�
   expect(total.fill).toBeGreaterThan(0);
   expect(slots.size).toBeGreaterThanOrEqual(6);
   expect(opened).toBeLessThanOrEqual(4);
+});
+
+it.each(['word','trace','story'] as const)('前進・記録・チケット充電を保って %s 駅を差し替える', kind=>{
+  const save=newPilotSave('ao');
+  let first:Save|undefined;
+  for(let i=0;i<26&&!first;i++) {
+    tour(save,{...lap(save,i,true),learningVersion:1},s=>{
+      if(!first && currentSugorokuQuestion(s.sugoroku!)?.kind===kind)first=s;
+    });
+  }
+  let s=first!;
+  const run=s.sugoroku!;
+  const lesson=s.foundationV1?.lessons.board!;
+  expect(lesson).toMatchObject({id:boardFoundationId(run),plan:{kind:'kotoba',domain:kind==='word'?'reading':kind==='story'?'listen':'writing'}});
+  s=settleFoundation(s,'ao',lesson,boardStudySession(run),'kotoba-independent');
+  const charge=giantEnergyOf(s).charge;
+  const pending={index:run.board.solved,slotId:currentBoardChallenge(run.board)!.slotId,first:false,eligible:false,kotoba:true as const,charge:1 as const};
+  const restored=readSugorokuRun(JSON.parse(JSON.stringify({...run,pending})))!;
+  expect(restored.pending).toMatchObject(pending);
+  const settled=commitSugorokuAnswer({...s,sugoroku:restored});
+  expect(settled.sugoroku?.board.solved).toBe(run.board.solved+1);
+  expect(settled.storyProgress).toBe(s.storyProgress);
+  expect(giantEnergyOf(settled).charge).toBe(charge+1);
+  expect(settled.kotobaV1?.domains).toEqual(s.kotobaV1?.domains);
+  expect(commitSugorokuAnswer(settled)).toBe(settled);
+  expect(planLesson('riku',newFoundation('riku'),{kind},5,{kotobaBoard:true})).toBeUndefined();
+  expect(planLesson('ao',{...newFoundation('ao'),policy:{kana:'off',numbers:'auto'}},{kind},5,{kotobaBoard:true})).toBeUndefined();
+  if(kind!=='trace') {
+    const next=planLesson('ao',settled.foundationV1,{kind},5,{kotobaBoard:true,kotoba:settled.kotobaV1});
+    if(kind==='word')expect(next).toBeUndefined();
+    else expect(next).toMatchObject({kind:'kotoba',domain:'dialogue'});
+  }
 });
 
 it('きそを卒業（legacy）したら、コア数えも普通の問題に戻る', () => {

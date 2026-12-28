@@ -42,7 +42,7 @@ export function probeAnchor(app:CogApp,form:CogForm,id:string) {
   return {domain,anchorMonths,guess,label};
 }
 export const errorIds = {
-  kaiser:['storyReversed','conservationLengthBias','mirrorConfusion','egocentricViewErr','kanaClusterSlip'],
+  kaiser:['storyReversed','conservationLengthBias','mirrorConfusion','egocentricViewErr','kanaClusterSlip','kotobaRoleReversal'],
   kake:['carryOmitted','inverseOperation','remainderConfusion','mirrorConfusion'],
   io:['quantityOverfill','swapOriginalLocation','singleAttribute','positionOrder'],
 } as const;
