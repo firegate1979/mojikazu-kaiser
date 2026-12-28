@@ -8,6 +8,7 @@ import {chronologicalMonths,estimateProfile,jstPeriod,posterior,responseProbabil
 import {updateCogSnapshots} from '../src/v2/cog';
 import type {Env} from '../src/types';
 import {createTestDb,migration} from './sqlite';
+import {probeAnchor,type CogForm,type CogProbe} from '../../../src/cog/protocol';
 
 const now = Date.parse('2026-05-01T00:00:00+09:00');
 const day = '2026-04-30';
@@ -159,4 +160,33 @@ it('applies 0004 additively and updates the same month without touching legacy s
     expect(snapshots).toHaveLength(4);
     expect(snapshots).toContainEqual({slot:'ao',period:'2026-05',source:'passive',reset_epoch:3,computed_at:now+2000});
   }finally{db.close()}
+});
+
+it('uses novel holdout evidence to open the passive memory ceiling and combines only fixed notes',()=>{
+  const probe=(form:CogForm,day:string,answers:[string,0|1][]):CogProbe=>({
+    form,day,sessionId:'test-session',motorMs:400,items:answers.map(([name,ind])=>{
+      const id=form+'.'+name;
+      const {label,...anchor}=probeAnchor('kaiser',form,id)!;
+      return {id,...anchor,ind,firstMs:2000,solveMs:3500};
+    }),
+  });
+  const core={parentAnalyticsV1:{v:1,owner:'ao',stable:{'memory|3|auto|order':true},
+    lifetime:{'memory|3|auto|order':{counts:{independent:25,unresolved:1}}}}};
+  const observations=[
+    probe('A','2026-03-10',[['mem4',1],['mem5',0]]),probe('B','2026-04-10',[['mem4',1]]),
+    probe('A','2026-04-20',[['mem4',0]]),probe('C','2026-04-30',[['mem3',1]]),
+  ];
+  const profile=estimateProfile('ao',core,null,now,{probes:observations,telemetry:[
+    {seq:1,errors:{mirrorConfusion:{n:1,opp:3}}},
+    {seq:1,errors:{mirrorConfusion:{n:1,opp:4},storyReversed:{n:1,opp:3}}},
+  ]});
+  expect(profile.areas.find(a=>a.domain==='Gwm')).toMatchObject({
+    tier:'A',novelN:4,band:{ceilingMonths:null},
+  });
+  expect(profile.style).toContain('じっくり');
+  expect(profile.source).toBe('combined');
+  expect(profile.notes).toEqual([expect.objectContaining({count:2,opportunities:7})]);
+  const expired=estimateProfile('ao',core,null,now+91*86400000,{probes:observations,telemetry:[]});
+  expect(expired.areas.find(a=>a.domain==='Gwm')).toMatchObject({novelN:0});
+  expect(expired.source).toBe('passive');
 });

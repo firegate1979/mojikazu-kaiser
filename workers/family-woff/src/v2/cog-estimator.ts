@@ -1,5 +1,7 @@
 import {domains, type Domain} from './cog-catalog';
 import {readObservations} from './cog-observations';
+import {calibrate} from './cog-calibration';
+import type {Phase2Evidence} from './cog-report';
 
 export const cogSlots = ['ao','riku','kake','io'] as const;
 export type CogSlot = typeof cogSlots[number];
@@ -79,40 +81,57 @@ export function posterior(evidence: readonly Evidence[], chronMonths: number|nul
 
 const sum = (rows: readonly Evidence[], value: (e:Evidence)=>number) => rows.reduce((n,e) => n+value(e),0);
 
-function estimateArea(domain: Domain, obs: ObservationSet, chronMonths: number|null, label: string) {
+function estimateArea(domain: Domain, obs: ObservationSet, chronMonths: number|null, label: string,
+  probes: readonly Evidence[], precision: boolean, newKakeAxis: boolean) {
   const evidence = obs.evidence.filter(e => e.domain===domain);
   const fitted = evidence.filter(e => e.weight>0);
+  const novel=probes.filter(e=>e.domain===domain);
+  const play=fitted.filter(e=>!novel.includes(e));
+  const bracketed = (rows:readonly Evidence[]) => rows.some(a => a.independent/a.trials>=0.7 &&
+    rows.some(b => b.months>a.months && b.independent/b.trials<=0.65));
+  const verified=novel.length>=6 || novel.length>=3&&bracketed(novel);
   const independent = sum(evidence,e=>e.independent), trials = sum(evidence,e=>e.trials);
   const sample = (e:Evidence) => Math.min(e.trials,e.sampleCap ?? e.trials);
   const weight = sum(fitted,e=>e.weight*sample(e));
   const squared = sum(fitted,e=>e.weight**2*sample(e));
   const effective = squared ? Math.floor(weight**2/squared+1e-9) : 0;
   const highest = evidence.reduce<Evidence|undefined>((best,e) => !best || e.months>best.months ? e : best,undefined);
-  const ceiling = fitted.find(e=>e.ceiling && e.independent>=8 && e.independent/e.trials>=0.85);
+  const ceiling = fitted.find(e=>e.ceiling && e.independent>=8 && e.independent/e.trials>=0.85 &&
+    !novel.some(n=>n.months>e.months));
   const facts = evidence.map(({label,level,months,guess,trials,independent,transfer,supported,weight}) =>
     ({label,level,trials,independent,transfer,supported,...(effective>=10 && weight>0 ? {months,guess}: {})}));
   const base = {domain,label,tip:domains[domain][1],independent,trials,effective,level:highest?.level ?? null,
-    task:highest?.label ?? null,facts,context:obs.context[domain] ?? []};
+    task:highest?.label ?? null,facts,context:obs.context[domain] ?? [],novelN:novel.length};
   const days = fitted.reduce((n,e)=>Math.max(n,e.days ?? 0),0);
-  if (effective<10 || (obs.experience && days<3)) return {...base,facts:facts.map(({months,guess,...fact})=>fact),tier:'C' as const,band:null};
-  const bracketed = fitted.some(a => a.independent/a.trials>=0.7 &&
-    fitted.some(b => b.months>a.months && b.independent/b.trials<=0.65));
-  const stable = effective>=15 && bracketed && !ceiling && fitted.some(e=>e.diversified && (e.days ?? 0)>=3);
+  const initialProbe=newKakeAxis&&novel.length>0;
+  if (!verified && !initialProbe && novel.length<3 && (effective<10 || (obs.experience && days<3 && !precision))) {
+    return {...base,facts:facts.map(({months,guess,...fact})=>fact),tier:'C' as const,band:null,transfer:null};
+  }
+  const stable = effective>=15 && bracketed(fitted) && !ceiling && fitted.some(e=>e.diversified && (e.days ?? 0)>=3);
   const band = posterior(fitted,chronMonths);
   const hasHelp = fitted.some(e => e.transfer || e.supported);
   const zpdHighMonths = hasHelp ? Math.max(band.highMonths,posterior(fitted,chronMonths,true).highMonths) : null;
-  return {...base,tier:stable ? 'B' as const : 'B-' as const,
+  const comparable=novel.length>=3&&sum(play,e=>sample(e))>=10;
+  const gap=comparable?Math.log(posterior(play,null).midMonths/posterior(novel,null).midMonths):null;
+  const transfer=gap===null?null:gap>0.15?'practicing' as const:
+    novel.some(e=>e.independent>0)?'confirmed' as const:null;
+  return {...base,tier:verified ? 'A' as const : stable ? 'B' as const : 'B-' as const,transfer,
     band:{...band,zpdHighMonths,ceilingMonths:ceiling ? Math.min(ceiling.months,band.lowMonths) : null}};
 }
 
-export function estimateProfile(slot: CogSlot, core: unknown, birthYm: string|null, now: number) {
-  const obs = readObservations(slot,core,now);
+export function estimateProfile(slot: CogSlot, core: unknown, birthYm: string|null, now: number, reports?:Phase2Evidence) {
+  const calibrated=calibrate(slot,readObservations(slot,core,now),reports,now);
+  const {combined:obs,probes,notes,style,playPlanningMs,phase2,precisionAreas}=calibrated;
   const chronMonths = chronologicalMonths(birthYm,jstPeriod(now));
   const labels:Partial<Record<Domain,string>> = slot==='kake' ? {Gq:'定量・演算到達'} :
     slot==='io' ? {Gq:'かずの芽生え',Gwm:'おぼえて探す'} : {};
-  const areas = obs.areas.map(domain=>estimateArea(domain,obs,chronMonths,labels[domain] ?? domains[domain][0]));
+  const areas = obs.areas.map(domain=>estimateArea(domain,obs,chronMonths,labels[domain] ?? domains[domain][0],probes,
+    precisionAreas.has(domain),slot==='kake'&&(['Gf','Gv','Gwm'] as Domain[]).includes(domain)));
   const {milestones,experience,grades,foundationModes} = obs;
-  return {slot,chronMonths,areas,milestones,experience,grades,foundationModes,
-    planned:slot==='kake' ? ['非言語図形推理（Gf/Gv）','記憶スパン（Gwm）'] : []};
+  const planned:string[]=[];
+  if (slot==='kake'&&!obs.areas.some(d=>d==='Gf'||d==='Gv')) planned.push('非言語図形推理（Gf/Gv）');
+  if (slot==='kake'&&!obs.areas.includes('Gwm')) planned.push('記憶スパン（Gwm）');
+  return {slot,chronMonths,areas,milestones,experience,grades,foundationModes,planned,notes,style,playPlanningMs,
+    source:phase2?'combined' as const:'passive' as const};
 }
 export type CogProfile = ReturnType<typeof estimateProfile>;

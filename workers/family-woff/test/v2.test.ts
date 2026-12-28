@@ -23,6 +23,7 @@ import { ioCatalog } from '../src/v2/io-catalog';
 import { ALT_TEXT, buildReport, flexMessage, FLEX_LIMIT, type Pending } from '../src/v2/report';
 import type { Env } from '../src/types';
 import { createTestDb, migration } from './sqlite';
+import { cogReportPath, probeAnchor } from '../../../src/cog/protocol';
 
 const base = 'https://family.invalid';
 const pwa = 'https://pwa.invalid'; // the three PWAs share one GitHub Pages origin
@@ -972,4 +973,65 @@ describe('WOFF overview', () => {
     expect(html).toContain('"いお"'.slice(1, -1));
     expect(html).toMatch(/,true,true\);<\/script>/);
   });
+});
+
+it('receives reports in every slot with the existing device credentials and leaves cloud saves alone',async()=>{
+  db.raw.exec(migration('0004_cognitive_profile'));
+  const originalSchema=db.raw.prepare('SELECT name,sql FROM sqlite_schema ORDER BY name').all();
+  db.raw.exec(migration('0005_cognitive_phase2'));
+  const originalNames=new Set(originalSchema.map(r=>r.name));
+  expect(db.raw.prepare('SELECT name,sql FROM sqlite_schema ORDER BY name').all().filter(r=>originalNames.has(r.name)))
+    .toEqual(originalSchema);
+  const core=db.raw.prepare('SELECT * FROM save_parts').all();
+  const slots=db.raw.prepare('SELECT * FROM save_slots').all();
+  const token=grant();
+  const rows=[['kaiser','ao','mem3','memory.3'],['kaiser','riku','mem3','memory.3'],
+    ['kake','kake','figure1','mul:5.2'],['io','io','count2','feed.6']] as const;
+  let firstDevice:Dev|undefined;
+  for(const [app,slot,key,cell] of rows){
+    const dev=await login(app,token);
+    firstDevice??=dev;
+    const id='A.'+key;
+    const {label,...anchor}=probeAnchor(app,'A',id)!;
+    const probe={sessionId:randomBytes(16).toString('hex'),day:today,form:'A',motorMs:430,
+      items:[{id,...anchor,ind:1,firstMs:1000,solveMs:1600}]};
+    const core={app,deviceId:dev.deviceId,slot,resetEpoch:0};
+    const report=(body:object,origin=pwa)=>signedPost(cogReportPath,{...core,...body},dev.key,origin);
+    const telemetry={seq:2,cells:{[cell]:{n:12,ind:9,scaffold:2,novelN:5,novelInd:4}}};
+    expect((await report({probe,telemetry})).status).toBe(200);
+    expect((await report({probe,telemetry})).status).toBe(200);
+    expect((await report({telemetry:{...telemetry,seq:1}})).status).toBe(200);
+    expect((await report({probe:{...probe,items:[{...probe.items[0],anchorMonths:200}]}})).status).toBe(400);
+    expect((await report({telemetry:{seq:3,errors:{'free-text':{n:1}}}})).status).toBe(400);
+    expect((await report({telemetry:{seq:3,cells:{[cell]:{n:3,ind:2,scaffold:2}}}})).status).toBe(400);
+    expect((await report({telemetry},'https://another.invalid')).status).toBe(403);
+    expect((await report({telemetry,slot:app==='kaiser'?'kake':'ao'})).status).toBe(403);
+    expect((await report({telemetry,app:app==='kaiser'?'io':'kaiser'})).status).toBe(403);
+  }
+  expect(db.raw.prepare('SELECT seq FROM cog_device_telemetry').all()).toEqual(Array.from({length:4},()=>({seq:2})));
+  expect(db.raw.prepare('SELECT count(*) AS n FROM cog_probes').get()).toEqual({n:4});
+  expect(db.raw.prepare('SELECT * FROM save_parts').all()).toEqual(core);
+  expect(db.raw.prepare('SELECT * FROM save_slots').all()).toEqual(slots);
+  expect((await parent('cog',null)).status).toBe(401);
+  const overview=await (await parent('cog',token)).json();
+  expect(overview.profiles.find((r:{slot:string})=>r.slot==='kake').areas).toEqual(expect.arrayContaining([
+    expect.objectContaining({domain:'Gf',novelN:1,tier:'B-',band:expect.any(Object)}),
+  ]));
+  expect(overview.profiles.find((r:{slot:string})=>r.slot==='io').areas).toEqual(expect.arrayContaining([
+    expect.objectContaining({domain:'Gq',trials:13}),
+  ]));
+  const report=(epoch:number,seq:number)=>signedPost(cogReportPath,{app:'kaiser',deviceId:firstDevice!.deviceId,
+    slot:'ao',resetEpoch:epoch,telemetry:{seq,errors:{mirrorConfusion:{n:2,opp:4}}}},firstDevice!.key);
+  db.raw.prepare("UPDATE save_slots SET reset_epoch=1 WHERE slot='ao'").run();
+  expect(await (await report(0,9)).json()).toMatchObject({state:'superseded'});
+  expect(await (await report(2,1)).json()).toMatchObject({state:'waiting'});
+  expect(await (await report(1,1)).json()).toMatchObject({state:'accepted'});
+  const updated=await (await parent('cog',token)).json();
+  expect(updated.profiles[0]).toMatchObject({source:'passive',resetEpoch:1,notes:[{count:2,opportunities:4}]});
+  expect(updated.profiles[0].areas.every((r:{novelN:number})=>r.novelN===0)).toBe(true);
+  env.COG_PROFILE_ENABLED='false';
+  expect(await (await report(1,2)).json()).toMatchObject({state:'disabled'});
+  expect(db.raw.prepare("SELECT seq FROM cog_device_telemetry WHERE slot='ao'").get()).toEqual({seq:1});
+  db.raw.prepare('UPDATE sync_devices SET revoked_at=? WHERE id=?').run(time,firstDevice!.deviceId);
+  expect((await report(1,2)).status).toBe(403);
 });

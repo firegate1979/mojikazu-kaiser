@@ -319,7 +319,7 @@ function cogArea(area,chron){
   const estimate=!band ? 'データ蓄積中' : band.ceilingMonths!==null ?
     cogAge(band.ceilingMonths)+'相当以上（現行課題の上限到達）' :
     cogAge(band.lowMonths)+'〜'+cogAge(band.highMonths)+'相当';
-  const label={C:'観察中','B-':'★☆☆ 参考',B:'★★☆ 安定'}[area.tier];
+  const label={C:'観察中','B-':'★☆☆ 参考',B:'★★☆ 安定',A:'★★★ 初見確認済'}[area.tier];
   const main=box('cog-estimate',node('span','',estimate),node('span','cog-tier',label));
   const summary=add(node('summary'),node('strong','',area.label),main);
   if(band||Number.isInteger(chron))summary.append(cogBar(band,chron));
@@ -328,6 +328,8 @@ function cogArea(area,chron){
   if(band && band.zpdHighMonths>band.highMonths && band.ceilingMonths===null)
     details.append(note('ヒントや別題で届く目安 '+cogAge(band.zpdHighMonths)+'相当'));
   for(const text of area.context)details.append(note(text));
+  if(area.novelN)details.append(note('初見ミッション '+area.novelN+'問'));
+  if(area.transfer)details.append(note(area.transfer==='confirmed'?'✨ 初見課題への転移確認済':'📝 練習パターン先行・初見定着中'));
   if(area.facts.length){
     const facts=node('ul','cog-facts');
     for(const f of area.facts){
@@ -384,6 +386,15 @@ function cogCard(profile){
   if(profile.areas.some(a=>a.band))body.append(note('緑の帯は自力到達の範囲、しまの帯はヒントや別題で届く目安です。'));
   for(const area of profile.areas)body.append(cogArea(area,profile.chronMonths));
   for(const label of profile.planned)body.append(note(label+' · Phase 2 月1おまつり試練で計測開始予定'));
+  if(profile.style||profile.playPlanningMs||profile.notes?.length){
+    const reflection=add(node('details'),node('summary','','遊びの進め方と声かけ'));
+    if(profile.style)reflection.append(p(profile.style));
+    if(profile.playPlanningMs)reflection.append(note('ふだんの遊びで観察後に触り始めるまでの目安 '+(profile.playPlanningMs/1000).toFixed(1)+'秒'));
+    for(const item of profile.notes??[]){
+      reflection.append(p(item.label+'（'+item.count+(item.opportunities===null?'件':'/'+item.opportunities+'回')+'）'),note(item.tip));
+    }
+    body.append(reflection);
+  }
   body.append(sub('学習・カリキュラム到達マップ'),box('cog-map',...profile.milestones.map(cogMilestone)));
   if(profile.experience)body.append(sub('7ジャンルのあそび経験'),cogExperience(profile.experience));
   if(profile.grades){

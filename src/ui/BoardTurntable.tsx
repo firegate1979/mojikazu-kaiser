@@ -3,6 +3,7 @@ import { missionVoice } from '../learning/missionVoice';
 import { sound } from '../audio/sound';
 import { parsePart, type Part, type ShapeQuestion } from '../learning/shapes';
 import { useAnswerScaffold } from './AnswerScaffold';
+import {useCogPlanning,useFirstCogAnswer} from '../cog/observation';
 import { SampleAndWorkspace } from './SampleAndWorkspace';
 import { CargoButton } from './CargoInspection';
 import './ReferenceRounds.css';
@@ -48,6 +49,8 @@ export function BoardTurntable(props: Props) {
 
 function TurnRound({ question, reduced, voiceAllowed = true, angle, onAngle, practice=false, assisted, onSolve, onMiss }: Props) {
   const gate=useAnswerScaffold();
+  const plan=useCogPlanning('spatial',gate.locked);
+  const recordMirror=useFirstCogAnswer('mirrorConfusion');
   const title=useId();
   const model=useRef<HTMLDivElement>(null);
   const spinner=useRef<HTMLDivElement>(null);
@@ -91,6 +94,7 @@ function TurnRound({ question, reduced, voiceAllowed = true, angle, onAngle, pra
   const frozen=seated || !!gate.hinting;
   function turn(clicks:number) {
     if(done.current||frozen) return;
+    plan();
     current.current+=clicks*step;
     setVisualAngle(current.current);
     setMoved(true);
@@ -103,6 +107,8 @@ function TurnRound({ question, reduced, voiceAllowed = true, angle, onAngle, pra
   function submit() {
     if(done.current || dragging || (practice&&!moved) || !gate.canAnswer()) return;
     const chosen=normalizedTurn(current.current);
+    plan();
+    if(dual&&!missed.current&&!assisted&&!gate.assisted)recordMirror(reflected!==target.mirror);
     if(!sameOrientation(target,chosen,reflected)) {
       const tried=chosen+':'+reflected;
       if(lastTry.current===tried) return;

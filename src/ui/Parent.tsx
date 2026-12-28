@@ -133,7 +133,7 @@ function ProficiencyCards({ progress }: { progress: Save['cognitiveProgress'] })
           <p className="proficiency-status">{text}</p>
           <dl className="proficiency-metrics">
             <div><dt>判定した挑戦</dt><dd>{seen > 0 ? `${seen}回` : 'なし'}</dd></div>
-            <div><dt>直近の初回正解</dt><dd>{sample > 0 ? `${successes} / ${sample}問` : '判定なし'}</dd></div>
+            <div><dt>直近の初回正解</dt><dd>{sample > 0 ? `${successes}問` : '判定なし'}</dd></div>
           </dl>
         </article>;
       })}
@@ -322,7 +322,7 @@ function SpatialScoreCards({scores}:{scores:Save['spatialScores']}) {
           <h3 id={titleId}><span aria-hidden="true">{icon} </span>{label}</h3>
           <dl className="proficiency-metrics">
             <div><dt>完了した問題</dt><dd>{score.seen}問</dd></div>
-            <div><dt>初回正解（累計）</dt><dd>{score.first} / {score.seen}問</dd></div>
+            <div><dt>初回正解（累計）</dt><dd>{score.first}問</dd></div>
           </dl>
         </article>;
       })}
@@ -677,7 +677,7 @@ function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,targe
       <label className="toggle-row">目の休憩（10秒）<input type="checkbox" disabled={save.limit === 0}
         checked={save.limit !== 0 && save.eyeBreak} onChange={event =>
         update(previous => ({ ...previous, eyeBreak: event.target.checked }))}/></label>
-      <p>目安は、かず・もじ・パトロール・テスト操縦の合計です。ごほうび操縦の追加消費はありません。</p>
+      <p>目安は、かず・もじ・パトロール・おためし操縦の合計です。ごほうび操縦の追加消費はありません。</p>
       <div className="parent-giant-ticket">
         <p>カイザーマン 変身チケット：<strong>{giantTicketState(save).tickets}枚</strong>（チャージ {giantTicketState(save).gauge}/{giantTicketState(save).goal}）</p>
         <button type="button" className="utility" data-parent-grant-giant=""
@@ -741,14 +741,13 @@ function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,targe
     <div className="panel settings">
       <h2>学習の記録</h2>
       <p>今日 {today.stamps}回 ／ 累計 {save.plays}回</p>
-      <p>テスト操縦は別に今日{today.tests}回、累計{save.totalTests}回。</p>
+      <p>おためし操縦は別に今日{today.tests}回、累計{save.totalTests}回。</p>
       {(today.cognitiveDaily ?? 0) > 0 && <p>新テーマの専用練習：今日 {today.cognitiveDaily}問。4問で今日の上限1回分になります。</p>}
       <h3>⚡ 旧版のフルチャージ記録</h3>
       <p>以前の版で保存した記録です。v9.0以降は答える速さで加点しません。</p>
       <div className="quick-grid">{digits.slice(1).map(n => {
-        const { fast, seen } = save.quick[n] ?? { fast: 0, seen: 0 };
-        return <span key={n}><b>{n}</b> {seen ? Math.round(100 * fast / seen) + '%' : '—'}
-          <progress max={seen || 1} value={fast}/><small>{fast} / {seen}</small></span>;
+        const { seen } = save.quick[n] ?? { seen: 0 };
+        return <span key={n}><b>{n}</b> <small>{seen}回</small></span>;
       })}</div>
     </div>
     <div className="panel settings balance" data-balance>
@@ -759,11 +758,6 @@ function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,targe
         <div className="balance-bars">
           <h3>定着</h3>
           {areas.map(a => <Bar key={a.label} label={a.label} value={a.mastery} note=""/>)}
-          <h3>ひらめき 初回正答率</h3>
-          {brainKinds.map(kind => {
-            const stat = save.brainStats[kind] ?? { seen: 0, first: 0 };
-            return <Bar key={kind} label={kindNames[kind]} value={stat.seen ? stat.first / stat.seen : undefined} note={`${stat.first} / ${stat.seen}`}/>;
-          })}
         </div>
       </div>
     </div>

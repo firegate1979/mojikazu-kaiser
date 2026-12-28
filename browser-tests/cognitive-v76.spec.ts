@@ -175,7 +175,7 @@ async function parent(page:Page,info:TestInfo) {
   const radar=page.locator('[data-balance] svg.balance-radar');
   await expect(radar.locator('.radar-shape')).toHaveAttribute('points',/^(\S+ ){4}\S+$/);
   await expect(radar).toHaveAttribute('aria-label','5分野のバランス：かず 0%、もじ 0%、かたち・めいろ 0%、きそく 0%、スキャン・きおく 0%');
-  await expect(page.locator('[data-balance] .balance-bar')).toHaveCount(14);
+  await expect(page.locator('[data-balance] .balance-bar')).toHaveCount(5);
   const panel=page.locator('[data-proficiency]');
   await expect(panel.locator('[data-proficiency-kind]')).toHaveCount(2);
   for (const kind of ['compose','mora']) {
@@ -184,7 +184,7 @@ async function parent(page:Page,info:TestInfo) {
     await expect(card).toBeInViewport();
     await expect(card).toHaveAttribute('data-proficiency-state','practicing');
     await expect(card.locator('.proficiency-tag b')).toHaveText('Lv1');
-    await expect(card.locator('dd')).toHaveText(kind==='compose'?['1回','1 / 1問']:['なし','判定なし']);
+    await expect(card.locator('dd')).toHaveText(kind==='compose'?['1回','1問']:['なし','判定なし']);
     expect(await card.evaluate(el=>[el,...Array.from(el.querySelectorAll('h3,p,dt,dd'))].every(item=>
       item.scrollWidth<=item.clientWidth+2 && item.scrollHeight<=item.clientHeight+2))).toBe(true);
   }

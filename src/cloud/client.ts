@@ -5,6 +5,7 @@
 // more than the short start-up budget, and a server without the v2 routes
 // (HTTP 404) silently leaves the game on local saves.
 import { deepEqual, dominates, merge3, stripLocal, type Rules } from './merge3';
+import {cogReportPath,type CogReport} from '../cog/protocol';
 
 export type CloudApp = 'kaiser'|'kake'|'io';
 export type Doc = Record<string, unknown>;
@@ -27,6 +28,7 @@ export interface CloudAdapter {
   /** Remote changes may only replace local state on a calm screen. */
   safe(slot: string): boolean;
   applied?(slot: string): void;
+  afterSync?(slot:string):void;
   /** An already paired v1 device: its key upgrades to v2 without a new login. */
   legacy?(): Promise<{deviceId: string; slot: string; key: CryptoKey}|undefined>;
 }
@@ -148,6 +150,7 @@ export class CloudSave {
 
   // ---------------------------------------------------------- transport
   private async post(path: string, body: unknown, key: CryptoKey): Promise<Record<string, unknown>> {
+    const isolated=path===cogReportPath;
     const raw = JSON.stringify(body);
     // Leaving the app (iPad lid, home button): small requests may outlive the page.
     const keepalive = typeof document !== 'undefined' && document.hidden && raw.length < 60000;
@@ -164,7 +167,7 @@ export class CloudSave {
         cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', ...(keepalive ? {keepalive} : {})});
     } catch { throw new HttpError(0, 'offline'); }
     finally { clearTimeout(timer); }
-    if (response.status === 404) {
+    if (response.status === 404 && !isolated) {
       // An older Worker without v2: stay local, retry later. No error screen.
       this.serverState = 'missing';
       this.missingUntil = Date.now() + 5 * 60 * 1000;
@@ -176,7 +179,7 @@ export class CloudSave {
       const code = json && typeof json === 'object' && typeof (json as {code?: unknown}).code === 'string' ? (json as {code: string}).code : undefined;
       throw new HttpError(response.status, code);
     }
-    this.serverState = 'v2';
+    if (!isolated) this.serverState = 'v2';
     if (!json || typeof json !== 'object' || Array.isArray(json)) throw new HttpError(502, 'service');
     return json as Record<string, unknown>;
   }
@@ -323,6 +326,7 @@ export class CloudSave {
           : await this.syncNow(slot);
         // Uploaded (also mid-round, 'deferred'): nothing left to send until the next commit.
         if ((r.state === 'synced' || r.state === 'deferred') && !this.again.has(slot) && !this.timers.has(slot)) this.dirty.delete(slot);
+        if (r.state==='synced'||r.state==='deferred') this.adapter.afterSync?.(slot);
         return r;
       } finally {
         this.busyCount--;
@@ -333,6 +337,19 @@ export class CloudSave {
     })();
     this.running.set(slot, work);
     return work;
+  }
+
+  /** Side-channel reports use the active device credential without altering save sync. */
+  async sendCogReport(make:(deviceId:string)=>CogReport|undefined) {
+    try {
+      if (!this.enabled || globalThis.navigator?.onLine===false) return;
+      const device=await this.activeDevice();
+      if (!device?.deviceId) return;
+      const report=make(device.deviceId);
+      if (!report||!this.adapter.slots.includes(report.slot)) return;
+      const response=await this.post(cogReportPath,{...report,app:this.adapter.app,deviceId:device.deviceId},device.key);
+      if (response.ok===true && (response.state==='accepted'||response.state==='superseded')) return response.state;
+    } catch { /* Retry on the next successful save sync. */ }
   }
 
   private async syncNow(slot: string): Promise<SyncResult> {

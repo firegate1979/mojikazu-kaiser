@@ -138,7 +138,7 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   await tap(page,'ひらく');
   await openParentSettings(page);
   await verifyLayout(page,'settings',true);
-  await expect(page.locator('.quick-grid progress')).toHaveCount(10);
+  await expect(page.locator('.quick-grid > span')).toHaveCount(10);
   await shot('parent');
   const saved = await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),saveKey);
   expect(saved.distance).toBe(40);

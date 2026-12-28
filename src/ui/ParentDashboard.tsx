@@ -72,7 +72,7 @@ function Summary({save,data,more,action}:{save:Save;data:Snapshot;more:string;ac
 function Coverage({data}:{data:Snapshot}) {
   const {status,startedDay}=data;
   if(status==='unavailable') return <p className="pd-focus" role="alert">日付つきの記録を読み込めません。以前の記録や遊びの設定は「設定」から確認できます。</p>;
-  if(status==='partial') return <p className="pd-focus">一部の詳しい記録が残っていません。内訳が欠けた日の問題を、割合や領域には含めていません。</p>;
+  if(status==='partial') return <p className="pd-focus">一部の詳しい記録が残っていません。内訳が欠けた日の問題は、領域別の集計から外しています。</p>;
   if(!startedDay) return <p className="pd-note">日付つきの記録はこれからです。以前の記録は「設定」から確認できます。</p>;
   return <p className="pd-note">記録開始：{startedDay}。端末の時計に基づくため、時刻の変更やデータの削除で空白ができることがあります。</p>;
 }

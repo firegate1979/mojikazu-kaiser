@@ -1,3 +1,4 @@
+import {useFirstCogAnswer} from '../cog/observation';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
@@ -261,6 +262,7 @@ export function ShareMission(props:Props) {
 }
 
 function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=true,reduced}:Props) {
+  const recordSpacing=useFirstCogAnswer('conservationLengthBias');
   const title=useId();
   const gate=useAnswerScaffold();
   const [input,setInput]=useState(()=>initial(q,progress));
@@ -373,6 +375,8 @@ function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowe
     const ready=live.state.kind==='cars' ? shareAllAssigned(q,live.state) :
       sharePairsReady(q,live.state)&&(q.level===1||live.state.classification!==undefined);
     if(!ready) return;
+    if(q.level===3&&q.wider&&live.state.kind==='pairs'&&!live.wrong&&!live.assisted&&!gate.assisted)
+      recordSpacing(live.state.classification===(q.wider==='passengers'?'shortage':'surplus'));
     if(!shareComplete(q,live.state)) {
       const stamp=JSON.stringify(live.state);
       if(lastWrong.current!==stamp) {

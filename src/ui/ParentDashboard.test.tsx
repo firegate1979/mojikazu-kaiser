@@ -109,11 +109,11 @@ describe('おうちのひと・見守り',()=>{
     expect(count('[data-observation-link]')).toBe(0);
     expect(count('[data-parent-cell]')).toBe(112);
     const cell='[data-parent-cell=compose][data-level="2"]';
-    expect(get(cell).getAttribute('aria-label')).toContain('自力初回 4/5、別題 1');
+    expect(get(cell).getAttribute('aria-label')).toContain('自力初回 4問、別題 1問');
     expect(get(cell).dataset.status).not.toBe('stable'); // a single day
     click('[data-parent-expand]');
     click(cell);
-    expect(get('[data-parent-detail]').textContent).toContain('自力初回4 / 5');
+    expect(get('[data-parent-detail]').textContent).toContain('自力初回4問');
     click('[data-parent-close-detail]');
     click('[data-parent-lane=fixed]');
     expect(count('[data-observation-point]')).toBe(0);

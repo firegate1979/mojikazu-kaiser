@@ -1,3 +1,4 @@
+import {useFirstCogAnswer} from '../cog/observation';
 import { PlayCue } from './PlayCue';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
@@ -61,6 +62,7 @@ export function StoryMission(props:Props) {
 }
 
 function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=true,reduced}:Props){
+  const recordReversal=useFirstCogAnswer('storyReversed');
   const title=useId();
   const gate=useAnswerScaffold();
   const [saved]=useState(()=>cleanStoryInput(q,progress));
@@ -156,6 +158,8 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
     const next=[...answers,id];
     if(!storyValidSelection(q,next))return;
     const result=storyJudgement(q,next);
+    if(result!=='pending'&&(q.mode==='order'||q.mode==='events')&&input.exposure==='heard'&&!input.replayed&&!input.wrong&&!gate.assisted)
+      recordReversal(result==='reversed');
     if(result==='wrong'||result==='reversed'){
       gate.wrong();
       update({...input,wrong:true,answers:[]});

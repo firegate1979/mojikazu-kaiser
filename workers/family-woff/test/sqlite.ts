@@ -25,7 +25,7 @@ class Prepared implements Statement {
 }
 
 /** Execute real SQLite with deployed schema; no Cloudflare/LINE WORKS accounts. */
-export const migration=(name:'0002_kakemon'|'0003_cloud_save_and_iokun'|'0004_cognitive_profile')=>
+export const migration=(name:'0002_kakemon'|'0003_cloud_save_and_iokun'|'0004_cognitive_profile'|'0005_cognitive_phase2')=>
   readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8');
 export function createTestDb(options:{v2?:boolean}={}): DB & {raw:DatabaseSync;close():void} {
   const raw=new DatabaseSync(':memory:');

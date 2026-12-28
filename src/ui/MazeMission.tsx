@@ -7,6 +7,7 @@ import { MissionOperand3D } from '../three/MissionOperand3D';
 // with no dead end is イッパツ・ルート! (full charge); v9 counts tap and keys as equivalent input.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
+import {useCogPlanning} from '../cog/observation';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { brainLines, lines } from '../audio/lines';
@@ -38,6 +39,7 @@ export function MazeMission(props:Props) {
 
 function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMazeProgress }: Props) {
   const gate=useAnswerScaffold();
+  const recordPlan=useCogPlanning('maze',gate.locked);
   const resumable=!!onMazeProgress;
   const keyboard = resumable || gate.active;
   const keyboardNote=useId();
@@ -117,6 +119,7 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
   }
   /** Applies one step; returns false when the train could not move. */
   function step(next: number, quiet = false): boolean {
+    if(gate.canAnswer())recordPlan();
     const before = stateRef.current;
     const { state: s, events } = mazeStep(q, before, next);
     const has = (e: MazeEvent) => events.includes(e);
@@ -222,6 +225,7 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
     const p = toBoard(e);
     down.current = { x: e.clientX, y: e.clientY, p, id: e.pointerId };
     if (dist(p, pos) < 70) {
+      if(gate.canAnswer())recordPlan();
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the drag still works without capture */ }
       setDrag(true);
       lastMove.current = { t: e.timeStamp, p };

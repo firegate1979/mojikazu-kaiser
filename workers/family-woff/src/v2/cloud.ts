@@ -12,6 +12,8 @@ import { readCard, makeIoCard2, ioToday, type SlotId } from './report';
 import type { DB, Env } from '../types';
 import { foundationOverview, loadFoundationCommands, saveFoundationCommand } from './foundation';
 import { readFoundation } from '../../../../src/learning/foundation';
+import { cogReportPath } from '../../../../src/cog/protocol';
+import { maxCogReportBytes, storeCogReport } from './cog-report';
 
 export type App = 'kaiser'|'kake'|'io';
 export const apps: readonly App[] = ['kaiser','kake','io'];
@@ -30,7 +32,7 @@ const dayMs = 86400000;
 const jstDay = (ms: number) => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
 
 export const v2DevicePaths = ['login/start','login/status','upgrade','save/pull','save/push','device/status','device/revoke']
-  .map(p => '/sync/v2/' + p);
+  .map(p => '/sync/v2/' + p).concat(cogReportPath);
 export const v2ParentRoutes: [string, 'GET'|'POST'][] = [
   ['/parent-api/v2/overview','GET'],
   ['/parent-api/v2/kaiser/foundation','POST'],
@@ -336,13 +338,15 @@ async function push(env: Env, dev: DeviceRow, body: Obj) {
 
 /** Device-facing router. Origin has already been checked against the app. */
 export async function v2Device(request: Request, env: Env, path: string): Promise<Response> {
-  const {body, raw} = await bodyOf(request, path === '/sync/v2/save/push' ? 720 * 1024 : 4096);
+  const {body, raw} = await bodyOf(request, path === '/sync/v2/save/push' ? 720 * 1024 :
+    path === cogReportPath ? maxCogReportBytes : 4096);
   const app = appOf(body.app);
   if (!appOrigin(env, app) || request.headers.get('origin') !== appOrigin(env, app)) reject(403);
   if (path === '/sync/v2/login/start') return Response.json(await loginStart(request, env, body, raw, path));
   if (path === '/sync/v2/login/status') return Response.json(await loginStatus(request, env, body, raw, path));
   if (path === '/sync/v2/upgrade') return Response.json(await upgrade(request, env, body, raw, path));
   const dev = await device(request, env.DB, path, body, raw, app);
+  if (path === cogReportPath) return Response.json(await storeCogReport(env,app,slotFor(app,body.slot),dev.id,body));
   if (path === '/sync/v2/device/status') {
     exact(body, 'app', 'deviceId');
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM sync_devices WHERE app=? AND revoked_at IS NULL').bind(app).first<{n: number}>();

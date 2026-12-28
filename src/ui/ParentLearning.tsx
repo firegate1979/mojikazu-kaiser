@@ -34,7 +34,7 @@ function Finding({finding,inspect}:{finding:DashboardFinding;inspect:Inspect}) {
   const {skill,cell,counts:c,days}=finding;
   return <article className="pd-finding">
     <h3>{skill.label} <span className="pd-tag">Lv{cell.level}</span></h3>
-    <p className="pd-note">{days}日間の直近{c.n}問 · 自力初回 {c.i}/{c.n}、別題で自力 {c.t}、手がかりと {c.s}</p>
+    <p className="pd-note">{days}日間 · 自力初回 {c.i}問、別題で自力 {c.t}問、手がかりと {c.s}問</p>
     <p>{skill.tip}</p>
     <button type="button" className="pd-button" aria-haspopup="dialog"
       onClick={()=>inspect(skill,cell)}>このテーマの記録を見る</button>
@@ -69,7 +69,7 @@ function DomainRows({domain,inspect}:{domain:DashboardDomain;inspect:Inspect}) {
         <strong>{skill.label}</strong>
         {skill.cells.map(cell=>{
           const {level,status,counts:c,previousStable}=cell;
-          const detail=c.n?'、自力初回 '+c.i+'/'+c.n+'、別題 '+c.t+'、手がかりと '+c.s:'';
+          const detail=c.n?'、自力初回 '+c.i+'問、別題 '+c.t+'問、手がかりと '+c.s+'問':'';
           const label=skill.label+' Lv'+level+'、'+names[status]+detail+(previousStable?'、以前にできた':'');
           return <button type="button" key={level} className="pd-cell" data-level={level} data-status={status}
             data-parent-cell={skill.kind} aria-haspopup="dialog" onClick={()=>inspect(skill,cell)}
@@ -225,7 +225,7 @@ export function ThemeDetail({skill,cell,data,save,pilot,close,settings,reserved}
         <p>この出題条件の記録はまだありません。</p>}
       {cell.evidence.n>0 && <div className="pd-sub">
         <h3>直近の記録</h3>
-        <p className="pd-note">{cell.days}日間 · 自力初回 {cell.evidence.i}/{cell.evidence.n}、別題で自力 {cell.evidence.t}、手がかりと {cell.evidence.s}</p>
+        <p className="pd-note">{cell.days}日間 · 自力初回 {cell.evidence.i}問、別題で自力 {cell.evidence.t}問、手がかりと {cell.evidence.s}問</p>
         {cell.examples.map(({day,label,reasons,guide},i)=><div key={i}>
           <p>{shortDay(day)}　{label}</p>
           <p className="pd-note">提示時のガイド：{guide??'不明'}{reasons.length>0 && '　手がかり・経過：'+reasons.join('、')}</p>

@@ -4,14 +4,15 @@ import {
 } from 'react';
 import { blockLabels as labels, useBridgePlacement } from './BridgePlacement';
 import { useAnswerScaffold } from './AnswerScaffold';
+import {useCogPlanning,useFirstCogAnswer} from '../cog/observation';
 import { sound } from '../audio/sound';
 import type { Robot } from '../game/parts';
 import {
-  bridgeIntroVoice, bridgeMatches, cameraMatches, editBridge, readBridgeProgress,
+  bridgeIntroVoice, bridgeMatches, cameraMatches, editBridge, projectHouse, readBridgeProgress, sameProjection,
   type BlockHouse, type BridgeAction, type Projection,
   type SpatialPlane, type SpatialQuestion,
 } from '../learning/spatial';
-import { readRotorPose, rotorFits, type RotorPose } from '../learning/spatialTurntable';
+import { readRotorPose, rotorFits, rotorHouse, type RotorPose } from '../learning/spatialTurntable';
 import { CargoButton, useCargoInspection } from './CargoInspection';
 import { SampleAndWorkspace } from './SampleAndWorkspace';
 import { TurntableWorkshop } from './TurntableWorkshop';
@@ -122,6 +123,9 @@ function SpatialRound({
 }: Props) {
   const title = useId();
   const gate = useAnswerScaffold();
+  const plan=useCogPlanning(q.kind==='bridge'?'construction':'spatial',gate.locked);
+  const recordCamera=useFirstCogAnswer('egocentricViewErr');
+  const recordMirror=useFirstCogAnswer('mirrorConfusion');
   const submittedHouse = useRef<BlockHouse | undefined>(undefined);
   const [current, setCurrent] = useState(() => restored(q, progress));
   const latest = useRef(current);
@@ -192,6 +196,7 @@ function SpatialRound({
     onProgress?.(next);
   }
   function applyEdit(index:number, tool:BridgeAction) {
+    plan();
     if (accepted.current || q.kind !== 'bridge') return;
     setActiveCell(index);
     const h = latest.current.house ?? q.initial;
@@ -222,6 +227,7 @@ function SpatialRound({
   }
   function setLook(plane: SpatialPlane) {
     if (accepted.current || q.kind !== 'camera' || !q.planes.includes(plane) || latest.current.plane === plane) return;
+    plan();
     editProgress({ ...latest.current, plane });
     sound.effect('small');
   }
@@ -277,6 +283,9 @@ function SpatialRound({
   function pick(index: number) {
     if (accepted.current || q.kind === 'bridge' || q.kind==='turntable' || !gate.canAnswer() || (!gate.active && attemptedChoice.current === index)) return;
     if (index < 0 || index >= q.choices.length) return;
+    plan();
+    if(q.kind==='camera'&&q.plane!=='front'&&!latest.current.wrong&&!latest.current.assisted&&!gate.assisted)
+      recordCamera(sameProjection(q.choices[index],projectHouse(q.house,'front'))&&!cameraMatches(q,index));
     setLastChoice(index);
     if (q.kind==='camera' ? cameraMatches(q,index) : q.answer===index) {
       complete();
@@ -297,11 +306,15 @@ function SpatialRound({
     describe={houseDescription} hint={hint} feedback={feedback} pose={current.rotor} onSettled={revealComplete}
     onEdit={rotor=>{
       if(accepted.current) return;
+      plan();
       editProgress({...latest.current,rotor});
       setFeedback('');
     }}
     onFit={rotor=>{
       if(accepted.current||!gate.canAnswer()) return;
+      plan();
+      if(q.level>=3&&!latest.current.wrong&&!latest.current.assisted&&!gate.assisted)
+        recordMirror(rotorHouse(q,rotor.bay)!==q.house);
       if(rotorFits(q,rotor)) {complete();return;}
       gate.wrong();
       editProgress({...latest.current,rotor,wrong:Math.min(2,(latest.current.wrong??0)+1)});

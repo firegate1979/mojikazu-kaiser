@@ -8,6 +8,7 @@
 // backs up the other). Remote changes for the pilot being played are applied
 // only on the title / home screens.
 import { CloudSave, type CloudAdapter, type Doc } from './client';
+import {flushCogReports} from '../cog/localReport';
 import { deepEqual, merge3, stripLocal, type Rules } from './merge3';
 import { newFoundation, readFoundation, unlockedQuantity, type FoundationV1 } from '../learning/foundation';
 import type {DigitProgress} from '../learning/numeralFoundation';
@@ -74,7 +75,7 @@ function mergeFoundation(shadow:unknown, local:unknown, remote:unknown, preferLo
 export const kaiserRules: Rules = [
   ['foundationV1',mergeFoundation], ['foundationV1.lessons','local'],
   ['foundationV1.days.*.events','add'],
-  ...KAISER_LOCAL.map(k => [k, 'local'] as const),
+  ...KAISER_LOCAL.map(k => [k, 'local'] as const), ['energyCheckV1','local'],
   ['familyResetV102', 'max'], ['playSettingsVersion', 'max'],
   ['owned', 'union'], ['collected', 'union'], ['seenStages', 'union'], ['known', 'union'],
   ['stars.*', 'max'], ['numbers.*', 'max'], ['read.*', 'max'], ['trace.*', 'max'], ['brain.*', 'max'],
@@ -192,6 +193,8 @@ export function kaiserAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = 
       if (merged.foundationV1 && local?.foundationV1 && kaiserEpoch(merged) === kaiserEpoch(local)) {
         next.foundationV1 = {...merged.foundationV1,lessons:local.foundationV1.lessons};
       }
+      if (local?.energyCheckV1 && kaiserEpoch(merged)===kaiserEpoch(local)) next.energyCheckV1=local.energyCheckV1;
+      else delete next.energyCheckV1;
       return hooks.apply(id, next as Save, token);
     },
     applyPull(slot, doc, metadata) {
@@ -234,8 +237,10 @@ export function kaiserAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = 
 }
 
 let hooks: Hooks = {safe: () => false, apply: () => false};
-export const kaiserCloud = new CloudSave(kaiserAdapter({safe: id => hooks.safe(id), apply: (id, s, t) => hooks.apply(id, s, t)}, globalThis.localStorage, ORIGIN,
-  (id,commands) => { pendingCommands[id] = commands; }), ORIGIN);
+const adapter=kaiserAdapter({safe: id => hooks.safe(id), apply: (id, s, t) => hooks.apply(id, s, t)}, globalThis.localStorage, ORIGIN,
+  (id,commands) => { pendingCommands[id] = commands; });
+adapter.afterSync=id=>{if(isPilotId(id))void flushCogReports(id,kaiserCloud)};
+export const kaiserCloud = new CloudSave(adapter, ORIGIN);
 export function bindKaiserCloud(next: Hooks) { hooks = next; }
 
 // ---------------------------------------------------------------- start gate

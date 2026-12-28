@@ -1,4 +1,5 @@
 import { foundationMode, foundationNumber, readFoundation } from '../learning/foundation';
+import { readEnergyCheckReceipt, type EnergyCheckReceipt } from '../cog/energyCheck';
 import type { FoundationV1 } from '../learning/foundation';
 import {boardFoundationId,boardStudySession,freezeFoundation} from './foundationSlots';
 import { calibrateLearning, dropAttempt, readLearningEngine, learningOffer, recentFacts, type LearningEngineV1 } from '../learning/learningEngine';
@@ -75,6 +76,7 @@ export type Save = Profile & {
   parentPilotLabel?: string;
   /** Kaiserman transformation energy & ticket ledger (monotone counters for cloud merge). */
   giantEnergy?: GiantEnergy;
+  energyCheckV1?: EnergyCheckReceipt;
   foundationV1?: FoundationV1;
   sugoroku?: SugorokuRun;
   sugorokuReward?: SugorokuReward;
@@ -253,6 +255,7 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
       parentFocusV101:privateOwner?readParentFocus(value.parentFocusV101,privateOwner):undefined,
       parentPilotLabel: sanitizePilotLabel(value.parentPilotLabel) || undefined,
       giantEnergy: readGiantEnergy(value.giantEnergy),
+      energyCheckV1: readEnergyCheckReceipt(value.energyCheckV1),
       sugoroku: readSugorokuRun(value.sugoroku),
       sugorokuReward: readSugorokuReward(value.sugorokuReward),
       autoGachaV100:readAutoGacha(value.autoGachaV100,owned,defaults.journeyV1?.owner??journeyV1?.owner),

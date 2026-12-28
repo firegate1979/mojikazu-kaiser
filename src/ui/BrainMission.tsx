@@ -4,6 +4,7 @@ import { Collected, PlayCue } from './PlayCue';
 // onSolve(first, energy) drives the 3D combo and barrier, onMiss() the auto shield.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
+import {useFirstCogAnswer} from '../cog/observation';
 import { SampleAndWorkspace } from './SampleAndWorkspace';
 import './ReferenceRounds.css';
 import { BoardTurntable } from './BoardTurntable';
@@ -159,6 +160,7 @@ function displayQuestion(q:ChoiceQuestion, order:ReturnType<typeof useAnswerScaf
 
 function ChoiceMission({ question, onSolve, onMiss, reduced }: Props & { question: ChoiceQuestion }) {
   const gate=useAnswerScaffold();
+  const recordMirror=useFirstCogAnswer('mirrorConfusion');
   const q=gate.revision ? displayQuestion(question,gate.order) : question;
   const miss = useRef(0);
   const done = useRef(false);
@@ -177,6 +179,14 @@ function ChoiceMission({ question, onSolve, onMiss, reduced }: Props & { questio
 
   function choose(option: string) {
     if (locked || done.current || wrong.includes(option) || !gate.canAnswer()) return;
+    if(q.kind==='shape'&&!miss.current&&!gate.assisted){
+      const expected=parsePart(q.value);
+      const opposite=(value:string)=>{
+        const detail=parsePart(value);
+        return detail.shape===expected.shape&&detail.mirror!==expected.mirror;
+      };
+      if(q.options.some(opposite))recordMirror(opposite(option));
+    }
     if (option === q.value) {
       done.current = true;
       gate.finish();

@@ -1,6 +1,7 @@
 import {bodyOf,fields,reject} from '../sync';
 import type {DB,Env} from '../types';
 import {cogSlots,estimateProfile,jstPeriod,validBirthYm,type CogSlot,type CogProfile} from './cog-estimator';
+import {loadCogReports} from './cog-report';
 
 type SaveRow = {slot:CogSlot;reset_epoch:number;revision:number;doc:string|null};
 type Setting = {slot:CogSlot;birth_ym:string|null;updated_at:number};
@@ -39,24 +40,25 @@ async function calculate(db:DB, now:number) {
     try { saves=(await core.all<SaveRow>()).results; } catch { /* No v2 save tables yet. */ }
   }
   const period = jstPeriod(now);
+  const reports=await loadCogReports(db,now,new Map(saves.map(s=>[s.slot,s.reset_epoch])));
   const profiles = cogSlots.map(slot=>{
     const save = saves.find(s=>s.slot===slot);
     const setting = settingsRows.find(s=>s.slot===slot);
     const birthYm = validBirthYm(setting?.birth_ym) ? setting.birth_ym : null;
-    return {save,setting,profile:{...estimateProfile(slot,parse(save?.doc),birthYm,now),birthYm,resetEpoch:save?.reset_epoch ?? 0}};
+    return {save,setting,profile:{...estimateProfile(slot,parse(save?.doc),birthYm,now,reports[slot]),birthYm,resetEpoch:save?.reset_epoch ?? 0}};
   });
   if (canWrite) {
     try {
       await db.batch(profiles.map(({profile,save,setting})=>db.prepare(`
         INSERT OR REPLACE INTO cog_snapshots(slot,period,reset_epoch,source,summary_json,computed_at)
-        SELECT ?,?,?,'passive',?,?
+        SELECT ?,?,?,?, ?,?
         WHERE COALESCE((SELECT revision FROM save_slots WHERE slot=?),-1)=?
           AND COALESCE((SELECT reset_epoch FROM save_slots WHERE slot=?),0)=?
           AND COALESCE((SELECT updated_at FROM cog_parent_settings WHERE slot=?),0)=?
           AND (SELECT birth_ym FROM cog_parent_settings WHERE slot=?) IS ?
           AND NOT EXISTS (
             SELECT 1 FROM cog_snapshots WHERE slot=? AND period=? AND computed_at>?
-          )`).bind(profile.slot,period,profile.resetEpoch,snapshotSummary(profile),now,
+          )`).bind(profile.slot,period,profile.resetEpoch,profile.source,snapshotSummary(profile),now,
         profile.slot,save?.revision ?? -1,profile.slot,profile.resetEpoch,
         profile.slot,setting?.updated_at ?? 0,profile.slot,setting?.birth_ym ?? null,profile.slot,period,now)));
     } catch { /* Optional persistence must not prevent a current estimate. */ }

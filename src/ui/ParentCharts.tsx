@@ -4,18 +4,17 @@ import type {
 
 export const laneLabel:Record<DashboardLane,string>={auto:'自動',fixed:'固定',focus:'重点練習'};
 export const shortDay=(date:string)=>Number(date.slice(5,7))+'/'+Number(date.slice(8,10));
-const percent=(rate:number)=>Math.round(100*rate)+'%';
-const ratio=(c:DashboardCounts)=>c.i+' / '+c.n;
+const coverage=(d:DashboardDomain)=>d.observed/d.skills.length;
 
 export function Results({counts:c}:{counts:DashboardCounts}) {
   return <>
     <dl className="pd-results">
-      <div><dt>自力初回</dt><dd>{c.n ? ratio(c) : '—'}</dd></div>
+      <div><dt>自力初回</dt><dd>{c.n ? c.i+'問' : '—'}</dd></div>
       <div><dt>別題で自力</dt><dd>{c.n ? c.t+'問' : '—'}</dd></div>
       <div><dt>手がかりと</dt><dd>{c.n ? c.s+'問' : '—'}</dd></div>
     </dl>
     {!!(c.p || c.u || c.unknown) && <p className="pd-note">
-      {[c.p && '練習のみ '+c.p+'問（率の対象外）', c.u && '未解決 '+c.u+'問（率の対象外）',
+      {[c.p && '練習のみ '+c.p+'問', c.u && '未解決 '+c.u+'問',
         c.unknown && '提示Lv不明 '+c.unknown+'問（Lv別集計の対象外）'].filter(Boolean).join(' ・ ')}
     </p>}
   </>;
@@ -32,24 +31,24 @@ export function DomainRadar({domains}:{domains:DashboardDomain[]}) {
     const {x,y}=point(i,r);
     return x+','+y;
   }).join(' ');
-  const dots=domains.map((d,i)=>d.rate===null ? null : point(i,d.rate));
-  const label=domains.map(d=>d.label+' '+(d.rate===null?'観察中':percent(d.rate))).join('、');
+  const dots=domains.map((d,i)=>d.observed ? point(i,coverage(d)) : null);
+  const label=domains.map(d=>d.label+' '+(d.observed?d.observed+'種':'観察中')).join('、');
   return <section className="pd-panel pd-radar">
     <h2>8つの領域</h2>
-    <p className="pd-note">最初から自分で解けた割合です。記録が少ないところは点を置きません。</p>
+    <p className="pd-note">遊びの記録がたまった課題の種類を示します。</p>
     <div className="pd-radar-body">
-      <svg data-parent-radar="" viewBox="0 0 336 256" role="img" aria-label={'領域ごとの自力初回率：'+label}>
+      <svg data-parent-radar="" viewBox="0 0 336 256" role="img" aria-label={'領域ごとの課題の種類：'+label}>
         {[1,.75,.5,.25].map(r=><polygon key={r} points={ring(r)} className="pd-ring"/>)}
-        {domains.map(({id,label,rate},i)=>{
+        {domains.map(({id,label,observed},i)=>{
           const edge=point(i,1);
           const topBottom=i%4===0;
           const {x,y}=point(i,topBottom?1.26:1.12);
           const lines=topBottom || label.length<=4 ? [label] : [label.slice(0,3),label.slice(3)];
-          return <g key={id} className="pd-axis" data-observed={rate!==null}>
+          return <g key={id} className="pd-axis" data-observed={observed>0}>
             <line x1="168" y1="128" x2={edge.x} y2={edge.y}/>
             <text x={x} y={y-3-(lines.length-1)*7} textAnchor={topBottom?'middle':x>168?'start':'end'}>
               {lines.map((text,k)=><tspan key={k} x={x} dy={k?14:0}>{text}</tspan>)}
-              <tspan x={x} dy="15" fontWeight="800">{rate===null?'—':percent(rate)}</tspan>
+              <tspan x={x} dy="15" fontWeight="800">{observed?observed+'種':'—'}</tspan>
             </text>
           </g>;
         })}
@@ -59,24 +58,22 @@ export function DomainRadar({domains}:{domains:DashboardDomain[]}) {
         })}
         {dots.map((p,i)=>p && <circle key={i} data-observation-point="" cx={p.x} cy={p.y} r="4.5"/>)}
       </svg>
-      <table className="pd-domain-table" aria-label="領域別の自力初回率と観察できた種類">
+      <table className="pd-domain-table" aria-label="領域別の記録がたまった課題の種類">
         <tbody>{domains.map(d=><tr key={d.id}>
           <th scope="row">{d.label}</th>
-          <td>{d.rate===null ? <span className="pd-note">観察中</span> :
-            <div className="pd-bar"><span style={{width:percent(d.rate)}}/></div>}
+          <td>{!d.observed ? <span className="pd-note">観察中</span> :
+            <div className="pd-bar"><span style={{width:(100*coverage(d))+'%'}}/></div>}
             <small>観察 {d.observed}/{d.skills.length}種{d.level && ' · Lv'+d.level+'中心'}</small>
           </td>
-          <td>{d.rate===null?'—':percent(d.rate)}</td>
         </tr>)}</tbody>
       </table>
     </div>
     <details>
-      <summary>計算のしかたと問題ごとの内訳</summary>
-      <p className="pd-note">同じ出題条件で5問以上ある種類ごとに、自力初回数を「自力初回＋別題で自力＋手がかりと」の合計で割ります。代表のLv・出し方での割合を、種類ごとに同じ重みで平均します。領域の広さは総合点ではありません。</p>
+      <summary>問題ごとの記録</summary>
       {domains.some(d=>d.observed) ? domains.filter(d=>d.observed>0).map(d=>
         <div key={d.id} className="pd-breakdown"><h3>{d.label}</h3>
           {d.skills.map(({kind,label,representative:cell})=>cell && cell.counts.n>=5 &&
-            <p key={kind}>{label} · Lv{cell.level}{cell.mode && cell.mode!==label && ' · '+cell.mode}　自力初回 {ratio(cell.counts)}</p>)}
+            <p key={kind}>{label} · Lv{cell.level}{cell.mode && cell.mode!==label && ' · '+cell.mode}　自力初回 {cell.counts.i}問</p>)}
         </div>
       ) : <p>記録がたまると、ここに内訳が出ます。</p>}
     </details>
@@ -91,15 +88,16 @@ function DailyPlot({days}:{days:DashboardDay[]}) {
   const step=plotWidth/days.length;
   const center=(i:number)=>plotStart+(i+.5)*step;
   const peak=Math.max(1,...days.map(d=>d.plays??0));
+  const top=Math.max(1,...days.map(d=>d.counts?.i??0));
   const points=days.map(({counts,status},i)=>
-    status==='covered' && counts && counts.n>=5 && counts.rate!==null
-      ? {x:center(i),y:179-counts.rate*54} : null);
+    status==='covered' && counts && counts.n>=5
+      ? {x:center(i),y:179-counts.i/top*54} : null);
   return <svg viewBox="0 0 344 212" className="pd-daily" role="img"
-    aria-label="上段は完了プレイ、下段は自力初回率。日付ごとの数は下の表で確認できます。">
+    aria-label="上段は完了プレイの回数、下段は自力初回の問題数。">
     <text x="1" y="14">完了プレイ（回）</text>
-    <text x="1" y="108">自力初回率</text>
+    <text x="1" y="108">自力初回（問）</text>
     {[36,84,125,179].map((y,i)=><g key={y}>
-      <text textAnchor="end" x={plotStart-4} y={y+4}>{[peak,0,'100%',0][i]}</text>
+      <text textAnchor="end" x={plotStart-4} y={y+4}>{[peak,0,top,0][i]}</text>
       <path d={`M${plotStart} ${y}h${plotWidth}`} stroke="#395170"/>
     </g>)}
     {days.map((d,i)=>{
@@ -133,11 +131,11 @@ export function Growth({data}:{data:ParentDashboard}) {
     <h3>{laneLabel[lane]}の問題</h3>
     <Results counts={totals}/>
     <DailyPlot days={days}/>
-    <p className="pd-note">棒の短い横線は0回、空欄は記録なし。5問未満の日は割合の代わりに問題数だけを示します。</p>
-    {days.some(d=>d.criteriaChanged) && <p className="pd-note">見る課題が変わりました。問題の種類や難しさでも割合は変わります。</p>}
+    <p className="pd-note">棒の短い横線は0回、空欄は記録なし。5問未満の日は出題数を示します。</p>
+    {days.some(d=>d.criteriaChanged) && <p className="pd-note">見る課題が変わりました。</p>}
     <details>
       <summary>日付ごとの記録を見る</summary>
-      <p className="pd-note">完了プレイと専用練習はすべての出題方法の合計です。自力初回は{laneLabel[lane]}の問題のみ。練習のみの問題を割合から除きます。</p>
+      <p className="pd-note">完了プレイと専用練習はすべての出題方法の合計です。自力初回は{laneLabel[lane]}の問題を数えます。</p>
       <table className="pd-dates">
         <thead><tr><th scope="col">日付</th><th scope="col">完了</th><th scope="col">専用<br/>練習</th>
           <th scope="col">自力<br/>初回</th><th scope="col">別題</th><th scope="col">支援</th></tr></thead>
@@ -146,7 +144,7 @@ export function Growth({data}:{data:ParentDashboard}) {
           {status==='unknown' ? <td colSpan={5}>記録なし</td> : <>
             <td>{plays===null?'—':plays+'回'}</td>
             <td>{practice===null?'—':practice+'問'}</td>
-            <td>{c?.n?ratio(c):'—'}</td>
+            <td>{c?.n?c.i+'問':'—'}</td>
             <td>{c?.n?c.t:'—'}</td><td>{c?.n?c.s:'—'}</td>
           </>}
         </tr>)}</tbody>

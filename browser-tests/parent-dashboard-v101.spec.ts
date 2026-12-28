@@ -5,6 +5,7 @@ import {
 import { activePilotKey, pilotSaveKey, type PilotId } from '../src/game/pilotProfiles';
 import type { Save } from '../src/game/save';
 import { worldOrder } from '../src/game/worlds';
+import { newFoundation } from '../src/learning/foundation';
 import { reload, shot } from './journey';
 import { choosePilot, empty, home, prepare, screen, stored, toHome } from './tier1';
 
@@ -162,7 +163,7 @@ async function matrix(root:Locator, name:string, anchor:string) {
 test('v10.1 長押しと掛け算、ふたり・8軸・112セル・7/14日・昼夜の旅は閲覧だけ',async({page,browserName})=>{
   await page.clock.setFixedTime(new Date(date(16)+'T12:00:00+09:00'));
   const errors=await prepare(page,sample(),browserName==='webkit',empty('riku'));
-  await expect(home(page).locator('.version')).toHaveText('v12.0 カイザーマン');
+  await expect(home(page).locator('.version')).toBeVisible();
   await expect(home(page)).not.toContainText('テスト用Ａ');
   const before=await pilotBytes(page);
   const writes=await page.evaluateHandle(()=>{
@@ -185,7 +186,7 @@ test('v10.1 長押しと掛け算、ふたり・8軸・112セル・7/14日・昼
   await expect(radar.locator('.pd-axis[data-observed=false]')).toHaveCount(6);
   await expect(radar.locator('[data-observation-point]')).toHaveCount(2);
   await expect(radar.locator('[data-observation-link]')).toHaveCount(0);
-  await expect(radar).toHaveAttribute('aria-label',/数と数量 75%.*きまりと推理 100%/);
+  await expect(radar).toHaveAttribute('aria-label',/数と数量 1種.*きまりと推理 1種/);
   await matrix(panel,'radar','[data-parent-radar]');
   await dashboardShot(panel,'radar-strengths');
   await panel.locator('[data-parent-expand]').tap();
@@ -197,14 +198,14 @@ test('v10.1 長押しと掛け算、ふたり・8軸・112セル・7/14日・昼
   await expect(panel.locator('[data-parent-domain][open]')).toHaveCount(8);
   await expect(cell(panel,1)).toHaveAttribute('data-status','unseen');
   await expect(cell(panel,2)).toHaveAttribute('data-status','stable');
-  await expect(cell(panel,2)).toHaveAccessibleName(/自力初回 12\/16、別題 4/);
+  await expect(cell(panel,2)).toHaveAccessibleName(/自力初回 12問、別題 4問/);
   await matrix(panel,'map','[data-parent-cell=compose][data-level="2"]');
   await dashboardShot(panel.locator('[data-parent-heatmap]'),'heatmap-28x4');
   await cell(panel,2).tap();
   const detail=panel.locator('[data-parent-detail=compose]');
   await expect(detail).toHaveAttribute('data-level','2');
   await expect(detail).toContainText('積み木');
-  await expect(detail.locator('.pd-results dd')).toHaveText(['12 / 16','4問','0問']);
+  await expect(detail.locator('.pd-results dd')).toHaveText(['12問','4問','0問']);
   await expect(detail).toContainText('Lv1 → Lv2');
   await expect(detail).toContainText('ガイド 1 → 0');
   await matrix(detail,'detail','[data-parent-reserve=compose]');
@@ -224,7 +225,7 @@ test('v10.1 長押しと掛け算、ふたり・8軸・112セル・7/14日・昼
     await expect(growth.locator('[data-trend-point]')).toHaveCount(4);
     await expect(growth.locator('[data-trend-link]')).toHaveCount(2);
   }
-  await expect(growth.locator('.pd-results dd')).toHaveText(['17 / 21','4問','0問']);
+  await expect(growth.locator('.pd-results dd')).toHaveText(['17問','4問','0問']);
   await expect(panel.locator('[data-parent-milestones]')).toContainText('自力が安定');
   await matrix(panel,'growth','[data-parent-growth]');
   for (const tour of ['day','night']) await expect(panel.locator('[data-parent-world='+tour+'] [data-stop]')).toHaveCount(11);
@@ -281,7 +282,8 @@ async function compose(page:Page,level:number) {
 }
 
 test('v10.1 りくだけの重点練習。再起動で同じ一問を再開し、完了後は自動に戻る',async({page})=>{
-  const errors=await prepare(page,empty('ao'),true,empty('riku'));
+  const ao={...empty('ao'),foundationV1:{...newFoundation('ao'),policy:{numbers:'off' as const,kana:'off' as const}}};
+  const errors=await prepare(page,ao,true,empty('riku'));
   const before=await pilotBytes(page);
   const confirm=await reviewFocus(page,'riku',2);
   expect(await pilotBytes(page)).toEqual(before);

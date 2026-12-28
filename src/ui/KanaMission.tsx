@@ -1,3 +1,4 @@
+import {kanaClusterSlip,useFirstCogAnswer} from '../cog/observation';
 import {useEffect, useRef, useState} from 'react';
 import {sound} from '../audio/sound';
 import {lines} from '../audio/lines';
@@ -132,6 +133,7 @@ function Choose({plan,voiceAllowed,attempt,onAttempt,onSolve}:Props) {
   const preview=useRef<Promise<boolean>|undefined>(undefined);
   const generation=useRef(0);
   const questionAudio=touch?item.voice.word:lines.findLetter(letter);
+  const recordSlip=useFirstCogAnswer('kanaClusterSlip');
   const visualFallback=!voiceAllowed||audioFailed;
   const prompt=touch?kanaLines.choose:kanaLines.match;
 
@@ -181,6 +183,7 @@ function Choose({plan,voiceAllowed,attempt,onAttempt,onSolve}:Props) {
     setBusy(true);
     const audible=voiceAllowed && (touch?await preview.current:heard);
     if (!live.current) return;
+    if(audible&&!touch&&!helped.current)recordSlip(kanaClusterSlip(letter,choice));
     if (choice!==letter) {
       setWrong(choice);
       assist(choice);

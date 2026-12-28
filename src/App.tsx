@@ -43,7 +43,13 @@ import { RouteMap } from './ui/RouteMap';
 import { Enemy } from './ui/Enemy';
 import { Pilot } from './ui/Pilot';
 import { collect, completeMission, dailyLimitReached, dayKey, emblems, equippedStars, owns, parts, partStars, recordBrain, withToday, type Category, type Save, type SugorokuReward, type BoardAngle, isBoardAngle, startJourney, questionsForSugoroku, storeSugorokuMaze, markMoraAttempt, startSpatialPractice, advanceSpatialPractice, saveSpatialPracticeInput, latchSpatialPractice, finishSpatialPractice, storeSugorokuSpatial, syncSugorokuProgress, commitSugorokuAnswer, completeSugoroku, visualSugorokuBoss, startCognitive, questionForCognitive, commitCognitiveAnswer, assistCognitive, practiceCognitive, advanceCognitive, redoCognitive } from './game/save';
-import { chargeGiantQuestion, giantTicketState, spendGiantTicket } from './game/giantTicket';
+import { chargeGiantQuestion, giantTicketState, grantGiantTicket, spendGiantTicket } from './game/giantTicket';
+import { EnergyCheck, EnergyInvitation } from './ui/EnergyCheck';
+import { energyCheckDate, energyCheckOffer } from './cog/energyCheck';
+import { queueCogProbe, recordKaiserObservation, skipEnergyCheck, skippedEnergyCheck } from './cog/localReport';
+import { CogObservationContext } from './cog/observation';
+import type {CogForm,CogProbe} from './cog/protocol';
+import type {CheckSettings} from './cog/heldOut';
 import './three/giant-battle.css';
 import { HapticButton as Tap } from './ui/HapticButton';
 import { PilotSwitch } from './ui/PilotSwitch';
@@ -98,7 +104,7 @@ import { Tier2Mission } from './ui/Tier2Mission';
 import {isTier2,tier2AttemptId,tier2QuestionFor,tier2Solved,type Tier2Input,type Tier2Kind} from './game/tier2Practice';
 import {advanceTier2Practice,finishTier2Practice,latchTier2Practice,saveTier2PracticeInput,startTier2Practice,storeSugorokuTier2} from './game/save';
 
-type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'numeral-practice' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'giant' | 'book' | 'parent' | 'dock' | 'practice';
+type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'numeral-practice' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'giant' | 'book' | 'parent' | 'dock' | 'practice' | 'energy-check';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'|'journeyRide'>;
 const boardStudyId=(b:BoardRunKey,n:number)=>boardStudySession(b)+':'+n;
@@ -182,6 +188,9 @@ export default function App() {
     setParentView(view);
   }
   const [screen, setScreen] = useState<Screen>('title');
+  const [energyCheck,setEnergyCheck]=useState<{form:CogForm;settings:CheckSettings;voice:boolean}>();
+  const [energySkip,setEnergySkip]=useState<Partial<Record<PilotId,{epoch:number;day:string}>>>({});
+  const [,setEnergyClock]=useState(0);
   const [numeralPractice, setNumeralPractice] = useState<{index: number; lesson: FrozenLesson}>();
   const [showGiantNeed, setShowGiantNeed] = useState(false);
   const liveScreen = useRef<Screen>('title');
@@ -326,6 +335,55 @@ export default function App() {
   },[slots]);
   const calmScreen = screen==='title' || screen==='home';
   useEffect(()=>{ if (calmScreen) { void kaiserCloud.syncAll('home'); calmForUpdate(); } },[calmScreen]);
+  useEffect(()=>{
+    if(screen!=='home')return;
+    let timer:ReturnType<typeof setTimeout>;
+    const tick=()=>{
+      clearTimeout(timer);
+      const now=Date.now();
+      setEnergyClock(now);
+      timer=setTimeout(tick,60000-now%60000);
+    };
+    tick();
+    document.addEventListener('visibilitychange',tick);
+    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',tick)};
+  },[screen]);
+  const resetEpoch=save.familyResetV102??0;
+  const localSkip=energySkip[activePilot];
+  const skipped=localSkip?.epoch===resetEpoch?localSkip.day:skippedEnergyCheck(activePilot,resetEpoch);
+  const offered=screen==='home'?energyCheckOffer(save,skipped):undefined;
+  function declineEnergyCheck() {
+    const day=energyCheckDate().day;
+    skipEnergyCheck(activePilot,resetEpoch,day);
+    setEnergySkip(value=>({...value,[activePilot]:{epoch:resetEpoch,day}}));
+  }
+  function beginEnergyCheck() {
+    if(!isCurrentPilot()||liveScreen.current!=='home')return;
+    const current=saveRef.current,form=energyCheckOffer(current,skipped);
+    if(!form)return;
+    const skills=current.learningEngineV1?.skills;
+    const rank=(...keys:string[])=>Math.max(1,...keys.map(k=>skills?.[k]?.recommended??1));
+    sound.unlock();
+    setEnergyCheck({form,voice:current.sound&&current.voice,settings:{
+      memory:rank('memory'),rule:rank('pattern','balance'),space:rank('camera','turntable','fold'),
+      number:rank('count','complement'),sound:rank('mora'),
+    }});
+    go('energy-check');
+  }
+  function finishEnergyCheck(probe:CogProbe) {
+    if(!isCurrentPilot()||liveScreen.current!=='energy-check')return false;
+    const before=saveRef.current;
+    if(before.energyCheckV1?.day===probe.day)return true;
+    const epoch=before.familyResetV102??0;
+    const completed=slots.commit(activePilot,grantGiantTicket({...before,
+      energyCheckV1:{day:probe.day,cycle:(before.energyCheckV1?.cycle??0)+1}}));
+    setSaveNotice(saveMessage(completed));
+    if(!('saved' in completed))return false;
+    delete temporary.current[activePilot];
+    saveRef.current=completed.saved;setSave(completed.saved);
+    queueCogProbe(activePilot,epoch,probe);
+    return true;
+  }
   const newVersion = useSyncExternalStore(subscribeUpdate,updateReady);
   const pickPilot = (id:PilotId) => { if (id!==activePilot) beforePlay(id,()=>changePilot(id)); };
 
@@ -1435,6 +1493,12 @@ export default function App() {
     label={giantTicket.tickets >= 1 ? `カイザーマン ×${giantTicket.tickets}` : `カイザーマン あと${giantTicket.remaining}もん`}
     onClick={openGiant}>{giantTicket.tickets >= 1 ? `🌟 ×${giantTicket.tickets}` : `⚡ ${giantTicket.gauge}/${giantTicket.goal}`}</Tap>;
   const fromHirameki=screen==='spatial-practice'||screen==='share-practice'||screen==='gridmap-practice'||screen==='story-practice'||screen==='tier2-practice';
+  if(screen==='energy-check'&&energyCheck) return <div className="app" data-active-pilot={activePilot}>
+    <main className="content"><EnergyCheck {...energyCheck} onComplete={finishEnergyCheck} onExit={done=>{
+      if(!done)declineEnergyCheck();
+      setEnergyCheck(undefined);go('home');
+    }}/></main>
+  </div>;
   return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
     {saveNotice && <div className="pilot-save-notice" role="status">{saveNotice}</div>}
     <CloudLoading show={loadingCloud}/>
@@ -1469,6 +1533,9 @@ export default function App() {
         </div>
       </div>
     </div>}
+    <CogObservationContext.Provider value={observation=>{
+      if(isCurrentPilot()&&liveScreen.current===screen&&screen!=='parent')recordKaiserObservation(activePilot,resetEpoch,observation);
+    }}>
     <main key={screen === 'title' || screen === 'home' || screen === 'parent' ? screen : pilotEpoch} ref={content} className={`content content-${screen}`} data-pilot={activePilot}>
       {screen === 'title' && <section className="title-screen" data-screen="title">
         <div className="title-head"><h1>モジカズ<span>・</span><br/>カイザー</h1></div>
@@ -1477,11 +1544,12 @@ export default function App() {
         <Tap className="gold launch full" onClick={() => { sound.unlock(); beforePlay(activePilot,()=>go('home', 'ロケットで しゅつどう！')); }}>🚀 はっしん！</Tap>
       </section>}
       {screen === 'home' && <section className="home-screen" data-screen="home">
-        <div className="home-hero">
+        {offered?<EnergyInvitation robot={<Stage save={save} arena={homeArena} reduced={reduced}/>}
+          start={beginEnergyCheck} later={declineEnergyCheck}/>:<div className="home-hero">
           <Stage save={save} arena={homeArena} reduced={reduced} pose={pose} onPose={doPose}/>
           <JourneyTicket worldId={homeWorld} night={onNightRide}
             mode={save.sugorokuReward?'reward':pendingGate?'gate':boardRun?'resume':'frontier'}/>
-        </div>
+        </div>}
         <div className="home-actions">
           <PilotSwitch active={activePilot} onSelect={pickPilot} placement="home"/>
           <Tap className="gold patrol full" onClick={()=>beforePlay(activePilot,startSugoroku)}><span className="action-icon">🚀</span>しゅつどう！</Tap>
@@ -1808,7 +1876,7 @@ export default function App() {
               const today = withToday(previous);
               return { ...today, tests: today.tests + 1, totalTests: today.totalTests + 1 };
             });
-            go('test', 'テスト そうじゅう！', false, stageFor(save,here));
+            go('test', 'そうじゅう スタート！', false, stageFor(save,here));
           }}>{dailyLimitReached(save) ? '🔒' : '🕹️'}</Tap>
           <View>
             <Hangar3D weaponLevel={battleStats(save).weaponLv} reduced={reduced} robot={robotLook(save)} stars={equippedStars(save)} pose={pose} onPose={doPose}/>
@@ -1882,5 +1950,6 @@ export default function App() {
           onClose:()=>{if(parentIsCurrent()) go('home');},
           onFocus:editFocus,onCancelFocus:id=>editFocus(id)}}/>}
     </main>
+    </CogObservationContext.Provider>
   </div>;
 }

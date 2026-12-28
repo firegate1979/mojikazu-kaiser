@@ -84,7 +84,7 @@ describe('おうちのひとのテーマ別練習', () => {
     expect(card('compose').dataset.proficiencyState).toBe('mastered');
     expect(card('compose').textContent).toContain('Lv4');
     expect(card('compose').textContent).toContain('ひとりでできた！');
-    expect(metrics('compose')).toEqual(['20回', '4 / 5問']);
+    expect(metrics('compose')).toEqual(['20回', '4問']);
     expect(card('mora').dataset.proficiencyState).toBe('practicing');
     expect(card('mora').textContent).toContain('Lv2');
     expect(card('mora').textContent).toContain('れんしゅう中');
@@ -109,7 +109,7 @@ describe('おうちのひとのテーマ別練習', () => {
     mount({ ...newSave(), cognitiveProgress: progress });
     openParent();
     expect(card('compose').dataset.proficiencyState).toBe('practicing');
-    expect(metrics('compose')).toEqual(['1回', '0 / 1問']);
+    expect(metrics('compose')).toEqual(['1回', '0問']);
     expect(metrics('mora')).toEqual(['なし', '判定なし']);
   });
 
@@ -122,8 +122,8 @@ describe('おうちのひとのテーマ別練習', () => {
     expect(radar.querySelectorAll('.radar-value')).toHaveLength(5);
     expect(radar.getAttribute('aria-label')).toBe('5分野のバランス：かず 7%、もじ 0%、かたち・めいろ 0%、きそく 0%、スキャン・きおく 0%');
     expect(get('[data-balance]').nextElementSibling).toBe(get('[data-proficiency]'));
-    expect(get('.quick-grid').textContent).toContain('1 75%');
-    expect(get('.balance-bars').textContent).toContain('かたち75%3 / 4');
+    expect(get('.quick-grid').textContent).toContain('1 4回');
+    expect(get('.balance-bars').textContent).not.toContain('75%');
     expect(get('[data-puzzle-progress]')).not.toBeNull();
     const toggles = host.querySelectorAll<HTMLInputElement>('.settings .toggle-row input');
     expect(toggles).toHaveLength(5);
@@ -380,7 +380,7 @@ describe('保護者パイロット管理',()=>{
     expect(select('[data-spatial-scores]')).toBeNull();
     gate();
     expect(stats('turntable').textContent).toContain('自動 Lv2');
-    expect([...stats('turntable').querySelectorAll('dd')].map(e=>e.textContent)).toEqual(['7問','5 / 7問']);
+    expect([...stats('turntable').querySelectorAll('dd')].map(e=>e.textContent)).toEqual(['7問','5問']);
     expect(stats('cargo')).toBeNull();
     setTheme('turntable','4');
     expect(theme('turntable').value).toBe('4');
@@ -390,7 +390,7 @@ describe('保護者パイロット管理',()=>{
 
     switchTo('riku');
     expect(stats('turntable')).toBeNull();
-    expect([...stats('cargo').querySelectorAll('dd')].map(e=>e.textContent)).toEqual(['2問','0 / 2問']);
+    expect([...stats('cargo').querySelectorAll('dd')].map(e=>e.textContent)).toEqual(['2問','0問']);
     expect(theme('turntable').value).toBe('auto');
     setTheme('cargo','3');
     expect(state.riku.spatialScores).toBe(sibling.spatialScores);

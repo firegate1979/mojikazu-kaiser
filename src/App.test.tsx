@@ -434,7 +434,7 @@ describe('🔷 ひらめき', () => {
     expect(save.brainStats.memory).toEqual({ seen: 4, first: 4 });
   });
 
-  it('おうちのひと：5分野の五角形レーダーと定着・初回正答率、ひらめき中心モードを表示する', () => {
+  it('おうちのひと：定着とひらめき中心モードを表示し、正答率を表示しない', () => {
     persist({ ...newSave(), numbers: { 1: 2, 2: 2, 3: 1 }, read: { あ: 2 }, focus: 'brain',
       brain: { 'shape:1': 2, 'pattern:1': 1, 'compare:1': 2, 'memory:1': 1 },
       brainStats: { shape: { seen: 4, first: 3 }, memory: { seen: 2, first: 1 } } });
@@ -460,14 +460,10 @@ describe('🔷 ひらめき', () => {
     expect(radar.getAttribute('aria-label')).toBe('5分野のバランス：かず 17%、もじ 2%、かたち・めいろ 10%、きそく 17%、スキャン・きおく 13%');
     const bars = [...panel.querySelectorAll('.balance-bar')].map(bar => bar.textContent);
     expect(bars.slice(0, 5)).toEqual(['かず17%', 'もじ2%', 'かたち・めいろ10%', 'きそく17%', 'スキャン・きおく13%']);
-    expect(bars).toContain('てんつなぎ—0 / 0');
-    expect(bars).toContain('タングラム—0 / 0');
+    expect(bars).toHaveLength(5);
     expect(container.querySelector('.brain-map')!.textContent).toContain('てんつなぎ○○○○');
     expect(container.querySelector('[data-puzzle-progress]')!.textContent).toMatch(/金バッジ.*0 \/ 24.*ノーヒント達成 0 \/ 16/);
-    expect(bars).toContain('めいろ—0 / 0');
-    expect(bars).toContain('かたち75%3 / 4');
-    expect(bars).toContain('きおく（メモリー）50%1 / 2');
-    expect(bars).toContain('なかまはずれ—0 / 0');
+    expect(panel.textContent).not.toMatch(/正答率|75%|50%/);
     const focusPicker=[...container.querySelectorAll('select')]
       .find(control=>[...control.options].some(option=>option.value==='brain'));
     expect(focusPicker?.value).toBe('brain');
