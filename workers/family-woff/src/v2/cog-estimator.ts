@@ -121,7 +121,7 @@ function estimateArea(domain: Domain, obs: ObservationSet, chronMonths: number|n
 
 export function estimateProfile(slot: CogSlot, core: unknown, birthYm: string|null, now: number, reports?:Phase2Evidence) {
   const calibrated=calibrate(slot,readObservations(slot,core,now),reports,now);
-  const {combined:obs,probes,notes,style,playPlanningMs,phase2,precisionAreas}=calibrated;
+  const {combined:obs,probes,notes,style,playPlanningMs,phase2,precisionAreas,kakeTiming}=calibrated;
   const chronMonths = chronologicalMonths(birthYm,jstPeriod(now));
   const labels:Partial<Record<Domain,string>> = slot==='kake' ? {Gq:'定量・演算到達'} :
     slot==='io' ? {Gq:'かずの芽生え',Gwm:'おぼえて探す'} : {};
@@ -131,7 +131,7 @@ export function estimateProfile(slot: CogSlot, core: unknown, birthYm: string|nu
   const planned:string[]=[];
   if (slot==='kake'&&!obs.areas.some(d=>d==='Gf'||d==='Gv')) planned.push('非言語図形推理（Gf/Gv）');
   if (slot==='kake'&&!obs.areas.includes('Gwm')) planned.push('記憶スパン（Gwm）');
-  return {slot,chronMonths,areas,milestones,experience,grades,foundationModes,planned,notes,style,playPlanningMs,
+  return {slot,chronMonths,areas,milestones,experience,grades,foundationModes,planned,notes,style,playPlanningMs,kakeTiming,
     source:phase2?'combined' as const:'passive' as const};
 }
 export type CogProfile = ReturnType<typeof estimateProfile>;

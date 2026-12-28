@@ -386,10 +386,17 @@ function cogCard(profile){
   if(profile.areas.some(a=>a.band))body.append(note('緑の帯は自力到達の範囲、しまの帯はヒントや別題で届く目安です。'));
   for(const area of profile.areas)body.append(cogArea(area,profile.chronMonths));
   for(const label of profile.planned)body.append(note(label+' · Phase 2 月1おまつり試練で計測開始予定'));
-  if(profile.style||profile.playPlanningMs||profile.notes?.length){
+  if(profile.style||profile.playPlanningMs||profile.notes?.length||profile.kakeTiming){
     const reflection=add(node('details'),node('summary','','遊びの進め方と声かけ'));
     if(profile.style)reflection.append(p(profile.style));
     if(profile.playPlanningMs)reflection.append(note('ふだんの遊びで観察後に触り始めるまでの目安 '+(profile.playPlanningMs/1000).toFixed(1)+'秒'));
+    if(profile.kakeTiming){
+      reflection.append(p('通常バトルでヒントなしの初回正答にかかった時間'));
+      for(const group of profile.kakeTiming.groups)
+        reflection.append(note(group.label+' '+(group.meanMs/1000).toFixed(1)+'秒（'+group.n+'問）'));
+      const ratio=profile.kakeTiming.sizeRatio;
+      if(ratio!==null)reflection.append(note('6〜9の段と2〜5の段の時間差の目安 '+ratio.toFixed(2)+'倍'));
+    }
     for(const item of profile.notes??[]){
       reflection.append(p(item.label+'（'+item.count+(item.opportunities===null?'件':'/'+item.opportunities+'回')+'）'),note(item.tip));
     }

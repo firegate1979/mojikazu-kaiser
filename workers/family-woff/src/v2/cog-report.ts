@@ -1,4 +1,5 @@
-import {cogForms,errorIds,probeAnchor,rtIds,type CogApp,type CogCell,type CogError,type CogForm,type CogProbe,type CogRt,type CogTelemetry} from '../../../../src/cog/protocol';
+import {cogForms,errorIds,rtIds,type CogApp,type CogCell,type CogError,type CogForm,type CogProbe,type CogRt,type CogTelemetry} from '../../../../src/cog/protocol';
+import {kakeErrorNotes,kakeRtGroups,probeDefinition} from './cog-kake';
 import {object,reject} from '../sync';
 import type {DB,Env} from '../types';
 import {arithmeticLabels,arithmeticMonths,divisionMonths,inverseMonths,ioTasks,kaiserTasks,multiplicationMonths,type IoGame} from './cog-catalog';
@@ -57,7 +58,7 @@ export function readProbe(app:CogApp,v:unknown,now:number):CogProbe|undefined {
         (i.ind!==0&&i.ind!==1)|| (i.firstMs!==undefined&&!integer(i.firstMs,1,120000)) ||
         (i.solveMs!==undefined&&!integer(i.solveMs,1,120000)) ||
         (typeof i.firstMs==='number'&&typeof i.solveMs==='number'&&i.solveMs<i.firstMs)) return;
-    const anchor=probeAnchor(app,v.form as CogForm,i.id);
+    const anchor=probeDefinition(app,v.form as CogForm,i.id);
     if (!anchor||i.domain!==anchor.domain||i.anchorMonths!==anchor.anchorMonths||i.guess!==anchor.guess) return;
     ids.add(i.id);
   }
@@ -87,8 +88,10 @@ export function readTelemetry(app:CogApp,v:unknown):CogTelemetry|undefined {
   if (!keys(v,['seq'],['cells','errors','rt'])||!integer(v.seq,1,Number.MAX_SAFE_INTEGER)||
       encoded.encode(JSON.stringify(v)).length>(app==='kaiser'?4096:8192)) return;
   if (v.cells!==undefined&&(!object(v.cells)||!Object.entries(v.cells).every(([k,row])=>!!telemetryAnchor(app,k)&&isCell(row)))) return;
-  if (v.errors!==undefined&&(!object(v.errors)||!Object.entries(v.errors).every(([k,row])=>includes(errorIds[app],k)&&isError(row)))) return;
-  if (v.rt!==undefined&&(!object(v.rt)||!Object.entries(v.rt).every(([k,row])=>includes(rtIds[app],k)&&isRt(row)))) return;
+  if (v.errors!==undefined&&(!object(v.errors)||!Object.entries(v.errors).every(([k,row])=>
+    (includes(errorIds[app],k)||app==='kake'&&Object.hasOwn(kakeErrorNotes,k))&&isError(row)))) return;
+  if (v.rt!==undefined&&(!object(v.rt)||!Object.entries(v.rt).every(([k,row])=>
+    (includes(rtIds[app],k)||app==='kake'&&Object.hasOwn(kakeRtGroups,k))&&isRt(row)))) return;
   if (!(Object.keys(v.cells??{}).length+Object.keys(v.errors??{}).length+Object.keys(v.rt??{}).length)) return;
   return v as CogTelemetry;
 }

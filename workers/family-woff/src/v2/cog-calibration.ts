@@ -1,8 +1,10 @@
-import {probeAnchor,type CogApp} from '../../../../src/cog/protocol';
+import type {CogApp,CogRt} from '../../../../src/cog/protocol';
+import {kakeErrorNotes,kakeResponseTimes,probeDefinition} from './cog-kake';
 import {jstDay,probeWindowMs,telemetryAnchor,type Phase2Evidence} from './cog-report';
 import type {CogSlot,Evidence,ObservationSet} from './cog-estimator';
 
 const patterns:Record<string,readonly [string,string]> = {
+  ...kakeErrorNotes,
   storyReversed:['お話の順序の入れ替わり','「さいしょ」「つぎ」の絵を並べてみましょう。'],
   conservationLengthBias:['間隔が広い方を多いと選ぶ場面','一対ずつ結んでから、間を広げても個数が同じか見てみましょう。'],
   mirrorConfusion:['回転と鏡うつしで迷う場面','同じ向きに回した形と、鏡に映した形を並べてみましょう。'],
@@ -22,6 +24,7 @@ export function calibrate(slot:CogSlot,obs:ObservationSet,reports:Phase2Evidence
   const probes:Evidence[]=[], telemetry:Evidence[]=[], planning:number[]=[];
   const seen=new Set<string>(), errors=new Map<string,{n:number;opp:number;hasOpp:boolean}>();
   const replaced=new Set<string>();
+  const responseTimes=new Map<string,CogRt>();
   const countByKey=new Map<string,{n:number;ind:number;scaffold:number;novelN:number;novelInd:number}>();
   let planN=0,planLogSum=0;
   const today=Date.parse(jstDay(now));
@@ -31,7 +34,7 @@ export function calibrate(slot:CogSlot,obs:ObservationSet,reports:Phase2Evidence
       seen.add(item.id);
       const age=today-Date.parse(probe.day);
       if (age<0||age>probeWindowMs) continue;
-      const anchor=probeAnchor(app,probe.form,item.id);
+      const anchor=probeDefinition(app,probe.form,item.id);
       if (!anchor) continue;
       probes.push({domain:item.domain, label:anchor.label,level:'フォーム '+probe.form,
         months:item.anchorMonths,guess:item.guess,independent:item.ind,trials:1,weight:1});
@@ -50,8 +53,13 @@ export function calibrate(slot:CogSlot,obs:ObservationSet,reports:Phase2Evidence
       row.n+=c.n;row.opp+=c.opp??0;row.hasOpp&&=c.opp!==undefined;
       errors.set(key,row);
     }
-    for (const r of Object.values(t.rt??{})) {
+    for (const [key,r] of Object.entries(t.rt??{})) {
       planN+=r.planN??0;planLogSum+=r.planLogSum??0;
+      if(app==='kake'){
+        const group=responseTimes.get(key)??{n:0,logSum:0,logSqSum:0};
+        group.n+=r.n;group.logSum+=r.logSum;group.logSqSum+=r.logSqSum;
+        responseTimes.set(key,group);
+      }
     }
   }
   const matchKey=(e:Pick<Evidence,'label'|'level'>)=>e.label+'|'+e.level;
@@ -74,5 +82,6 @@ export function calibrate(slot:CogSlot,obs:ObservationSet,reports:Phase2Evidence
     '今回の初見課題では、見たあとテンポよく触り始める場面がありました。';
   const playPlanningMs=planN>=3?Math.round(Math.exp(planLogSum/planN)):null;
   const precisionAreas=new Set(telemetry.map(e=>e.domain));
-  return {combined,probes,notes,style,playPlanningMs,phase2,precisionAreas};
+  const kakeTiming=app==='kake'?kakeResponseTimes(responseTimes):undefined;
+  return {combined,probes,notes,style,playPlanningMs,phase2,precisionAreas,kakeTiming};
 }

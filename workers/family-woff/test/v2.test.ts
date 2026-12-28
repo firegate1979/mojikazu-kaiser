@@ -24,6 +24,7 @@ import { ALT_TEXT, buildReport, flexMessage, FLEX_LIMIT, type Pending } from '..
 import type { Env } from '../src/types';
 import { createTestDb, migration } from './sqlite';
 import { cogReportPath, probeAnchor } from '../../../src/cog/protocol';
+import {probeDefinition} from '../src/v2/cog-kake';
 
 const base = 'https://family.invalid';
 const pwa = 'https://pwa.invalid'; // the three PWAs share one GitHub Pages origin
@@ -1036,4 +1037,39 @@ it('receives reports in every slot with the existing device credentials and leav
   expect(db.raw.prepare("SELECT seq FROM cog_device_telemetry WHERE slot='ao'").get()).toEqual({seq:1});
   db.raw.prepare('UPDATE sync_devices SET revoked_at=? WHERE id=?').run(time,firstDevice!.deviceId);
   expect((await report(1,2)).status).toBe(403);
+});
+
+it('fits all three Kake nonverbal axes and combines signed per-device timing and error totals',async()=>{
+  db.raw.exec(migration('0004_cognitive_profile'));
+  db.raw.exec(migration('0005_cognitive_phase2'));
+  const token=grant();
+  const before=await (await parent('cog',token)).json();
+  expect(before.profiles.find((p:{slot:string})=>p.slot==='kake').planned).toHaveLength(2);
+  const deviceA=await login('kake',token), deviceB=await login('kake',token);
+  const report=(dev:Dev,value:object)=>signedPost(cogReportPath,{app:'kake',slot:'kake',deviceId:dev.deviceId,resetEpoch:0,...value},dev.key);
+  const keys=['inverseAdd','mentalStep','recallAdd','matrix1','fold2','reverse3','reverse4','reverse5'];
+  const items=keys.map(key=>{
+    const {label,...measure}=probeDefinition('kake','A','A.'+key)!;
+    return {id:'A.'+key,...measure,ind:1,firstMs:1400,solveMs:2500};
+  });
+  const probe={sessionId:randomBytes(16).toString('hex'),day:today,form:'A',motorMs:420,items};
+  const timing=(n:number,ms:number)=>({n,logSum:n*Math.log(ms),logSqSum:n*Math.log(ms)**2});
+  for(const [index,dev] of [deviceA,deviceB].entries()){
+    const telemetry={seq:1,rt:{kukuSmall:timing(6,index?2250:1000),kukuLarge:timing(6,index?4500:2000)},
+      errors:{regroupCarry10:{n:1,opp:5},offByOne:{n:1,opp:5},tableNeighbor:{n:1,opp:5},partialStepDrop:{n:1,opp:5},opOrRemainderErr:{n:1,opp:5}}};
+    expect((await report(dev,index?{telemetry}:{probe,telemetry})).status).toBe(200);
+    expect((await report(dev,{telemetry})).status).toBe(200);
+  }
+  expect((await report(deviceA,{probe:{...probe,items:[{...items[3],guess:.33}]}})).status).toBe(400);
+  const overview=await (await parent('cog',token)).json();
+  const kake=overview.profiles.find((p:{slot:string})=>p.slot==='kake');
+  expect(kake.planned).toEqual([]);
+  for(const domain of ['Gf','Gv','Gwm']){
+    expect(kake.areas.find((area:{domain:string})=>area.domain===domain)).toMatchObject({
+      tier:'B-',novelN:expect.any(Number),band:{lowMonths:expect.any(Number),highMonths:expect.any(Number)},
+    });
+  }
+  expect(kake.notes).toEqual(Array.from({length:5},()=>expect.objectContaining({count:2,opportunities:10})));
+  expect(kake.kakeTiming.groups).toMatchObject([{key:'kukuSmall',n:12,meanMs:1500},{key:'kukuLarge',n:12,meanMs:3000}]);
+  expect(kake.kakeTiming.sizeRatio).toBeCloseTo(2);
 });
