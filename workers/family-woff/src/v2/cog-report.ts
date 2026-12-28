@@ -111,10 +111,9 @@ export async function storeCogReport(env:Env, app:CogApp, slot:CogSlot, id:strin
   const changes=[];
   if (probe) changes.push(db.prepare(`INSERT OR IGNORE INTO cog_probes
     (slot,session_id,reset_epoch,day,form,motor_ms,items_json,device_id,received_at)
-    SELECT ?,?,?,?,?,?,?,?,? WHERE ${guard}
-    AND NOT EXISTS(SELECT 1 FROM cog_probes WHERE slot=? AND reset_epoch=? AND day=?)`)
+    SELECT ?,?,?,?,?,?,?,?,? WHERE ${guard}`)
     .bind(slot,probe.sessionId,epoch,probe.day,probe.form,probe.motorMs,JSON.stringify(probe.items),id,now,
-      slot,epoch,id,slot,epoch,probe.day));
+      slot,epoch,id));
   if (telemetry) changes.push(db.prepare(`INSERT INTO cog_device_telemetry
     (slot,device_id,reset_epoch,seq,payload_json,updated_at)
     SELECT ?,?,?,?,?,? WHERE ${guard}

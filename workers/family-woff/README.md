@@ -179,7 +179,7 @@ npx wrangler deploy --config wrangler.toml.local
 
 `POST /sync/v2/cog/report` には既存の v2 端末署名、オリジン、`app`、`deviceId` を使います。組み合わせは `kaiser: ao/riku`、`kake: kake`、`io: io` です。本文には `slot`、現在のセーブの `resetEpoch` と、`probe` または `telemetry` の一方か両方を指定します。
 
-- `probe` は `sessionId`（32桁の小文字16進）、`day`（JST）、`form`（A/B/C）、`motorMs`（5タッチの中央値または null）、`items`（1〜16問）で構成します。項目 ID は `A.figure1` のようにフォームと課題名を結びます。領域、月齢アンカー、当て推量床は [共通の課題台帳](../../src/cog/protocol.ts) と一致させ、初回自力の結果を `ind`、任意の時間を `firstMs` と `solveMs` に入れます。同一セッションの再送は同じ ID を使います。現世代では枠ごとに1日1件を保存します。
+- `probe` は `sessionId`（32桁の小文字16進）、`day`（JST）、`form`（A/B/C）、`motorMs`（5タッチの中央値または null）、`items`（1〜16問）で構成します。項目 ID は `A.figure1` のようにフォームと課題名を結びます。領域、月齢アンカー、当て推量床は [共通の課題台帳](../../src/cog/protocol.ts) と一致させ、初回自力の結果を `ind`、任意の時間を `firstMs` と `solveMs` に入れます。同一セッションの再送は同じ ID を使います。同じ日の別セッションは、別の ID で送れます。
 - `telemetry` はこの端末で発生した観測の累計です。正の整数 `seq` を更新ごとに増やし、`cells`、`errors`、`rt` を送ります。セルキーの例は `memory.3`、`mul:5.2`、`feed.6` です。いおの L4/L5/L6 はレベルごとに送ります。誤答と時間のキーは共通の課題台帳を参照してください。時間の対数はミリ秒の自然対数です。上限はカイザーが4 KiB、かけモンといおが8 KiBです。
 - 受領済みの `accepted` と旧世代の `superseded` は端末の送信待ちから外せます。セーブの世代がまだ追いついていない `waiting` や停止中の `disabled` は、後で再送できます。
 - WOFF の較正は90日以内の初回露出を使います。フォームを一周した後に再出題した同じ項目は、初見の根拠に重ねません。羅針盤の結果は保護者認証済みの個別タブに表示します。

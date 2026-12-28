@@ -2,6 +2,7 @@ import { Collected, PlayCue } from './PlayCue';
 import { MissionOperand3D } from '../three/MissionOperand3D';
 import { useEffect, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
+import {kanaClusterSlip,useFirstCogAnswer} from '../cog/observation';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
 import { lines, quantityLines } from '../audio/lines';
@@ -52,6 +53,7 @@ type Props = {
 
 export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed, reduced, legacyGuidance, foundationNumbers, foundationKana }: Props) {
   const gate = useAnswerScaffold();
+  const recordSlip=useFirstCogAnswer('kanaClusterSlip');
   const listening = gate.active && q.kind==='read' && !q.support;
   const [play,setPlay] = useState(0);
   const [hearing,setHearing] = useState(listening);
@@ -152,6 +154,8 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
 
   function choose(choice: number | string) {
     if (locked || done.current || hearingRef.current || !gate.canAnswer()) return;
+    if(q.kind==='read'&&typeof choice==='string'&&listening&&voiceAllowed&&!visual&&!play&&!miss.current&&!gate.assisted&&!gate.practiceOnly)
+      recordSlip(kanaClusterSlip(q.value,choice));
     if (q.kind === 'word') {
       const position = connectCar(q.value, value.current, String(choice));
       if (position === value.current) {

@@ -1000,6 +1000,7 @@ it('receives reports in every slot with the existing device credentials and leav
     const telemetry={seq:2,cells:{[cell]:{n:12,ind:9,scaffold:2,novelN:5,novelInd:4}}};
     expect((await report({probe,telemetry})).status).toBe(200);
     expect((await report({probe,telemetry})).status).toBe(200);
+    if(slot==='ao')expect((await report({probe:{...probe,sessionId:randomBytes(16).toString('hex')}})).status).toBe(200);
     expect((await report({telemetry:{...telemetry,seq:1}})).status).toBe(200);
     expect((await report({probe:{...probe,items:[{...probe.items[0],anchorMonths:200}]}})).status).toBe(400);
     expect((await report({telemetry:{seq:3,errors:{'free-text':{n:1}}}})).status).toBe(400);
@@ -1009,11 +1010,12 @@ it('receives reports in every slot with the existing device credentials and leav
     expect((await report({telemetry,app:app==='kaiser'?'io':'kaiser'})).status).toBe(403);
   }
   expect(db.raw.prepare('SELECT seq FROM cog_device_telemetry').all()).toEqual(Array.from({length:4},()=>({seq:2})));
-  expect(db.raw.prepare('SELECT count(*) AS n FROM cog_probes').get()).toEqual({n:4});
+  expect(db.raw.prepare('SELECT count(*) AS n FROM cog_probes').get()).toEqual({n:5});
   expect(db.raw.prepare('SELECT * FROM save_parts').all()).toEqual(core);
   expect(db.raw.prepare('SELECT * FROM save_slots').all()).toEqual(slots);
   expect((await parent('cog',null)).status).toBe(401);
   const overview=await (await parent('cog',token)).json();
+  expect(overview.profiles[0].areas.find((r:{domain:string})=>r.domain==='Gwm')).toMatchObject({novelN:1});
   expect(overview.profiles.find((r:{slot:string})=>r.slot==='kake').areas).toEqual(expect.arrayContaining([
     expect.objectContaining({domain:'Gf',novelN:1,tier:'B-',band:expect.any(Object)}),
   ]));
