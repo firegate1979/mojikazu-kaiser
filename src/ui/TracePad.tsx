@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { sound } from '../audio/sound';
 import { lines } from '../audio/lines';
-import { distance, followCheckpoint, samplePointerSegment, strokes, traceRadius, type Point } from '../learning/strokes';
+import { distance, followCheckpoint, pressStroke, reachesGoal, samplePointerSegment, strokeProgress, strokes, traceRadius, type Point } from '../learning/strokes';
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 function prepare(path: string) {
@@ -18,10 +18,14 @@ function prepare(path: string) {
 
 type Drawing = {
   stroke: number; next: number; pointer?: number; last?: Point;
+  /** Corridor of the current drag: a little wider when picking a line up again. */
+  width: number;
+  /** Progress to restore if a touch on the start turns out not to be a redraw. */
+  saved?: number;
   bounds?: DOMRect; lastTime?: number;
   sparks: { point: Point; time: number }[];
 };
-const freshDrawing = (): Drawing => ({ stroke: 0, next: 0, sparks: [] });
+const freshDrawing = (): Drawing => ({ stroke: 0, next: 0, width: traceRadius, sparks: [] });
 
 export function TracePad({ glyph, disabled, onComplete, reducedFx, quantityLink, guide, width=traceRadius }: { glyph: string; disabled: boolean; onComplete: () => void; reducedFx: boolean; quantityLink?: boolean; guide?:readonly string[]; width?:number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -125,14 +129,35 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx, quantityLink,
         ctx.fill();
         ctx.stroke();
         if (state.pointer === undefined) {
-          const start = Math.min(state.next, points.length - 1);
+          // Resume at the tip of the line already drawn, not somewhere ahead of it.
+          const resume = state.next > 1;
+          const start = Math.min(Math.max(0, state.next - 1), points.length - 1);
           const ghost = reduced ? start : start + Math.floor((time % 1550) / 1550 * (points.length - start));
           ctx.beginPath();
           ctx.arc(points[ghost][0], points[ghost][1], 3.2, 0, 2 * Math.PI);
           ctx.fillStyle = '#e8faff';
           ctx.fill();
-          // ① on the start of the stroke to write now (★ for a one-stroke letter).
-          label(points[start], 6.6, '#ffd166', paths.length > 1 ? String(state.stroke + 1) : '★');
+          if (resume) {
+            const [x, y] = points[start], pulse = reduced ? .5 : .5 + .5 * Math.sin(time / 190);
+            ctx.beginPath();
+            ctx.arc(x, y, 9 + 2.5 * pulse, 0, 2 * Math.PI);
+            ctx.fillStyle = `rgba(255,226,120,${(.25 + .25 * pulse).toFixed(2)})`;
+            ctx.fill();
+            ctx.lineWidth = 1.2;
+            ctx.strokeStyle = '#fff3b4';
+            ctx.stroke();
+            ctx.font = '900 6px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 2.2;
+            ctx.strokeStyle = '#0b1426';
+            const tx = Math.max(26, Math.min(74, x)), ty = y > 22 ? y - 16 : y + 16;
+            ctx.strokeText('ここから つづき！', tx, ty);
+            ctx.fillStyle = '#ffe89a';
+            ctx.fillText('ここから つづき！', tx, ty);
+          }
+          // ① on the start of the stroke to write now (★ for a one-stroke letter, or to go on).
+          label(points[start], 6.6, '#ffd166', paths.length > 1 && !resume ? String(state.stroke + 1) : '★');
         }
       }
       state.sparks = state.sparks.filter(spark => time - spark.time < 350);
@@ -171,30 +196,73 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx, quantityLink,
     return [(event.clientX - rect.left) * 100 / rect.width, (event.clientY - rect.top) * 100 / rect.height];
   }
 
-  function end(pointer: number) {
-    if (drawing.current.pointer !== pointer) return;
-    drawing.current.pointer = undefined;
-    drawing.current.last = undefined;
-    drawing.current.bounds = undefined;
+  function report() {
+    const state = drawing.current, active = paths[state.stroke];
+    if (canvas.current) canvas.current.dataset.progress = active ? strokeProgress(active.points, state.next).toFixed(2) : '1.00';
+  }
+
+  function drop() {
+    const state = drawing.current;
+    state.pointer = state.last = state.bounds = undefined;
     sound.stopLaser();
+  }
+
+  function finish() {
+    const state = drawing.current;
+    drop();
+    sound.core(8);
+    state.stroke++;
+    state.next = 0;
+    state.saved = undefined;
+    setStroke(state.stroke);
+    report();
+    if (state.stroke === paths.length) onComplete();
+    else sound.say(lines.nextStroke(state.stroke + 1));
+  }
+
+  function end(pointer: number) {
+    const state = drawing.current;
+    if (state.pointer !== pointer) return;
+    const { last } = state;
+    drop();
+    const active = paths[state.stroke];
+    if (!active) return;
+    if (reachesGoal(active.points, state.next, last)) return finish();
+    // Only touching the start must not throw the drawn line away.
+    if (state.saved !== undefined && state.next <= 3) state.next = state.saved;
+    state.saved = undefined;
+    report();
   }
 
   function start(event: PointerEvent<HTMLCanvasElement>) {
     const state = drawing.current;
     const active = paths[state.stroke];
-    if (disabled || !active || state.pointer !== undefined || event.button !== 0) return;
+    if (disabled || !active || event.button !== 0) return;
+    if (state.pointer !== undefined) {
+      // A second finger waits its turn, but a new first finger means that the
+      // browser lost the old one: never leave the pad locked.
+      if (!event.isPrimary) return;
+      state.next = state.saved ?? state.next;
+      drop();
+    }
     const bounds = event.currentTarget.getBoundingClientRect();
     const point = position(event, bounds);
-    if (distance(point, active.points[state.next]) > width * 1.35) {
+    const press = pressStroke(active.points, state.next, point, width);
+    if (!press) {
       sound.effect('hint');
       return;
     }
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the finger has already left */ }
     state.pointer = event.pointerId;
     state.bounds = bounds;
     state.lastTime = event.timeStamp;
     state.last = point;
-    state.next = followCheckpoint(active.points, state.next, point,width);
+    state.width = state.next > 1 && !press.restart ? width * 1.35 : width;
+    state.saved = press.restart ? state.next : undefined;
+    state.next = press.next;
+    // The goal can be reached by this very touch, without any movement after it.
+    if (state.next === active.points.length) return finish();
+    report();
     sound.startLaser();
   }
 
@@ -204,32 +272,27 @@ export function TracePad({ glyph, disabled, onComplete, reducedFx, quantityLink,
     const bounds = state.bounds;
     if (state.pointer !== event.pointerId || !state.last || !active || !bounds) return;
     const rect = event.currentTarget.getBoundingClientRect();
+    const point = position(event, rect);
     // A rotation can move the pad under a captured pointer. Keep the checkpoint
-    // and let the player resume from it without joining two viewport positions.
+    // and the finger, but never join positions from two different layouts.
     if (rect.x !== bounds.x || rect.y !== bounds.y || rect.width !== bounds.width || rect.height !== bounds.height) {
-      end(event.pointerId);
+      state.bounds = rect;
+      state.last = point;
+      state.lastTime = event.timeStamp;
       return;
     }
-    const point = position(event, rect);
     const speed = distance(state.last, point) * 16 / Math.max(4, event.timeStamp - state.lastTime!);
     state.lastTime = event.timeStamp;
     const before = state.next;
     for (const sample of samplePointerSegment(state.last, point)) {
-      state.next = followCheckpoint(active.points, state.next, sample,width);
+      state.next = followCheckpoint(active.points, state.next, sample, state.width);
       if (state.next === active.points.length) break;
     }
     state.last = point;
     sound.laserPitch(state.next / active.points.length, speed);
     if (state.next > before) state.sparks.push({ point: active.points[state.next - 1], time: performance.now() });
-    if (state.next === active.points.length) {
-      end(event.pointerId);
-      sound.core(8);
-      state.stroke++;
-      state.next = 0;
-      setStroke(state.stroke);
-      if (state.stroke === paths.length) onComplete();
-      else sound.say(lines.nextStroke(state.stroke + 1));
-    }
+    if (state.next === active.points.length) finish();
+    else if (state.next > before) report();
   }
 
   return <div className={`trace-pad ${stroke === paths.length ? 'trace-complete' : ''}`}>

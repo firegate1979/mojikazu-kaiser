@@ -74,16 +74,16 @@ for (const distance of [22, 12, 29, 19, 39]) {
     const pilot = page.locator('.pilot');
     await checkFrame(page, 'spawn');
     await expect(gl).toHaveAttribute('data-rig', spec.rig);
-    await expect(pilot).toHaveAttribute('data-limit', '45');
+    await expect(pilot).toHaveAttribute('data-limit', '60');
     await step(page, 600);
     await checkFrame(page, 'roar');
-    await expect(pilot).toHaveAttribute('data-hp',spec.form ? '74':'36');
+    await expect(pilot).toHaveAttribute('data-hp',spec.form ? '74':'62');
     await step(page,3850);
     await checkFrame(page,'charge');
     await expect(pilot).toHaveAttribute('data-foe','tele');
     await step(page,1120);
     await expect(pilot).toHaveAttribute('data-foe','strike');
-    await expect(pilot).toHaveAttribute('data-hp',spec.form ? '74' : '36');
+    await expect(pilot).toHaveAttribute('data-hp',spec.form ? '74' : '62');
     await tapStage(pilot,'high');
     await step(page,220);
     await expect(pilot).toHaveAttribute('data-impact','1');
@@ -158,7 +158,7 @@ test('v9.0 みているあいだだけすすむ・自動ガード・時間切れ
   await start(page,14);
   await press(page.locator('.test-trigger'));
   const pilot=page.locator('.pilot');
-  await expect(pilot).toHaveAttribute('data-limit','45');
+  await expect(pilot).toHaveAttribute('data-limit','60');
   await step(page,4550);
   await expect(pilot).toHaveAttribute('data-foe','tele');
   await page.evaluate(()=>window.dispatchEvent(new Event('blur')));

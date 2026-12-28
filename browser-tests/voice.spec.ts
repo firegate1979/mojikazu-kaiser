@@ -104,7 +104,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
     return;
   }
   await hear('start: ロケットで しゅつどう！');
-  await expect(q('.version')).toHaveText('v12.0 カイザーマン');
+  await expect(q('.version')).toHaveText('v12.4 カイザーマン覚醒');
   await click('.patrol');
   await expect(q('.sg-board')).toBeVisible();
   await hear('すごろく: 鉄道パトロール');

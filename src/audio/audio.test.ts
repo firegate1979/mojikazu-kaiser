@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Sound } from './sound';
 import { NeuralVoice, voiceIds } from './voice';
-import { songs } from './engine';
+import { build, songs } from './engine';
 import { parseScore, songPos, scheduleStep } from './score';
 import { scheduleGattai } from './scores/gattai';
 import { curveSoft, type Instruments } from './instruments';
@@ -375,4 +375,42 @@ it('新しい六面の出目と「ろく！」を別々の声で鳴らす', () =
     [voiceIds('ろく が でた！ ろく ます！'),false],
     [voiceIds('ろく！'),true],
   ]);
+});
+
+it('routes effects around the music and voice limiter, so tapping can never duck either', () => {
+  type Node = { kind: string; to: Node[]; [key: string]: unknown };
+  const made: Node[] = [];
+  const base = context();
+  const make = (kind: string) => () => {
+    const node = base.createGain() as unknown as Node;
+    node.kind = kind;
+    node.to = [];
+    node.connect = (target: Node) => { node.to.push(target); return target; };
+    made.push(node);
+    return node;
+  };
+  const destination = make('destination')();
+  const ctx = { ...base, destination, createGain: make('gain'), createDynamicsCompressor: make('compressor'), createWaveShaper: make('shaper'),
+    createBiquadFilter: make('filter'), createConvolver: make('convolver'), createDelay: make('delay'), createAnalyser: make('analyser') };
+  const g = build(ctx as unknown as AudioContext);
+  const reach = (from: unknown) => {
+    const seen = new Set<Node>();
+    const walk = (node: Node) => { if (!seen.has(node)) { seen.add(node); node.to.forEach(walk); } };
+    walk(from as Node);
+    return seen;
+  };
+  const sfx = reach(g.sfxBus), music = reach(g.musicBus), voice = reach(g.voiceBus);
+  for (const path of [sfx, music, voice]) {
+    expect(path.has(destination)).toBe(true);
+    expect([...path].filter(node => node.kind === 'compressor')).toHaveLength(1);
+    expect([...path].filter(node => node.kind === 'shaper')).toHaveLength(1);
+  }
+  // After the effects' own limiter the paths only share a plain gain: nothing
+  // that could turn music or voice down in response to a loud hit.
+  for (const other of [music, voice]) {
+    const shared = [...sfx].filter(node => other.has(node));
+    expect(new Set(shared)).toEqual(new Set([g.master, destination]));
+    expect(shared.every(node => ['gain', 'destination'].includes(node.kind))).toBe(true);
+  }
+  expect(made.filter(node => node.kind === 'compressor')).toHaveLength(2);
 });

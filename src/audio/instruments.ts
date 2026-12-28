@@ -1,10 +1,11 @@
 export const mtof = (m: number) => 440 * 2 ** ((m - 69) / 12);
-export function curveSoft() {
+export function curveSoft(ceiling = 1) {
   const c = new Float32Array(2049);
   for (let i = 0; i < c.length; i++) {
     const x = (2 * i) / (c.length - 1) - 1,
       a = Math.abs(x);
-    c[i] = Math.sign(x) * (a <= 0.8 ? a : 0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2));
+    const knee = 0.8 * ceiling, rest = ceiling - knee;
+    c[i] = Math.sign(x) * (a <= knee ? a : knee + rest * Math.tanh((a - knee) / rest));
   }
   return c;
 }

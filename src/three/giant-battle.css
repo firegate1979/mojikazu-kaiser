@@ -41,14 +41,9 @@
 .giant-win strong { color:#ffe66a; font-size:clamp(38px,10vmin,82px); font-weight:900; line-height:1.1; -webkit-text-stroke:11px #d0431c; paint-order:stroke fill; }
 .giant-win > div { display:flex; gap:10px; pointer-events:auto; flex-wrap:wrap; justify-content:center; }
 .giant-win .tap { width:auto; min-height:62px; padding:6px 20px; font-size:clamp(18px,4vmin,27px); white-space:nowrap; }
-.giant-win-empty { flex-direction:column; align-items:center; gap:8px; max-width:min(92vw,420px); }
-.giant-win-charge { margin:0; padding:8px 18px; border-radius:99px; background:#14306be6; border:3px solid #ffe66a; color:#fff;
-  display:flex; align-items:center; gap:10px; font-size:clamp(16px,3.6vmin,22px); font-weight:800; box-shadow:0 4px 16px #08173699; }
-.giant-win-charge small { color:#ffe66a; font-size:0.95em; white-space:nowrap; }
-.giant-win-actions { display:flex; gap:10px; justify-content:center; }
 
-/* Topbar ticket trigger (home & hangar) and friendly "need energy" dialog */
-.topbar .tap.giant-trigger { width:auto; min-width:52px; min-height:42px; padding:4px 12px; gap:4px; border-radius:99px;
+/* Topbar power badge (home & hangar) and the dialog that explains it */
+.topbar .tap.giant-trigger { width:auto; min-width:52px; min-height:44px; padding:4px 12px; gap:4px; border-radius:99px;
   font-size:clamp(14px,3.2vmin,17px); font-weight:900; white-space:nowrap; }
 .topbar .tap.giant-trigger[data-ready] {
   background:linear-gradient(120deg,#c94210,#f97316 55%,#f59e0b); color:#fff; border:2px solid #fff3b0;

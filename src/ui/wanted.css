@@ -194,3 +194,18 @@
   font-size:clamp(18px,5vmin,38px);
   font-weight:900;
 }
+/* The awakening: the biggest thing on the screen once it has been earned. */
+.pilot-v90 .wanted-summary[data-awakening] { flex-wrap:wrap; gap:8px; padding:8px }
+.pilot-v90 .wanted-summary .tap.giant-awaken {
+  flex:1 1 100%; width:auto; min-height:clamp(70px,13vmin,104px); padding:6px 14px; display:grid; align-content:center; justify-items:center; gap:2px;
+  border:4px solid #fff; border-radius:26px; color:#17265e; background:linear-gradient(100deg,#ff8b2b,#ffd84d 45%,#4fdcff);
+  box-shadow:0 0 0 5px #ffd84d66,0 0 30px #ffd84d; animation:giant-awaken .7s ease-in-out infinite alternate;
+}
+.wanted-summary .giant-awaken b { color:#17265e; font-size:clamp(20px,5.2vmin,36px); font-weight:900; line-height:1.2 }
+.pilot-v90 .wanted-summary .giant-awaken small { font-size:clamp(14px,3vmin,21px); font-weight:800; line-height:1.3 }
+@keyframes giant-awaken { to { box-shadow:0 0 0 10px #ffd84d44,0 0 52px #fff1a8 } }
+.pilot[data-reduced] .giant-awaken { animation:none }
+@media (orientation:landscape) {
+  .pilot-v90 .wanted-summary[data-awakening] { flex-wrap:nowrap }
+  .pilot-v90 .wanted-summary .tap.giant-awaken { flex:1 1 auto; min-height:clamp(58px,11vmin,92px) }
+}

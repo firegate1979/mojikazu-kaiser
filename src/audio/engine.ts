@@ -37,26 +37,36 @@ function clear({ reg }: Registry) {
   reg.clear();
 }
 
-function build(ctx: AudioContext) {
-  const synth = createSynth(ctx);
+/** Exported for the offline check that effects never duck music or voice. */
+export function build(ctx: BaseAudioContext) {
+  const synth = createSynth(ctx as AudioContext);
   const { G, BQ, shaper } = synth;
-  const master = G(1),
-    comp = ctx.createDynamicsCompressor(),
-    clip = shaper(curveSoft());
-  // Avoid oversampling overshoot after the final limiter.
-  clip.oversample = 'none';
-  comp.threshold.value = -12;
-  comp.knee.value = 6;
-  comp.ratio.value = 6;
-  comp.attack.value = 0.004;
-  comp.release.value = 0.18;
-  comp.connect(clip).connect(master).connect(ctx.destination);
+  const master = G(1);
+  master.connect(ctx.destination);
+  // Each path has its own limiter and only meets the others in a plain sum:
+  // however hard the effects hit, music and voice keep their level.
+  function limiter(ceiling: number, trim: number) {
+    const comp = ctx.createDynamicsCompressor(),
+      clip = shaper(curveSoft(ceiling / trim));
+    // Avoid oversampling overshoot after the final limiter.
+    clip.oversample = 'none';
+    comp.threshold.value = -12;
+    comp.knee.value = 6;
+    comp.ratio.value = 6;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.18;
+    comp.connect(clip).connect(G(trim)).connect(master);
+    return comp;
+  }
+  // The two ceilings add up to full scale, so the sum cannot clip either.
+  const comp = limiter(0.6, 0.78),
+    sfxComp = limiter(0.4, 0.8);
   const musicBus = G(0),
     pocket = BQ('peaking', 2300, 0.9),
     voiceGain = G(),
     sfxBus = G(0);
   musicBus.connect(pocket).connect(voiceGain).connect(comp);
-  sfxBus.connect(comp);
+  sfxBus.connect(sfxComp);
   // Neural voice clips: own bus into the same limiter, with a meter for diagnostics.
   const voiceBus = G(0.9),
     voiceMeter = ctx.createAnalyser();
@@ -84,7 +94,7 @@ function build(ctx: AudioContext) {
   lp.connect(G(0.22)).connect(musicBus);
   const effects = { reg: new Set<AudioScheduledSourceNode>() };
   const fx = recipes(synth, { SX: effects, sfx: sfxBus, revIn: reverb(sfxBus) });
-  return { ctx, synth, musicBus, pocket, voiceGain, sfxBus, voiceBus, voiceMeter, master, rev, delay, effects, fx };
+  return { ctx: ctx as AudioContext, synth, musicBus, pocket, voiceGain, sfxBus, voiceBus, voiceMeter, master, rev, delay, effects, fx };
 }
 type Graph = ReturnType<typeof build>;
 function playback(g: Graph, track: Music, scene: Scene, layers: Layers, startStep: number) {

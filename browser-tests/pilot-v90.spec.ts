@@ -36,7 +36,7 @@ async function start(page:Page, hp:number) {
   await expect(battle).toHaveAttribute('data-wanted','true');
   await expect(battle.locator('.pilot-pad,.pilot-ring')).toHaveCount(0);
   await expect(battle).toHaveAttribute('data-hp',String(hp));
-  await expect(battle).toHaveAttribute('data-limit','45');
+  await expect(battle).toHaveAttribute('data-limit','60');
   await available(leave(battle));
   return battle;
 }
@@ -107,7 +107,7 @@ test('v9.0 時間切れ：一撃のあと時間切れでも残りHP・報酬を�
   const errors=await prepare(page,ao,page.context().browser()?.browserType().name()==='webkit');
   const battle=await start(page,13);
   await available(stage(battle));
-  await tapStage(battle);
+  await tapStage(battle,'high');
   await expect(battle).toHaveAttribute('data-hp','12');
   await expect(battle).toHaveAttribute('data-v90-phase','escaped',{timeout:72000});
   await expect(battle).toHaveAttribute('data-hp','12');

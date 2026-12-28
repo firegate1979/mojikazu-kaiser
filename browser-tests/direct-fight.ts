@@ -13,10 +13,10 @@ export async function tapStage(fight: Locator, height: 'high'|'mid'|'low' = 'mid
 export async function fightUntil(fight: Locator, complete: () => Promise<boolean>,
   advance: (ms:number)=>Promise<unknown> = ms=>fight.page().waitForTimeout(ms),
   heights: ('high'|'mid'|'low')[] = ['mid'], useSpecial = false) {
-  for(let turn=0;turn<44;turn++) {
+  for(let turn=0;turn<140;turn++) {
     if(await complete()) return;
     const emblem=fight.locator('.pilot-special');
-    if(useSpecial && await emblem.count()) await emblem.tap();
+    if(useSpecial && await emblem.count()) await emblem.tap({timeout:2000}).catch(()=>{}); // Together mode may fire it first.
     else await tapStage(fight,heights[turn%heights.length]);
     await advance(310);
   }
@@ -30,3 +30,6 @@ export const breakPlate = async (fight: Locator, height: 'high'|'mid'|'low' = 'm
   const bits=await fight.getAttribute('data-part-break-bits');
   await fightUntil(fight,async()=>await fight.getAttribute('data-part-break-bits')!==bits,advance,[height]);
 };
+
+/** v12.4: a won fight waits here while カイザーマン is offered; the ordinary way out stays beside it. */
+export const leaveWin = (fight: Locator) => fight.locator('[data-v90-exit]').tap();

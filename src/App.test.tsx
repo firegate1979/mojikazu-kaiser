@@ -244,9 +244,9 @@ describe('そうじゅう', () => {
     const pilot = container.querySelector<HTMLElement>('.pilot')!;
     const stage=pilot.querySelector('.pilot-stage')!;
     for (let i=0;i<6;i++) act(()=>stage.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientY:-10})));
-    expect(pilot.dataset).toMatchObject({zone:'high',action:'attack',combo:'1',hp:'36'});
+    expect(pilot.dataset).toMatchObject({zone:'high',action:'attack',combo:'1',hp:'62'});
     tick(320);
-    expect(pilot.dataset).toMatchObject({combo:'2',hp:'34'});
+    expect(pilot.dataset).toMatchObject({combo:'2',hp:'61'});
     expect(pilot.querySelector('.pilot-pad,.pilot-ring')).toBeNull();
   });
 
@@ -254,25 +254,25 @@ describe('そうじゅう', () => {
     reachMovie('しゅつどう');
     click('スキップ');
     const pilot=container.querySelector<HTMLElement>('[data-screen="pilot"]')!;
-    expect(pilot.dataset).toMatchObject({limit:'45',hp:'36'});
+    expect(pilot.dataset).toMatchObject({limit:'60',hp:'62'});
     tick(4520);
     expect(pilot.dataset.foe).toBe('tele');
     tick(1160);
-    expect(pilot.dataset).toMatchObject({foe:'strike',hp:'36'});
-    act(()=>pilot.querySelector('.pilot-stage')!.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true})));
-    tick(160);
-    expect(Number(pilot.dataset.hp)).toBeLessThan(36);
+    expect(pilot.dataset).toMatchObject({foe:'strike',hp:'62'});
+    act(()=>pilot.querySelector('.pilot-stage')!.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientY:-10})));
+    tick(300);
+    expect(Number(pilot.dataset.hp)).toBeLessThan(62);
     click('ごほうびへ');
     expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
     expect(readSave()).toMatchObject({distance:1,stamps:1,plays:1});
   });
 
-  it('45秒放置は自動勝利にならず、すぐ基地へ戻れる', ()=>{
+  it('60秒放置は自動勝利にならず、すぐ基地へ戻れる', ()=>{
     reachMovie('しゅつどう');
     click('スキップ');
     const pilot=container.querySelector<HTMLElement>('[data-screen="pilot"]')!;
-    tick(45100);
-    expect(pilot.dataset).toMatchObject({v90Phase:'escaped',hp:'36'});
+    tick(60100);
+    expect(pilot.dataset).toMatchObject({v90Phase:'escaped',hp:'62'});
     expect(pilot.dataset.enemy).not.toBe('down');
     expect(pilot.dataset.action).not.toBe('beam');
     click('ごほうびへ');
@@ -389,7 +389,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('v12.3 ことばプラス');
+    expect(container.textContent).toContain('v12.4 カイザーマン覚醒');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -556,7 +556,7 @@ describe('てつどう すごろく', () => {
       reloadPilot();
       expect(hud()).toMatchObject({charge:'2',weakBonus:String(weakBonus),hp});
     } else if(mode==='escape') {
-      act(()=>vi.advanceTimersByTime(45100));
+      act(()=>vi.advanceTimersByTime(60100));
       expect(hud().v90Phase).toBe('escaped');
     } else click('ごほうびへ');
     expect(readSave().sugorokuReward?.rideStar).toBeUndefined();
@@ -1224,7 +1224,7 @@ describe('v10: one completed Board, one presentation',()=>{
   it('escape pays once before the animation, auto-launches, and survives cap, reload and failed equip',()=>{
     resume();
     expect(container.querySelector('[data-screen=pilot]')).toBeTruthy();
-    act(()=>vi.advanceTimersByTime(45300));
+    act(()=>vi.advanceTimersByTime(60300));
     const earned=readSave(), drop=earned.sugorokuReward!.drops[0];
     expect(drop).toMatchObject({category:'weapon',isNew:true,rarity:'rainbow'});
     expect(earned.owned).toContain(drop.key);

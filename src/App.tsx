@@ -12,7 +12,7 @@ import { acknowledgeParentAnalyticsGate, prepareBoardStudy, upgradeSugorokuDeck 
 import { applyUpdate, calmForUpdate, subscribeUpdate, updateReady } from './updates';
 import { analyticsReasonBits, noteParentAnalyticsDay } from './game/parentAnalyticsV1';
 import { cancelFocus, readFocus, reserveFocus, settlePracticeFocus, withPracticeFocus, type FocusKind } from './game/parentFocusV101';
-import { FIGHT_SECONDS } from './game/fight';
+import { FIGHT_SECONDS, type Awakening } from './game/fight';
 import { wantedTarget, type BossId, type PatrolBoost, type WantedProgress } from './game/wanted';
 import { WantedRosterV92 } from './ui/WantedRosterV92';
 import { battleStats, consumeBoost, progression } from './game/progressionV91';
@@ -105,7 +105,7 @@ import { Tier2Mission } from './ui/Tier2Mission';
 import {isTier2,tier2AttemptId,tier2QuestionFor,tier2Solved,type Tier2Input,type Tier2Kind} from './game/tier2Practice';
 import {advanceTier2Practice,finishTier2Practice,latchTier2Practice,saveTier2PracticeInput,startTier2Practice,storeSugorokuTier2} from './game/save';
 
-type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'numeral-practice' | 'kotoba-practice' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'giant' | 'book' | 'parent' | 'dock' | 'practice' | 'energy-check';
+type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'numeral-practice' | 'kotoba-practice' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice' | 'energy-check';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'|'journeyRide'>;
 const boardStudyId=(b:BoardRunKey,n:number)=>boardStudySession(b)+':'+n;
@@ -195,6 +195,10 @@ export default function App() {
   const [numeralPractice, setNumeralPractice] = useState<{index: number; lesson: FrozenLesson}>();
   const [kotobaPractice, setKotobaPractice] = useState<{mode:'comms'|'read';index:number;lesson:FrozenLesson}>();
   const [showGiantNeed, setShowGiantNeed] = useState(false);
+  // The second half of the current robot battle. The screen stays the robot
+  // battle's own, so its one exit still owns the receipt and the reward.
+  const [giantRun, setGiantRun] = useState<{ card: number; awakening: Awakening }>();
+  const giantPaid = useRef(false);
   const liveScreen = useRef<Screen>('title');
   const [replayFrom,setReplayFrom]=useState<WorldId>();
   const [mapTour,setMapTour]=useState<JourneyTour>('day');
@@ -501,7 +505,7 @@ export default function App() {
     if (destination !== 'theater' && destination !== 'parent') {
       const battle = destination === 'mission' || destination === 'pilot' || destination === 'wanted';
       const track = battle && (boss || arena === 'dark-orbit') ? 'boss'
-        : destination === 'pilot' || destination === 'wanted' || destination === 'giant' ? 'pilot'
+        : destination === 'pilot' || destination === 'wanted' ? 'pilot'
         : destination === 'mission' || destination === 'test' ? 'belt'
         : destination === 'capsule' || destination === 'saved-gift' || destination === 'book' ? 'capsule' : 'base';
       sound.music(track, { stage: arena });
@@ -509,6 +513,8 @@ export default function App() {
     if (destination !== 'mission' && destination !== 'theater' && destination !== 'parent') sound.effect('small');
     setPose(0);
     setCard(undefined);
+    setGiantRun(undefined);
+    setShowGiantNeed(false);
     if (destination === 'parent') refreshParent(activePilot,saveRef.current,true);
     if(destination==='cognitive'||destination.endsWith('-practice'))studySession.current=newStudySession();
     liveScreen.current=destination;
@@ -1456,6 +1462,27 @@ export default function App() {
     const quiet=!boardReward&&result?.drops.length===0;
     const boost:PatrolBoost|undefined=!test&&!direct&&(!!boardReward||quiet)
       ? boardReward?.boost??{charge:0,weakBonus:false}:undefined;
+    const leaveBattle = () => {
+      if(direct){go('hangar');return;}
+      if (!test) {
+        if (boardReward) advanceReceipt();
+        else go(quiet?'finish':'capsule',quiet?'ミッション クリア！':'');
+      }
+      else if (dailyLimitReached(saveRef.current)) openDock();
+      else go('hangar');
+    };
+    if (giantRun) return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
+      <section className="giant-screen" data-screen="giant" data-awakening={giantRun.awakening} data-card={giantRun.card}>
+        <View fallback={<Tap onClick={leaveBattle}>🎁 つぎへ</Tap>}>
+          <GiantBattle3D card={giantRun.card} reduced={reduced} onExit={leaveBattle} onWin={() => {
+            // Only a won giant battle costs the ticket, and a perfect fight never does.
+            if (giantRun.awakening !== 'ticket' || giantPaid.current) return;
+            giantPaid.current = true;
+            update(spendGiantTicket, true);
+          }}/>
+        </View>
+      </section>
+    </div>;
     return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
       <Pilot key={`${pilotEpoch}:${screen}:${mission?.id??0}`} arena={test||direct ? stageFor(save,here) : mission!.arena}
         night={!test&&!direct&&boardReward?.journeyRide?.tour==='night'}
@@ -1468,29 +1495,13 @@ export default function App() {
         onWanted={(wanted,nextBoost)=>{if(!test)updatePatrolBattle(wanted,nextBoost);}}
         onBoostChange={nextBoost=>{if(!test&&!direct)updatePatrolBattle(undefined,nextBoost);}}
         register={id => { if (!test && !direct && !mission?.sugoroku) update(previous => collect(previous, id)); }}
-        exit={() => {
-           if(direct){go('hangar');return;}
-          if (!test) {
-            if (boardReward) advanceReceipt();
-            else go(quiet?'finish':'capsule',quiet?'ミッション クリア！':'');
-          }
-          else if (dailyLimitReached(saveRef.current)) openDock();
-          else go('hangar');
-        }}/>
-    </div>;
-  }
-  if (screen === 'giant') {
-    const giantState = giantTicketState(save);
-    return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
-      <section className="giant-screen" data-screen="giant">
-        <View fallback={<Tap onClick={() => go('hangar')}>🏠 もどる</Tap>}>
-          <GiantBattle3D key={pilotEpoch} reduced={reduced}
-            tickets={giantState.tickets} gauge={giantState.gauge} goal={giantState.goal}
-            onWin={() => update(previous => spendGiantTicket(previous), true)}
-            onStudy={() => { go('home'); beforePlay(activePilot, startSugoroku); }}
-            onExit={() => go('hangar')}/>
-        </View>
-      </section>
+        tickets={giantTicketState(save).tickets}
+        onTransform={(card, awakening) => {
+          giantPaid.current = false;
+          sound.stopVoice();
+          setGiantRun({ card, awakening });
+        }}
+        exit={leaveBattle}/>
     </div>;
   }
   if (screen === 'theater') return <div className="app theater-app" data-reduced={reduced || undefined}>
@@ -1509,18 +1520,10 @@ export default function App() {
   const pairProps={ robot:robotLook(save),stars:equippedStars(save),weaponLevel:battleStats(save).weaponLv,
     reduced,arena:stageFor(save),variant:[2,4,6,8][save.plays%4] };
   const giantTicket = giantTicketState(save);
-  const openGiant = () => {
-    if (giantTicketState(saveRef.current).tickets >= 1) {
-      setShowGiantNeed(false);
-      go('giant');
-    } else {
-      sound.effect('small');
-      setShowGiantNeed(true);
-    }
-  };
+  // A status badge only: the transformation itself starts inside a robot battle.
   const giantTrigger = <Tap className="giant-trigger" data-ready={giantTicket.tickets >= 1 || undefined}
-    label={giantTicket.tickets >= 1 ? `カイザーマン ×${giantTicket.tickets}` : `カイザーマン あと${giantTicket.remaining}もん`}
-    onClick={openGiant}>{giantTicket.tickets >= 1 ? `🌟 ×${giantTicket.tickets}` : `⚡ ${giantTicket.gauge}/${giantTicket.goal}`}</Tap>;
+    label={giantTicket.tickets >= 1 ? `へんしん パワー ×${giantTicket.tickets}` : `へんしん パワー あと${giantTicket.remaining}もん`}
+    onClick={() => { sound.effect('small'); setShowGiantNeed(true); }}>{giantTicket.tickets >= 1 ? `🌟 ×${giantTicket.tickets}` : `⚡ ${giantTicket.gauge}/${giantTicket.goal}`}</Tap>;
   const fromHirameki=screen==='spatial-practice'||screen==='share-practice'||screen==='gridmap-practice'||screen==='story-practice'||screen==='tier2-practice';
   if(screen==='energy-check'&&energyCheck) return <div className="app" data-active-pilot={activePilot}>
     <main className="content"><EnergyCheck {...energyCheck} onComplete={finishEnergyCheck} onExit={done=>{
@@ -1547,17 +1550,22 @@ export default function App() {
       {screen!=='parent' && <button className="utility audio" aria-label="おと" aria-pressed={save.sound}
         onClick={toggleSound}>{save.sound ? '🔊' : '🔇'}</button>}
     </header>}
-    {showGiantNeed && <div className="giant-ticket-modal" role="dialog" aria-modal="true" aria-label="カイザーマン へんしんエネルギー"
+    {showGiantNeed && <div className="giant-ticket-modal" role="dialog" aria-modal="true" aria-label="カイザーマン へんしん パワー" data-ready={giantTicket.tickets >= 1 || undefined}
       onClick={e => { if (e.target === e.currentTarget) setShowGiantNeed(false); }}>
       <div className="giant-ticket-card">
-        <h2>🌟 あと {giantTicket.remaining}もんで へんしん！</h2>
-        <p>もんだいを クリアして<br/>ひかりの パワーを ためよう！</p>
+        {giantTicket.tickets >= 1 ? <>
+          <h2>🌟 へんしん パワー<br/>まんたん！</h2>
+          <p>ロボバトルで カイザーマンに<br/>へんしん できるよ！</p>
+        </> : <>
+          <h2>🌟 あと {giantTicket.remaining}もんで<br/>パワーまんたん！</h2>
+          <p>ロボバトルに かつと<br/>カイザーマンに へんしん できるよ！</p>
+        </>}
         <div className="giant-ticket-meter">
-          <div><i style={{ width: `${(100 * giantTicket.gauge) / giantTicket.goal}%` }}/></div>
-          <b>⚡ {giantTicket.gauge}/{giantTicket.goal}</b>
+          <div><i style={{ width: `${giantTicket.tickets >= 1 ? 100 : (100 * giantTicket.gauge) / giantTicket.goal}%` }}/></div>
+          <b>{giantTicket.tickets >= 1 ? `🌟 ×${giantTicket.tickets}` : `⚡ ${giantTicket.gauge}/${giantTicket.goal}`}</b>
         </div>
         <div className="giant-ticket-actions">
-          <Tap className="gold" label="パワーを ためる" onClick={() => { setShowGiantNeed(false); beforePlay(activePilot, startSugoroku); }}>🚀 しゅつどう！</Tap>
+          <Tap className="gold" label="しゅつどう" onClick={() => { setShowGiantNeed(false); beforePlay(activePilot, startSugoroku); }}>🚀 しゅつどう！</Tap>
           <Tap label="とじる" onClick={() => setShowGiantNeed(false)}>とじる</Tap>
         </div>
       </div>
@@ -1592,7 +1600,7 @@ export default function App() {
           </div>
         </div>
         {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
-          : <small className="version">v12.3 ことばプラス</small>}
+          : <small className="version">v12.4 カイザーマン覚醒</small>}
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {

@@ -1,10 +1,15 @@
 import { chargeShot, clashWin, drillRush, finishers, SUPER_CONTACT, SUPER_DURATION, flightRush, styleFor, styles, type FightStyle, type Technique } from '../anim/fightStyles';
 import { exitTime, spawn, type Enemy } from './enemyAI';
-import { FULL_CHARGE, startPatrol, type BattleLoadout, type Patrol, type PatrolBoost } from './wanted';
+import { FULL_CHARGE, WANTED_HP, startPatrol, type BattleLoadout, type Patrol, type PatrolBoost } from './wanted';
 import { nextPlate, observe, type Assist, type BossId } from './wantedCampaignV92';
 
-export const FIGHT_SECONDS = 45;
+export const FIGHT_SECONDS = 60;
 export const READY_PROMPT_MS = 6000;
+/** Everyday rivals in a direct fight. The classic buttons keep their own shorter HP. */
+export const DIRECT_HP = 62;
+/** A stronger robot still hits harder, but a level-11 one must not skip the
+ * whole fight: every rival lasts long enough for combos, counters and a super. */
+export const fightPower = (ap: number) => 4 + .15 * (ap - 4);
 
 export function studyEnergy(reward?: PatrolBoost, star = false) {
   const tier = reward?.charge ?? 0;
@@ -84,6 +89,7 @@ export function startFight(wanted: boolean, progress: unknown, stats?: BattleLoa
   seconds = FIGHT_SECONDS, reward?: PatrolBoost, requested?: BossId, rideStar = false, weapon = 0, flyer = false, practice = false): Fight {
   const { armor, nextHit, observedMode, ...base } = startPatrol(wanted, progress, stats, seconds, reward, requested, rideStar);
   const energy = studyEnergy(reward,rideStar);
+  if (!base.wanted) base.hp = base.max = DIRECT_HP;
   return {
     ...base, energy, gauge:energy.initial, charge:energy.initial, readyAt:energy.initial === FULL_CHARGE ? 0 : -Infinity,
     superCount:0, pausedMs:0, practice, phase:'fight', style:styleFor(weapon), flyer, foe:'idle', foeAt:0, foeNext:4500, hero:null,
@@ -202,11 +208,12 @@ function land(s: Fight): Fight {
   if (broke) notes = observe(notes,true,notes.mode,'weak',broke);
   const vulnerability = hero.air ? 1.3 : s.foe === 'down' ? 1.5 : 1;
   const isSuper = kind === 'special';
-  // Keep saved HP in the original units. Longer boss exchanges come from
-  // contact damage, leaving the advertised AP and super damage intact.
-  const pacing = s.wanted ? .42 : .96;
-  const damage = isSuper ? move.weight * s.power :
-    move.weight * hero.scale * (s.power - 1) * (plate && !guaranteed ? .8 : bits === 7 ? 1.25 : 1) * vulnerability * pacing;
+  // Saved boss HP stays in the original units; the length of a fight comes from
+  // contact damage. Later bosses have more HP but only slightly longer fights.
+  const pacing = s.wanted ? .5 * (1 + .6 * (s.max / WANTED_HP - 1)) : .58;
+  const ap = fightPower(s.power);
+  const damage = isSuper ? (s.wanted ? 2 : 1.8) * ap :
+    move.weight * hero.scale * (ap - 1) * (plate && !guaranteed ? .8 : bits === 7 ? 1.25 : 1) * vulnerability * pacing;
   const rawHp = s.exactHp - damage / move.hits.length - Number(bonusHit);
   const reserve = s.energy.linked && !s.superCount &&
     (s.charge < FULL_CHARGE || s.now - s.readyAt < READY_PROMPT_MS);
@@ -309,6 +316,18 @@ export function stepFight(state: Fight, elapsed: number): Fight {
   }
   return s;
 }
+
+/** Playing this well awakens the giant for free: every plate off a boss (or, for
+ * a rival without plates, a finisher and a counter), with a finisher or a counter. */
+export function perfectFight(s: Pick<Patrol, 'wanted'|'reflections'> & { phase: string; notes: { partBreakBits?: number }; superCount?: number }) {
+  if (s.phase !== 'won') return false;
+  const supers = s.superCount ?? 0; // A won clash and a dodge counter both count as reflections.
+  return s.wanted ? s.notes.partBreakBits === 7 && (supers >= 1 || s.reflections >= 1) : supers >= 1 && s.reflections >= 1;
+}
+export type Awakening = 'perfect' | 'ticket';
+/** Skill first: a perfect fight never costs the ticket. */
+export const awakeningFor = (s: Parameters<typeof perfectFight>[0], tickets: number): Awakening | undefined =>
+  s.phase !== 'won' ? undefined : perfectFight(s) ? 'perfect' : tickets >= 1 ? 'ticket' : undefined;
 
 export function fightEnemy(s: Fight, card: number, after = 0): Enemy {
   const base = spawn(card);

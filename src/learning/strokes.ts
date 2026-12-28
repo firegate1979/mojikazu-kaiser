@@ -73,6 +73,54 @@ export function followCheckpoint(points: Point[], next: number, position: Point,
   return next < points.length && distance(points[next], position) <= radius ? next + 1 : next;
 }
 
+const goalReach = 12; // The goal ring (6) plus a small fingertip.
+
+/** 0…1 of the stroke under the finger itself; checkpoints run a little ahead of it. */
+export function strokeProgress(points: Point[], next: number, finger?: Point) {
+  const last = points.length - 1;
+  if (next > last) return 1;
+  let at = Math.max(0, next - 1);
+  if (finger && next > 0) {
+    let nearest = Infinity;
+    for (let i = Math.max(0, next - 3); i < next; i++) {
+      const [ax, ay] = points[i], dx = points[i + 1][0] - ax, dy = points[i + 1][1] - ay;
+      const size = dx * dx + dy * dy;
+      const t = size ? Math.max(0, Math.min(1, ((finger[0] - ax) * dx + (finger[1] - ay) * dy) / size)) : 0;
+      const gap = distance(finger, [ax + dx * t, ay + dy * t]);
+      if (gap < nearest) { nearest = gap; at = i + t; }
+    }
+  }
+  return at / last;
+}
+
+/** A child who lifts just short of the flag believes the line is finished. */
+export function reachesGoal(points: Point[], next: number, finger?: Point) {
+  const progress = strokeProgress(points, next, finger);
+  return progress >= .88 || !!finger && progress >= .75 && distance(finger, points.at(-1)!) <= goalReach;
+}
+
+export type Press = { next: number; restart?: true };
+/** Where a finger put down on the pad picks the stroke up, or undefined if it is nowhere near. */
+export function pressStroke(points: Point[], next: number, finger: Point, width = traceRadius): Press | undefined {
+  const last = points.length - 1;
+  const near = width * 1.35;
+  const fromStart = distance(finger, points[0]);
+  if (next <= 0) return fromStart <= near ? { next: followCheckpoint(points, 0, finger, width) } : undefined;
+  // Tapping the flag closes the last gap.
+  if (next >= last || strokeProgress(points, next) >= .85) {
+    if (next > last || distance(finger, points[last]) <= Math.max(goalReach, width)) return { next: points.length };
+  }
+  const fromHead = distance(finger, points[next - 1]), toNext = distance(finger, points[next]);
+  if (next > 3 && fromStart <= near && fromStart < Math.min(fromHead, toNext))
+    return { next: followCheckpoint(points, 0, finger, width), restart: true };
+  // A thick finger beside the tip still takes hold of it. One touch moves the
+  // line on by one checkpoint at most, so tapping ahead cannot skip the writing.
+  if (fromHead <= Math.max(near, 18) || toNext <= width)
+    return { next: next < last && toNext < fromHead ? next + 1 : next };
+  // Anywhere on the finished part: slide along it back to the tip.
+  return points.slice(0, next).some(point => distance(finger, point) <= near) ? { next } : undefined;
+}
+
 export function samplePointerSegment(from: Point, to: Point): Point[] {
   const count = Math.max(1, Math.ceil(distance(from, to) / 2.5));
   return Array.from({ length: count }, (_, i) => {

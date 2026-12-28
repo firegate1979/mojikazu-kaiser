@@ -37,10 +37,10 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-test('one battle by touch alone: skip, tap, swipe, finisher, win, next rival, leave', () => {
+test('the same rival by touch alone: skip, tap, swipe, finisher, win once, on to the reward', () => {
   const onExit = vi.fn();
   const onWin = vi.fn();
-  act(() => root.render(<GiantBattle3D reduced tickets={2} gauge={3} onWin={onWin} onExit={onExit}/>));
+  act(() => root.render(<GiantBattle3D card={10} reduced onWin={onWin} onExit={onExit}/>));
   expect(mount.mock.calls[0][5]).toBe('town');
   scene = new Scene();
   frame = mount.mock.calls[0][2]({ scene, camera: new PerspectiveCamera(40, 1.33, .1, 2000), key: new DirectionalLight(), pink: new PointLight(), cleanup: () => {} });
@@ -79,34 +79,32 @@ test('one battle by touch alone: skip, tap, swipe, finisher, win, next rival, le
   draw(2600);
   // Still only 1 onWin call after victory animation frames.
   expect(onWin).toHaveBeenCalledTimes(1);
-  act(() => container.querySelector<HTMLElement>('[aria-label="つぎの かいじゅう"]')!.click());
-  draw(80);
-  expect(screen().phase).toBe('entrance');
-  expect(screen().foeHp).toBe('320');
-  act(() => container.querySelector<HTMLElement>('.giant-back')!.click());
+  // A bonus round has no rematch: the reward is the only way on, and it opens once.
+  expect(container.querySelector('[aria-label="つぎの かいじゅう"]')).toBeNull();
+  const next = container.querySelector<HTMLElement>('[aria-label="つぎへ"]')!;
+  act(() => { next.click(); next.click(); container.querySelector<HTMLElement>('.giant-back')!.click(); });
   expect(onExit).toHaveBeenCalledOnce();
 });
 
-test('shows study prompt and blocks rematch when tickets drop to 0 after winning', () => {
-  const onExit = vi.fn();
-  const onStudy = vi.fn();
-  act(() => root.render(<GiantBattle3D reduced tickets={0} gauge={4} goal={10} onStudy={onStudy} onExit={onExit}/>));
-  scene = new Scene();
-  frame = mount.mock.calls[0][2]({ scene, camera: new PerspectiveCamera(40, 1.33, .1, 2000), key: new DirectionalLight(), pink: new PointLight(), cleanup: () => {} });
+test('rapid taps stay light: a dry swish per swing, one impact per contact and no native switch', () => {
+  // The iPad: HapticButton would draw a label with a native switch here.
+  vi.stubGlobal('navigator', { maxTouchPoints: 5, platform: 'MacIntel', userAgent: 'AppleWebKit Safari iPad' });
+  act(() => root.render(<GiantBattle3D card={4} reduced onExit={() => {}}/>));
+  frame = mount.mock.calls[0][2]({ scene: new Scene(), camera: new PerspectiveCamera(40, 1.33, .1, 2000), key: new DirectionalLight(), pink: new PointLight(), cleanup: () => {} });
   field().getBoundingClientRect = () => ({ top: 0, left: 0, width: 400, height: 300 }) as DOMRect;
+  const zone = container.querySelector('.giant-zone')!;
+  expect(zone.tagName).toBe('BUTTON');
+  expect(zone.querySelector('input')).toBeNull();
+  expect(container.querySelector('.giant-back input')).not.toBeNull();
   draw(120);
   tap();
   draw(80);
-  for (let i = 0; i < 700 && screen().phase !== 'won'; i++) {
-    const special = container.querySelector<HTMLElement>('.giant-special');
-    if (special) act(() => special.click()); else tap();
-    draw(160);
-  }
-  expect(screen().phase).toBe('won');
-  draw(2600);
-  expect(container.querySelector('[aria-label="つぎの かいじゅう"]')).toBeNull();
-  expect(container.textContent).toContain('あと 6もんで へんしん！');
-  expect(container.textContent).toContain('4/10');
-  act(() => container.querySelector<HTMLElement>('[aria-label="パワーを ためる"]')!.click());
-  expect(onStudy).toHaveBeenCalledOnce();
+  vi.mocked(sound.effect).mockClear();
+  for (let i = 0; i < 40; i++) { tap(); draw(120); }
+  const calls = vi.mocked(sound.effect).mock.calls.map(([id]) => id);
+  const hits = Number(screen().hits);
+  expect(hits).toBeGreaterThan(8);
+  expect(calls.filter(id => id === 'fightHit')).toHaveLength(hits);
+  expect(calls.filter(id => id === 'swish').length).toBeGreaterThanOrEqual(hits);
+  for (const heavy of ['sky', 'kick', 'crack']) expect(calls).not.toContain(heavy);
 });

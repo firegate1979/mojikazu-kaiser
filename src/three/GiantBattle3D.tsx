@@ -8,8 +8,6 @@ import { giantFrame, type GiantView } from './GiantFrame';
 import { mount, useSurface } from './Stage3D';
 import './giant-battle.css';
 
-/** Rivals in turn: a different silhouette and colour every time. */
-export const GIANT_RIVALS = [19, 4, 18, 9, 14, 8] as const;
 const HINT_MS = 3800;
 const LOOK = { head: 2, wing: 8, weapon: 1, shield: 8, color: 4, emblem: 'あ' };
 
@@ -25,12 +23,12 @@ function hear(event: GiantEvent, g: Giant) {
   switch (event.type) {
     case 'land': sound.effect('bigclank'); return buzz(40);
     case 'swing': return sound.effect(event.strike === 'flight' ? 'jet' : event.strike === 'shot' ? 'blaster'
-      : event.strike === 'starDisc' ? 'spin' : event.strike === 'boltChop' ? 'slash' : 'sky');
+      : event.strike === 'starDisc' ? 'spin' : event.strike === 'boltChop' ? 'slash' : 'swish');
     case 'hit': {
       const heavy = !!strikes[event.strike].heavy;
-      sound.effect('fightHit', { power: heavy ? 1.35 : 1 + event.stage * .08, weapon: heavy ? 5 : 0 });
-      if (event.strike.endsWith('Kick') || event.strike === 'sweep') sound.effect('kick');
-      if (heavy) sound.effect('crack');
+      // Exactly one impact per contact, on the contact: rapid taps stay crisp.
+      const kick = event.strike.endsWith('Kick') || event.strike === 'sweep';
+      sound.effect('fightHit', heavy ? { power: .9, weapon: 12 } : { power: 1 + event.stage * .08, weapon: kick ? 3 : 0 });
       return buzz(heavy ? 32 : 14);
     }
     case 'dodge': return sound.effect('jet');
@@ -49,29 +47,21 @@ function hear(event: GiantEvent, g: Giant) {
   }
 }
 
-export default function GiantBattle3D({
-  reduced = false,
-  tickets = 1,
-  gauge = 0,
-  goal = 10,
-  onWin,
-  onStudy,
-  onExit,
-}: {
+/** The second half of a robot battle: the very same rival, now giant. */
+export default function GiantBattle3D({ card, reduced = false, onWin, onExit }: {
+  card: number;
   reduced?: boolean;
-  tickets?: number;
-  gauge?: number;
-  goal?: number;
+  /** Called once, at the moment of victory. */
   onWin?: () => void;
-  onStudy?: () => void;
+  /** Leaving early and going on to the reward are the same door. */
   onExit: () => void;
 }) {
-  const round = useRef(0);
   const wonRound = useRef(false);
+  const left = useRef(false);
   const onWinRef = useRef(onWin);
   onWinRef.current = onWin;
   const view = useRef<GiantView>(null!);
-  view.current ??= { state: newGiant(GIANT_RIVALS[0]), bands: null };
+  view.current ??= { state: newGiant(card), bands: null };
   const touched = useRef(0);
   const [hud, setHud] = useState<Hud>(() => hudOf(view.current.state, 0));
   const [call, setCall] = useState<{ word: string; id: number; big: boolean } | null>(null);
@@ -130,15 +120,11 @@ export default function GiantBattle3D({
     sound.unlock();
     finisher(view.current.state);
   }, []);
-  const again = useCallback(() => {
-    if (tickets < 1) return;
-    round.current++;
-    wonRound.current = false;
-    touched.current = 0;
-    setCall(null);
-    view.current.state = newGiant(GIANT_RIVALS[round.current % GIANT_RIVALS.length]);
-    sound.effect('transform');
-  }, [tickets]);
+  const leave = () => {
+    if (left.current) return;
+    left.current = true;
+    onExit();
+  };
 
   const fighting = hud.phase === 'fight';
   return <div className="giant-battle" data-phase={hud.phase} data-pinched={hud.pinched || undefined} data-reduced={reduced || undefined}
@@ -151,16 +137,17 @@ export default function GiantBattle3D({
       release(view.current.state);
     }}>
     <div ref={host} style={{ display: 'contents' }}/>
-    <Tap className="giant-zone" label="がめんを タップして たたかう" onClick={() => {}}><span aria-hidden="true"/></Tap>
+    {/* A plain button: the iOS haptic switch would toggle natively on every one of the rapid taps. */}
+    <button type="button" className="tap giant-zone" aria-label="がめんを タップして たたかう"><span aria-hidden="true"/></button>
     <i className="giant-flash" aria-hidden="true"/>
     <div className="giant-top">
-      <Tap className="giant-ui giant-back" label="もどる" onClick={onExit}>↩</Tap>
+      <Tap className="giant-ui giant-back" label="もどる" onClick={leave}>↩</Tap>
       {hud.phase !== 'entrance' && <>
         <div className="giant-life" aria-label="カイザーマン"><b aria-hidden="true">🌟</b><span><i style={{ width: `${100 * hud.hp / HERO_HP}%` }}/></span></div>
         <div className="giant-life foe" aria-label="かいじゅう"><span><i style={{ width: `${100 * hud.foeHp / FOE_HP}%` }}/></span><b aria-hidden="true">🦖</b></div>
       </>}
     </div>
-    {hud.phase === 'entrance' && <p className="giant-name" key={round.current}>ひかりの きょじん<strong>カイザーマン</strong></p>}
+    {hud.phase === 'entrance' && <p className="giant-name">ひかりの きょじん<strong>カイザーマン</strong></p>}
     {call && hud.phase !== 'entrance' && !hud.finished && <p key={call.id} className="giant-call" data-big={call.big || undefined} role="status">{call.word}</p>}
     {hud.warn && <p className="giant-warn" aria-hidden="true">⚠️</p>}
     {fighting && !hud.ready && <div className="giant-gauge" aria-label={`ひっさつ ${hud.gauge}`}>
@@ -170,19 +157,7 @@ export default function GiantBattle3D({
     {hud.hint && !hud.ready && <div className="giant-hint" aria-hidden="true"><span>👆</span></div>}
     {hud.finished && <div className="giant-win">
       <strong>だいしょうり！</strong>
-      {tickets >= 1 ? <div>
-        <Tap className="giant-ui gold" label="つぎの かいじゅう" onClick={again}>🦖 つぎの かいじゅう！（🌟 ×{tickets}）</Tap>
-        <Tap className="giant-ui" label="きちへ もどる" onClick={onExit}>🏠</Tap>
-      </div> : <div className="giant-win-empty" role="status">
-        <p className="giant-win-charge">
-          <span>🌟 あと {Math.max(1, goal - gauge)}もんで へんしん！</span>
-          <small>⚡ {gauge}/{goal}</small>
-        </p>
-        <div className="giant-win-actions">
-          <Tap className="giant-ui gold" label="パワーを ためる" onClick={onStudy ?? onExit}>🚀 しゅつどう！</Tap>
-          <Tap className="giant-ui" label="きちへ もどる" onClick={onExit}>🏠</Tap>
-        </div>
-      </div>}
+      <div><Tap className="giant-ui gold" label="つぎへ" onClick={leave}>🎁 つぎへ</Tap></div>
     </div>}
   </div>;
 }

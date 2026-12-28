@@ -16,7 +16,7 @@ import {
   starReady, startPatrol, stepPatrol, windowMs,
   type Assist, type BossId, type Patrol, type PilotAction, type PilotInput, type WantedProgress, type PatrolBoost,
 } from '../game/wanted';
-import { fightAssist, fightChargePower, fightClashProgress, fightEnemy, fightFlick, fightHold, fightRelease, fightTap, flick, hitHeight, holdDelay, HOLD_SLOP, READY_PROMPT_MS, startFight, stepFight, type Bands, type Fight, type Height } from '../game/fight';
+import { awakeningFor, fightAssist, fightChargePower, fightClashProgress, fightEnemy, fightFlick, fightHold, fightRelease, fightTap, flick, hitHeight, holdDelay, HOLD_SLOP, READY_PROMPT_MS, startFight, stepFight, type Awakening, type Bands, type Fight, type Height } from '../game/fight';
 import type { PickTarget } from '../three/Pilot3D';
 import { View, Pilot3D } from '../three/View';
 import { Enemy } from './Enemy';
@@ -48,6 +48,10 @@ type Props = {
   onWanted?: (progress: WantedProgress, nextBoost?: PatrolBoost) => void;
   onBoostChange?: (nextBoost: PatrolBoost) => void;
   onBattleComplete?: () => void;
+  /** Full power tickets in hand. Only read once the battle is won. */
+  tickets?: number;
+  /** Go on against the same, now giant, rival. Takes over from `exit`. */
+  onTransform?: (card: number, awakening: Awakening) => void;
   exit: () => void;
 };
 
@@ -93,7 +97,7 @@ function announceBoss(s:Battle) {
   sound.say(boss.id === 1 ? 'こうてつアームだ！' : boss.id === 2 ? 'つばさガードだ！' : 'ほしぞらキングだ！');
 }
 
-export function Pilot({ arena, night=false, save, trip, test, practice=false, reduced, patrolSeconds, classic=false, forceWanted, wantedBossId, register, onWanted, patrolBoost, rideStar, onRideStarSpent, onBoostChange, onBattleComplete, exit }: Props) {
+export function Pilot({ arena, night=false, save, trip, test, practice=false, reduced, patrolSeconds, classic=false, forceWanted, wantedBossId, register, onWanted, patrolBoost, rideStar, onRideStarSpent, onBoostChange, onBattleComplete, tickets = 0, onTransform, exit }: Props) {
   const [robot] = useState(()=>robotLook(save));
   const [stars] = useState(()=>equippedStars(save));
   const learningReward = !test && !forceWanted;
@@ -115,8 +119,9 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
   // The ref, not an interval closure or an animation callback, is authoritative.
   // Profile updates immediately rerender App; never restart the fight on them.
   const current = useRef(s);
-  const callbacks = useRef({ register, onWanted, onBoostChange, onRideStarSpent, onBattleComplete, exit });
-  callbacks.current = { register, onWanted, onBoostChange, onRideStarSpent, onBattleComplete, exit };
+  const callbacks = useRef({ register, onWanted, onBoostChange, onRideStarSpent, onBattleComplete, onTransform, tickets, exit });
+  callbacks.current = { register, onWanted, onBoostChange, onRideStarSpent, onBattleComplete, onTransform, tickets, exit };
+  const offer = () => callbacks.current.onTransform && awakeningFor(current.current,callbacks.current.tickets);
   const left = useRef(false);
   const clock = useRef({ last:0, paused:false, after:0 });
   const [after, setAfter] = useState(0);
@@ -220,7 +225,8 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
     timer.last = t;
     if (!doneBattle(current.current)) return commit(advance(current.current, elapsed));
     const won=current.current.phase==='won';
-    if (automatic && timer.after+elapsed >= (won ? reduced?1400:3600 : 1200)) {
+    // The awakening is the child's own choice, so its button never times out.
+    if (automatic && !offer() && timer.after+elapsed >= (won ? reduced?1400:3600 : 1200)) {
       left.current=true;
       callbacks.current.exit();
       return;
@@ -277,6 +283,14 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
     left.current = true;
     // Learning drops belong to the completed mission, not the foe's HP.
     callbacks.current.exit();
+  }
+  function transform() {
+    const awakening = offer();
+    if (!awakening || left.current) return;
+    left.current = true;
+    sound.effect('transform');
+    callbacks.current.onTransform!(enemy,awakening);
+    sound.say('へんしん！');
   }
   function select(mode: Assist) {
     if (clock.current.paused || document.hidden || left.current) return;
@@ -377,6 +391,7 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
   const clash = direct ? fightClashProgress(direct) : 0;
   const cue = sceneCue(foe, reduced);
   const done = doneBattle(s);
+  const awakening = offer();
   const action = foe.act === 'victory' ? 'victory' : done && after >= durations[s.action] ? 'idle' : s.action;
   const move = direct?.hero?.move.move ?? combos[(s.combo + combos.length - 1) % combos.length];
   const warn = s.phase === 'reflect';
@@ -563,13 +578,17 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
         {cue === 'purify' && <div className="kaiju-card"><span>{cards[enemy][0]}</span>⭐</div>}
       </div>
       {done ? (
-        <div className="wanted-summary">
+        <div className="wanted-summary" data-awakening={awakening}>
+          {awakening && <Tap className="gold giant-awaken" label="カイザーマンに へんしん" onClick={transform}>
+            <b>🌟 カイザーマンに へんしん！！</b>
+            <small>{awakening === 'perfect' ? '✨ パーフェクト かくせい！' : '🌟 ひかりの チケットで へんしん！'}</small>
+          </Tap>}
           <div role="status"><b>{s.phase === 'won' ? '🏆 やったね！' : s.wanted ? 'つぎは ここから！' : 'おつかれさま！'}</b>
             {s.wanted && <small aria-label={note}>{direct ? note : '🛡️ → ⭐'}</small>}
             {rival && s.phase === 'escaped' && <small><VitalHeartsV93 hp={s.hp} max={s.max}/></small>}
-            {automatic && <small aria-hidden="true">🎁</small>}
+            {automatic && !awakening && <small aria-hidden="true">🎁</small>}
           </div>
-          <Tap className="gold" data-v90-exit="true" onClick={leave} label={learningReward?'ごほうびへ':'もどる'}>{automatic?'🎁 ➜':'↩️'}</Tap>
+          <Tap className="gold" data-v90-exit="true" onClick={leave} label={learningReward?'ごほうびへ':'もどる'}>{awakening ? learningReward ? '🎁 つぎへ' : '↩️ つぎへ' : automatic?'🎁 ➜':'↩️'}</Tap>
         </div>
       ) : !direct && (
         <div className="pilot-pad" data-warn={warn || undefined}>

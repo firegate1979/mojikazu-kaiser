@@ -1,4 +1,4 @@
-import { breakPlate, winFight } from './direct-fight';
+import { breakPlate, leaveWin, winFight } from './direct-fight';
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { battleStats, consumeBoost, grantPatrol, progression, redeemVoucher, setAcceleration, voucherChoices } from '../src/game/progressionV91';
 import { partCatalog } from '../src/game/parts';
@@ -149,7 +149,7 @@ test('v9.1 通常は3巡、保留した初回券を格納庫から選んで3Dで
   const ao=atGoal(previousPatrol(previousPatrol(empty('ao'))));
   expect(progression(ao)).toMatchObject({patrols:2,stamps:2,vouchers:0});
   const errors=await prepare(page,ao,browserName==='webkit',empty('riku'));
-  await expect(home(page).locator('.version')).toHaveText('v12.0 カイザーマン');
+  await expect(home(page).locator('.version')).toHaveText('v12.4 カイザーマン覚醒');
   const pilot=await finish(page);
   await expect(pilot).toHaveAttribute('data-charge','0');
   await endBattle(page,0);
@@ -210,6 +210,7 @@ test('初撃破は一周一個のカプセルを受け取り、使用済みの�
   const before=await ledger(page);
   expect(before).toMatchObject({vouchers:0,redeemed:1,patrols:5});
   await winFight(pilot);
+  await leaveWin(pilot);
   await expect(screen(page,'capsule')).toBeVisible();
   const paid=await saved(page);
   expect(paid.wanted).toMatchObject({hp:0,defeated:true});
@@ -236,6 +237,7 @@ test('保護者のバトル操作切替と旧加速設定を保持し、撃破�
   const pilot=await finish(page);
   const before=await ledger(page);
   await winFight(pilot);
+  await leaveWin(pilot);
   await receipt(page);
   expect(await ledger(page)).toMatchObject({...before, vouchers:0, bossDefeated:true, acceleration:false});
   expect((await saved(page)).autoGachaV100).toMatchObject({owner:'ao',count:1});

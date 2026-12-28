@@ -87,7 +87,9 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   const click = (s: string) => press(q(s));
   const check = async (selector: string) => {
     if (!await q('.settings').count()) {
-      expect(await q('body').innerText()).not.toMatch(/[一-龯]/);
+      // The version name is for the grown-ups; everything a child reads is kana.
+      const version = await q('.version').count() ? await q('.version').innerText() : '';
+      expect((await q('body').innerText()).replace(version, '')).not.toMatch(/[一-龯]/);
       const issues = await page.evaluate(() => {
         const controls = Array.from(document.querySelectorAll<HTMLElement>(
           document.querySelector('dialog[open]') ? 'dialog button' : '.tap,button,.trace-pad canvas'
@@ -145,7 +147,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('v12.0 カイザーマン');
+  await expect(q('.version')).toHaveText('v12.4 カイザーマン覚醒');
   await check('.patrol,.menu-grid .tap');
   await expect(q('.home-3d')).toHaveAttribute('data-arena','ocean');
   await expect(q('.stage-picker')).toHaveCount(0);

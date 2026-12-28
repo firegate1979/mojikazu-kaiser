@@ -1,4 +1,4 @@
-import { stage, winFight } from './direct-fight';
+import { leaveWin, stage, winFight } from './direct-fight';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { newShareExercise, shareQuestionFor } from '../src/game/sharePractice';
 import { shareClassification } from '../src/learning/share';
@@ -163,12 +163,13 @@ test('v10.0 最後の問題→合体→ダイレクト格闘→自動ガチャ�
   await look(page,start,cpu,'rail');
   const pilot = await claim(field); // two goal events; theater skipped through its real control
   await pilot.locator('[data-assist=together]').tap();
-  await expect(pilot).toHaveAttribute('data-limit','45');
+  await expect(pilot).toHaveAttribute('data-limit','60');
   await expect(stage(pilot)).toBeVisible();
   await look(page,start,cpu,'battle');
   await matrix(pilot,'fight','[data-assist], .pilot-top .tap',cpu,44);
   await winFight(pilot);
-  // No press to finish the battle, turn the machine, or open the capsule.
+  await leaveWin(pilot);
+  // The 🌟 offer waits for a choice; then no press to turn the machine, or open the capsule.
   const tray = await receipt(page);
   const save = (await stored(page))!;
   const item = prize(save);

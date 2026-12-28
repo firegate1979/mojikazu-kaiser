@@ -71,7 +71,7 @@ test('v6.4 home 3×2 menu, ひらめき かたち and パターン with hints, c
     expect(b.height).toBeGreaterThanOrEqual(47);
     expect(b.bottom).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
   }
-  await expect(page.locator('.version')).toHaveText('v12.0 カイザーマン');
+  await expect(page.locator('.version')).toHaveText('v12.4 カイザーマン覚醒');
   await shot('home');
 
   await press(page.locator('.brain-link'));
@@ -181,8 +181,8 @@ test('v9.1 route repeat mixes ひらめき, then 36 HP, auto guard, direct combo
   const pilot = screen(page, 'pilot');
   await expect(pilot).toBeVisible({ timeout: 10000 });
   const card = await pilot.getAttribute('data-card');
-  await expect(pilot).toHaveAttribute('data-limit', '45');
-  await expect(pilot).toHaveAttribute('data-hp', '36');
+  await expect(pilot).toHaveAttribute('data-limit', '60');
+  await expect(pilot).toHaveAttribute('data-hp', '62');
   await expect(pilot.locator('.fuel')).toHaveAttribute('style', /--battle: 45s/);
   const outside = await pilot.locator('.pilot-top .tap').evaluateAll((taps) => taps
     .map((t) => t.getBoundingClientRect())

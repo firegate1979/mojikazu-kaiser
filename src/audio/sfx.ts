@@ -167,6 +167,10 @@ export function recipes(synth: Synth, A: { SX: Registry; sfx: GainNode; revIn: A
     whoosh(t: number, d = 0.2, f0 = 500, f1 = 2800, g = 0.45, pan = 0) {
       nz(t, d, { type: 'bandpass', f0, f1, Q: 1.6, g, a: d * 0.7, rev: 0.1, pan });
     },
+    /** A tap-rate swing: short, light and dry enough to repeat without mud. */
+    swish(t: number) {
+      fx.whoosh(t, 0.15, 700, 2800, 0.22);
+    },
     impact(t: number, s = 1) {
       nz(t, 0.12, { type: 'highpass', f0: 2400, g: 0.6 * s, a: 0.001 });
       nz(t, 0.1, { type: 'bandpass', f0: 900, Q: 1, g: 0.4 * s, a: 0.001 });
