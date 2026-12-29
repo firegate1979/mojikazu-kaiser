@@ -56,3 +56,21 @@ it('matches the replay label and uses a dialogue heading when practising convers
     expect(listen?.textContent).toBe(listen?.getAttribute('aria-label'));
   } finally {act(()=>root.unmount());vi.unstubAllGlobals();}
 });
+
+it('shows the caregiver cue when a replay fails after the first successful playback',async()=>{
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const host=document.createElement('div');
+  const root=createRoot(host);
+  const play=vi.mocked(sound.playStory);
+  play.mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  try {
+    const plan:KotobaPlan={kind:'kotoba',domain:'listen',stage:0,item:0,order:[0,1]};
+    await act(async()=>root.render(<KaiserCommsMission plan={plan} voiceAllowed reduced onSolve={vi.fn()}/>));
+    const listen=host.querySelector<HTMLButtonElement>('.lesson-listen')!;
+    expect(host.querySelector('.caregiver-cue')).toBeNull();
+    await act(async()=>listen.click());
+    expect(host.querySelector('.caregiver-cue')?.textContent).toContain('おうちのひと');
+    await act(async()=>listen.click());
+    expect(host.querySelector('.caregiver-cue')).toBeNull();
+  } finally {act(()=>root.unmount());vi.unstubAllGlobals();}
+});

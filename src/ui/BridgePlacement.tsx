@@ -60,14 +60,12 @@ export function useBridgePlacement(
   const limit=q.maxHeight;
 
   function targetAt(x:number,y:number,from?:number) {
-    const r=grid.current?.getBoundingClientRect();
-    if(!r || !r.width || !r.height) return;
-    // A little allowance around the outside, not around internal borders.
-    if(x<r.left-8||x>r.right+8||y<r.top-8||y>r.bottom+8) return;
-    const col=Math.min(house.cols-1,Math.max(0,Math.floor((x-r.left)*house.cols/r.width)));
-    const row=Math.min(house.rows-1,Math.max(0,Math.floor((y-r.top)*house.rows/r.height)));
-    const i=(house.rows-row-1)*house.cols+col;
-    return i!==from && house.stacks[i].length<limit ? i : undefined;
+    const target=Array.from(grid.current?.querySelectorAll<HTMLButtonElement>('.bridge-slot')??[]).find(slot=>{
+      const r=slot.getBoundingClientRect();
+      return x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom;
+    });
+    const i=Number(target?.dataset.spatialCell);
+    return i!==from && (house.stacks[i]?.length??limit)<limit ? i : undefined;
   }
   function start(e:Touch,color?:BlockColor,from?:number) {
     if(frozen||e.button!==0||e.isPrimary===false||drag.current) return;
@@ -160,7 +158,7 @@ export function useBridgePlacement(
           return <button key={i} type="button" className="bridge-slot" data-spatial-cell={i}
             data-height={height} data-top-color={top} data-fixed={fixed||undefined}
             data-bridge-loose={loose||undefined} data-bridge-hover={target||undefined}
-            data-bridge-source={source||undefined} data-spatial-highlight={compareCell===i||undefined}
+            data-bridge-source={source||undefined} data-spatial-highlight={compareCell===i||undefined} data-place-above={height>0&&height<limit&&(!loose||tool?.type==='place'||!!preview)||undefined}
             aria-label={where+'、'+height+'だん、'+summary+(fixed?'、もとの つみき':'')+'、'+(pickUp?'とる':'おく')}
             disabled={frozen} onFocus={()=>focus(i)}
             {...handles} onPointerDown={e=>start(e,loose?top:undefined,i)}

@@ -30,12 +30,21 @@ export default function Hangar3D({
       mount(canvas.current!, recovery, ({ camera, scene, cleanup, key }) => {
         scene.background = new THREE.Color('#0b1833');
         const hangar = new THREE.Group();
+        hangar.scale.set(.88,1,.88);
         scene.add(hangar);
         mesh(
           cyl(2.4, 2.6, 0.16, 48),
-          new THREE.MeshStandardMaterial({ color: '#1a2444', metalness: 0.9, roughness: 0.3 }),
+          new THREE.MeshStandardMaterial({ color:'#315671', emissive:'#173c56', emissiveIntensity:.58, metalness:.25, roughness:.42 }),
           hangar,
           [0, 0.08, 0],
+        );
+        mesh(
+          new THREE.RingGeometry(.3,2.38,64,8),
+          new THREE.ShaderMaterial({
+            transparent:true,depthWrite:false,
+            vertexShader:'varying vec2 local;void main(){local=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+            fragmentShader:'varying vec2 local;void main(){float light=exp(-.65*length(local-vec2(-.7,.5)));gl_FragColor=vec4(.34,.78,1.,.34*light);}',
+          }), hangar, [0,.161,0], [-PI/2,0,0], null, false,
         );
         mesh(
           new THREE.TorusGeometry(2.5, 0.04, 8, 64),

@@ -1,3 +1,4 @@
+import { showHangarActions } from './controls';
 import {join} from 'node:path';
 import {expect,test,type Page,type TestInfo} from '@playwright/test';
 import {grantGiantTicket} from '../src/game/giantTicket';
@@ -49,7 +50,7 @@ for (const [width,height] of sizes) {
     await page.setViewportSize({width,height});
     const errors=await prepare(page,base,false,totalTen);
     const captureThis=width===1180;
-    await expect(home(page).locator('.version')).toHaveText('v13.0');
+    await expect(home(page).locator('.version')).toHaveText('v13.1');
     await expect(page.locator('.topbar strong')).toContainText('🚩');
     await expect(page.locator('.giant-trigger')).toContainText('×');
     await expect(home(page).locator('.home-3d[data-renderer=webgl]')).toBeVisible();
@@ -117,18 +118,19 @@ for (const [width,height] of sizes) {
     await choosePilot(page,'ao');
     await menu(page,'ロボ').tap();
     const hangar=screen(page,'hangar');
-    await expect(hangar.locator('[data-part-locked]')).toHaveCount(1);
+    await expect(hangar.locator('[data-part-locked]')).toHaveCount(0);
     await fit(page,'.hangar-preview,.hangar-controls,.hangar .category-grid .tap,.part-grid .tap');
     if (captureThis) await capture(page,info,'mojikazu-v127-hangar-clean.png');
     const original=(await stored(page))?.robot;
-    await hangar.locator('[data-part-locked]').tap();
+    await hangar.locator('.part-more').tap();
+    await hangar.locator('[data-part-locked]').first().tap();
     expect((await stored(page))?.robot).toEqual(original);
     const more=hangar.locator('.part-more');
-    await more.tap();
     await expect(more).toHaveAttribute('aria-expanded','true');
     expect(await hangar.locator('[data-part-locked]').count()).toBeGreaterThan(1);
     await more.tap();
-    await expect(hangar.locator('[data-part-locked]')).toHaveCount(1);
+    await expect(hangar.locator('[data-part-locked]')).toHaveCount(0);
+    await showHangarActions(page);
     await hangar.locator('.test-trigger').tap();
     const skip=page.locator('.pilot-skip');
     await skip.tap();

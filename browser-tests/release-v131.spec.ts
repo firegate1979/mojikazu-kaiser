@@ -1,3 +1,4 @@
+import { showHangarActions } from './controls';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {expect,test,type Page} from '@playwright/test';
@@ -62,10 +63,10 @@ async function measure(page:Page) {
   });
 }
 
-test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)=>{
+test('v13.1 D3D11 screen audit and learning recovery',async({page,context},info)=>{
   test.skip(info.project.name!=='chromium-1024x768','Windows Chromium with D3D11');
   test.setTimeout(210000);
-  const directory=process.env.MOJIKAZU_V130_SCREENSHOTS;
+  const directory=process.env.MOJIKAZU_V131_SCREENSHOTS;
   const consoleErrors:string[]=[],pageErrors:string[]=[];
   const observe=(p:Page)=>{
     p.on('console',msg=>{if(msg.type()==='error') consoleErrors.push(msg.text());});
@@ -76,7 +77,7 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
   const metrics:Array<Awaited<ReturnType<typeof measure>>&{screen:string;screenshot?:string}>=[];
   const output=(name:string)=>directory?join(directory,name):info.outputPath(name);
   async function shot(p:Page,name:string,size=landscape,audit=true) {
-    const image='v130-eval-'+name+'.png';
+    const image='v131-eval-'+name+'.png';
     console.log('Capture '+image);
     await p.setViewportSize(size);
     await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -108,7 +109,7 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     expect(gpu).toMatch(/D3D11|Direct3D11/i);
     await shot(page,'01-title-land');
     await enter(page);
-    await expect(home(page).locator('.version')).toHaveText('v13.0');
+    await expect(home(page).locator('.version')).toHaveText('v13.1');
     await shot(page,'02-home-land',landscape,false);
     await shot(page,'03-home-ipad-port',tablet,false);
     await shot(page,'04-home-phone-port',phone,false);
@@ -145,6 +146,8 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     const reading=page.locator('[data-kotoba-stage=R1]');
     await expect(reading.locator('[data-next]')).toHaveAttribute('data-letter-index','0');
     await shot(page,'08-kotoba-read-ipad-port',tablet);
+    await expect(reading.locator('.kotoba-choice svg[data-word-picture]')).toHaveCount(3);
+    expect((await reading.locator('.kotoba-choice svg[data-word-picture]').first().boundingBox())?.height).toBeGreaterThan(100);
     for(const word of ['いぬ','かに','つき']) await expect(reading.getByRole('button',{name:word+'の え'})).toBeVisible();
     await reading.locator('.kotoba-choice').first().tap();
     await expect(reading.getByRole('status')).toContainText('うえの もじ');
@@ -195,14 +198,24 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
 
     await menu(page,'ロボ').tap();
     const hangar=screen(page,'hangar');
-    await expect(hangar.locator('[data-part-locked]')).toBeVisible();
+    await expect(hangar.locator('.part-more')).toBeVisible();
     const robot=hangar.locator('canvas.hangar-3d, .hangar-3d canvas');
     await expect(robot).toBeVisible();
     expect((await robot.boundingBox())?.height).toBeGreaterThan(300);
     await shot(page,'11-hangar-land');
-    await hangar.locator('[data-part-locked]').tap();
+    for(const m of metrics.filter(entry=>entry.screen==='11-hangar-land')) expect(m.visibleButtonCount).toBeLessThanOrEqual(15);
+    await hangar.locator('.part-more').tap();
+    await hangar.locator('[data-part-locked]').first().tap();
+    await hangar.locator('.part-more').tap();
     await expect(hangar.getByRole('status')).toContainText('みつけよう');
-    await hangar.locator('.test-trigger').tap();
+    await showHangarActions(page);
+    const drawer=hangar.getByRole('dialog',{name:'ロボの おためし'});
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByText('ボスに あいにいく')).toBeVisible();
+    await drawer.locator('[data-scenery-open]').press('Enter');
+    await expect(hangar.getByRole('dialog',{name:'れんしゅうの はいけい'})).toBeVisible();
+    await hangar.locator('[data-scenery-close]').press('Enter');
+    await drawer.locator('.test-trigger').tap();
     const fight=page.locator('.pilot-v90');
     await expect(fight).toBeVisible();
     await expect(fight).not.toHaveAttribute('data-enemy','spawn');
@@ -253,6 +266,10 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     await expect(gate).toBeVisible();
     await shot(page,'14a-gate-land');
     expect(await gate.locator('h1').evaluate(h=>getComputedStyle(h).outlineStyle)).toBe('none');
+    await expect(gate.getByRole('textbox',{name:'九九の答え'})).not.toBeEditable();
+    await gate.getByRole('button',{name:'5',exact:true}).tap();
+    await gate.getByRole('button',{name:'C ぜんぶ消す'}).tap();
+    await expect(gate.locator('input')).toHaveValue('');
     await gate.getByRole('button',{name:'1',exact:true}).tap();
     await gate.getByRole('button',{name:'ひらく'}).tap();
     await expect(gate.locator('input')).toHaveValue('');
@@ -274,6 +291,28 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
       .map(({screen,innerWidth,closePairs,overlaps,outOfBounds,undersized,scrollWidth,scrollHeight})=>
         ({screen,innerWidth,closePairs,overlaps,outOfBounds,undersized,scrollWidth,scrollHeight}))).toEqual([]);
   } finally {
-    await writeFile(output('ui-eval-v130-metrics.json'),JSON.stringify({gpu,consoleErrors,pageErrors,metrics},null,2));
+    await writeFile(output('ui-eval-v131-metrics.json'),JSON.stringify({gpu,consoleErrors,pageErrors,metrics},null,2));
   }
+});
+
+test('switches pilots only from the completed practice after the fifteen minute cue',async({page},info)=>{
+  test.skip(info.project.name!=='chromium-1024x768','Single touch project');
+  await prepare(page,{...plain,sound:false,voice:false},false);
+  await page.evaluate(()=>{
+    const now=new Date();
+    const day=[now.getFullYear(),now.getMonth()+1,now.getDate()].join('-');
+    localStorage.setItem('kaiser:play-time:ao',JSON.stringify({day,ms:900000}));
+  });
+  await menu(page,'かず').tap();
+  await screen(page,'numbers').getByText(/すうじ コール/).tap();
+  for(let i=0;i<5;i++) {
+    await expect(page.locator('.practice-pips [data-step="done"]')).toHaveCount(i);
+    await expect(page.locator('.turn-handover')).toHaveCount(0);
+    await page.locator('.numeral-tile').tap();
+  }
+  const cue=page.locator('.turn-handover');
+  await expect(cue).toContainText('15ふん あそんだよ！');
+  await cue.getByRole('button',{name:'りくと こうたい'}).tap();
+  await expect(home(page)).toBeVisible();
+  await expect(page.locator('.app')).toHaveAttribute('data-active-pilot','riku');
 });

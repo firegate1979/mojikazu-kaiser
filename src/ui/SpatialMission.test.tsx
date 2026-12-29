@@ -253,7 +253,9 @@ describe('v9.3 bridge direct manipulation',()=>{
     const callbacks=mount(q);
     const rack=find('[data-block-color="'+q.palette[0]+'"]');
     const grid=find('.bridge-slots');
-    vi.spyOn(grid,'getBoundingClientRect').mockReturnValue(new DOMRect(0,0,300,200));
+    [...grid.querySelectorAll('.bridge-slot')].forEach((slot,i)=>{
+      vi.spyOn(slot,'getBoundingClientRect').mockReturnValue(new DOMRect(i%3*100+4,Math.floor(i/3)*100+4,92,92));
+    });
     const send=(target:HTMLElement,type:string,x:number,y:number)=>{
       const evt=new MouseEvent(type,{bubbles:true,clientX:x,clientY:y,button:0,detail:1});
       Object.defineProperty(evt,'pointerId',{value:1});
@@ -267,6 +269,10 @@ describe('v9.3 bridge direct manipulation',()=>{
     expect(document.querySelector('[data-bridge-ghost]')).toBeTruthy();
     send(rack,'pointercancel',50,50);
     expect(document.querySelector('[data-bridge-ghost]')).toBeNull();
+    expect(callbacks.onProgress).not.toHaveBeenCalled();
+    send(rack,'pointerdown',30,250);
+    send(rack,'pointermove',100,50);
+    send(rack,'pointerup',100,50);
     expect(callbacks.onProgress).not.toHaveBeenCalled();
     send(rack,'pointerdown',30,250);
     send(rack,'pointermove',50,50);

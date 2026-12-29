@@ -639,7 +639,7 @@ function ProgressPanel({save,update,alias,target}:{save:Save;update:SaveUpdate;a
   </section>;
 }
 
-type ParentProps = {save:Save; update:SaveUpdate; pilot?:ParentPilotControls; reduced?:boolean; classicBattle?:boolean; onBattleControl?:(classic:boolean)=>void};
+type ParentProps = {save:Save; update:SaveUpdate; pilot?:ParentPilotControls; reduced?:boolean; classicBattle?:boolean; onBattleControl?:(classic:boolean)=>void; turnReminder?:boolean; onTurnReminder?:(enabled:boolean)=>void};
 
 function BattleControl({classicBattle,onBattleControl}:Pick<ParentProps,'classicBattle'|'onBattleControl'>) {
   return onBattleControl && <label className="toggle-row">バトル操作
@@ -809,10 +809,14 @@ function ParentGate({unlock}:{unlock:()=>void}) {
       else {setAnswer('');setHint(true);}
     }}>
       <label htmlFor="gate-answer">{left} × {right} ＝ ？</label>
-      <input id="gate-answer" placeholder="？" value={answer} onChange={event => setAnswer(event.target.value)} inputMode="none" autoComplete="off"/>
+      <input id="gate-answer" placeholder="？" value={answer} readOnly aria-label="九九の答え" inputMode="none" autoComplete="off"/>
       <div className="gate-keys" role="group" aria-label="数字キー">
-        {[1,2,3,4,5,6,7,8,9,0].map(digit => <button key={digit} type="button" className="tap"
-          onClick={() => { setAnswer(value => value.length < 2 ? value + digit : value); setHint(false); }}>{digit}</button>)}
+        {[1,2,3,4,5,6,7,8,9,'C',0].map(key => <button key={key} type="button" className="tap"
+          aria-label={key==='C'?'C ぜんぶ消す':undefined}
+          onClick={() => {
+            setAnswer(value => key==='C'?'':value.length<2?value+key:value);
+            setHint(false);
+          }}>{key}</button>)}
         <button type="button" className="tap" aria-label="1文字消す"
           onClick={() => { setAnswer(value => value.slice(0,-1)); setHint(false); }}>⌫</button>
       </div>
@@ -882,6 +886,10 @@ export function Parent(props:ParentProps) {
   }
   return <ParentDashboard save={save} pilot={pilot} peek={pilot.peek}
     foundation={<FoundationCard owner={pilot.active} save={save} update={props.update}/>}
-    commonSettings={<BattleControl classicBattle={props.classicBattle} onBattleControl={props.onBattleControl}/>}
+    commonSettings={<>
+      <BattleControl classicBattle={props.classicBattle} onBattleControl={props.onBattleControl}/>
+      {props.onTurnReminder&&<label className="toggle-row">15分の交代のお知らせ<input type="checkbox"
+        checked={props.turnReminder} onChange={event=>props.onTurnReminder?.(event.target.checked)}/></label>}
+    </>}
     settings={target=><ParentSettings {...props} switcher={false} target={target}/>}/>;
 }

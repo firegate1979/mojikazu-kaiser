@@ -1,3 +1,4 @@
+import { enterGateDigits, showHangarActions } from './controls';
 import { tapStage } from './direct-fight';
 import { openParentSettings } from './tier1';
 import { legacyAudioGift } from './gacha-flow';
@@ -147,17 +148,19 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('v12.4 カイザーマン覚醒');
+  await expect(q('.version')).toHaveText('v13.1');
   await check('.patrol,.menu-grid .tap');
   await expect(q('.home-3d')).toHaveAttribute('data-arena','ocean');
   await expect(q('.stage-picker')).toHaveCount(0);
   await press(q('.menu-grid .tap').filter({hasText:'ロボ'}));
+  await showHangarActions(page);
   await click('[data-scenery-open]');
   await check('.stage-picker button');
   const scenery=q('.stage-picker button').nth(layoutIndex + 1);
   await press(scenery);
   await expect(scenery).toHaveAttribute('aria-pressed','true');
   await click('[data-scenery-close]');
+  await page.locator('.hangar-actions-dialog').getByRole('button',{name:'とじる',exact:true}).press('Enter');
   await click('.back');
   await expect(q('.home-3d')).toHaveAttribute('data-arena','ocean');
   await press(q('.menu-grid .tap').nth(1));
@@ -281,7 +284,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await expect(q('.gate')).toBeVisible();
   await page.mouse.up();
   const [a, b] = (await q('.gate label').innerText()).match(/[0-9]+/g)!.map(Number);
-  await q('#gate-answer').fill(String(a * b));
+  await enterGateDigits(page.locator('.gate'),String(a * b));
   await click('.gate button[type=submit]');
   await openParentSettings(page);
   const rows = q('.settings .toggle-row');

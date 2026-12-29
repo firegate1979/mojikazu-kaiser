@@ -1,3 +1,4 @@
+import { showHangarActions } from './controls';
 import { expect, test, type Locator } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -84,6 +85,7 @@ test('hangar preview switches to both heavy weapons and uses direct strikes and 
   const errors = await prepare(page,{...empty('ao'),reducedFx:false},false);
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();
   const before = await stored(page);
+  await showHangarActions(page);
   await screen(page,'hangar').locator('[data-dummy-open]').tap();
   const dialog = screen(page,'target-dummy');
   const practice = dialog.locator('[data-practice=true]');

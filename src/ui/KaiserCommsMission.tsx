@@ -46,7 +46,7 @@ export function KaiserCommsMission({plan,voiceAllowed,reduced,assisted,onAssist,
     const ok=await sound.playStory([item.prompt]);
     if(mounted.current && attempt===playback.current) {
       heard.current ||= ok;
-      setCaption(!heard.current);
+      setCaption(!ok);
     }
   }
   useEffect(()=>{

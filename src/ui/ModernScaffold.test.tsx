@@ -7,7 +7,7 @@ import {initialRobot} from '../game/save';
 import {createBridgeQuestion,createCargoQuestion} from '../learning/spatial';
 import {createStoryQuestion} from '../learning/story';
 import {createMora} from '../learning/mora';
-import {AnswerScaffold,observeMs,decomposeMs} from './AnswerScaffold';
+import {AnswerScaffold,observeMs,decomposeMs,bridgeCompareMs} from './AnswerScaffold';
 import {SpatialMission} from './SpatialMission';
 import {StoryMission} from './StoryMission';
 import {MoraMission} from './MoraMission';
@@ -47,7 +47,9 @@ it('keeps bridge editing open but submits only after observation, once, regardle
   expect(gate().misses).toBe('1');
   expect(onProgress.mock.lastCall![0].wrong).toBe(1);
   expect(onCommit).not.toHaveBeenCalled();
-  tick(decomposeMs);
+  tick(bridgeCompareMs-1);
+  expect(onVariant).not.toHaveBeenCalled();
+  tick(1);
   expect(onVariant).toHaveBeenCalledExactlyOnceWith(1);
 });
 

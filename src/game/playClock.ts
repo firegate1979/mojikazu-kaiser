@@ -11,6 +11,27 @@ function elapsed(id:PilotId, day:string) {
   return 0;
 }
 
+const handoverSetting='kaiser:turn-reminder';
+
+export function turnReminderEnabled() {
+  try { return localStorage.getItem(handoverSetting)!=='off'; }
+  catch { return true; }
+}
+export function setTurnReminder(enabled:boolean) {
+  try { localStorage.setItem(handoverSetting,enabled?'on':'off'); }
+  catch { /* The current view can still honor the switch. */ }
+}
+export function shouldOfferHandover(id:PilotId) {
+  try {
+    const day=dayKey();
+    return elapsed(id,day)>=15*60_000 && localStorage.getItem(storageKey(id)+':handover')!==day;
+  } catch { return false; }
+}
+export function resolveHandover(id:PilotId) {
+  try { localStorage.setItem(storageKey(id)+':handover',dayKey()); }
+  catch { /* A missing storage write never blocks changing pilots. */ }
+}
+
 export function todayPlayMinutes(id:PilotId) {
   return Math.round(elapsed(id,dayKey())/60_000);
 }

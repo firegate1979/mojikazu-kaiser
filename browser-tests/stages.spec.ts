@@ -1,3 +1,4 @@
+import { showHangarActions } from './controls';
 import { tapStage } from './direct-fight';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { newSave } from '../src/game/save';
@@ -15,6 +16,7 @@ async function press(control: Locator) {
 async function scenery(page: Page,index: number,stayInHangar=false) {
   await expect(page.locator('.home-screen .stage-picker')).toHaveCount(0);
   await press(page.locator('.home-screen .menu-grid .tap').filter({hasText:'ロボ'}));
+  await showHangarActions(page);
   await press(page.locator('[data-scenery-open]'));
   const choice=page.locator('.stage-picker button').nth(index+1);
   await expect(choice).toBeInViewport({ratio:.95});
@@ -22,7 +24,10 @@ async function scenery(page: Page,index: number,stayInHangar=false) {
   await expect(choice).toHaveAttribute('aria-pressed','true');
   await layout(page,'.stage-picker button[aria-pressed=true]');
   await press(page.locator('[data-scenery-close]'));
-  if(!stayInHangar) await press(page.locator('.topbar .back'));
+  if(!stayInHangar) {
+    await page.locator('.hangar-actions-dialog').getByRole('button',{name:'とじる',exact:true}).press('Enter');
+    await press(page.locator('.topbar .back'));
+  }
 }
 async function start(page: Page, distance: number, reducedFx = false) {
   const save = {
@@ -125,7 +130,7 @@ test('Daily stages, direct attacks and land impacts', async ({page},info) => {
     await expect(canvas).toHaveAttribute('data-renderer',/webgl|bloom/);
   };
   const stats = () => page.evaluate(() => Reflect.get(window,'stats'));
-  await expect(page.locator('.version')).toHaveText('v12.4 カイザーマン覚醒');
+  await expect(page.locator('.version')).toHaveText('v13.1');
   await page.screenshot({path:info.outputPath('home.png'),scale:'css'});
   await layout(page,'.home-hero canvas,.home-actions .patrol,.home-actions .menu-grid .tap');
   const ids = [...stageIds,'dark-orbit'];
@@ -226,6 +231,7 @@ test('30 full stage round trips with reduced effects', async ({page},info) => {
     const pick = i%stageIds.length;
     await scenery(page,pick,true);
     await step(page,80);
+    await showHangarActions(page);
     await press(page.locator('.test-trigger'));
     await step(page,120);
     const canvas = page.locator('.pilot-3d');
@@ -264,7 +270,7 @@ test('Published bundle and ocean patrol', async ({page},info) => {
   expect(js.status()).toBe(200);
   console.log(info.project.name, js.url(), js.status());
   await press(page.locator('.launch'));
-  await expect(page.locator('.version')).toHaveText('v12.4 カイザーマン覚醒');
+  await expect(page.locator('.version')).toHaveText('v13.1');
   await scenery(page,1);
   await press(page.locator('.map-link'));
   await press(page.locator('.patrol'));

@@ -207,6 +207,8 @@ function SpatialRound({
     const result = editBridge(q, h, index, tool);
     if (result === h) {
       setFeedback(tool.type === 'remove' ? 'ここは とれないよ' : 'ここには おけないよ');
+      sound.effect('hint');
+      if(voiceAllowed) sound.say(q.hint);
       return;
     }
     const history = [...undo.current, h].slice(-16);
@@ -291,8 +293,10 @@ function SpatialRound({
     if (bridgeMatches(q, h)) { complete(); return; }
     gate.wrong();
     editProgress({ ...latest.current, wrong:Math.min(2, (latest.current.wrong ?? 0) + 1) });
+    setHintedCell(bridgeHint(q,h)?.cell);
     setFeedback(q.hint);
     sound.effect('hint');
+    if(voiceAllowed) sound.say(q.hint);
   }
   function pick(index: number) {
     if (accepted.current || q.kind === 'bridge' || q.kind==='turntable' || !gate.canAnswer() || (!gate.active && attemptedChoice.current === index)) return;

@@ -1,3 +1,4 @@
+import { enterGateDigits, showHangarActions } from './controls';
 import { tapStage } from './direct-fight';
 import { openParentSettings } from './tier1';
 import { openGacha } from './gacha-flow';
@@ -135,7 +136,7 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   await page.locator('.back').tap();
   await page.locator('.gear').press('Enter');
   const [a,b]=(await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
-  await page.locator('#gate-answer').fill(String(a*b));
+  await enterGateDigits(page.locator('.gate'),String(a*b));
   await tap(page,'ひらく');
   await openParentSettings(page);
   await verifyLayout(page,'settings',true);
@@ -395,7 +396,7 @@ test('全画面のレイアウト、解答、なぞり、保護者設定、ロ�
   await page.locator('.gear').press('Enter');
   await verifyLayout(page, 'gate');
   const equation = (await screen(page, 'gate').locator('label').textContent())!.match(/\d+/g)!;
-  await page.locator('#gate-answer').fill(String(Number(equation[0]) * Number(equation[1])));
+  await enterGateDigits(page.locator('.gate'),String(Number(equation[0]) * Number(equation[1])));
   await page.getByRole('button', { name: 'ひらく' }).tap();
   await openParentSettings(page);
   await verifyLayout(page, 'settings', true);
@@ -488,6 +489,7 @@ test('インストール用画像を配信し、オフラインで起動でき�
   await tap(page,'はっしん');
   await tap(page,'ロボ');
   await expect(page.locator('.hangar-3d canvas[data-memory]')).toBeVisible({timeout:15000});
+  await showHangarActions(page);
   await page.locator('.test-trigger').tap();
   const canvas=page.locator('.pilot-3d[data-memory]');
   await expect(canvas).toBeVisible({timeout:15000});
@@ -588,6 +590,7 @@ test('Phase 2Bの合体、休憩、旧版で確定した特急便と星空を再
     }
   }
   await page.emulateMedia({reducedMotion:'no-preference'});
+  await showHangarActions(page);
   await tap(page, 'ガッタイ');
   const theater = screen(page, 'theater');
   await expect(theater).toHaveAttribute('data-full', 'true');
@@ -935,6 +938,7 @@ test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page 
   await page.mouse.up();
   await page.locator('.part-grid .tap').first().tap();
   await expect(hangar).toHaveAttribute('data-pose',/[1-9]/);
+  await showHangarActions(page);
   await tap(page,'ガッタイ');
   await ready('.movie-3d');
   await expect(theater).toHaveAttribute('data-full','true');
@@ -1050,6 +1054,7 @@ test('Phase 3B WebGL喪失後も同じ再生時刻で続行', async ({ page }, i
   await lose('.home-3d');
   await expect(page.locator('.home-hero canvas[data-renderer=webgl]:not([data-lost])')).toBeVisible();
   await tap(page, 'ロボ');
+  await showHangarActions(page);
   await tap(page, 'ガッタイ');
   await page.waitForSelector('.theater[data-phase="final"]');
   await lose('.movie-3d');
@@ -1255,6 +1260,7 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
   await ready('.home-hero canvas');
   await tap(page,'ロボ');
   await ready('.hangar-3d canvas');
+  await showHangarActions(page);
   await page.locator('.test-trigger').tap();
   await ready('.pilot-3d');
   await page.locator('.pilot-top .tap').tap();
@@ -1293,6 +1299,7 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
   await tap(page,'きち');
   expect(await ready('.home-hero canvas')).toEqual(after);
   await tap(page,'ロボ');
+  await showHangarActions(page);
   await page.locator('.test-trigger').tap();
   expect(await ready('.pilot-3d')).toEqual(after);
   // A/B on the very same station and boss, changing only the newly acquired part.
@@ -1300,6 +1307,7 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
   await page.locator('.pilot-top .tap').tap();
   await page.locator('.category-grid .tap').nth(4).tap();
   await page.locator('.part-grid .tap').nth(1).tap();
+  await showHangarActions(page);
   await page.locator('.test-trigger').tap();
   expect(await ready('.pilot-3d')).toEqual(before);
   const data = await page.evaluate(() => (window as any).measurements);
@@ -1336,6 +1344,7 @@ test('視差軽減・浮動小数点描画なしでもタイトルとドック�
   await tap(page,'きち');
   await tap(page,'ロボ');
   await ready('hangar');
+  await showHangarActions(page);
   await tap(page,'ガッタイ');
   await expect(page.locator('.movie-3d[data-memory]')).toBeVisible();
   await verify(1);
@@ -1394,7 +1403,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto(process.env.KAISER_URL || '/');
     await check('title','.title-screen canvas');
     await tap(page,'はっしん');
-    await expect(page.locator('.version')).toHaveText('v12.4 カイザーマン覚醒');
+    await expect(page.locator('.version')).toHaveText('v13.1');
     await check('home','.home-hero canvas');
     await tap(page,'えきで れんしゅう');
     await tap(page,'しゅつどう');

@@ -203,6 +203,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             if (s.direct?.airborne) boss.g.position.y += reduced ? .55 : 1.5;
             const jointDt = !reduced && s.direct?.stopped && impact === s.foe.impact ? 0 : dt;
             boss.update(now, jointDt, e, home, reduced, arena === 'sky',!!s.direct);
+            boss.g.scale.multiplyScalar(1.34);
             dummy.visible = !!s.direct?.practice;
             if (dummy.visible) {
               boss.g.visible = false;
@@ -632,7 +633,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               for (const [point, radius] of [
                 [center, fold ? 3.15 : barrier.visible ? 2.5 : 2.42],
                 [fold ? pos : limb, 0.22],
-                [target, dummy.visible ? 1.65 : boss.base * (boss.type === 'wyvern' ? 4.8 : 3.65)],
+                [target, dummy.visible ? 1.65 : boss.base * 1.34 * (boss.type === 'wyvern' ? 4.8 : 3.65)],
               ] as const) {
                 const p = point.clone().applyMatrix4(camera.matrixWorldInverse);
                 back = Math.max(

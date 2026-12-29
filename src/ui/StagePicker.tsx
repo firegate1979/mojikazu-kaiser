@@ -32,7 +32,7 @@ export function HangarScenery(props: Parameters<typeof StagePicker>[0]) {
   },[open]);
   return <>
     <button className="utility" type="button" data-scenery-open="" aria-haspopup="dialog" title="れんしゅうの はいけい" aria-label="れんしゅうの はいけい"
-      onClick={()=>setOpen(true)}><PlayCue name="scenery"/></button>
+      onClick={()=>setOpen(true)}><PlayCue name="scenery"/> はいけい</button>
     {open && <dialog ref={ref} className="scenery-panel" aria-label="れんしゅうの はいけい" onCancel={()=>setOpen(false)}>
       <h2>れんしゅうの はいけい</h2>
       <StagePicker {...props}/>

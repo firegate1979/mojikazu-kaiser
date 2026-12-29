@@ -93,8 +93,38 @@ const cues = {
     <path d="m29 5-9 17 8 2-9 19" stroke="#ffdc65" strokeWidth="5"/>
   </>,
   unload: <>
-    <path d="M9 12h30v28H9z" fill="#e5a452"/><path d="M18 13v10l6-3 6 3V13" fill="#ffe9a4"/>
-    <path d="M6 35h27" stroke="#202e4c" strokeWidth="5"/><path d="M13 29 6 35l7 6" stroke="#202e4c" strokeWidth="5"/>
+    <path d="M18 22V12l6-5h17v24H18Z" fill="#ffb76f" stroke="#ffe9c2"/>
+    <path d="M18 13h17l6-6m-6 6v17" stroke="#9e543d" strokeWidth="2"/>
+    <path d="M29 29 8 38m0 0 5-10m-5 10 12 2" stroke="#bdfaff" strokeWidth="5"/>
+  </>,
+  body: <>
+    <path d="M6 14 17 8l7 4 7-4 11 6-5 11-6-2-2 17H19l-2-17-6 2Z" fill="#5375c4"/>
+    <path d="m18 17 6 5 6-5-2 9h-8Z" fill="#a8f6ff" stroke="#223764"/>
+  </>,
+  helmet: <>
+    <path d="m8 4 16 12L40 4l-6 16 5 8-4 12-11 4-11-4-4-12 5-8Z" fill="#9adaf8" stroke="#2e5f91"/>
+    <path d="m9 7 15 11L39 7" stroke="#ffd46d" strokeWidth="4"/>
+    <path d="M15 24h18l-2 6H17Z" fill="#295879" stroke="#d1ffff"/>
+  </>,
+  emblem: <>
+    <path d="m24 4 17 10v20L24 44 7 34V14Z" fill="#677ccd"/>
+    <path d="m24 13 4 7 8 1-6 6 1 8-7-4-7 4 1-8-6-6 8-1Z" fill="#ffcb68" stroke="#ffedc4"/>
+  </>,
+  palette: <>
+    <path d="M12 7c-9 5-12 18-5 27s19 10 25 5c4-4-5-7-1-11 2-3 9 0 12-6C46 9 24 1 12 7Z" fill="#e6c693" stroke="#fff2d7"/>
+    <circle cx="13" cy="19" r="4" fill="#ec7451" stroke="none"/>
+    <circle cx="23" cy="13" r="4" fill="#8066d4" stroke="none"/>
+    <circle cx="34" cy="17" r="4" fill="#2fa7ac" stroke="none"/>
+    <circle cx="16" cy="30" r="4" fill="#fff3bd" stroke="none"/>
+  </>,
+  duel: <>
+    <path d="M11 30 34 7l8-1-1 8-24 24M29 28 8 7l-3-1 1 9 15 15" fill="#96e5fa" stroke="#d7fdff"/>
+    <path d="m9 28 11 11m-5-5-7 8m20-12 10 10m-5-5 8 7" stroke="#ffd280" strokeWidth="5"/>
+  </>,
+  ticket: <>
+    <path d="M5 10h38v8a6 6 0 0 0 0 12v8H5v-8a6 6 0 0 0 0-12Z" fill="#e9b97a" stroke="#fff2d7"/>
+    <path d="M33 15v18" stroke="#83543d" strokeDasharray="2 4"/>
+    <path d="m20 15 2.5 6 6.5.8-4.8 4.5 1.2 6.3-5.4-3.1-5.4 3.1 1.2-6.3-4.8-4.5 6.5-.8Z" fill="#fff1bd" stroke="#83543d" strokeWidth="2"/>
   </>,
   check: <path d="m6 24 12 13L42 11" stroke="#123449" strokeWidth="8"/>,
   next: <path d="M6 19h19V9l17 15-17 15V29H6z" stroke="currentColor" fill="currentColor"/>,

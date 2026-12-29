@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {enterGateDigits} from './testGateKeys';
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -49,11 +50,7 @@ describe('おうちのひと・見守り',()=>{
   }
   function unlock() {
     const [a,b]=get('.gate label').textContent!.match(/\d+/g)!.map(Number);
-    const input=get('#gate-answer');
-    act(()=>{
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,String(a*b));
-      input.dispatchEvent(new Event('input',{bubbles:true}));
-    });
+    enterGateDigits(host,a*b);
     act(()=>get('.gate').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
   }
   beforeEach(()=>{

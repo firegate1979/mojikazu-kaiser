@@ -1,3 +1,4 @@
+import { enterGateDigits } from './controls';
 import { winFight } from './direct-fight';
 import { openParentSettings } from './tier1';
 import { expect, test, type Page, type Locator } from '@playwright/test';
@@ -106,7 +107,7 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
     if (m.text().includes('3D renderer restart') || m.type() === 'error') errors.push(m.text());
   });
   await start(page, 49);
-  await expect(page.locator('.version')).toHaveText('v12.4 カイザーマン覚醒');
+  await expect(page.locator('.version')).toHaveText('v13.1');
   const click = (selector: string) => press(page.locator(selector));
   await click('.map-link');
   await click('.route-map > .gold');
@@ -286,7 +287,7 @@ test('保護者による先行解放と再ロック', async ({ page }, info) => 
       break;
     await press(page.locator('.gear'));
     const [a, b] = (await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
-    await page.locator('#gate-answer').fill(String(a * b));
+    await enterGateDigits(page.locator('.gate'),String(a * b));
     await press(page.locator('.gate button[type=submit]'));
     await openParentSettings(page);
     await press(page.locator('[data-screen=settings] button.utility[aria-pressed]:not([data-parent-sound])'));

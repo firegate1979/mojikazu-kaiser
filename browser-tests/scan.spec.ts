@@ -1,3 +1,4 @@
+import { enterGateDigits } from './controls';
 import { openParentSettings } from './tier1';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { newSave } from '../src/game/save';
@@ -280,7 +281,7 @@ test('v6.5 parents: five-area pentagon radar, mastery and first-try bars, ひら
   });
   await page.locator('.gear').press('Enter');
   const [a, b] = (await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
-  await page.locator('#gate-answer').fill(String(a * b));
+  await enterGateDigits(page.locator('.gate'),String(a * b));
   await press(page.locator('.gate .tap'));
   await openParentSettings(page);
   await verifyLayout(page, 'settings', true);

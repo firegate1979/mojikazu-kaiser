@@ -1,3 +1,4 @@
+import { showHangarActions } from './controls';
 import { tapStage } from './direct-fight';
 import { test, expect } from '@playwright/test';
 import { newSave } from '../src/game/save';
@@ -98,6 +99,7 @@ test('WebGL2 無効でも格納庫とテスト操縦は遊べる', async ({ page
   await page.locator('.launch').tap();
   await page.locator('.tap').filter({ hasText: 'ロボ' }).tap();
   await expect(page.locator('.hangar canvas[data-renderer=cpu]')).toBeVisible();
+  await showHangarActions(page);
   await page.locator('.test-trigger').tap();
   const pilot = page.locator('.pilot canvas[data-renderer=cpu]');
   await expect(pilot).toBeVisible();
@@ -137,6 +139,7 @@ test('3D操縦 4段チェインとファンネル', async ({ page }, info) => {
     const item = page.locator('.part-grid .tap').nth(id);
     await item.scrollIntoViewIfNeeded();
     await item.tap();
+    await showHangarActions(page);
     await page.locator('.test-trigger').tap();
     const gl = page.locator('canvas.pilot-3d[data-memory]');
     await expect(gl).toBeVisible({ timeout: 15000 });
@@ -245,6 +248,7 @@ test('0×0の格納庫は表示サイズ確定後に初期化し、操縦中のW
   await expect(canvas).not.toHaveAttribute('data-renderer', /.+/);
   await hidden.evaluate(style => style.remove());
   await expect(canvas).toHaveAttribute('data-renderer', /^(webgl|bloom)$/, {timeout:15000});
+  await showHangarActions(page);
   await page.locator('.test-trigger').tap();
   const pilot = page.locator('.pilot-3d[data-memory]');
   await pilot.evaluate(element => {

@@ -127,6 +127,7 @@ describe('board boss', () => {
 it('a hangar test battle awakens too and returns to the hangar without a reward', () => {
   start({ giantEnergy: oneTicket });
   click('ロボ');
+  click('ためして みる');
   click('おためし バトル');
   win();
   const before = read();
@@ -139,12 +140,12 @@ it('a hangar test battle awakens too and returns to the hangar without a reward'
 
 it('the badge only explains: it never opens the giant by itself', () => {
   start({ giantEnergy: oneTicket });
-  expect(q('.giant-trigger')!.getAttribute('aria-label')).toBe('へんしん ×1');
+  expect(q('.giant-trigger')!.getAttribute('aria-label')).toBe('へんしん きっぷ ×1');
   for (const place of ['home', 'hangar']) {
     if (place === 'hangar') click('ロボ');
     act(() => q('.giant-trigger')!.click());
     expect(q('[data-screen=giant]')).toBeNull();
-    expect(q('.giant-ticket-modal')!.textContent).toContain('ロボバトルで カイザーマンにへんしん できるよ！');
+    expect(q('.giant-ticket-modal')!.querySelector('.ticket-story')?.getAttribute('aria-label')).toContain('ロボバトルで カイザーマンにへんしん できるよ！');
     click('とじる');
   }
   act(() => root.unmount());
@@ -175,6 +176,7 @@ it('a wanted battle from the hangar awakens and goes back to the hangar', () => 
   const s = newPilotSave('ao');
   start({ giantEnergy: noTicket, wanted: { ...s.wanted, hp: 1, partBreakBits: 7, breached: true, reflected: true } as Save['wanted'] });
   click('ロボ');
+  click('ためして みる');
   click('こうてつアームに いく');
   for (let i = 0; i < 60 && q('.pilot')!.dataset.v90Phase === 'fight' && Number(q('.pilot')!.dataset.hp) > 0; i++) punch();
   expect(q('.pilot')!.dataset.v90Phase).toBe('won');

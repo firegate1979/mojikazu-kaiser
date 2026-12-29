@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {enterGateDigits} from './ui/testGateKeys';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -291,11 +292,13 @@ describe('そうじゅう', () => {
     persist({...newSave(),limit:3,stamps:2});
     startApp();
     click('ロボ');
+    click('ためして みる');
     click('おためし バトル');
     click('もどる');
     click('おわる？');
     click('🏠 きち');
     click('ロボ');
+    click('ためして みる');
     click('あした');
     tick(65000);
     expect(container.querySelector('[data-screen="hangar"]')).toBeTruthy();
@@ -329,6 +332,7 @@ describe('がったいシアター', () => {
     persist({ ...newSave(), limit: 3, stamps: 3, stampDays: 1 });
     startApp();
     click('ロボ');
+    click('ためして みる');
     click('ガッタイ');
     act(() => vi.advanceTimersByTime(8050));
     click('🔁 もういちど');
@@ -404,13 +408,13 @@ it('地図はメニューから開き、未解放パーツを試しても装備�
   click('ロボ');
   const locked = () => container.querySelectorAll<HTMLButtonElement>('[data-part-locked]');
   const robot = readSave().robot;
-  expect(locked()).toHaveLength(1);
+  expect(locked()).toHaveLength(0);
+  click('もっとみる');
   act(() => locked()[0].click());
   expect(readSave().robot).toEqual(robot);
-  click('もっとみる');
   expect(locked().length).toBeGreaterThan(1);
   click('とじる');
-  expect(locked()).toHaveLength(1);
+  expect(locked()).toHaveLength(0);
 });
 
 describe('🔷 ひらめき', () => {
@@ -418,7 +422,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['かず','もじ','ひらめき','ぼうけん ちず','ロボ','ずかん']);
-    expect(container.textContent).toContain('v13.0');
+    expect(container.textContent).toContain('v13.1');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -474,11 +478,7 @@ describe('🔷 ひらめき', () => {
     act(() => root.render(<Parent save={readSave()} update={() => {}}/>));
     const label = container.querySelector('label[for="gate-answer"]')!.textContent!;
     const [left, right] = label.match(/\d+/g)!.map(Number);
-    const input = container.querySelector<HTMLInputElement>('#gate-answer')!;
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, String(left * right));
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    enterGateDigits(container,left * right);
     act(() => container.querySelector('form')!.requestSubmit());
     const panel = container.querySelector('[data-balance]')!;
     expect(panel.querySelector('h2')!.textContent).toBe('5分野のバランス');
@@ -717,6 +717,7 @@ describe('てつどう すごろく', () => {
     startApp();
     expect(container.querySelector('.stage-picker')).toBeNull();
     click('ロボ');
+    click('ためして みる');
     click('れんしゅうの はいけい');
     click('かざん');
     expect(readSave().stagePick?.id).toBe('volcano');
@@ -947,11 +948,7 @@ describe('v9.6 ぼうけん ちず',()=>{
     click('おうちのひと');
     expect(container.querySelector('.topbar .audio,[data-parent-sound],[data-pilot-choice]')).toBeNull();
     const [left,right]=container.querySelector('label[for=gate-answer]')!.textContent!.match(/\d+/g)!.map(Number);
-    const input=container.querySelector<HTMLInputElement>('#gate-answer')!;
-    act(()=>{
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,String(left*right));
-      input.dispatchEvent(new Event('input',{bubbles:true}));
-    });
+    enterGateDigits(container,left*right);
     act(()=>container.querySelector('form')!.requestSubmit());
     expect(container.querySelector('[data-parent-together]')).toBeTruthy();
     expect(container.querySelector('.topbar .audio,[data-parent-sound]')).toBeNull();

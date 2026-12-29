@@ -1,3 +1,4 @@
+import { enterGateDigits } from './controls';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   analyticsCellKey, readParentAnalytics, recordParentAnalyticsCompletion, recordParentAnalyticsObservation,
@@ -73,16 +74,16 @@ async function unlock(page:Page, probe=false) {
   } else await gear.press('Enter');
   await expect(gate).toBeVisible();
   await expect(page.locator('.topbar .audio,[data-parent-sound],[data-pilot-choice],[data-parent-tab]')).toHaveCount(0);
-  const answer=gate.locator('#gate-answer'), open=gate.locator('.gate button[type=submit]');
+  const open=gate.locator('.gate button[type=submit]');
   if (probe) {
-    await answer.fill('0');
+    await enterGateDigits(gate,'0');
     await open.tap();
     await expect(gate.getByRole('status')).toBeVisible();
     await expect(dashboard(page)).toHaveCount(0);
     await expect(gate).not.toContainText('テスト用Ａ');
   }
   const [a,b]=(await gate.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
-  await answer.fill(String(a*b));
+  await enterGateDigits(gate,String(a*b));
   await open.tap();
   const panel=dashboard(page);
   await expect(panel).toHaveAttribute('data-parent-pilot','both');

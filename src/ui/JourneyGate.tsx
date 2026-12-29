@@ -1,5 +1,5 @@
 import { robotLook } from '../game/parts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { sound } from '../audio/sound';
 import type { PendingGate } from '../game/journeyV1';
 import { equippedStars, type Save } from '../game/save';
@@ -11,7 +11,7 @@ import './JourneyGate.css';
 
 type Props={
   gate:PendingGate; save:Save; saveError?:boolean; muted?:boolean; reduced?:boolean; replay?:boolean; homeOnly?:boolean; nextLabel?:string;
-  onHome:()=>void; onNext:()=>void; onSound?:()=>void;
+  onHome:()=>void; onNext:()=>void; onSound?:()=>void; afterOpen?:ReactNode;
 };
 
 function PanelBadge({world}:{world:WorldId}){
@@ -91,7 +91,7 @@ const phaseAt=(age:number)=>age>=gateDuration?'opened':age>=1.57?'reveal':age>=.
 /** The App owns the persisted receipt and rechecks its pilot/serial on
  * either exit. Neither a completed scene nor a skip can start a patrol. */
 export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,saveError,
-  onHome,onNext,onSound,replay=false,homeOnly=false,nextLabel}:Props){
+  onHome,onNext,onSound,replay=false,homeOnly=false,nextLabel,afterOpen}:Props){
   const [mode,setMode]=useState<'loading'|'gl'|'fallback'>('loading');
   const still=reduced || mode==='fallback' || typeof WebGL2RenderingContext==='undefined' ||
     typeof ResizeObserver==='undefined' || typeof requestAnimationFrame==='undefined';
@@ -161,5 +161,6 @@ export function JourneyGate({gate,save,muted=!save.sound,reduced=save.reducedFx,
       <button type="button" data-gate-home="" disabled={lunar && shown!=='opened'} onClick={onHome}><Icon name="home"/>きちにかえる</button>
       {!homeOnly && <button type="button" data-gate-next="" disabled={lunar && shown!=='opened'} onClick={onNext}>{nextLabel??(replay?'ちずに もどる':gate.to?'つぎへ':lunar&&!night?'ほしぞらごうへ':'もういちど')}<Icon name="next"/></button>}
     </div>
+    {shown==='opened'&&afterOpen}
   </main>;
 }

@@ -1,0 +1,158 @@
+/* Flight deck and practice bays */
+.app .home-actions .menu-grid .tap.brain-link {border-color:#4ca8ba}
+.app .topbar .tap.giant-trigger {
+  padding-inline:9px;border-radius:9px;border-color:#9f896d;background:#26324a;
+  font-size:clamp(11px,3.1vmin,14px);
+}
+.ticket-story {
+  display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);align-items:center;
+  width:100%;gap:8px;color:#fff1d3;
+}
+.ticket-story > div {
+  display:grid;justify-items:center;gap:6px;padding:9px 3px 6px;
+  background:#102344;border:1px solid #799bf0;border-radius:12px;
+  font-size:clamp(12px,3.8vw,16px);white-space:nowrap;
+}
+.ticket-story > div svg {width:66px;max-width:100%;height:66px}
+.ticket-story > svg {width:24px;color:#a7edff}
+.content[data-lesson-stage] {
+  background:
+    radial-gradient(ellipse at 81% 20%,color-mix(in srgb,var(--lesson-glow) 12%,transparent),transparent 53%),
+    radial-gradient(ellipse at 18% 80%,color-mix(in srgb,var(--lesson-glow) 5%,transparent),transparent 64%);
+}
+
+.app .hangar.stack[data-screen=hangar] {
+  grid-template-areas:"robo" "wanted" "parts";
+  grid-template-rows:minmax(105px,1fr) auto minmax(150px,1.12fr);
+}
+.hangar-actions-trigger {
+  grid-area:wanted;min-height:52px;border-color:#6286b3;
+  background:linear-gradient(#22436c,#182c4d);color:#e6f8ff;gap:8px;
+}
+.hangar-actions-trigger svg,.hangar-extras svg {width:24px;height:24px;flex:none}
+.hangar-actions-dialog[open] {
+  display:grid;align-content:start;gap:12px;width:min(530px,calc(100% - 24px));max-height:90dvh;
+  padding:16px;border:1px solid #739bd5;border-radius:18px;color:#eff8ff;background:#142745;
+}
+.hangar-actions-dialog::backdrop {background:#050e21b5}
+.hangar-actions-dialog h2 {margin:0;font-size:1.35rem}
+.hangar-extras {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hangar-extras :is(.utility,.theater-trigger) {
+  display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
+  min-height:48px;padding:4px;border-radius:12px;border:1px solid #5f84ae;background:#192f51;
+}
+.hangar-actions-dialog > .v92-wanted {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"notice act" "roster roster";gap:8px;padding:10px;
+}
+.hangar-actions-dialog > .v92-wanted .tap {grid-area:act}
+.hangar-actions-dialog > .tap {min-height:48px}
+.hangar .part-grid .part-more {
+  background:#192e4a;border:1px dashed #799bbd;color:#d2e6fa;
+  flex-direction:row;justify-content:center;gap:8px;
+}
+@media (orientation:landscape) {
+  .app .hangar.stack[data-screen=hangar] {
+    grid-template-areas:"robo parts" "wanted parts";
+    grid-template-rows:minmax(0,1fr) auto;
+  }
+}
+@media (orientation:landscape) and (min-width:900px) and (min-height:680px) {
+  .app .hangar .hangar-controls {align-content:center;grid-template-rows:auto minmax(0,.7fr);gap:22px}
+  .app .hangar .hangar-controls:has(.part-notice) {grid-template-rows:auto auto minmax(0,.7fr)}
+  .app .hangar .hangar-controls .part-grid .tap:not(.part-more) {min-height:164px}
+}
+
+/* Keep the order cue separate from the color and shape of the objects. */
+.word-picture {display:block;width:100%;height:100%}
+.app .kotoba-choice:has(.word-picture) > span {
+  width:min(88%,165px);height:clamp(54px,10.3dvh,131px);padding:4px;min-width:0;
+  display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-content:stretch;place-items:center;
+  border-radius:15px;line-height:1;
+}
+.kotoba-choice[data-awaiting]:has(.word-picture) > span {filter:none;opacity:1}
+.kotoba-choice[data-awaiting]:has(.word-picture)::after {
+  content:'…';position:absolute;top:3px;right:4px;color:#bbd7ed;background:#213a55;
+  padding:0 6px;border-radius:10px;font-size:.85rem;line-height:1.15;
+}
+.kotoba-choice[data-awaiting]:has(.word-picture) .word-picture {width:93%;height:93%}
+.kotoba-choice[data-awaiting]:has(.word-picture) {border-color:#8297b2}
+.kotoba-panel .kotoba-scene .word-picture {width:82px;height:70px}
+
+.bridge-palette [data-bridge-tool=remove] svg {width:39px;height:27px}
+.bridge-slot[data-spatial-highlight] {outline:0}
+.bridge-slot[data-spatial-highlight]::before {display:none}
+.bridge-slot[data-spatial-highlight] :is(.bridge-empty,.bridge-above) {
+  border-color:#d9fbff;box-shadow:0 0 7px #91e9ff80;
+}
+.bridge-slot[data-spatial-highlight] :is(.bridge-empty,.bridge-above)::before {
+  content:'';position:absolute;top:-12px;left:calc(50% - 6px);width:12px;height:8px;background:#edffff;
+  clip-path:polygon(0 0,50% 60%,100% 0,100% 50%,50% 100%,0 50%);
+}
+.bridge-slot[data-spatial-highlight]:not(:has(.bridge-above,.bridge-empty)) {outline:2px dashed #b9efff}
+.bridge-slot[data-bridge-hover] :is(.bridge-empty,.bridge-above) {background:#26637bbb;border-style:solid;border-color:white}
+.bridge-slot .bridge-grip {width:clamp(15px,2vmin,23px);height:auto;aspect-ratio:1;right:3%;opacity:.92}
+.bridge-slot[data-height="1"] .bridge-grip {bottom:8%}
+
+/* The return and audio controls match the giant battle. */
+.app .pilot-v90 .pilot-top {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:12px;
+  grid-template-areas:"back meters assist audio";
+}
+.pilot-top .pilot-skip {grid-area:back}
+.pilot-top .pilot-gauges {grid-area:meters}
+.pilot-top .assist-switch {grid-area:assist}
+.pilot-top .battle-audio {grid-area:audio}
+.app .pilot-v90 .assist-switch [data-assist] {width:60px}
+.app .pilot-v90 .assist-switch small {font-size:13px}
+.app .pilot-v90 .pilot-top .pilot-skip {min-height:54px}
+.app .pilot .enemy-status .pilot-stagger {
+  position:static;flex:none;width:clamp(64px,14vw,142px);padding:3px 7px;min-height:20px;gap:5px;
+}
+.pilot .enemy-status .pilot-stagger span {font-size:13px}
+@media (max-width:590px) {
+  .app .pilot-v90 .pilot-top {
+    grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"back assist audio" "meters meters meters";gap:6px;
+  }
+  .app .pilot-v90 .assist-switch {justify-self:end;gap:6px;padding:2px 4px}
+  .app .pilot-v90 .assist-switch [data-assist] {width:51px;min-height:48px}
+  .app .pilot-v90 .assist-title {display:none}
+}
+@media (max-width:352px) {
+  .app .pilot-v90 .assist-switch [data-assist] {width:48px}
+  .app .pilot-v90 .assist-switch small {font-size:11px}
+}
+
+.turn-handover {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:center;
+  gap:8px 10px;padding:8px;width:min(100%,460px);margin-inline:auto;
+  border:1px solid #6996bb;border-radius:13px;background:#152d48;color:#e6f6ff;
+}
+.turn-handover p {margin:0;font-weight:800}
+.turn-handover .tap {min-height:48px;gap:5px;padding:4px 9px;font-size:14px}
+.turn-handover .tap:first-of-type {background:#214d68;border-color:#a6deeb}
+.foundation-ending {display:grid;justify-items:center;gap:10px}
+.foundation-ending > .tap {min-height:52px}
+.gate94:has(.turn-handover) {grid-template-rows:auto minmax(0,1fr) auto auto auto}
+.parent-gate .gate-keys [aria-label^="C"] {color:#b8edff}
+
+.hangar .part-more svg {width:24px;height:24px}
+@media (min-width:768px) and (min-height:680px) {
+  .app .hangar .hangar-controls .part-more[aria-expanded=false] {
+    grid-column:auto;min-height:116px;flex-direction:column;gap:7px;
+  }
+  .hangar .part-more svg {width:36px;height:36px}
+}
+@media (orientation:landscape) and (min-width:900px) and (min-height:680px) {
+  .app .hangar .hangar-controls .part-more[aria-expanded=false] {min-height:164px}
+}
+
+.app .topbar:has(.gear) .top-left {min-width:44px}
+@media (max-width:430px) {
+  .giant-trigger .ticket-lead {display:none}
+  .app .topbar .giant-trigger {padding-inline:8px}
+  .app .topbar .giant-trigger svg {width:22px;height:22px}
+}
+@media (max-width:350px) {
+  .app .topbar .daily-status span {display:none}
+}

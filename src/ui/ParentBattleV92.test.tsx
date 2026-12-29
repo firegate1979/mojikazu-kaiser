@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {enterGateDigits} from './testGateKeys';
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -32,11 +33,7 @@ function mount(ao:Save,riku:Save=newPilotSave('riku')) {
   act(()=>root.render(<Family/>));
   expect(find('[data-parent-notes]')).toBeNull();
   const [a,b]=find('.gate label').textContent!.match(/\d+/g)!.map(Number);
-  const input=find('#gate-answer');
-  act(()=>{
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,String(a*b));
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-  });
+  enterGateDigits(host,a*b);
   act(()=>host.querySelector('form')!.requestSubmit());
 }
 

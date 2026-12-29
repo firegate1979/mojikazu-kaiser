@@ -1,3 +1,4 @@
+import { showHangarActions } from './controls';
 import { breakPlate, tapStage, winFight } from './direct-fight';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readWanted, wantedEntries } from '../src/game/wanted';
@@ -21,12 +22,14 @@ async function hitbox(loc: Locator) {
   expect(Math.min(box.w,box.h), String(loc)).toBeGreaterThanOrEqual(43.8);
 }
 async function open(page: Page) {
-  await expect(home(page).locator('.version')).toHaveText('v12.4 カイザーマン覚醒');
+  await expect(home(page).locator('.version')).toHaveText('v13.1');
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();
+  await showHangarActions(page);
   await expect(notice(page)).toBeVisible();
   expect(await hangar(page).innerText()).not.toMatch(/\p{Script=Han}/u);
 }
 async function challenge(page: Page, id: number, hp: number) {
+  await showHangarActions(page);
   const go=notice(page).locator('.tap');
   await hitbox(go);
   await go.tap();
@@ -38,6 +41,7 @@ async function challenge(page: Page, id: number, hp: number) {
   return field;
 }
 async function medals(page: Page, count: number) {
+  await showHangarActions(page);
   await hangar(page).locator('[data-dummy-open]').tap();
   const keys=['reflect','break','defeat'];
   for(const [i,key] of keys.entries()) {
@@ -115,6 +119,7 @@ test('v9.2 連撃で装甲が外れ、再読込しても同じ部品がない。
   await armor(page,bits,cpu);
   await field.locator('.pilot-top .tap').first().tap();
   await field.locator('.pilot-top .tap').first().tap();
+  await showHangarActions(page);
   await expect(notice(page).locator('[data-hearts]')).toHaveAttribute('data-hearts',String(hp));
   await expect(notice(page).locator('[data-smoke]')).toBeVisible();
   expect((await stored(page))?.wanted).toMatchObject({hp,partBreakBits:bits,defeated:false});
@@ -155,6 +160,7 @@ test('v9.2 連撃で装甲が外れ、再読込しても同じ部品がない。
 });
 
 async function roster(page: Page, active: number) {
+  await showHangarActions(page);
   for(const id of [1,2,3]) {
     const row=notice(page).locator('[data-wanted-boss="'+id+'"]');
     await expect(row).toHaveAttribute('data-boss-status',id<active?'cleared':id===active?'active':'locked');
@@ -241,6 +247,7 @@ test('v9.2 装備を切り替えて4種類を描き分ける。試し斬りに�
     await hangar(page).locator('.part-grid .tap').nth(i).tap();
     await expect.poll(async()=>(await stored(page))?.robot.weapon).toBe(i);
     const before=await both(page);
+    await showHangarActions(page);
     await hangar(page).locator('[data-dummy-open]').tap();
     const arena=dummy(page), ap=i===3?5:4;
     const sparring=practice(page);
@@ -265,9 +272,12 @@ test('v9.2 格納庫から直接試し斬り、短い縦横を含め全操作44p
   const initial=await both(page);
   for(const [width,height] of [[375,560],[375,667],[390,844],[844,320],[667,375],[1024,768]]) {
     await page.setViewportSize({width,height});
+    await showHangarActions(page);
     await hitbox(notice(page).locator('.tap'));
+    await showHangarActions(page);
     await hitbox(hangar(page).locator('[data-dummy-open]'));
     await expect(hangar(page).locator('[data-workshop-open],[data-hangar-voucher]')).toHaveCount(0);
+    await showHangarActions(page);
     await hangar(page).locator('[data-dummy-open]').tap();
     await expect(dummy(page)).toBeVisible();
     await hitbox(dummy(page).getByRole('combobox'));

@@ -1,3 +1,4 @@
+import { showHangarActions } from './controls';
 import { tapStage, winFight } from './direct-fight';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { newSave } from '../src/game/save';
@@ -68,6 +69,7 @@ for (const distance of [22, 12, 29, 19, 39]) {
       if (m.text().includes('3D renderer restart')) errors.push(m.text());
     });
     await start(page, distance);
+    await showHangarActions(page);
     await press(page.locator('.test-trigger'));
     await step(page, 200);
     const gl = page.locator('.pilot-3d');
@@ -118,6 +120,7 @@ test('怪獣と格納庫への30往復', async ({ page }, info) => {
   page.on('pageerror', (e) => errors.push(e.message));
   await start(page, 39);
   for (let i = 0; i < 30; i++) {
+    await showHangarActions(page);
     await press(page.locator('.test-trigger'));
     await step(page, 300);
     await checkFrame(page, 'spawn');
@@ -157,6 +160,7 @@ test('v9.0 みているあいだだけすすむ・自動ガード・時間切れ
   page.on('pageerror', e => errors.push(e.message));
   await page.emulateMedia({reducedMotion:'reduce'});
   await start(page,14);
+  await showHangarActions(page);
   await press(page.locator('.test-trigger'));
   const pilot=page.locator('.pilot');
   await expect(pilot).toHaveAttribute('data-limit','60');

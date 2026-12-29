@@ -36,6 +36,7 @@ export const useAnswerScaffold = () => useContext(Context);
 
 export const observeMs = 1000;
 export const decomposeMs = 2000;
+export const bridgeCompareMs = 3200;
 
 // Miniature strategy models. Split visible stimuli into chunks or use a
 // parallel example. Never inspect candidates, hidden cells or answer indices.
@@ -164,9 +165,9 @@ export function AnswerScaffold({question,children,initial,guide=0,onChange,onVar
       busy(false);
       publish({revision:revision+1,hinting:false});
       callbacks.current.onVariant?.(revision+1);
-    },phase==='observing'?observeMs:decomposeMs);
+    },phase==='observing'?observeMs:question.kind==='bridge'?bridgeCompareMs:decomposeMs);
     return ()=>clearTimeout(timer);
-  },[phase,revision,alive,publish,transition,interleaveAnswer]);
+  },[phase,revision,alive,publish,transition,interleaveAnswer,question.kind]);
 
   // Return a copy even for the original order. Never mutate the saved deck.
   const order = useCallback(<T,>(items:readonly T[]):T[]=>{

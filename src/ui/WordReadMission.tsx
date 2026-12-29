@@ -5,7 +5,7 @@ import {kotobaLines, readingScene, readingWordIndex, wordPictureAnswer, wordPict
 import {kotobaWords} from '../learning/kotobaTopics';
 import {LessonListen} from './LessonListen';
 import {HapticButton} from './HapticButton';
-import {PlayCue} from './PlayCue';
+import {WordPicture} from './WordPicture';
 
 export function WordReadMission({plan,assisted,onAssist,onSolve,reduced,voiceAllowed=true}:{voiceAllowed?:boolean;plan:KotobaPlan;assisted?:boolean;reduced?:boolean;
   onAssist?:()=>void;onSolve:(result:KotobaResult)=>void}) {
@@ -48,7 +48,7 @@ function StoryRead({plan,assisted,onAssist,onSolve,voiceAllowed}:ReadProps) {
   </section>;
 }
 function ReadWord({plan,assisted,onAssist,onSolve,reduced,voiceAllowed}:ReadProps) {
-  const [word,art]=kotobaWords[readingWordIndex(plan)];
+  const [word]=kotobaWords[readingWordIndex(plan)];
   const building=plan.stage===2;
   const joining=plan.stage===0;
   const [touched,setTouched]=useState(0);
@@ -126,7 +126,7 @@ function ReadWord({plan,assisted,onAssist,onSolve,reduced,voiceAllowed}:ReadProp
     <header className="kotoba-step"><h2>{['おとつなぎ','じぶんで よむ','くみたてる'][plan.stage]}</h2></header>
     <p className="kotoba-prompt" aria-live="polite">{pictureReady?<>つながった！ <strong>{word}</strong> · えを えらぼう</>:prompt}</p>
     <LessonListen voiceAllowed={voiceAllowed} caption={replayCaption} onReplay={replay}/>
-    {building&&<><div className="kotoba-scene">{art}</div>
+    {building&&<><div className="kotoba-scene" aria-label={word+'の え'} role="img"><WordPicture word={word}/></div>
       <div className="kotoba-tiles" aria-label="もじの ならび">{[...word].map((_,i)=><span key={i}>{word[placed[i]]??'　'}</span>)}</div>
     </>}
     <div className="kotoba-tiles">{(building?plan.order:[...word].map((_,i)=>i)).map(i=>
@@ -153,7 +153,7 @@ function ReadWord({plan,assisted,onAssist,onSolve,reduced,voiceAllowed}:ReadProp
             sound.say(kotobaLines.again,!!name);
           }
         }}>
-        <span key={nudge?.key==='picture'+i?nudge.count:0} className={nudge?.key==='picture'+i?'kotoba-shake':undefined}>{name==='つき'?<PlayCue name="crescent"/>:pictures[i]}</span>
+        <span key={nudge?.key==='picture'+i?nudge.count:0} className={nudge?.key==='picture'+i?'kotoba-shake':undefined}><WordPicture word={name??'くつ'}/></span>
       </HapticButton>;
     })}</div>}
     {nudge&&!done&&<p className="kotoba-nudge" role="status">↑ うえの もじから さわろう！</p>}

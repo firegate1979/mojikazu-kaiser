@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newSave, updateName, type Save } from '../game/save';
 import { cognitiveGames, recordCognitive, progressFor, type CognitiveProgress, type CognitiveKind } from '../learning/cognitive';
 import { Parent } from './Parent';
+import { enterGateDigits } from './testGateKeys';
 import { pilotInfo, type PilotId } from '../game/pilotProfiles';
 import type { Tier2Kind, Tier2Mode } from '../game/tier2Practice';
 
@@ -14,17 +15,9 @@ const get = <T extends HTMLElement = HTMLElement>(selector: string) => host.quer
 const card = (kind: 'compose' | 'mora') => get(`[data-proficiency-kind="${kind}"]`);
 const metrics = (kind: 'compose' | 'mora') =>
   Array.from(card(kind).querySelectorAll('dd'), e => e.textContent);
-function fill(selector: string, answer: string) {
-  const input = get<HTMLInputElement>(selector);
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, answer);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-}
 function openParent() {
   const [a, b] = get('.gate label').textContent!.match(/\d+/g)!.map(Number);
-  const fullWidth = String(a * b).replace(/\d/g, digit => String.fromCharCode(0xff10 + Number(digit)));
-  fill('#gate-answer', fullWidth);
+  enterGateDigits(host,a*b);
   act(() => get<HTMLFormElement>('.gate').requestSubmit());
 }
 function Screen({ initial }: { initial: Save }) {
@@ -49,7 +42,11 @@ describe('おうちのひとのテーマ別練習', () => {
   it('保護者ゲートの先に2テーマ。未計測は0点と表示しない', () => {
     mount();
     expect(get('[data-proficiency]')).toBeNull();
-    fill('#gate-answer', '0');
+    expect(get<HTMLInputElement>('#gate-answer').readOnly).toBe(true);
+    enterGateDigits(host,7);
+    act(()=>get<HTMLButtonElement>('.gate-keys [aria-label^="C"]').click());
+    expect(get<HTMLInputElement>('#gate-answer').value).toBe('');
+    enterGateDigits(host,0);
     act(() => get<HTMLFormElement>('.gate').requestSubmit());
     expect(get('[role="status"]').textContent).toContain('もう一度');
     expect(get('[data-proficiency]')).toBeNull();
@@ -160,9 +157,8 @@ describe('保護者パイロット管理',()=>{
   }
 
   function gate() {
-    const field=select<HTMLInputElement>('#gate-answer');
     const sum=select<HTMLLabelElement>('label[for=gate-answer]').textContent!.match(/\d+/g)!.map(Number);
-    input(field,String(sum[0]*sum[1]));
+    enterGateDigits(host,sum[0]*sum[1]);
     act(()=>select<HTMLFormElement>('form.gate').dispatchEvent(new Event('submit',{cancelable:true,bubbles:true})));
   }
 

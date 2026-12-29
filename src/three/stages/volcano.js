@@ -30,7 +30,7 @@ export function volcano(c) {
   const sp = skirt.attributes.position;
   for (let i = 0; i < sp.count; i++) { const k = 1 + (Math.sin(i * 12.9898) * 0.5) * 0.08; sp.setX(i, sp.getX(i) * k); sp.setZ(i, sp.getZ(i) * k); }
   skirt.computeVertexNormals();
-  const plateau = add(root, merged([prep(top, '#fff'), prep(skirt, '#fff')]), std({ color: '#2b2220', roughness: 0.92, emissive: '#ffffff', emissiveMap: crack, emissiveIntensity: 1.3, flatShading: true }), [0, 0, -2.5], [0, 0, 0], [13, 3, 21]);
+  const plateau = add(root, merged([prep(top, '#fff'), prep(skirt, '#fff')]), std({ color: '#2b2220', roughness: 0.92, emissive: '#ffffff', emissiveMap: crack, emissiveIntensity: .9, flatShading: true }), [0, 0, -2.5], [0, 0, 0], [13, 3, 21]);
   plateau.receiveShadow = true;
   const pillars = [];
   for (let i = 0; i < 34; i++) { const [x, z] = ring(rnd, 22, 150, 4); const s = 2 + rnd() * 7; pillars.push({ p: [x, s * 0.5 - 1, z], r: [rnd(), rnd() * 3, rnd()], s: [s, s * (1.2 + rnd() * 1.8), s] }); }

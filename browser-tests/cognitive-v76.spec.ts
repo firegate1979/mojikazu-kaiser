@@ -1,3 +1,4 @@
+import { enterGateDigits } from './controls';
 import { openParentSettings } from './tier1';
 import { expect, test, type Page, type Locator, type TestInfo } from '@playwright/test';
 import { newSave, questionForCognitive, startCognitive, type Save } from '../src/game/save';
@@ -168,7 +169,7 @@ async function parent(page:Page,info:TestInfo) {
   await expect(screen(page,'gate')).toBeVisible();
   await page.mouse.up();
   const [a,b]=(await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
-  await page.locator('#gate-answer').fill(String(a*b));
+  await enterGateDigits(page.locator('.gate'),String(a*b));
   await page.locator('.gate button[type=submit]').tap();
   await openParentSettings(page);
   await verifyLayout(page,'settings',true);

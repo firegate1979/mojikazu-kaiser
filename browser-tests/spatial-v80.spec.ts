@@ -1,3 +1,4 @@
+import { enterGateDigits } from './controls';
 import { openParentSettings } from './tier1';
 import {lineUpTrain} from './turn-helpers';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -176,7 +177,7 @@ async function parent(page: Page) {
   await expect(gate).toBeVisible();
   const factors = (await gate.locator('.gate label').innerText()).match(/\d+/g);
   if (!factors || factors.length !== 2) throw Error('Expected parent gate multiplication');
-  await gate.locator('#gate-answer').fill(String(Number(factors[0]) * Number(factors[1])));
+  await enterGateDigits(gate,String(Number(factors[0]) * Number(factors[1])));
   await gate.locator('.gate button[type=submit]').press('Enter');
   return openParentSettings(page);
 }
@@ -359,7 +360,7 @@ for (const lvl of [1, 2, 3, 4] as const) {
 test('v8.0 ひらめき：縦横の最短画面で4つの立体入口を同時に押せる', async ({ page }, info) => {
   test.skip(!projectPair.test(info.project.name), '最短画面の実タッチ領域を検証');
   const errors = await prepare(page, empty('ao'), true);
-  await expect(home(page).locator('.version')).toHaveText('v12.4 カイザーマン覚醒');
+  await expect(home(page).locator('.version')).toHaveText('v13.1');
   await home(page).locator('.brain-link').tap();
   const menu = screen(page, 'brain');
   const actions = menu.locator('[data-spatial-launch]');

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {enterGateDigits} from './testGateKeys';
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -85,12 +86,8 @@ describe('格納庫の実測メーターと保護者の旧記録',()=>{
     }
     act(()=>root.render(<Gate/>));
     expect(button('parent-acceleration')).toBeNull();
-    const input=host.querySelector<HTMLInputElement>('#gate-answer')!;
     const [a,b]=host.querySelector('.gate label')!.textContent!.match(/\d+/g)!.map(Number);
-    act(()=>{
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,String(a*b));
-      input.dispatchEvent(new Event('input',{bubbles:true}));
-    });
+    enterGateDigits(host,a*b);
     act(()=>host.querySelector<HTMLFormElement>('form.gate')!.requestSubmit());
     expect(button('parent-ledger').textContent).toMatch(/8 XP.*自動ガチャ：0回/);
     expect(button('parent-legacy-rewards').textContent).toMatch(/整備コア 5個.*ガチャ券 1枚/);

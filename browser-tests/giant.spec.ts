@@ -107,11 +107,11 @@ test('a ticket awakens the giant once and is spent only by winning', async ({ pa
 
 test('the badge explains the power and never opens the giant', async ({ page }) => {
   const errors = await prepare(page, { ...empty('ao'), reducedFx: false }, false);
-  await expect(home(page).locator('.version')).toHaveText('v13.0');
+  await expect(home(page).locator('.version')).toHaveText('v13.1');
   const badge = page.locator('.giant-trigger'), modal = page.locator('.giant-ticket-modal');
-  await expect(badge).toHaveAccessibleName('へんしん ×1');
+  await expect(badge).toHaveAccessibleName('へんしん きっぷ ×1');
   await badge.tap();
-  await expect(modal).toContainText('ロボバトルで カイザーマンにへんしん できるよ！');
+  await expect(modal.locator('.ticket-story')).toHaveAttribute('aria-label','ロボバトルで カイザーマンにへんしん できるよ！');
   await expect(modal.locator('.giant-ticket-card')).toBeInViewport({ ratio: 1 });
   await page.waitForTimeout(500);
   await shoot(page, '3-home-badge');

@@ -441,7 +441,12 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
       data-ball={warn ? 'incoming' : weak ? 'return' : 'none'} data-ready={ready || undefined}
       data-boss={s.wanted || undefined} data-limit={s.limit/1000} data-scans={s.notes.scans}>
       <div className="pilot-top">
-        <div>
+        {!practice && <Tap disabled={cinematic} className="pilot-skip" data-confirm-skip={confirmSkip || undefined}
+          onClick={() => {
+            if (confirmSkip) leave();
+            else { setConfirmSkip(true); sound.effect('small'); }
+          }}><PlayCue name="undo"/>{confirmSkip?'おわる？':'もどる'}</Tap>}
+        <div className="pilot-gauges">
           <div className="pilot-instruments">
             {!practice && <div className="pilot-clock" role="meter" aria-label="のこり じかん" aria-valuemin={0}
               aria-valuemax={s.limit} aria-valuenow={Math.max(0,s.limit-battleElapsed)}>
@@ -467,16 +472,9 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
             </button>
           ))}
         </div>
-        <div className="pilot-utilities">
         {onSound && <button type="button" className="battle-audio" aria-label="おと" aria-pressed={save.sound} onClick={onSound}>
           <PlayCue name={save.sound?'listen':'muted'}/>
         </button>}
-        {!practice && <Tap disabled={cinematic} className="pilot-skip" data-confirm-skip={confirmSkip || undefined}
-          onClick={() => {
-            if (confirmSkip) leave();
-            else { setConfirmSkip(true); sound.effect('small'); }
-          }}><PlayCue name="undo"/>{confirmSkip?'おわる？':'もどる'}</Tap>}
-        </div>
       </div>
       <div className="pilot-stage" onPointerDownCapture={e => {
         if (e.button !== 0 || (e.target as HTMLElement).closest('.wanted-choose,.pilot-special,.render-retry,.pilot-evade')) return;
@@ -553,6 +551,9 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
               </i></span>
             </div>}
             {armor && <b aria-hidden="true">🔒</b>}
+        {direct && !done && !direct.clash && <div className="pilot-stagger" role="meter" aria-label="よろけ" aria-valuemin={0} aria-valuemax={10} aria-valuenow={direct.stagger}>
+          <span aria-hidden="true">💥</span><i><b style={{width:direct.stagger*10+'%'}}/></i>
+        </div>}
           </div>
           {direct && s.combo > 1 && direct.hero && <b className="pilot-combo">{s.combo} コンボ</b>}
           {direct ? <strong className="direct-cue">{paused ? '⏸️' : prompted && !cinematic ? '⭐ ほしを タッチ！' : caption(s)}</strong> : warn ? <div role="img" aria-label={caption(s)} className="enemy-alert" data-special={spec.special.label}>◎ {cueIcon}</div>
@@ -560,9 +561,6 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
         </div>
         {direct && !done && direct.foe === 'tele' && !direct.clash && <Tap className="pilot-evade" label="かわす" onClick={() => updateFight(battle => fightFlick(battle,'dodge'))}>❗</Tap>}
         {direct?.clash && <meter className="pilot-clash" aria-label="つばぜりあい" min={0} max={1} value={clash}/>}
-        {direct && !done && !direct.clash && <div className="pilot-stagger" role="meter" aria-label="よろけ" aria-valuemin={0} aria-valuemax={10} aria-valuenow={direct.stagger}>
-          <span aria-hidden="true">💥</span><i><b style={{width:direct.stagger*10+'%'}}/></i>
-        </div>}
         {direct && !done && full && <Tap className="pilot-special" data-prompted={prompted} label="ひっさつわざ" onClick={() => directInput('special')}>⭐</Tap>}
         {cinematic && <div className="pilot-super-title" role="status" style={{'--super-color':superColor} as CSSProperties}>
           {specialName(robot)}

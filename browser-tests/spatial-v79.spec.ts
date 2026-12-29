@@ -1,3 +1,4 @@
+import { enterGateDigits } from './controls';
 import { openParentSettings } from './tier1';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { currentSugorokuQuestion, makeSugorokuRun, type Save, type SugorokuRun } from '../src/game/save';
@@ -322,7 +323,7 @@ async function viewParent(page:Page) {
   const gate=screen(page,'gate');
   await expect(gate).toBeVisible();
   const [x,y]=(await gate.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
-  await gate.locator('#gate-answer').fill(String(x*y));
+  await enterGateDigits(gate,String(x*y));
   await gate.locator('.gate button[type=submit]').press('Enter');
   return openParentSettings(page);
 }
