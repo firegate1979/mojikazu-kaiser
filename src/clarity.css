@@ -61,9 +61,11 @@
 .app:not([data-reduced]) .turn-mark { animation:turn-mark 2.8s linear infinite }
 @keyframes turn-mark { to { rotate:360deg } }
 /* かがみ: the half folds over the middle line once; the answers keep their side. */
-.fold-ghost { position:absolute; inset:7%; width:86%; height:86%; transform:scaleX(-1); opacity:.7 }
-.app:not([data-reduced]) .fold-ghost { animation:fold-ghost 1.8s ease-in-out .3s both }
-@keyframes fold-ghost { 0% { transform:none; opacity:.9 } 55% { transform:scaleX(-1); opacity:.9 } 100% { transform:scaleX(-1); opacity:.55 } }
+.brain-socket .fold-ghost { position:absolute; inset:7%; width:86%; height:86%; transform:rotateY(180deg); opacity:.9 }
+@media (prefers-reduced-motion:no-preference) {
+  .app:not([data-reduced]) .brain-mission:not([data-reduced]) .fold-ghost { animation:fold-ghost .85s ease-in-out both }
+}
+@keyframes fold-ghost { from { transform:rotateY(0deg) } to { transform:rotateY(180deg) } }
 .mirror-axis { position:absolute; top:4%; bottom:4%; left:50%; border-left:3px dashed #ffffffb0; translate:-1.5px 0; z-index:1 }
 .half-frame { fill:none; stroke:#ffd54a99; stroke-width:3; stroke-dasharray:7 5 }
 

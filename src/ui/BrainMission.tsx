@@ -90,7 +90,9 @@ function ShapeStage({ q, hint, picked, solved }: {
           {corners.length ? corners.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="6" style={{ animationDelay: i * 0.28 + 's' }}/>)
             : <path d={shapeDefs[parsePart(q.target).shape].d} className="outline-glow"/>}
         </svg>}
-        {solved && picked && <ShapeArt part={picked} fill={tint} className="snap"/>}
+        {solved && picked && (q.task==='mirror'
+          ? <ShapeArt part={q.target} fill={tint} className="fold-ghost"/>
+          : <ShapeArt part={picked} fill={tint} className="snap"/>)}
       </>}
   </div>;
   return <div ref={stage} className="brain-stage shape-stage" data-task={q.task}>
@@ -198,7 +200,7 @@ function ChoiceMission({ question, onSolve, onMiss, reduced, voiceAllowed }: Pro
       sound.effect(winSound[q.kind]);
       if (first && !gate.assisted) sound.effect(energy === 4 ? 'fullCharge' : 'fanfare');
       if (q.kind === 'pattern') sound.effect('rail');
-      sound.say(q.win);
+      if(voiceAllowed!==false)sound.say(q.kind==='shape'&&q.task==='mirror'?brainLines.foldBack:q.win);
       onSolve(first, energy);
       return;
     }
@@ -237,7 +239,7 @@ function ChoiceMission({ question, onSolve, onMiss, reduced, voiceAllowed }: Pro
       {tools}
     </div> : <>
       <header className="reference-title">{badge}{tools}</header>
-      <SampleAndWorkspace choosing
+      <SampleAndWorkspace choosing sampleLabel={q.kind==='shape'&&q.task==='mirror'?'もんだい':undefined}
         className={q.kind === 'pattern' ? 'pattern-match sample-label-top' : 'shape-match'}
         sample={q.kind === 'shape'
           ? <ShapeStage q={q} hint={hint} picked={picked} solved={solved}/>

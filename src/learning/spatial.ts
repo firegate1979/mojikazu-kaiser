@@ -57,8 +57,8 @@ export type CameraQuestion = SpatialBase & {
 export type TurntableSpatialQuestion = SpatialBase & TurntableQuestion;
 export type CargoSpatialQuestion = SpatialBase & CargoQuestion;
 export type SpatialQuestion = BridgeQuestion | CameraQuestion | TurntableSpatialQuestion | CargoSpatialQuestion;
-export const createTurntableQuestion=(level:SpatialLevel,seed:number):TurntableSpatialQuestion=>({
-  ...makeTurntableQuestion(level,seed),...newSpatialCopy.turntable,badge:{icon:'🔄',text:'てんしゃだい'},
+export const createTurntableQuestion=(level:SpatialLevel,seed:number,smallStepV133=false):TurntableSpatialQuestion=>({
+  ...makeTurntableQuestion(level,seed,smallStepV133),...newSpatialCopy.turntable,badge:{icon:'🔄',text:'てんしゃだい'},
 });
 export const createCargoQuestion=(level:SpatialLevel,seed:number,legacy=false):CargoSpatialQuestion=>({
   ...makeCargoQuestion(level,seed,legacy),...newSpatialCopy.cargo,

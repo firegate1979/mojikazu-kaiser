@@ -293,7 +293,7 @@ function oldRide(version: 6|7, id: 'ao'|'riku') {
   const start = startJourney({...newPilotSave(id), plays: 34}, id, () => .37);
   const fresh = makeSugorokuRun(start, () => .37, true, 3, version);
   let s: Save = prepareBoardStudy({...start, sugoroku: {...start.sugoroku!, ...fresh, board: start.sugoroku!.board,
-    learningVersion: 1, scheduledKinds:undefined, journeyRide: {...start.sugoroku!.journeyRide!}}});
+    learningVersion: 1, scheduledKinds:undefined, smallStepV133:undefined, journeyRide: {...start.sugoroku!.journeyRide!}}});
   for (let i = 0; i < 200; i++) {
     const run = s.sugoroku!, board = run.board;
     if (board.v !== 3) throw Error('Expected Board v3');

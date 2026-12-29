@@ -49,7 +49,7 @@ export function questionLevel(q:Question,settings?:Profile['progressSettings']):
 export function studyOffer(save:Save,q:Question,settings=save.progressSettings) {
   const fixed=progressLevel(settings,skillTheme(q));
   const base=questionLevel(q,settings);
-  return {...learningOffer(save.learningEngineV1,learningSkill(q),base,fixed),
+  return {...learningOffer(save.learningEngineV1,learningSkill(q),q.kind==='teens'?1:base,fixed),
     initialLevel:base,fixed:fixed!==undefined};
 }
 

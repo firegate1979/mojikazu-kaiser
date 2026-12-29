@@ -4,12 +4,12 @@ export type FoldLevel=Lv4;
 export type FoldMode='overlap'|'mirror'|'unfold';
 export type FoldAxis='vertical'|'horizontal';
 type Cells=readonly number[];
-export type FoldPattern=Readonly<{ dots:Cells; diamonds:Cells }>;
+export type FoldPattern=Readonly<{ dots:Cells; diamonds:Cells; near?:number; far?:number }>;
 /** Row-major, from the top left. For a mirror each half has its own 3×3
  * coordinates. For a punched ticket all marks use the WHOLE 4×4 ticket:
  * the initial punches are in columns 0–1 or rows 0–1, never on the crease. */
 type Scene=Readonly<{
-  level:FoldLevel; mode:FoldMode; axis:FoldAxis; size:3|4; first:Cells; second:Cells;
+  level:FoldLevel; mode:FoldMode; axis:FoldAxis; size:3|4; first:Cells; second:Cells; smallStepV133?:true;
 }>;
 export type FoldQuestion=Readonly<Base & Scene & {
   kind:'fold'; id:string; choices:readonly FoldPattern[]; answer:number;
@@ -39,7 +39,12 @@ export function foldReflection(q:Pick<Scene,'size'|'axis'>,cell:number) {
 export function foldSolution(q:Scene):FoldPattern {
   if(q.mode==='overlap')return pattern(q.first,q.second);
   const reflected=q.first.map(i=>foldReflection(q,i));
-  return pattern(q.mode==='mirror'?reflected:[...q.first,...reflected]);
+  return q.mode==='mirror'?mirrorPattern(q, i=>foldReflection(q,i)):pattern([...q.first,...reflected]);
+}
+function mirrorPattern(q:Scene,transform:(i:number)=>number):FoldPattern {
+  const result=pattern(q.first.map(transform));
+  if(!q.smallStepV133||q.first.length!==2)return result;
+  return {...result,near:transform(q.first.find(i=>i%3===2)!),far:transform(q.first.find(i=>i%3===0)!)};
 }
 export const foldValidChoice=(q:FoldQuestion,value:unknown):value is number=>
   typeof value==='number'&&Number.isInteger(value)&&value>=0&&value<q.choices.length;
@@ -56,10 +61,10 @@ function orient(cells:Cells,k:number) {
     return y*3+x;
   }));
 }
-function build(level:FoldLevel):FoldQuestion[] {
+function build(level:FoldLevel,smallStepV133:boolean):FoldQuestion[] {
   const pool:FoldQuestion[]=[];
   function add(q:Scene,distractors:FoldPattern[]) {
-    const id=['fold',level,q.axis,q.first.join('.'),q.second.join('.')].join(':');
+    const id=['fold',level,q.axis,q.first.join('.'),q.second.join('.'),...(smallStepV133?['133']:[])].join(':');
     const choices=[...distractors];
     if(pool.length%2)choices.reverse();
     const answer=pool.length%(choices.length+1);
@@ -69,6 +74,30 @@ function build(level:FoldLevel):FoldQuestion[] {
     pool.push({...q,kind:'fold',id,choices,answer,...text,voice:text.prompt,badge:badges[q.mode]});
   }
 
+  if(smallStepV133 && level<=3){
+    if(level<=2){
+      const pairs=level===1?[
+        [[0],[5],[1],[4]], [[0,3],[8],[0,4],[7]],
+      ]:[
+        [[0,4],[3,8],[0,5],[2,8]], [[1,6],[2,7],[0,6],[2,8]],
+      ];
+      for(const [a,b,c,d] of pairs)for(let k=0;k<8;k++){
+        const first=orient(a,k),second=orient(b,k);
+        const distractors=[pattern(first)];
+        if(a.length+b.length>2) distractors.push(k%2?pattern(first,orient(d,k)):pattern(orient(c,k),second));
+        add({level,mode:'overlap',axis:'vertical',size:3,first,second,smallStepV133:true},distractors);
+      }
+    }
+    const motifs=level===1?[[0],[2],[6],[8]]:level===2?[
+      [0,5],[2,3],[3,8],[5,6],
+      [1,2,5],[2,4,5],[1,4,5],[4,5,8],[4,7,8],[5,7,8],
+    ]:[[0,1,4,8],[0,1,5,7],[0,1,2,3,7]].flatMap(seed=>rangeOrientations.map(k=>orient(seed,k)));
+    for(const first of motifs){
+      const q={level,mode:'mirror',axis:'vertical',size:3,first,second:[],smallStepV133:true} as const;
+      add(q,[mirrorPattern(q,i=>i),mirrorPattern(q,i=>8-i)]);
+    }
+    if(level<=2)return pool;
+  }
   if(level===1){
     // Different inks AND different shapes; a dot never occludes a diamond.
     // Each foil moves one mark but preserves both counts.
@@ -110,10 +139,16 @@ function build(level:FoldLevel):FoldQuestion[] {
   return pool;
 }
 
-const bank:Partial<Record<FoldLevel,FoldQuestion[]>>={};
+const rangeOrientations=[0,1,2,3,4,5,6,7];
+const banks=[new Map<FoldLevel,FoldQuestion[]>(),new Map<FoldLevel,FoldQuestion[]>()];
 export function createFoldQuestion(level:FoldLevel,rng:()=>number=Math.random,
-  avoid:ReadonlySet<string>=new Set()):FoldQuestion {
-  const all=bank[level]??=build(level);
+  avoid:ReadonlySet<string>=new Set(),smallStepV133=false):FoldQuestion {
+  const bank=banks[Number(smallStepV133&&level<4)];
+  let all=bank.get(level);
+  if(!all) {
+    all=build(level,smallStepV133&&level<4);
+    bank.set(level,all);
+  }
   const pool=all.filter(q=>!avoid.has(q.id));
   if(!pool.length){
     for(const id of avoid) {

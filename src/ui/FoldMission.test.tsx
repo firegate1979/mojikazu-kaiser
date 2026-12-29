@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sound } from '../audio/sound';
 import type { Tier2Input } from '../game/tier2Practice';
 import { createFoldQuestion,type FoldQuestion } from '../learning/fold';
+import { AnswerScaffold, demonstrationMs, observeMs } from './AnswerScaffold';
 import { FoldMission } from './FoldMission';
 
 vi.mock('../audio/sound',()=>({sound:{effect:vi.fn(),say:vi.fn()}}));
@@ -130,4 +131,48 @@ it('unmount cancels motion, invalid input stays unverified and a saved correct t
   expect(onCommit).toHaveBeenCalledExactlyOnceWith(true,2,0);
   wait(1500);
   expect(onSolve).toHaveBeenCalledExactlyOnceWith(true,2,0);
+});
+
+it('records help before moving, demonstrates mistakes, and never settles the shown answer',()=>{
+  const q=createFoldQuestion(1,()=>.2,undefined,true),variant=vi.fn(),change=vi.fn();
+  act(()=>root.render(<AnswerScaffold question={q} onChange={change} onVariant={variant}>
+    <FoldMission question={q} onProgress={onProgress} onCommit={onCommit} onSolve={onSolve}/>
+  </AnswerScaffold>));
+  wait(observeMs);
+  tap('hint');
+  expect(change).toHaveBeenLastCalledWith(expect.objectContaining({assisted:true,misses:0}));
+  wait(1100);
+  expect(get('t="0.6"')).toBeTruthy();
+  expect(get('verified')).toBeNull();
+  tap('hint');
+  wait(1100);
+  expect(get('frame=after')).toBeTruthy();
+  expect(get('verified')).toBeNull();
+  wait(1150);
+  expect(get('frame=before')).toBeTruthy();
+  tap(card((q.answer+1)%q.choices.length));
+  expect(change).toHaveBeenLastCalledWith(expect.objectContaining({assisted:true,misses:1,hinting:true}));
+  expect(host.querySelector('[data-answer-hint]')).toBeNull();
+  wait(1200);
+  expect(get('frame=after')).toBeTruthy();
+  expect(get('verified')).toBeNull();
+  expect(sound.say).not.toHaveBeenCalledWith(q.win);
+  expect(onCommit).not.toHaveBeenCalled();
+  expect(onSolve).not.toHaveBeenCalled();
+  expect(variant).not.toHaveBeenCalled();
+  wait(demonstrationMs-1200);
+  expect(variant).toHaveBeenCalledExactlyOnceWith(1);
+});
+
+it('uses still frames and no audio for a muted, reduced-motion demonstration',()=>{
+  const q=createFoldQuestion(2,()=>.86,undefined,true);
+  mount(q,true);
+  tap('hint');
+  expect(get('frame=before')).toBeTruthy();
+  expect(get('frame=moving')).toBeTruthy(); // the static first-hint projection
+  expect(get('verified')).toBeNull();
+  tap('hint');
+  expect(get('frame=after')).toBeTruthy();
+  expect(get('verified')).toBeNull();
+  expect(sound.say).not.toHaveBeenCalled();
 });

@@ -58,7 +58,7 @@ function draw(q:Question,level:Lv4,rng:()=>number,avoid:Set<string>,profile?:Pro
   }
   switch(q.kind) {
     case 'cargo': return createCargoQuestion(level,Math.floor(rng()*0x100000000));
-    case 'turntable': return createTurntableQuestion(level,Math.floor(rng()*0x100000000));
+    case 'turntable': return createTurntableQuestion(level,Math.floor(rng()*0x100000000),profile?.smallStepV133);
     case 'bridge': return createBridgeQuestion(level,rng,avoid);
     case 'camera': return createCameraQuestion(level,rng,avoid);
     case 'compose': return createCompose(level,rng,avoid,profile?.legacyCompose);
@@ -67,11 +67,12 @@ function draw(q:Question,level:Lv4,rng:()=>number,avoid:Set<string>,profile?:Pro
     case 'gridMap': return createGridMapQuestion(level,rng,avoid);
     case 'story': return createStoryQuestion(level,rng,avoid);
     case 'balance': return createBalanceQuestion(level,rng,avoid);
-    case 'fold': return createFoldQuestion(level,rng,avoid);
+    case 'fold': return createFoldQuestion(level,rng,avoid,profile?.smallStepV133);
     default: {
       // A neutral profile avoids changing this offer after other results
       // are saved. Only the requested kind is drawn, never a new patrol.
       const neutral:Profile={name:'',focus:'patrol',known:[],numbers:{},read:{},trace:{},brain:{},
+        smallStepV133:q.kind==='teens'&&q.smallStepV133,
         progressSettings:{preset:'auto',perTheme:{letters:level,numbers:level}}};
       const plays='skin' in q ? ['belt','bit','train'].indexOf(q.skin) : 0;
       const next=createMission('numbers',neutral,plays,rng,0,false,[q.kind])[0];

@@ -252,6 +252,7 @@ function updateRecommendation(s:LearningTrack,e:LearningEvent,outcome:Evidence['
  * counts. It survives every released client and the Worker unchanged, and it
  * travels with its own track when the cloud merge picks one device's engine. */
 const CALIBRATED='zpd:1';
+const TEENS_INTRO='zpd:teens1';
 const struggling=(independent:number,total:number,least:number)=>total>=least && independent<=total*.6;
 /** Tracks from before the prompt step-down could stay on a hard rung for
  * weeks. Move each struggling one down a single level, exactly once. */
@@ -273,6 +274,18 @@ export function calibrateLearning(engine:LearningEngineV1|undefined,
   }))};
 }
 
+/** Reintroduce the first two stages once for tracks that skipped them. */
+export function restartTeens(engine:LearningEngineV1|undefined,completed:(level:Lv4)=>boolean):LearningEngineV1|undefined {
+  const old=engine?.skills.teens;
+  if (!engine || !old?.autoInitialized || old.recommended<=1 || Object.hasOwn(old.byMode,TEENS_INTRO) ||
+    completed(1) || completed(2)) return engine;
+  const next={...old,byMode:{...old.byMode,[TEENS_INTRO]:counts()}};
+  adjust(next,-1,'');
+  next.recommended=1;
+  delete next.changedSession;
+  return {...engine,skills:{...engine.skills,teens:next}};
+}
+
 /** Settle a single slot. The UI certifies recoveredTransfer only on a fresh
  * independent solve; a retry on a revealed original is never independent. */
 export function recordLearning(engine:LearningEngineV1|undefined,e:LearningEvent):LearningEngineV1|undefined {
@@ -292,6 +305,7 @@ export function recordLearning(engine:LearningEngineV1|undefined,e:LearningEvent
   bucket[outcome]=bounded(bucket[outcome]+1);
   const s:LearningTrack={...prior,byMode:{...prior.byMode,[mode]:bucket},lastOutcome:outcome};
   s[outcome]=bounded(s[outcome]+1);
+  if(e.skill==='teens'&&e.level<=2&&outcome!=='practiceOnly')s.byMode[TEENS_INTRO]??=counts();
   const shown=[...(a?.fact && a.fact!==e.fact?[a.fact]:[]),e.fact];
   s.seen=[...recentFacts(state,e.skill).filter(f=>!shown.includes(f)),...shown].slice(-SEEN);
   if (outcome!=='practiceOnly') {

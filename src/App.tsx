@@ -587,7 +587,7 @@ export default function App() {
     const trip = mode !== 'patrol' ? undefined
       : distance === rivalStage.distance ? rivalStage : station(distance ?? routeLimit(current.distance,current.progressSettings));
     const line = trip?.line ?? station(current.distance).line;
-    const questions = createMission(mode, {...current, numeralDots: foundationMode(current.foundationV1,activePilot,'numbers')!=='off',
+    const questions = createMission(mode, {...current, smallStepV133:true, numeralDots: foundationMode(current.foundationV1,activePilot,'numbers')!=='off',
       traceNamePriority:activePilot!=='ao'||foundationMode(current.foundationV1,activePilot,'kana')==='off'}, current.plays, Math.random, line, trip?.boss);
     if (glyph) {
       const prompt = lines.trace(glyph);
@@ -1696,7 +1696,7 @@ export default function App() {
           </div>
         </div>
         {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
-          : <small className="version">v13.2</small>}
+          : <small className="version">v13.3</small>}
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {

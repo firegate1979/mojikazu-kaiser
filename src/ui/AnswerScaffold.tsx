@@ -37,6 +37,8 @@ export const useAnswerScaffold = () => useContext(Context);
 export const observeMs = 1000;
 export const decomposeMs = 2000;
 export const bridgeCompareMs = 3200;
+export const demonstrationMs = 2800;
+const hasDemonstration=(q:Question)=>q.kind==='teens'||(q.kind==='fold'&&q.mode!=='unfold');
 
 // Miniature strategy models. Split visible stimuli into chunks or use a
 // parallel example. Never inspect candidates, hidden cells or answer indices.
@@ -134,6 +136,7 @@ export function AnswerScaffold({question,children,initial,guide=0,onChange,onVar
     callbacks.current.onChange?.(next);
   },[]);
   const revision = state.revision;
+  const demonstration=hasDemonstration(question);
   const alive = useCallback(()=>current.current!=='done' && evidence.current.revision===revision,[revision]);
   const canAnswer = useCallback(()=>alive() && current.current==='ready',[alive]);
   const prompt = useCallback((miss:boolean)=>{
@@ -165,9 +168,9 @@ export function AnswerScaffold({question,children,initial,guide=0,onChange,onVar
       busy(false);
       publish({revision:revision+1,hinting:false});
       callbacks.current.onVariant?.(revision+1);
-    },phase==='observing'?observeMs:question.kind==='bridge'?bridgeCompareMs:decomposeMs);
+    },phase==='observing'?observeMs:question.kind==='bridge'?bridgeCompareMs:demonstration?demonstrationMs:decomposeMs);
     return ()=>clearTimeout(timer);
-  },[phase,revision,alive,publish,transition,interleaveAnswer,question.kind]);
+  },[phase,revision,alive,publish,transition,interleaveAnswer,question.kind,demonstration]);
 
   // Return a copy even for the original order. Never mutate the saved deck.
   const order = useCallback(<T,>(items:readonly T[]):T[]=>{
@@ -177,14 +180,14 @@ export function AnswerScaffold({question,children,initial,guide=0,onChange,onVar
   const wrong = useCallback(()=>prompt(true),[prompt]);
   const help = useCallback(()=>prompt(false),[prompt]);
   const [a,b,c,label] = example(question);
-  const localHelp = ['bridge','turntable','cargo','camera','compose'].includes(question.kind);
+  const localHelp = demonstration || ['bridge','turntable','cargo','camera','compose'].includes(question.kind);
   const drawing = ['trace','maze','tangram','dots'].includes(question.kind);
   return <Context.Provider value={{...state,active:true,locked:phase!=='ready',guide,
     canAnswer,wrong,help,finish,practice,support,slip,busy,order}}>
     {children}
     <aside data-answer-scaffold="" data-phase={phase} data-revision={revision} data-misses={state.misses}
       data-assisted={!!state.assisted} data-practice-only={!!state.practiceOnly} data-guide={guide}>
-      {phase==='hint' && <div data-answer-hint="" role="status">
+      {phase==='hint' && !demonstration && <div data-answer-hint="" role="status">
         <strong><PlayCue name="hint"/> いっしょに</strong>
         <div className="study-example" aria-hidden="true"><i>{a}</i><i>{b}</i><i>{c}</i></div>
         <b>{label}</b>

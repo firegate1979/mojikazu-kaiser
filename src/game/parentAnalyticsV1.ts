@@ -268,6 +268,16 @@ export function analyticsLevelCounts(a:SavedParentAnalytics|undefined,kind:strin
   }
   return Object.values(modes).sort((x,y)=>y.total-x.total)[0];
 }
+/** Lifetime cells retain the level after daily detail ages out. A retained
+ * calendar cell also proves experience when the lifetime summary is partial. */
+export function analyticsHasLevelResult(a:SavedParentAnalytics|undefined,kind:string,level:number):boolean {
+  if(a?.v!==1||!('lifetime' in a))return false;
+  const seen=(cells:Record<string,AnalyticsCell>)=>Object.entries(cells).some(([key,{counts}])=>{
+    const id=parseAnalyticsCellKey(key);
+    return id?.kind===kind&&id.level===level&&outcomes.some(outcome=>assessed(outcome)&&counts[outcome]>0);
+  });
+  return seen(a.lifetime)||Object.values(a.days).some(day=>seen(day.cells));
+}
 export function readParentAnalyticsBranch(raw:unknown,owner:PilotId|undefined):SavedParentAnalytics|undefined {
   if(!owner||!obj(raw)||raw.owner!==owner)return;
   if(raw.v===1)return readParentAnalytics(raw,owner);

@@ -3,10 +3,10 @@ import { createFoldQuestion,foldCorrect,foldReflection,foldSolution,foldVoices,i
   type FoldLevel,type FoldPattern,type FoldQuestion } from './fold';
 
 const levels=[1,2,3,4] as const;
-function catalogue(level:FoldLevel) {
+function catalogue(level:FoldLevel,smallStepV133=false) {
   const seen=new Set<string>(),out:FoldQuestion[]=[];
   for(let i=0;i<100;i++) {
-    const q=createFoldQuestion(level,()=>.33,seen);
+    const q=createFoldQuestion(level,()=>.33,seen,smallStepV133);
     if(seen.has(q.id)){
       expect(q.id).toBe(out[0].id);
       return out;
@@ -16,7 +16,7 @@ function catalogue(level:FoldLevel) {
   }
   throw Error('Repeating or unbounded catalogue');
 }
-const bank=levels.map(catalogue);
+const bank=levels.map(level=>catalogue(level));
 const mask=(list:readonly number[])=>list.reduce((n,i)=>n|(1<<i),0);
 const image=(p:FoldPattern)=>mask(p.dots)+':'+mask(p.diamonds);
 const empty=(n:number)=>Array.from({length:n},()=>Array(n).fill(false) as boolean[]);
@@ -31,8 +31,8 @@ const indices=(grid:boolean[][])=>grid.flat().flatMap((ink,i)=>ink?[i]:[]);
  * a row or the array of rows; never call the generator's coordinate map. */
 function oracle(q:FoldQuestion):FoldPattern{
   const a=pixel(q.size,q.first);
-  if(q.level===1)return {dots:indices(a),diamonds:indices(pixel(3,q.second))};
-  if(q.level===2)return {dots:indices(a.map(row=>row.reverse())),diamonds:[]};
+  if(q.mode==='overlap')return {dots:indices(a),diamonds:indices(pixel(3,q.second))};
+  if(q.mode==='mirror')return {dots:indices(a.map(row=>row.reverse())),diamonds:[]};
   const half=a.slice(0,2);
   const page=q.axis==='horizontal'?[...half,...half.reverse()]:a.map(row=>{
     const left=row.slice(0,2);
@@ -139,4 +139,26 @@ it('keeps seeded questions stable, skips recent IDs and uses short spoken kana f
   }
   expect(voices).toEqual(new Set(foldVoices()));
   for(const line of voices)expect(line).toMatch(/^[ぁ-ん ！？]{1,24}$/u);
+});
+
+it('introduces each fold stage with unique answers and independently visible marks',()=>{
+  const stages=levels.map(level=>catalogue(level,true));
+  const sizes=(mode:FoldQuestion['mode'],pool:FoldQuestion[])=>[...new Set(pool.filter(q=>q.mode===mode)
+    .map(q=>q.first.length+q.second.length))].sort();
+  expect(stages.map(pool=>sizes('overlap',pool))).toEqual([[2,3],[4],[],[]]);
+  expect(stages.map(pool=>sizes('mirror',pool))).toEqual([[1],[2,3],[4,5],[]]);
+  expect(stages.map(pool=>sizes('unfold',pool))).toEqual([[],[],[1],[2]]);
+  for(const q of stages.flat()){
+    expect(q.choices.flatMap((c,i)=>image(c)===image(oracle(q))?[i]:[])).toEqual([q.answer]);
+    expect(new Set(q.choices.map(image)).size).toBe(q.choices.length);
+    if(q.mode==='overlap'){
+      expect(mask(q.first)&mask(q.second)).toBe(0);
+      expect(q.choices.length).toBe(q.first.length+q.second.length===2?2:3);
+      expect(q.choices.some(c=>image(c)===image({dots:q.first,diamonds:[]}))).toBe(true);
+    }
+    if(q.mode==='mirror'&&q.first.length===2){
+      expect(q.choices[q.answer].near!%3).toBe(0);
+      expect(q.choices[q.answer].far!%3).toBe(2);
+    }
+  }
 });

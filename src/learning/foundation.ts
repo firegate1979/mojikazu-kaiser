@@ -171,6 +171,7 @@ export function planLesson(owner: PilotId, state: FoundationV1 | undefined, base
     return planKana(current?.kanaProgress ?? kanaStart, policy,
       () => ((kanaSeed = (Math.imul(kanaSeed,1664525)+1013904223)>>>0) / 2 ** 32), context?.session, current?.review?.kana);
   }
+  if (base.kind==='teens' && 'smallStepV133' in base && base.smallStepV133) return;
   const policy = foundationMode(state, owner, 'numbers');
   if (policy === 'off' || !foundationNumber(base)) return;
   const current = state ?? newFoundation(owner);

@@ -8,10 +8,11 @@ type Props = {
   workspace: ReactNode;
   className?: string;
   choosing?: boolean;
+  sampleLabel?: string;
 };
 
 /** CSS changes the axis, never the mounted controls or their coordinate system. */
-export function SampleAndWorkspace({ sample, workspace, className, choosing }: Props) {
+export function SampleAndWorkspace({ sample, workspace, className, choosing, sampleLabel='みほん' }: Props) {
   const sampleTitle = useId();
   const workspaceTitle = useId();
   return <div className={'sample-and-workspace' + (className ? ' ' + className : '')} data-sample-workspace="">
@@ -21,7 +22,7 @@ export function SampleAndWorkspace({ sample, workspace, className, choosing }: P
           <path d="M1.5 12Q12 -3 22.5 12Q12 27 1.5 12Z"/>
           <circle cx="12" cy="12" r="3.3" fill="currentColor" stroke="none"/>
         </svg>
-        みほん
+        {sampleLabel}
       </h2>
       <div className="sample-content">{sample}</div>
     </div>

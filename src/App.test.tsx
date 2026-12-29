@@ -422,7 +422,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['かず','もじ','ひらめき','ぼうけん ちず','ロボ','ずかん']);
-    expect(container.textContent).toContain('v13.2');
+    expect(container.textContent).toContain('v13.3');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);

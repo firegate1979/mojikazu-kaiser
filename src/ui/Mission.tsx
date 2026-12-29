@@ -6,7 +6,7 @@ import { useAnswerScaffold } from './AnswerScaffold';
 import {kanaClusterSlip,useFirstCogAnswer} from '../cog/observation';
 import { answerEnergy } from '../learning/fullCharge';
 import { sound } from '../audio/sound';
-import { lines, quantityLines } from '../audio/lines';
+import { foundationLines, lines, quantityLines } from '../audio/lines';
 import {isKanaLetter, kanaDictionary, kanaLines, kanaMoraVoice} from '../learning/kanaDictionary';
 import { connectCar, frame, numberFeedback, picture, type Question } from '../learning/curriculum';
 import type { CognitiveQuestion } from '../learning/cognitive';
@@ -54,6 +54,19 @@ type Props = {
 
 export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed, reduced, legacyGuidance, foundationNumbers, foundationKana }: Props) {
   const gate = useAnswerScaffold();
+  const teens = q.kind==='teens'?q:undefined;
+  const teensLevel=teens?.smallStepV133?teens.adaptiveLevel:undefined;
+  const wanted=teens?.missingOnes?teens.value-10:q.value;
+  const [teensHint,setTeensHint]=useState(false);
+  const teensHintTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  useEffect(()=>()=>clearTimeout(teensHintTimer.current),[]);
+  function showTeensHint(){
+    gate.support();
+    setTeensHint(true);
+    clearTimeout(teensHintTimer.current);
+    teensHintTimer.current=setTimeout(()=>setTeensHint(false),1400);
+    if(voiceAllowed)sound.say(teens?.missingOnes?foundationLines.hidden:'きんの 10 に あおを たそう！');
+  }
   const recordSlip=useFirstCogAnswer('kanaClusterSlip');
   const [letterCue,setLetterCue]=useState<number>();
   const listening = gate.active && q.kind==='read' && !q.support;
@@ -134,6 +147,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
       const n = Number(q.value);
       sound.say(quantityLines.name(n) + (n > 5 ? ' ' + quantityLines.group(n) : ''));
     }
+    else if (teens) { if(voiceAllowed)sound.say(quantityLines.group(teens.value)); }
     else if (energy === 4) sound.say('イッパツ・フルチャージ！');
     else if (q.kind === 'count' || q.kind === 'pods') sound.say(numberFeedback(q.value));
     onSolve(first, energy);
@@ -145,13 +159,15 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     onMiss();
     if (gate.active) {
       sound.effect('hint');
-      if(!legacyGuidance)sound.say(message);
+      if(teens){ if(voiceAllowed)sound.say(quantityLines.group(teens.value)); }
+      else if(!legacyGuidance)sound.say(message);
       return;
     }
     setHint(message);
     if (choice !== undefined) setWrong(previous => [...previous, choice]);
     sound.effect('hint');
-    sound.say(message);
+    if(teens) { if(voiceAllowed)sound.say(quantityLines.group(teens.value)); }
+    else sound.say(message);
   }
 
   function choose(choice: number | string) {
@@ -172,7 +188,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
       else sound.effect('connect');
       return;
     }
-    if (choice === q.value) solve();
+    if (choice === wanted) solve();
     else {
       const message = q.kind === 'complement' ? 'あいている ところを かぞえよう！'
         : q.kind === 'teens' ? 'きんの 10 に あおを たそう！'
@@ -203,7 +219,8 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     const message = lit < q.value ? lines.more(q.value - lit) : lines.fewer(lit - q.value);
     if (gate.active) {
       sound.effect('hint');
-      if(!legacyGuidance)sound.say(message);
+      if(teens){ if(voiceAllowed)sound.say(quantityLines.group(teens.value)); }
+      else if(!legacyGuidance)sound.say(message);
       return;
     }
     setHint(message);
@@ -241,7 +258,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     </HapticButton>}
     {q.kind !== 'load' && q.kind !== 'trace' && <div className={`choices ${q.options.length < 4 ? 'three' : q.options.length === 5 ? 'five' : 'four'} ${q.kind === 'pods' ? 'pods' : ''}`}>
       {gate.order<string|number>(q.options).map((option, i) => {
-        const selected = q.kind === 'word' ? q.value[progress] === option : option === q.value;
+        const selected = q.kind === 'word' ? q.value[progress] === option : option === wanted;
         return <HapticButton key={option} className={`choice ${wrong.includes(String(option)) ? 'tried' : ''} ${answer && selected ? 'gold' : ''}`}
           disabled={submitting || wrong.includes(String(option))} label={q.kind === 'pods' ? `ポッド ${i + 1}` : String(option)}
           onClick={() => choose(option)}>
@@ -257,6 +274,8 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
   </div>;
   const tools = <div className="mission-tools">
     <LessonListen className="replay full" voiceAllowed={voiceAllowed} disabled={!!answer || hearing || gate.hinting} onReplay={replay}/>
+    {teens && <HapticButton label="ひんと" data-teens-hint="" disabled={inactive||!!gate.hinting}
+      onClick={showTeensHint}><PlayCue name="hint"/></HapticButton>}
     {q.kind === 'trace' && <HapticButton label="かきなおす" disabled={inactive} onClick={() => { gate.support(); setTraceAttempt(attempt => attempt + 1); }}><PlayCue name="undo"/></HapticButton>}
   </div>;
   // The existing displayed kana/word is a model; an audio-only question is not.
@@ -267,15 +286,42 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
       <div className="kana-read-model">{prompt}{letter}</div>}
       workspace={<>{train}{controls}{tools}</>}/>
   </section>;
-  return <section className={`mission mission-${q.kind} ${answer ? 'is-solved' : ''}`} data-screen={q.kind}>
+  const teensReveal=!!teens&&(answer||!!gate.hinting||(!gate.active&&!!hint));
+  const ones=teens?teens.value-10:0;
+  const split=!!teens?.missingOnes;
+  const cardPosition=split?(teensReveal?'apart':teensHint?'hint-away':'together')
+    :(teensReveal?'together':teensHint?'hint':'apart');
+  const closedBox=(open:boolean)=><div className="ten-box" data-open={open||undefined}>
+    <Frame value={10}/>
+    <span className="ten-lid">10の はこ</span>
+  </div>;
+  return <section className={`mission mission-${q.kind} ${answer ? 'is-solved' : ''}`} data-screen={q.kind}
+    data-teens-level={teensLevel} data-teens-reduced={teens&&reduced||undefined}>
     <div className="mission-body">
       <div className="mission-main">
         {prompt}
-        {q.kind === 'teens' && <div className="ten-panel teens-panel">
-          {/* 10 ＋ 6 ＝ ❓: the question mark is on the total, never on one frame (v6.6). */}
-          <div className="ten-part"><b>10</b><Frame value={10}/></div><b className="ten-op">＋</b>
-          <div className="ten-part"><b>{q.value - 10}</b><Frame value={q.value - 10} hint={!!hint}/></div>
-          <div className="ten-sum"><b className="ten-op">＝</b><strong className="sum-box" data-solved={answer || undefined}>{answer ? q.value : '❓'}</strong></div>
+        {teens && <div className="teens-scene">
+          {split&&<p className="teens-equation">{teens.value} ＝ 10 ＋ {teensReveal?ones:'？'}</p>}
+          <div className="ten-panel teens-panel">
+            <div className="ten-part ten-base">
+              {teensLevel?closedBox(teensHint||teensReveal&&teensLevel===1):<><b>10</b><Frame value={10}/></>}
+            </div>
+            <b className="ten-op">＋</b>
+            <div className="ten-part ten-addend">
+              {ones===10&&teensLevel?closedBox(teensHint):split&&!teensReveal
+                ? <b className="ten-unknown">？</b>
+                : <><b>{ones}</b><Frame value={ones} hint={!!hint}/></>}
+            </div>
+            {!split&&<div className="ten-sum"><b className="ten-op">＝</b>
+              <strong className="sum-box" data-solved={teensReveal||undefined}>{teensReveal?teens.value:'❓'}</strong>
+            </div>}
+          </div>
+          {teensLevel!==undefined&&teensLevel>=2&&ones<10&&
+            <div className="place-cards" data-place-cards={cardPosition}
+              aria-label={teensReveal?split?teens.value+' から 10 と '+ones:'10 と '+ones+' で '+teens.value:undefined}>
+              <span className="place-ten" aria-hidden="true"><b>1</b><b>0</b></span>
+              <span className="place-one" aria-hidden="true">{ones}</span>
+            </div>}
         </div>}
         {q.kind === 'complement' && <div className="ten-panel complement-panel">
           <div className="ten-part"><Frame value={answer ? 10 : 10 - q.value} hint={!!hint}/></div>

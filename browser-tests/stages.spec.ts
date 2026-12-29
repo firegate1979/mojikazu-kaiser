@@ -130,7 +130,7 @@ test('Daily stages, direct attacks and land impacts', async ({page},info) => {
     await expect(canvas).toHaveAttribute('data-renderer',/webgl|bloom/);
   };
   const stats = () => page.evaluate(() => Reflect.get(window,'stats'));
-  await expect(page.locator('.version')).toHaveText('v13.2');
+  await expect(page.locator('.version')).toHaveText('v13.3');
   await page.screenshot({path:info.outputPath('home.png'),scale:'css'});
   await layout(page,'.home-hero canvas,.home-actions .patrol,.home-actions .menu-grid .tap');
   const ids = [...stageIds,'dark-orbit'];
@@ -270,7 +270,7 @@ test('Published bundle and ocean patrol', async ({page},info) => {
   expect(js.status()).toBe(200);
   console.log(info.project.name, js.url(), js.status());
   await press(page.locator('.launch'));
-  await expect(page.locator('.version')).toHaveText('v13.2');
+  await expect(page.locator('.version')).toHaveText('v13.3');
   await scenery(page,1);
   await press(page.locator('.map-link'));
   await press(page.locator('.patrol'));

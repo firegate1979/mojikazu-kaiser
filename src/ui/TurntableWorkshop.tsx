@@ -16,7 +16,7 @@ import './TurntableWorkshop.css';
 type Props={
   question:TurntableSpatialQuestion; robot:Robot; stars:number; reduced:boolean;
   voiceAllowed:boolean; pose?:RotorPose; solved:boolean; staticReveal:boolean;
-  describe:(h:BlockHouse)=>string; feedback:string; hint:()=>void;
+  describe:(h:BlockHouse)=>string; feedback:string; swapGuide?:boolean; hint:()=>void;
   onEdit:(pose:RotorPose)=>void; onFit:(pose:RotorPose)=>void; onSettled:()=>void;
 };
 
@@ -28,8 +28,16 @@ const Sample=memo(function Sample({house,label}:{house:BlockHouse;label:string})
   </figure>;
 });
 
+const carPaint={red:'#ff8292',blue:'#60cdff',yellow:'#ffce54',green:'#83ea9a'};
+function BayIcon({house}:{house:BlockHouse}){
+  return <svg viewBox={`0 0 ${house.cols*8} ${house.rows*8}`}>
+    {house.stacks.map((stack,i)=>stack.length>0&&
+      <rect key={i} x={i%house.cols*8+1} y={Math.floor(i/house.cols)*8+1}
+        width="6" height="6" rx="1.2" fill={carPaint[stack.at(-1)!]}/>)}
+  </svg>;
+}
 export function TurntableWorkshop({question:q,robot,stars,reduced,voiceAllowed,pose,solved,staticReveal,
-  describe,feedback,hint,onEdit,onFit,onSettled}:Props) {
+  describe,feedback,swapGuide,hint,onEdit,onFit,onSettled}:Props) {
   const title=useId(),gate=useAnswerScaffold();
   const frozen=solved||!!gate.hinting;
   const dual=q.level>=3;
@@ -53,7 +61,6 @@ export function TurntableWorkshop({question:q,robot,stars,reduced,voiceAllowed,p
   const current=useMemo(()=>rotorHouse(q,placed.bay),[q,placed.bay]);
   const required=useMemo(()=>rotateTurntable(q.house,q.quarters),[q.house,q.quarters]);
   const visible=useMemo(()=>rotateTurntable(current,placed.angle/90),[current,placed.angle]);
-  const bay=placed.bay===0?'●':'◆';
   const sceneLabel='てんしゃだい。'+describe(visible);
   function swap() {
     if(frozen||dragging||!dual) return;
@@ -99,9 +106,11 @@ export function TurntableWorkshop({question:q,robot,stars,reduced,voiceAllowed,p
     <div className="spatial-controls">
       {/* After a touch drag on the dial a browser may drop the next
           compatibility click, so a child's first tap here would be lost. */}
-      {dual && <CargoButton className="rotor-swap" data-rotor-swap="" aria-label="でんしゃを のせかえる"
+      {dual && <CargoButton className="rotor-swap" data-rotor-swap="" data-swap-guide={swapGuide||undefined} aria-label="でんしゃを のせかえる"
         disabled={frozen||dragging} onTap={swap}>
-        <b aria-hidden="true">{bay} ⇄ {placed.bay===0?'◆':'●'}</b> のせかえ
+        <span className="rotor-bay-icons" aria-hidden="true">
+          <BayIcon house={current}/> <b>⇄</b> <BayIcon house={rotorHouse(q,placed.bay===0?1:0)}/>
+        </span> のせかえ
       </CargoButton>}
       <div className="spatial-actions" role="group" aria-label="むきを かえる">
         <CargoButton className="spatial-tool" data-rotor-left="" aria-label="ひだりに まわす"

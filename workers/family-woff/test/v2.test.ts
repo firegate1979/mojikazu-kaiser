@@ -14,6 +14,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import worker from '../src/index';
 import { kaiserAdapter } from '../../../src/cloud/kaiserCloud';
 import { newPilotSave,pilotSaveKey,readPilotSave } from '../../../src/game/pilotProfiles';
+import { newTier2Exercise,tier2QuestionFor } from '../../../src/game/tier2Practice';
+import { newSpatialExercise,spatialQuestionFor } from '../../../src/game/spatialPractice';
+import { commitStudy } from '../../../src/game/studyV90';
 import { prepareBoardStudy,startJourney,upgradeSugorokuDeck } from '../../../src/game/save';
 import { boardReducer } from '../../../src/game/sugoroku';
 import { newFoundation } from '../../../src/learning/foundation';
@@ -235,6 +238,41 @@ it('accepts a calibrated save with a rotating Board in progress, unchanged and w
     expect(restored?.learningEngineV1).toEqual(local.learningEngineV1);
     expect(restored?.learningEngineV1?.skills.memory).toMatchObject({recommended:3,guide:0});
   }
+});
+
+it('round-trips a v13.3 save and view against the existing schema',async()=>{
+  const release=process.env.MOJIKAZU_RELEASE_WORKER;
+  if(release)syncWorker=(await import(/* @vite-ignore */ release)).default;
+  const dev=await login('kaiser');
+  const owner='ao';
+  const start=commitStudy(newPilotSave(owner),owner,'old','ride:old',
+    {kind:'teens',value:17,options:[15,17,19],prompt:'',voice:''},true,true,3);
+  const migrated=readPilotSave(owner,{getItem:()=>JSON.stringify(start)});
+  expect(migrated.learningEngineV1?.skills.teens.byMode).toHaveProperty('zpd:teens1');
+  const foldExercise=newTier2Exercise('fold',undefined,2,2,()=>.32);
+  const turntable=newSpatialExercise('turntable',undefined,3,3,()=>.32);
+  const fold=tier2QuestionFor('fold',foldExercise);
+  const train=spatialQuestionFor('turntable',turntable);
+  let local=prepareBoardStudy(startJourney({...migrated,foldExercise:{...foldExercise,progress:{id:fold.id,assisted:true}},
+    spatialExercises:{turntable:{...turntable,progress:{id:train.id,rotor:{angle:90,bay:1,moved:true}}}}},owner,()=>.37));
+  for(const [kind,level,mode] of [['fold',1,'overlap'],['fold',2,'mirror'],['fold',3,'unfold'],['teens',1,'teens']] as const)
+    local=recordParentAnalyticsObservation(local,owner,{kind,mode,level,day:today,lane:'auto',
+      outcome:'independent',source:'practice',fact:mode,session:'practice'});
+  let restored:typeof local|undefined;
+  const adapter=kaiserAdapter({safe:()=>true,apply:(_,s)=>{restored=s;return true;}},{getItem:()=>JSON.stringify(local)},pwa);
+  const {doc,token}=adapter.read(owner);
+  expect(doc?.sugoroku?.smallStepV133).toBe(true);
+  const receipt=await push(dev,owner,0,doc!,adapter.manifest(doc!),{view:adapter.view(owner,doc!)});
+  expect(receipt.status).toBe(200);
+  const response=await pull(dev,owner);
+  expect(response.status).toBe(200);
+  const cloud=await response.json();
+  expect(cloud.schemaV).toBe(1);
+  expect(cloud.doc).toEqual(doc);
+  expect(adapter.write(owner,cloud.doc,token)).toBe(true);
+  expect(restored?.foldExercise).toEqual(local.foldExercise);
+  expect(restored?.spatialExercises).toEqual(local.spatialExercises);
+  expect(restored?.parentAnalyticsV1).toEqual(local.parentAnalyticsV1);
 });
 
 it('round-trips v12.5 R2 and phrase reading with schema 1 and existing FoundationDay keys', async () => {

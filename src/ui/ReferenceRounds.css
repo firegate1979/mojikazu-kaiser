@@ -26,7 +26,7 @@
 .reference-title { grid-area:title; min-width:0; display:flex; gap:5px }
 .reference-title .question-bar { flex:1; min-width:0; padding:4px }
 .reference-title .mission-tools { flex:none; gap:4px }
-.reference-title .mission-tools .tap { width:50px; gap:0 }
+.reference-title .mission-tools .tap:not(.lesson-listen) { width:50px; gap:0 }
 .mission-tangram .reference-title .q-badge { font-size:clamp(14px,4.1vmin,20px) }
 .mission-tangram .reference-title .board-meter { gap:3px }
 .mission-tangram .reference-title .board-meter > span { padding-inline:3px }

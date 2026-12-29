@@ -5,7 +5,7 @@ const spatialColors:readonly BlockColor[]=['red','blue','yellow','green'];
 export type TurntableQuarter = 1|2|3;
 export type TurntableQuestion = Readonly<{
   kind:'turntable'; level:SpatialLevel; id:string; house:BlockHouse; quarters:TurntableQuarter;
-  choices:readonly BlockHouse[]; answer:number;
+  choices:readonly BlockHouse[]; answer:number; smallStepV133?:true;
 }>;
 export const turntableColorMarks:Readonly<Record<BlockColor,string>> = {
   red:'●', blue:'◆', yellow:'▲', green:'■',
@@ -97,6 +97,11 @@ const templates:Record<SpatialLevel,readonly Template[]> = {
     [3,[[0,0,2],[0,1,1],[0,2,1],[1,2,2],[2,2,1]]],
   ],
 };
+const introTemplates:readonly Template[]=[
+  ...templates[3].slice(0,2),
+  [3,[[2,2,1],[2,1,1],[2,0,1],[1,0,1]]],
+  [3,[[2,2,1],[1,2,1],[0,2,1],[0,1,1]]],
+];
 function random(seed:number) {
   let state=seed>>>0;
   return ()=>{
@@ -119,16 +124,18 @@ function shuffle<T>(values:readonly T[],rng:()=>number):T[] {
  * cubes or colours cannot distinguish them. Mirrors at Lv3–4 must be outside
  * the full rotation orbit of the *unpainted* shape, not just differently
  * coloured versions of one of the turns. */
-export function makeTurntableQuestion(level:SpatialLevel,seed:number):TurntableQuestion {
-  const rng=random(seed), pool=templates[level], i=Math.floor(rng()*pool.length);
+export function makeTurntableQuestion(level:SpatialLevel,seed:number,smallStepV133=false):TurntableQuestion {
+  const intro=smallStepV133&&level===3;
+  const rng=random(seed), pool=intro?introTemplates:templates[level], i=Math.floor(rng()*pool.length);
   const [n,spec]=pool[i], palette=shuffle(spatialColors,rng), stacks:BlockColor[][]=Array.from({length:n*n},()=>[]);
   spec.forEach(([x,z,h],index)=>{
     // Lv1/2: the marked lead car and passenger cars stay distinguishable.
     // Lv3/4: height/geometry alone still differentiates a mirror.
-    stacks[z*n+x]=Array.from({length:h},(_,j)=>palette[level<=2?Number(index!==0):(index+2*j)%palette.length]);
+    stacks[z*n+x]=intro?[index===0?'red':index===2?'yellow':'blue']:
+      Array.from({length:h},(_,j)=>palette[level<=2?Number(index!==0):(index+2*j)%palette.length]);
   });
   const house:BlockHouse={cols:n,rows:n,stacks};
-  const quarters:TurntableQuarter=level===1?1:level===2?2:level===3?(rng()<.5?1:2):
+  const quarters:TurntableQuarter=level===1?1:level===2?2:level===3?(intro?2:rng()<.5?1:2):
     (1+Math.floor(3*rng())) as TurntableQuarter;
   const right=rotateTurntable(house,quarters);
   const count=level<=2?2:3;
@@ -151,8 +158,8 @@ export function makeTurntableQuestion(level:SpatialLevel,seed:number):TurntableQ
   }
   if(candidates.length!==count) throw new RangeError('Turntable needs distinct visible choices');
   const choices=shuffle(candidates,rng);
-  return {kind:'turntable',level,id:'turntable:'+level+':'+i+':'+(seed>>>0).toString(36),
-    house,quarters,choices,answer:choices.indexOf(right)};
+  return {kind:'turntable',level,id:'turntable:'+level+':'+(intro?i+templates[3].length:i)+':'+(seed>>>0).toString(36),
+    house,quarters,choices,answer:choices.indexOf(right),...(intro?{smallStepV133:true as const}:{})};
 }
 
 // A/B are bay numbers, NOT right/wrong labels. Only the logical pose is

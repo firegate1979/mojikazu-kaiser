@@ -20,8 +20,14 @@ const other = (kind: Kind) => kind === 'balance' ? 'fold' : 'balance';
 async function launch(page: Page, kind: Kind) {
   await home(page).locator('.brain-link').tap();
   const lab = screen(page, 'brain');
+  const menu=lab.locator('details');
+  if(await menu.getAttribute('open')===null)await menu.locator('summary').tap();
   const entry = (id: string) => lab.locator('[data-' + id + '-launch]');
-  for (const id of ['share', 'gridmap', 'story', ...kinds]) await genuineTarget(entry(id));
+  for (const id of ['share', 'gridmap', 'story', ...kinds]) {
+    const target=entry(id);
+    await target.scrollIntoViewIfNeeded();
+    await genuineTarget(target);
+  }
   await tap(entry(kind));
   await expect(session(page)).toHaveAttribute('data-tier2-kind', kind);
 }
@@ -256,7 +262,7 @@ test('v8.4 保護者：自動と手動・二つの観察カードと実物ヒン
   test.setTimeout(190000);
   // Distinctive test names avoid matching the middle of a word like 量りくらべ.
   const errors = await prepare(page, { ...empty('ao'), name: 'あおいろ' }, true, { ...empty('riku'), name: 'そらいろ' });
-  await expect(home(page).locator('.version')).toHaveText('v13.2');
+  await expect(home(page).locator('.version')).toHaveText('v13.3');
   const settings = await parent(page);
   await expect(settings.locator('[data-progress-theme]')).toHaveCount(20);
   const menu = settings.locator('[data-progress-themes]');

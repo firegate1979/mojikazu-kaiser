@@ -3,7 +3,7 @@ import {readKotoba, type KotobaV1} from '../learning/kotoba';
 import { readEnergyCheckReceipt, type EnergyCheckReceipt } from '../cog/energyCheck';
 import type { FoundationV1 } from '../learning/foundation';
 import {boardFoundationId,boardStudySession,freezeFoundation} from './foundationSlots';
-import { calibrateLearning, dropAttempt, readLearningEngine, learningOffer, recentFacts, type LearningEngineV1 } from '../learning/learningEngine';
+import { restartTeens, calibrateLearning, dropAttempt, readLearningEngine, learningOffer, recentFacts, type LearningEngineV1 } from '../learning/learningEngine';
 import { readWanted, type WantedProgress } from './wanted';
 import { boardStudyQuestion, readBoardStudy, studyOffer, studySeed, type BoardStudy } from './studyV90';
 import { freshestOpening } from '../learning/adaptiveQuestions';
@@ -52,7 +52,7 @@ import {cleanTier2Input,isTier2,tier2AttemptId,tier2AutoLevel,tier2QuestionFor,t
 
 import { consistentGacha, grantJourneyV100, readAutoGacha, type AutoGachaV100 } from './autoGachaV100';
 import { progression, type ProgressionV91 } from './progressionV91';
-import { analyticsLevelCounts, readParentAnalyticsBranch, recordParentAnalyticsCompletion, recordParentAnalyticsJourney, type SavedParentAnalytics } from './parentAnalyticsV1';
+import { analyticsHasLevelResult, analyticsLevelCounts, readParentAnalyticsBranch, recordParentAnalyticsCompletion, recordParentAnalyticsJourney, type SavedParentAnalytics } from './parentAnalyticsV1';
 import { readParentFocus, type ParentFocus } from './parentFocusV101';
 import type { BossId, PatrolBoost } from './wanted';
 import { patrolQualityTier, newPatrolQuality, readPatrolQuality, pendingPatrolProof, commitPatrolQuality, type PatrolProof, type PatrolQuality } from './patrolQualityV91';
@@ -138,6 +138,7 @@ export type SugorokuRun = {
   moraVersion?: 2;
   mazeProgress?: MazeProgress;
   spatialVersion?:BoardSpatialVersion;
+  smallStepV133?:true;
   /** Themes already asked, in completedSlots order, when an older Board moved to the shuffled deck. */
   carried?:Question['kind'][];
   scheduledKinds?:Record<BoardSlotId,Question['kind']>;
@@ -254,7 +255,8 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
       wanted:value.wanted===undefined?undefined:readWanted(value.wanted),
       foundationV1:readFoundation(value.foundationV1,privateOwner),
       ...(privateOwner && value.kotobaV1 ? {kotobaV1:readKotoba(value.kotobaV1)} : {}),
-      learningEngineV1:calibrateLearning(readLearningEngine(value.learningEngineV1,privateOwner),
+      learningEngineV1:calibrateLearning(restartTeens(readLearningEngine(value.learningEngineV1,privateOwner),
+        level=>analyticsHasLevelResult(parentAnalyticsV1,'teens',level)),
         (skill,level)=>analyticsLevelCounts(parentAnalyticsV1,skill,level)),
       parentAnalyticsV1,
       parentAnalyticsLimitedV1:privateOwner && value.parentAnalyticsLimitedV1===true?true:undefined,
@@ -777,6 +779,7 @@ export function readSugorokuRun(value: unknown): SugorokuRun | undefined {
     ...(cognitiveDeck ? {cognitiveDeck} : {}),
     ...(carried?.length ? {carried} : {}),
     ...(scheduledKinds ? {scheduledKinds} : {}),
+    ...(spatialVersion===9&&s.smallStepV133===true?{smallStepV133:true as const}:{}),
     ...(modernSpatial ? {spatialVersion,spatialAuto,...(deferred!==undefined?{nextProgressSettings:deferred}:{})}:{}),
     ...(board.v===3 || s.moraVersion===2 ? {moraVersion:2} : {}),
     ...(cognitiveDeck && board.phase==='question' && s.cognitiveAssisted===true ? {cognitiveAssisted:true} : {}),
@@ -905,8 +908,8 @@ export function startJourney(save:Save, owner:PilotId, random=Math.random, reque
   if (!start) return save;
   const { journeyV1, journeyRide }=start;
   const run:SugorokuRun={...makeSugorokuRun(save,random,save.sound&&save.voice,3,9),board:newEventBoard(),learningVersion:1,
-    theme:worlds[journeyRide.worldId].theme,journeyRide};
-  run.scheduledKinds=adaptiveBoardKinds(boardTurn(run),run.cognitiveDeck?.voice===true,save.learningEngineV1);
+    theme:worlds[journeyRide.worldId].theme,journeyRide,smallStepV133:true};
+  run.scheduledKinds=adaptiveBoardKinds(boardTurn(run),run.cognitiveDeck?.voice===true,save.learningEngineV1,true);
   return {...save,journeyV1,sugoroku:run};
 }
 type GeneratedDeck = ReturnType<typeof createBoardV3Deck>;
@@ -938,11 +941,11 @@ function modernDeck(run:SugorokuRun,legacyRescue=true):GeneratedDeck {
   const turn=boardTurn(run);
   const done=run.board.v===3 && run.carried ? Object.fromEntries(run.board.completedSlots.slice(0,run.carried.length)
     .map((slot,i)=>[slot,run.carried![i]])) as BoardKinds : undefined;
-  const key=[legacyRescue,run.seed,turn,line,d?.compose,d?.mora,d?.voice,run.spatialVersion,run.spatialAuto?.bridge,run.spatialAuto?.camera,run.spatialAuto?.turntable,run.spatialAuto?.cargo,run.spatialAuto?.share,run.spatialAuto?.gridMap,run.spatialAuto?.story,run.spatialAuto?.balance,run.spatialAuto?.fold,run.carried,
+  const key=[legacyRescue,run.seed,turn,line,d?.compose,d?.mora,d?.voice,run.spatialVersion,run.smallStepV133,run.spatialAuto?.bridge,run.spatialAuto?.camera,run.spatialAuto?.turntable,run.spatialAuto?.cargo,run.spatialAuto?.share,run.spatialAuto?.gridMap,run.spatialAuto?.story,run.spatialAuto?.balance,run.spatialAuto?.fold,run.carried,
     run.scheduledKinds && BOARD_SLOT_IDS.map(id=>run.scheduledKinds![id])].join(':');
   const prior=boardDeckCache.get(run.profile);
   if(prior?.key===key) return prior.deck;
-  const deck=createBoardV3Deck({ ...run.profile, name:'', focus:'patrol' },turn,seededRng(run.seed),line,d,run.spatialVersion,run.spatialAuto,legacyRescue,done,
+  const deck=createBoardV3Deck({ ...run.profile, name:'', focus:'patrol',smallStepV133:run.smallStepV133 },turn,seededRng(run.seed),line,d,run.spatialVersion,run.spatialAuto,legacyRescue,done,
     run.spatialVersion===9 ? run.scheduledKinds : undefined);
   boardDeckCache.set(run.profile,{key,deck});
   return deck;
@@ -963,7 +966,7 @@ export function currentSugorokuQuestion(run:SugorokuRun, baseline=false, legacyR
     if(!slot)return;
     const q=modernDeck(run,legacyRescue)[slot];
     return baseline? q:boardStudyQuestion(q,run.study,studySeed(run.seed+':'+slot),
-      {...run.profile,name:'',focus:'patrol',legacyCompose:run.spatialVersion!==9});
+      {...run.profile,name:'',focus:'patrol',legacyCompose:run.spatialVersion!==9,smallStepV133:run.smallStepV133});
   }
   return questionsForSugoroku(run)[run.board.solved];
 }
@@ -993,7 +996,7 @@ export function prepareBoardStudy(save:Save):Save {
   const slot=currentBoardChallenge(run.board)?.slotId;
   if((run.spatialVersion??0)>=8&&slot) {
     // Themes come back after two or three rides: bring a different question.
-    const seed=studySeed(run.seed+':'+slot), profile={...run.profile,name:'',focus:'patrol',legacyCompose:run.spatialVersion!==9} as const;
+    const seed=studySeed(run.seed+':'+slot), profile={...run.profile,name:'',focus:'patrol',legacyCompose:run.spatialVersion!==9,smallStepV133:run.smallStepV133} as const;
     const opening=freshestOpening(boardStudyQuestion(base,study,seed,profile),seed,recentFacts(save.learningEngineV1,base.kind),profile);
     if(opening)study.opening=opening;
   }

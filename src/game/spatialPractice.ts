@@ -7,7 +7,7 @@ export type {SpatialKind};
 export type SpatialInput={id:string;rotor?:RotorPose;house?:BlockHouse;plane?:SpatialPlane;assisted?:boolean;wrong?:number};
 type Result={first:boolean};
 export type SpatialExercise={seed:number;serial:number;level:ProgressLevel;forced?:ProgressLevel;avoid:string[];
-  progress?:SpatialInput;pending?:Result;answered?:true;policy?:9};
+  progress?:SpatialInput;pending?:Result;answered?:true;policy?:9;smallStepV133?:true};
 type SpatialScore={level:ProgressLevel;seen:number;first:number;recent:boolean[]};
 export type SpatialScores=Partial<Record<SpatialKind,SpatialScore>>;
 export type SpatialExercises=Partial<Record<SpatialKind,SpatialExercise>>;
@@ -26,7 +26,7 @@ export function spatialQuestionFor(kind:SpatialKind,trial:SpatialExercise):Spati
   const avoid=new Set(trial.avoid);
   if(kind==='bridge') return createBridgeQuestion(trial.level,rng,avoid);
   if(kind==='camera') return createCameraQuestion(trial.level,rng,avoid);
-  const create=kind==='turntable'?createTurntableQuestion:(l:ProgressLevel,seed:number)=>createCargoQuestion(l,seed,trial.policy!==9);
+  const create=kind==='turntable'?(l:ProgressLevel,seed:number)=>createTurntableQuestion(l,seed,trial.smallStepV133):(l:ProgressLevel,seed:number)=>createCargoQuestion(l,seed,trial.policy!==9);
   let chosen=create(trial.level,s);
   // The history protects repeated layouts; deterministic bounded retries
   // preserve the question ID across reloads, including forced difficulty.
@@ -39,7 +39,7 @@ export function spatialQuestionFor(kind:SpatialKind,trial:SpatialExercise):Spati
 export function newSpatialExercise(kind:SpatialKind,previous:SpatialExercise|undefined,level:ProgressLevel,
   forced:ProgressLevel|undefined,random:()=>number):SpatialExercise {
   const avoid=previous?[...previous.avoid,layoutId(spatialQuestionFor(kind,previous))].slice(-4):[];
-  return {seed:Math.floor(random()*0x100000000)>>>0,serial:plus(previous?.serial??0),level,forced,avoid,policy:9};
+  return {seed:Math.floor(random()*0x100000000)>>>0,serial:plus(previous?.serial??0),level,forced,avoid,policy:9,...(kind==='turntable'?{smallStepV133:true as const}:{})};
 }
 
 export function cleanSpatialInput(q:SpatialQuestion,value:unknown):SpatialInput|undefined {
@@ -66,7 +66,7 @@ function readOne(kind:SpatialKind,x:unknown):SpatialExercise|undefined {
   if(!obj(x)||!levelIs(x.level)||typeof x.seed!=='number'||!Number.isInteger(x.seed)||x.seed<0||x.seed>0xffffffff||!count(x.serial)) return;
   const avoid=Array.isArray(x.avoid)?x.avoid.filter((id):id is string=>typeof id==='string'&&id.length<=120).slice(-4):[];
   const forced=levelIs(x.forced)?x.forced:undefined;
-  const trial:SpatialExercise={level:x.level,seed:x.seed,serial:count(x.serial),avoid,forced,...(x.policy===9?{policy:9 as const}:{})};
+  const trial:SpatialExercise={level:x.level,seed:x.seed,serial:count(x.serial),avoid,forced,...(kind==='turntable'&&x.smallStepV133===true?{smallStepV133:true as const}:{}),...(x.policy===9?{policy:9 as const}:{})};
   const q=spatialQuestionFor(kind,trial);
   const progress=cleanSpatialInput(q,x.progress);
   if(progress) trial.progress=progress;

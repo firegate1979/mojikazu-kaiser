@@ -1,3 +1,4 @@
+import {brainLines} from '../audio/lines';
 import {LessonListen} from './LessonListen';
 import { PlayCue } from './PlayCue';
 import {
@@ -321,12 +322,12 @@ function SpatialRound({
 
   if(q.kind==='turntable') return <TurntableWorkshop question={q} robot={robot} stars={stars}
     reduced={reduced} solved={solved} staticReveal={staticReveal} voiceAllowed={voiceAllowed}
-    describe={houseDescription} hint={hint} feedback={feedback} pose={current.rotor} onSettled={revealComplete}
+    describe={houseDescription} hint={hint} feedback={feedback} swapGuide={feedback===brainLines.mirrored} pose={current.rotor} onSettled={revealComplete}
     onEdit={rotor=>{
       if(accepted.current) return;
       plan();
       editProgress({...latest.current,rotor});
-      setFeedback('');
+      if(feedback!==brainLines.mirrored||rotorHouse(q,rotor.bay)===q.house)setFeedback('');
     }}
     onFit={rotor=>{
       if(accepted.current||!gate.canAnswer()) return;
@@ -334,10 +335,13 @@ function SpatialRound({
       if(q.level>=3&&!latest.current.wrong&&!latest.current.assisted&&!gate.assisted)
         recordMirror(rotorHouse(q,rotor.bay)!==q.house);
       if(rotorFits(q,rotor)) {complete();return;}
-      gate.wrong();
+      const mirrored=rotorHouse(q,rotor.bay)!==q.house;
+      if(mirrored&&q.smallStepV133)gate.slip();
+      else gate.wrong();
       editProgress({...latest.current,rotor,wrong:Math.min(2,(latest.current.wrong??0)+1)});
-      setFeedback(q.hint);
+      setFeedback(mirrored?brainLines.mirrored:q.hint);
       sound.effect('hint');
+      if(mirrored&&voiceAllowed)sound.say(brainLines.mirrored);
     }}/>;
 
   let controls: ReactNode;

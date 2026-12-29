@@ -1,7 +1,7 @@
 import { strokes } from './strokes';
 import { createShape } from './shapes';
 import { BOARD_SLOT_IDS, type BoardSlotId } from '../game/sugoroku';
-import { lines, numberNames, sugorokuLines } from '../audio/lines';
+import { foundationLines, lines, numberNames, sugorokuLines } from '../audio/lines';
 import { progressLevel, type ProgressSettings } from '../game/progressSettings';
 import type { Base, DotsRecord, LevelMap, Lv4, TangramRecord } from './brainTypes';
 import { brainGames, brainKinds, brainLevel, brainProgressTheme, createForcedBrain, isBrainKind, labMix, patrolLevelCap, pickBrain, slowKinds, scanMix, type BrainKind, type BrainQuestion } from './brain';
@@ -59,7 +59,8 @@ export type Mode = 'patrol' | 'numbers' | 'letters' | 'read' | 'word' | 'trace' 
 type TraditionalQuestion =
   | BrainQuestion
   | (Base & { constellation?: boolean; kind: 'count' | 'pods' | 'load'; value: number; options: number[]; skin: 'belt' | 'bit' | 'train' })
-  | (Base & { kind: 'complement' | 'teens'; value: number; options: number[] })
+  | (Base & { kind: 'complement'; value: number; options: number[] })
+  | (Base & { kind: 'teens'; value: number; options: number[]; smallStepV133?: true; missingOnes?: true })
   | (Base & { kind: 'read'; value: string; options: string[]; support: boolean })
   | (Base & { kind: 'word'; value: string; icon: string; options: string[] })
   | (Base & { kind: 'trace'; value: string });
@@ -74,6 +75,7 @@ export type Profile = {
   numeralDots?: boolean;
   traceNamePriority?: boolean;
   legacyCompose?: boolean;
+  smallStepV133?: boolean;
   dotsProgress?: Record<string, DotsRecord>;
   tangramProgress?: Record<string, TangramRecord>;
   /** Parent selection; distinct from everything the child has earned. */
@@ -112,6 +114,9 @@ const complementPools:Record<Lv4,readonly number[]> = {
 };
 const teensPools:Record<Lv4,readonly number[]> = {
   1:[11,12,13,14], 2:range(11,16), 3:range(13,19), 4:range(15,20),
+};
+const smallStepTeensPools:Record<Lv4,readonly number[]> = {
+  1:range(11,14), 2:range(11,15), 3:range(13,19), 4:range(15,20),
 };
 const closeKana:Readonly<Record<string,string>> = {が:'か',ば:'は',だ:'た',び:'ひ',ず:'す',ぱ:'は',ご:'こ',ど:'と'};
 
@@ -191,6 +196,18 @@ export function createMission(mode: Mode, profile: Profile, plays: number, rng =
     }
     if (kind === 'complement' || kind === 'teens') {
       const ten = kind === 'complement';
+      if (!ten && profile.smallStepV133) {
+        const level=numberLevel??1;
+        const pool=smallStepTeensPools[level];
+        const weighted=level===3?[...pool,16,17,18,19]:pool;
+        const value=pick(weighted,n=>2-(profile.numbers[n]??0));
+        const answers=level===4?range(5,10):pool;
+        const answer=level===4?value-10:value;
+        const options=shuffle([answer,...shuffle(answers.filter(n=>n!==answer),rng).slice(0,2)],rng);
+        const prompt=level===4?'10 を とったら いくつ？':'10 と バラで いくつ？';
+        return {kind,value,options,prompt,voice:level===4?foundationLines.hidden:prompt,
+          adaptiveLevel:level,smallStepV133:true,...(level===4?{missingOnes:true as const}:{})};
+      }
       const pool = numberLevel===undefined ? Array.from({ length: ten ? 9 : 10 }, (_, i) => i + (ten ? 1 : 11))
         : (ten ? complementPools : teensPools)[numberLevel];
       const value = pick(pool, n => 2 - (profile.numbers[ten ? 'to10-' + n : n] ?? 0));
@@ -497,7 +514,7 @@ export function rotatingKinds(turn:number,voice:boolean,done:BoardKinds={}):Reco
   return kinds as Record<BoardSlotId,SlotKind>;
 }
 
-export function adaptiveBoardKinds(turn:number, voice:boolean, engine:LearningEngineV1|undefined) {
+export function adaptiveBoardKinds(turn:number, voice:boolean, engine:LearningEngineV1|undefined,smallStepV133=false) {
   const kinds=rotatingKinds(turn,voice);
   const skills=engine?.skills;
   const level=(k:SlotKind)=>skills?.[k]?.recommended??1;
@@ -525,7 +542,7 @@ export function adaptiveBoardKinds(turn:number, voice:boolean, engine:LearningEn
   }
   // A fully mature deck can have six choice themes due on a five-choice ride.
   for(const kind of due) replace(kind,requiredRoute,true,false);
-  if(teens && !stable.includes('teens') && turn%2===0) {
+  if(teens && !stable.includes('teens') && (turn%2===0 || (smallStepV133 && level('teens')<=2))) {
     const numberSlots=BOARD_SLOT_IDS.filter(id=>kinds[id]==='count'||kinds[id]==='pods'||kinds[id]==='complement');
     replace('teens',[...numberSlots,...BOARD_SLOT_IDS]);
   }
@@ -587,13 +604,13 @@ function createRotatingDeck(kinds:Record<BoardSlotId,SlotKind>,profile:Profile,t
       case 'mora': return cognitiveGames[kind].create(level(kind),random);
       case 'bridge': return createBridgeQuestion(level(kind),random);
       case 'camera': return createCameraQuestion(level(kind),random);
-      case 'turntable': return createTurntableQuestion(level(kind),seed());
+      case 'turntable': return createTurntableQuestion(level(kind),seed(),profile.smallStepV133);
       case 'cargo': return createCargoQuestion(level(kind),seed());
       case 'share': return createShareQuestion(level(kind),random);
       case 'gridMap': return createGridMapQuestion(level(kind),random);
       case 'story': return createStoryQuestion(level(kind),random);
       case 'balance': return createBalanceQuestion(level(kind),random);
-      case 'fold': return createFoldQuestion(level(kind),random);
+      case 'fold': return createFoldQuestion(level(kind),random,undefined,profile.smallStepV133);
       case 'read': if(!cognitive?.voice) return boardV3SilentSwitch(profile,turn,random,theme);
     }
     return createMission('patrol',profile,turn,random,kind==='load' ? Math.min(1,theme) : theme,false,[kind])[0];

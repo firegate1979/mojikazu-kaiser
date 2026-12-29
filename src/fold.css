@@ -1,3 +1,5 @@
+.fold-mirror-halo { opacity:.6; filter:blur(4px) }
+
 /* Fixed frame and crease: only the surrounding controls change on rotation. */
 .stack.tier2-practice:has(.fold-mission) { height:100% }
 .fold-mission {

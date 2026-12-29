@@ -427,7 +427,7 @@ describe('保護者パイロット管理',()=>{
   it('つり合いと図形はゲート内だけ。出題指定・モード不明・未完了の記録を正答とみなさない',()=>{
     state.ao={...state.ao,progressSettings:{preset:'challenge',perTheme:{fold:4,balance:3}},
       balanceProgress:{1:shareRecord(2,0,[true,true]),2:{...reasoningRecord('unit',1,0),completed:0}},
-      foldProgress:{1:reasoningRecord('mirror',1,0)}};
+      foldProgress:{1:shareRecord(1,0,[true])}};
     const before=state.ao;
     act(()=>root.render(<Setup/>));
     for(const kind of reasoningKinds) expect(reasoningCard(kind)).toBeNull();

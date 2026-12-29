@@ -8,7 +8,7 @@ export type Tier2Question=BalanceQuestion|FoldQuestion;
 export type Tier2Mode='tilt'|'unit'|'transitive'|'equal'|'overlap'|'mirror'|'unfold';
 export type Tier2Input={id:string;choice?:number;assisted?:true;wrong?:true};
 export type Tier2Exercise={v:1;seed:number;serial:number;level:ProgressLevel;forced?:ProgressLevel;avoid:string[];
-  progress?:Tier2Input;pending?:{first:boolean};answered?:true};
+  smallStepV133?:true;progress?:Tier2Input;pending?:{first:boolean};answered?:true};
 type Counts={independent:number;supported:number};
 export type Tier2Observations=Partial<Record<ProgressLevel,ShareObservation & {byMode?:Partial<Record<Tier2Mode,Counts>>}>>;
 const modes={balance:['tilt','unit','transitive','equal'],fold:['overlap','mirror','unfold']} as const;
@@ -23,7 +23,7 @@ export const tier2AutoLevel=shareAutoLevel;
 export function tier2QuestionFor(kind:Tier2Kind,e:Tier2Exercise):Tier2Question {
   let state=e.seed;
   const rng=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/0x100000000;};
-  return kind==='balance'?createBalanceQuestion(e.level,rng,new Set(e.avoid)):createFoldQuestion(e.level,rng,new Set(e.avoid));
+  return kind==='balance'?createBalanceQuestion(e.level,rng,new Set(e.avoid)):createFoldQuestion(e.level,rng,new Set(e.avoid),e.smallStepV133);
 }
 const correct=(q:Tier2Question,value:unknown)=>q.kind==='balance'?balanceCorrect(q,value):foldCorrect(q,value);
 export function cleanTier2Input(q:Tier2Question,value:unknown,prior?:Tier2Input):Tier2Input|undefined {
@@ -37,7 +37,7 @@ export function cleanTier2Input(q:Tier2Question,value:unknown,prior?:Tier2Input)
 export const tier2Solved=(q:Tier2Question,v?:Tier2Input)=>v?.id===q.id&&correct(q,v.choice);
 export function newTier2Exercise(kind:Tier2Kind,old:Tier2Exercise|undefined,level:ProgressLevel,
   forced:ProgressLevel|undefined,random:()=>number):Tier2Exercise {
-  return {v:1,seed:Math.floor(random()*0x100000000)>>>0,level,forced,
+  return {v:1,...(kind==='fold'?{smallStepV133:true as const}:{}),seed:Math.floor(random()*0x100000000)>>>0,level,forced,
     serial:Math.min(Number.MAX_SAFE_INTEGER,(old?.serial??0)+1),
     avoid:old?[...old.avoid,tier2QuestionFor(kind,old).id].slice(-4):[]};
 }
@@ -45,6 +45,7 @@ export function readTier2Exercise(kind:Tier2Kind,value:unknown):Tier2Exercise|un
   if(!object(value)||value.v!==1||!isLevel(value.level)||!safeCount(value.seed)||value.seed>0xffffffff||
     !safeCount(value.serial)||value.serial<1)return;
   const e:Tier2Exercise={v:1,level:value.level,seed:value.seed,serial:value.serial,
+    ...(kind==='fold'&&value.smallStepV133===true?{smallStepV133:true as const}:{}),
     forced:value.forced===value.level?value.level:undefined,
     avoid:Array.isArray(value.avoid)?value.avoid.filter((id):id is string=>typeof id==='string'&&id.startsWith(kind+':')&&id.length<160).slice(-4):[]};
   const q=tier2QuestionFor(kind,e),progress=cleanTier2Input(q,value.progress);

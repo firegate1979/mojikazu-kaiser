@@ -5,6 +5,7 @@ import { commitStudy, stateForStudy, studyOffer, updateStudyAttempt } from './st
 import { learningFact } from '../learning/learningEngine';
 import { createCompose } from '../learning/compose';
 import type { Question } from '../learning/curriculum';
+import { recordParentAnalyticsObservation } from './parentAnalyticsV1';
 
 const cargoQuestion=(v:number):Question=>({kind:'count', value:v, options:[v,1,2], skin:'belt',
   prompt:'ひかる コアは いくつ？',voice:'ひかる コアは いくつ？',adaptiveLevel:3});
@@ -50,4 +51,28 @@ describe('v9.0 study in the saved game',()=>{
     storage.set(pilotSaveKey('riku'),JSON.stringify({...newPilotSave('riku'),learningEngineV1:a.learningEngineV1,distance:4}));
     expect(readPilotSave('riku',{getItem:k=>storage.get(k)??null})).toMatchObject({distance:4,learningEngineV1:undefined});
   });
+});
+
+it('starts teens at Lv1, resets a skipped track once, and preserves the totals and fixed offers',()=>{
+  const initial=newPilotSave('ao');
+  const hard={kind:'teens',value:19,options:[16,17,19],prompt:'',voice:''} as const;
+  const q:Question={...hard,options:[...hard.options]};
+  expect(studyOffer(initial,q)).toMatchObject({level:1,fixed:false});
+  expect(studyOffer(initial,q,{preset:'auto',perTheme:{numbers:3}})).toMatchObject({level:3,fixed:true});
+  const skipped=commitStudy(initial,'ao','q1','s1',q,true,true,4,false);
+  const read=(s:typeof skipped)=>readPilotSave('ao',{getItem:()=>JSON.stringify(s)});
+  const reset=read(skipped);
+  expect(reset.learningEngineV1?.skills.teens).toMatchObject({recommended:1,guide:0,window:[],independent:1});
+  expect(reset.learningEngineV1?.skills.teens.byMode).toHaveProperty('zpd:teens1');
+  const advanced=structuredClone(reset);
+  advanced.learningEngineV1!.skills.teens.recommended=3;
+  expect(read(advanced).learningEngineV1?.skills.teens.recommended).toBe(3);
+
+  const introduced=recordParentAnalyticsObservation(skipped,'ao',{
+    day:'2025-01-02',kind:'teens',mode:'teens',level:2,lane:'fixed',source:'board',outcome:'supported',fact:'old',session:'s0',
+  });
+  const updated=recordParentAnalyticsObservation(introduced,'ao',{
+    day:'2025-03-03',kind:'count',mode:'count',level:1,lane:'auto',source:'board',outcome:'independent',fact:'new',session:'s2',
+  });
+  expect(read(updated).learningEngineV1?.skills.teens.recommended).toBe(4);
 });

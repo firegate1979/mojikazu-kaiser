@@ -39,8 +39,25 @@
 .ten-panel b { color:#ffdf96; font-size:18px }
 .ten-panel .frame { margin-top:6px }
 .ten-panel .core-row { padding:5px; gap:3px }
-.mission-teens .ten-panel > div:first-child .row-1 { --core:#f7b746; --core-light:#fff1a8; --core-dark:#ad691f; background:#30251c }
-.mission-teens .ten-panel > div:last-child .row-0 { --core:#30bbfa; --core-light:#b0faff; --core-dark:#3054a1; background:#162952; border-color:#597ccc }
+.teens-scene { display:grid; justify-items:stretch; gap:5px }
+.teens-equation { margin:0; color:#ffdf96; text-align:center; font-size:clamp(19px,6vmin,27px); font-weight:900 }
+.ten-box { display:grid; grid-template-areas:"box"; margin:auto; max-width:160px; border:2px solid #ffd57a; border-radius:12px; overflow:hidden }
+.ten-box > * { grid-area:box }
+.ten-panel .ten-box .frame { margin:0; visibility:hidden }
+.ten-lid { display:grid; place-items:center; z-index:1; min-height:44px; background:linear-gradient(#fff2ac,#e6a639); color:#412707; font-weight:950; white-space:nowrap }
+.ten-box[data-open] .frame { visibility:visible }
+.ten-box[data-open] .ten-lid { opacity:0 }
+.place-cards { --card:clamp(26px,8vmin,42px); display:grid; grid-template-columns:repeat(4,var(--card)); justify-content:center; align-items:center; text-align:center; font-weight:950; font-size:calc(var(--card)*.73); line-height:1.15; height:calc(var(--card)*1.1) }
+.place-ten { display:grid; grid-template-columns:repeat(2,var(--card)); grid-area:1/1/2/3; background:#ffdc75; color:#3e2609; border-radius:6px; outline:2px solid #bd841f }
+.place-one { grid-area:1/2/2/3; z-index:1; background:#67d7ff; color:#062f56; border-radius:5px; outline:2px solid #2578b9; transform:translateX(calc(var(--card)*2)) }
+.place-cards[data-place-cards="hint"] .place-one,.place-cards[data-place-cards="hint-away"] .place-one { transform:translateX(calc(var(--card)*.9)) }
+.place-cards[data-place-cards="together"] .place-one { transform:none }
+@media (prefers-reduced-motion:no-preference) {
+  .mission-teens:not([data-teens-reduced]) .place-one { transition:transform .75s ease-in-out }
+  .mission-teens:not([data-teens-reduced]) .ten-lid { transition:opacity .22s ease }
+}
+.mission-teens .ten-base .row-1 { --core:#f7b746; --core-light:#fff1a8; --core-dark:#ad691f; background:#30251c }
+.mission-teens .ten-addend .core-row { --core:#30bbfa; --core-light:#b0faff; --core-dark:#3054a1; background:#162952; border-color:#597ccc }
 .star-pair { display:flex; width:100%; max-width:240px; justify-content:space-evenly }
 .star-pair > div { display:grid; grid-template:repeat(3,1fr)/repeat(3,1fr); width:43%; aspect-ratio:1 }
 .star-pair i { color:#ffda63; font:900 clamp(19px,4vmin,31px)/1 system-ui; text-shadow:0 0 9px orange }

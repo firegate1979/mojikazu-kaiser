@@ -121,15 +121,18 @@ test('v9.3 かたち：実ピースをドラッグとタップで回し、鏡を
   await dial.tap();
   await expect(mission).toHaveAttribute('data-turntable-angle','90');
   const goal=mission.locator('[data-turntable-socket] svg g');
-  await expect(goal).toHaveAttribute('transform','rotate(270 50 50)');
+  const goalTransform=await goal.getAttribute('transform');
+  const targetAngle=Number(goalTransform?.match(/rotate\((\d+) /)?.[1]??0);
+  expect(targetAngle%45).toBe(0);
   const art=dial.locator('svg g');
   const flipped=()=>art.evaluate(n=>!!n.getAttribute('transform')?.includes('scale(-1 1)'));
   const before=await flipped();
   await mission.locator('[data-turntable-swap]').tap();
   expect(await flipped()).toBe(!before);
   if(!before) await mission.locator('[data-turntable-swap]').tap();
-  for(let n=0;n<4;n++) await mission.locator('[data-turntable-right]').tap();
-  await expect(mission).toHaveAttribute('data-turntable-angle','270');
+  for(let angle=90;angle!==targetAngle;angle=(angle+45)%360)
+    await mission.locator('[data-turntable-right]').tap();
+  await expect(mission).toHaveAttribute('data-turntable-angle',String(targetAngle));
   await expect(page.locator('[data-answer-scaffold]')).toHaveAttribute('data-misses','0');
   await expect(fit).toBeEnabled();
   await fit.tap();

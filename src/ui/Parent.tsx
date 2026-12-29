@@ -461,11 +461,11 @@ const reasoningThemes = {
     activity:'おうちで切符づくり',
     setup:'穴あけは大人が行い、紙くずはすぐに片付けます。',
     topics:{
-      1:{ mode:'overlap', label:'重ね', describe:'透明な2枚の模様を合わせる',
+      1:{ mode:'overlap', label:'重ね・鏡', describe:'1＋1・2＋1の重ね合わせと、鏡に映る印1つ',
         tip:'同じ大きさの透ける紙に、1枚は左上、もう1枚は右下に丸を描きます。「重ねると丸はどこ？」。角をそろえて見てみましょう。' },
-      2:{ mode:'mirror', label:'鏡', describe:'線の反対側に映る形を選ぶ',
+      2:{ mode:'mirror', label:'重ね・鏡', describe:'2＋2の重ね合わせと、鏡に映る印2〜3つ',
         tip:'方眼紙の真ん中に縦線を引き、左側に丸を2つ描きます。反対側の位置を指さしたら、線に沿って折り、光に透かして確かめます。' },
-      3:{ mode:'unfold', label:'折り・1穴', describe:'切符を開くと穴がどこに来るか考える',
+      3:{ mode:'unfold', label:'鏡・折り', describe:'鏡に映る印4〜5つと、切符の穴1つ',
         tip:'紙の切符を半分に折り、折り目から離れて穴を1つ開けます。「もう一つの穴はどこかな？」。指さしてから開いてみましょう。' },
       4:{ mode:'unfold', label:'折り・2穴', describe:'ずらした2つの穴の広がりを予想する',
         tip:'半分に折った紙の切符に、折り目までの距離と高さを変えて穴を2つ開けます。開くとどこに穴が並ぶか描いてから、切符を広げて比べましょう。' },
@@ -477,15 +477,18 @@ const reasoningThemes = {
   topics:Record<typeof progressLevels[number],{mode:Tier2Mode;label:string;describe:string;tip:string}>;
 }>;
 
-/** Only a completed observation of the displayed mode is evidence. In particular,
- * the two unfolding activities stay separate even though they share a mode. */
+/** Keep the observations for each level together, including earlier activity in that level. */
 function ReasoningObservations({theme,progress}:{theme:Tier2Kind;progress?:Tier2Observations}) {
   const id=useId();
   const {title,topics,activity,setup,review}=reasoningThemes[theme];
   const rows=progressLevels.map(level=>{
     const topic=topics[level];
     const record=progress?.[level];
-    const counts=record?.completed ? record.byMode?.[topic.mode] : undefined;
+    const counts=!record?.completed?undefined:theme==='balance'?record.byMode?.[topic.mode]:
+      ['overlap','mirror','unfold'].reduce((sum,mode)=>{
+        const group=record.byMode?.[mode as Tier2Mode];
+        return {independent:sum.independent+(group?.independent??0),supported:sum.supported+(group?.supported??0)};
+      },{independent:0,supported:0});
     const {independent=0,supported=0}=counts ?? {};
     const status:keyof typeof observationText=independent ? 'independent' : supported ? 'supported' : 'unobserved';
     return {level,...topic,status,independent,supported};

@@ -158,8 +158,10 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
       setCaption(critical ? '⚡ バッチリ！' : 'ドカーン！');
       if (!first) sound.effect('connect');
     });
-    after(attackDuration, () => {
-      setEffect(undefined);
+    const hold=question.kind==='teens' ? (voiceAllowed?2600:1000)
+      : question.kind==='shape'&&question.task==='mirror'&&voiceAllowed ? 2300 : attackDuration;
+    after(attackDuration, () => setEffect(undefined));
+    after(hold, () => {
       setCaption('');
       if (index + 1 < total) {
         transition('question');

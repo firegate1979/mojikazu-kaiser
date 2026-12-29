@@ -39,8 +39,10 @@ async function matrix(m:Locator, id:string, model:string, play:string) {
   const page = m.page();
   const panels = m.locator('[data-sample-workspace]');
   await expect(panels).toHaveCount(1);
-  await expect(panels.locator('[data-sample] h2')).toHaveText('みほん');
-  await expect(panels.locator('[data-workspace] h2')).toHaveText('うごかす');
+  const questionLabel=id==='mirror'||id==='fold-overlap'||id==='fold-mirror';
+  await expect(panels.locator('[data-sample] h2')).toHaveText(questionLabel?'もんだい':'みほん');
+  const choosing=id.startsWith('fold-')||['silhouette','compose','mirror','turn'].includes(id);
+  await expect(panels.locator('[data-workspace] h2')).toHaveText(choosing?'えらぶ':'うごかす');
   await expect(panels.locator('[data-sample] button,[data-sample] input,[data-sample] [role=button]')).toHaveCount(0);
   await expect(panels.locator('[data-sample]').locator(model).first()).toBeVisible();
   await expect(panels.locator('[data-workspace]').locator(play).first()).toBeVisible();
@@ -192,6 +194,7 @@ for (const level of [1,2,4] as const) {
     if (q.kind!=='fold') throw Error('fold fixture');
     const finish = await start(page,save);
     await home(page).locator('.brain-link').tap();
+    await screen(page,'brain').locator('details summary').tap();
     await page.locator('[data-fold-launch]').tap();
     const m = screen(page,'fold');
     await expect(m).toHaveAttribute('data-fold-mode',q.mode);
@@ -245,6 +248,7 @@ for (const [task,level] of [['silhouette',1],['compose',2],['mirror',3],['turn',
       await matrix(m,task,kind==='shape'?'.brain-socket,.compose-preview':'.brain-track .brain-car','.choice');
       await m.locator('.replay').tap();
       await m.locator('.choice:has([data-correct])').tap();
+      if (task==='mirror') await expect(m.locator('.fold-ghost')).toBeVisible();
       await damage(page);
     }
     await finish();

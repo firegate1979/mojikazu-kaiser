@@ -2,7 +2,11 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// The offline client deliberately ships as one bundle. Use its precache
+// budget for the size warning as well.
+const offlineAssetBudget=4 * 1024 * 1024;
 export default defineConfig({
+  build: {chunkSizeWarningLimit:offlineAssetBudget/1000},
   base: './',
   plugins: [react(), VitePWA({
     registerType: 'prompt',
@@ -25,7 +29,7 @@ export default defineConfig({
       // One bundle, nothing loaded lazily: an open game runs on unharmed while a
       // new worker takes over. src/updates.ts reloads it on the next calm screen.
       skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true,
-      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+      maximumFileSizeToCacheInBytes: offlineAssetBudget,
       navigateFallback: './index.html',
       globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
       // Keep the same service-worker bytes when Windows and Pages enumerate files differently.
