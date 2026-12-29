@@ -2,6 +2,7 @@ import { AnswerScaffold } from './ui/AnswerScaffold';
 import {numeralStart, planNumeral} from './learning/numeralFoundation';
 import {advancedKotoba, circuits, planKotoba} from './learning/kotoba';
 import { LessonAudio } from './ui/LessonListen';
+import { trackPlayTime } from './game/playClock';
 import {PlayCue} from './ui/PlayCue';
 import { FoundationMission } from './ui/FoundationMission';
 import { foundationMode, planLesson, supportedKana, type FoundationResult, type FrozenLesson } from './learning/foundation';
@@ -212,6 +213,12 @@ export default function App() {
     setParentView(view);
   }
   const [screen, setScreen] = useState<Screen>('title');
+  useEffect(()=>{
+    if(['mission','sugoroku','pilot','test','wanted','hangar','practice','cognitive','numeral-practice',
+      'kotoba-practice','spatial-practice','share-practice','story-practice','gridmap-practice','tier2-practice'].includes(screen)) {
+      return trackPlayTime(activePilot);
+    }
+  },[activePilot,screen]);
   const [energyCheck,setEnergyCheck]=useState<{form:CogForm;settings:CheckSettings;voice:boolean}>();
   const [energySkip,setEnergySkip]=useState<Partial<Record<PilotId,{epoch:number;day:string}>>>({});
   const [,setEnergyClock]=useState(0);
@@ -261,6 +268,7 @@ export default function App() {
   }
   const [systemReduced, setSystemReduced] = useState(false);
   const energy = useRef(0);
+  const composeSupport = useRef({misses:0, next:false});
   const cognitiveBack = useRef<'numbers'|'letters'|'brain'>('brain');
   const serial = useRef(0);
   const completed = useRef(false);
@@ -343,6 +351,7 @@ export default function App() {
     energy.current=0;
     completed.current=false;
     cognitiveBack.current='brain';
+    composeSupport.current={misses:0,next:false};
     setGuide('');
   }
 
@@ -1120,6 +1129,7 @@ export default function App() {
     const previous = saveRef.current;
     if (dailyLimitReached(previous)) { openDock(previous); return; }
     cognitiveBack.current = back;
+    composeSupport.current={misses:0,next:false};
     const current = practiceStep(kind,s => startCognitive(withToday(s), kind));
     if (current.cognitiveRun?.kind!==kind) return;
     sound.prefetch(cognitiveVoices[kind]());
@@ -1132,6 +1142,9 @@ export default function App() {
     const previous = saveRef.current;
     if (previous.cognitiveRun?.id !== expected || previous.cognitiveRun.mode !== 'answered') return;
     if (!redo && dailyLimitReached(previous)) { openDock(previous); return; }
+    if(previous.cognitiveRun.kind==='compose' && !redo) {
+      composeSupport.current={misses:0,next:composeSupport.current.misses>=2};
+    }
     const next = redo ? update(redoCognitive) : practiceStep(previous.cognitiveRun.kind,s=>advanceCognitive(applyKaiserFoundationCommands(s,activePilot)));
     const q = questionForCognitive(next.cognitiveRun);
     if (q?.kind === 'compose'&&!frozenFoundation(next,'practice',next.cognitiveRun?.id)) speak(q.voice);
@@ -1335,8 +1348,9 @@ export default function App() {
     if (screen==='parent' || liveScreen.current!==screen || !isCurrentPilot()) return;
     const next = update(previous => ({ ...previous, sound: !previous.sound }));
     sound.configure(next);
-    if (next.sound && screen !== 'title') {
+    if (next.sound) {
       sound.unlock();
+      if(screen==='title' || screen==='kotoba-practice' || screen==='numeral-practice') return;
       const board=next.sugoroku?.board;
       if (screen==='sugoroku' && board?.v===3 && board.phase==='moving') sound.prefetch(diceClipTexts);
       else sound.say(guide || 'おと オン！');
@@ -1503,7 +1517,7 @@ export default function App() {
     if (giantRun) return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
       <section className="giant-screen" data-screen="giant" data-awakening={giantRun.awakening} data-card={giantRun.card}>
         <View fallback={<Tap onClick={leaveBattle}>🎁 つぎへ</Tap>}>
-          <GiantBattle3D card={giantRun.card} reduced={reduced} onExit={leaveBattle} onWin={() => {
+          <GiantBattle3D card={giantRun.card} reduced={reduced} soundEnabled={save.sound} onSound={toggleSound} onExit={leaveBattle} onWin={() => {
             // Only a won giant battle costs the ticket, and a perfect fight never does.
             if (giantRun.awakening !== 'ticket' || giantPaid.current) return;
             giantPaid.current = true;
@@ -1530,7 +1544,7 @@ export default function App() {
           sound.stopVoice();
           setGiantRun({ card, awakening });
         }}
-        exit={leaveBattle}/>
+        onSound={toggleSound} exit={leaveBattle}/>
     </div>;
   }
   if (screen === 'theater') return <div className="app theater-app" data-reduced={reduced || undefined}>
@@ -1550,23 +1564,28 @@ export default function App() {
     reduced,arena:stageFor(save),variant:[2,4,6,8][save.plays%4] };
   const giantTicket = giantTicketState(save);
   // A status badge only: the transformation itself starts inside a robot battle.
+  const giantLabel = giantTicket.tickets >= 1 ? `へんしん ×${giantTicket.tickets}` : `へんしん ${giantTicket.gauge}/${giantTicket.goal}`;
   const giantTrigger = <Tap className="giant-trigger" data-ready={giantTicket.tickets >= 1 || undefined}
-    label={giantTicket.tickets >= 1 ? `へんしん パワー ×${giantTicket.tickets}` : `へんしん パワー あと${giantTicket.remaining}もん`}
+    label={giantLabel}
     onClick={() => {
       sound.effect('small');
       speak(giantTicket.tickets >= 1 ? 'へんしん！' : 'あと いくつで まんたん？');
       setShowGiantNeed(true);
-    }}><span className="transform-mark" aria-hidden="true">🤖<i>↗</i>🦸</span>{giantTicket.tickets >= 1 ? `×${giantTicket.tickets}` : `${giantTicket.gauge}/${giantTicket.goal}`}</Tap>;
+    }}><PlayCue name="hero"/>{giantLabel}</Tap>;
   const fromHirameki=screen==='spatial-practice'||screen==='share-practice'||screen==='gridmap-practice'||screen==='story-practice'||screen==='tier2-practice';
   const backTo = letterPractice ? 'letters' : screen === 'cognitive' ? cognitiveBack.current :
     screen === 'numeral-practice' ? 'numbers' : fromHirameki ? 'brain' : 'home';
   const backLabel = {letters:'もじ',numbers:'かず',brain:'あそびを えらぶ',home:'きち'}[backTo];
   const partGroups = [
-    {title:'からだ',icon:'🤖',keys:['head','shoulder','emblem']},
-    {title:'そら',icon:'🪽',keys:['wing','nose']},
-    {title:'ぶき',icon:'⚔️',keys:['weapon','shield']},
-    {title:'いろ・ひかり',icon:'🎨',keys:['color','livery','aura']},
+    {title:'からだ',icon:'robot',keys:['head','shoulder','emblem']},
+    {title:'そら',icon:'wing',keys:['wing','nose']},
+    {title:'ぶき',icon:'sword',keys:['weapon','shield']},
+    {title:'いろ・ひかり',icon:'crystal',keys:['color','livery','aura']},
   ] as const;
+  const categoryCue = {
+    head:'robot', shoulder:'shoulder', emblem:'crystal', wing:'wing', nose:'train',
+    weapon:'sword', shield:'shield', color:'crystal', livery:'crystal', aura:'beam',
+  } as const;
   const partGroup=partGroups.find(group=>(group.keys as readonly string[]).includes(category))!;
   function chooseCategory(key:typeof category) {
     setCategory(key);
@@ -1595,7 +1614,7 @@ export default function App() {
   return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
     {saveNotice && <div className="pilot-save-notice" role="status">{saveNotice}</div>}
     <CloudLoading show={loadingCloud}/>
-    {screen !== 'title' && screen !== 'finish' && <header className="topbar">
+    {screen !== 'title' && screen !== 'finish' && <header className="topbar" data-hangar-bar={screen==='hangar'||undefined}>
       <div className="top-left">
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
           : <button className="utility back" aria-label={backLabel} onClick={() => go(backTo)}><PlayCue name={backTo==='home'?'home':'undo'}/></button>}
@@ -1607,7 +1626,7 @@ export default function App() {
         : <strong className="daily-status" aria-label={'きょう '+todayRuns+'かい'}><span>きょう</span> 🚩 {todayRuns}</strong>)}
       {screen === 'home' && giantTrigger}
       {screen === 'hangar' && picker}
-      {screen === 'hangar' && <Tap className="theater-trigger" label="ガッタイ" onClick={() => openTheater(true)}>🎬</Tap>}
+      {screen === 'hangar' && <Tap className="theater-trigger" onClick={() => openTheater(true)}><PlayCue name="movie"/><span>ガッタイ</span></Tap>}
       {screen === 'hangar' && giantTrigger}
       {screen!=='parent' && <button className="utility audio" aria-label="おと" aria-pressed={save.sound}
         onClick={toggleSound}><PlayCue name={save.sound?'listen':'muted'}/></button>}
@@ -1638,6 +1657,7 @@ export default function App() {
     }}>
     <main key={screen === 'title' || screen === 'home' || screen === 'parent' ? screen : pilotEpoch} ref={content} className={`content content-${screen}`} data-pilot={activePilot}>
       {screen === 'title' && <section className="title-screen" data-screen="title">
+        <button className="utility title-audio" type="button" aria-label="おと" aria-pressed={save.sound} onClick={toggleSound}><PlayCue name={save.sound?'listen':'muted'}/></button>
         <div className="title-head"><h1>モジカズ<span>・</span><br/>カイザー</h1></div>
         <Stage save={save} reduced={reduced}/>
         <PilotSwitch active={activePilot} onSelect={pickPilot} placement="title"/>
@@ -1683,7 +1703,7 @@ export default function App() {
       </section>}
       {screen === 'numeral-practice' && numeralPractice && <section className="stack foundation-practice" data-screen="numeral-practice">
         <h1>🔢 すうじ コール</h1>
-        <PracticePair {...pairProps} kind="numeral" spatial={false} answered={numeralPractice.index===5}>
+        <PracticePair {...pairProps} kind="numeral" spatial={false} hit={numeralPractice.index} answered={numeralPractice.index===5}>
           <div key={numeralPractice.index} className="foundation-step" data-progressed={numeralPractice.index>0||undefined}><PracticePips index={numeralPractice.index}/></div>
         {numeralPractice.index === 5 ? <Tap className="gold" onClick={() => go('numbers')}>おしまい</Tap> :
           <FoundationMission key={numeralPractice.lesson.id} plan={numeralPractice.lesson.plan} reduced={reduced}
@@ -1696,7 +1716,7 @@ export default function App() {
       </section>}
       {screen==='kotoba-practice'&&kotobaPractice&&<section className="stack foundation-practice" data-screen="kotoba-practice">
         <h1>{kotobaPractice.mode==='read'?'ことばよみ':'カイザーつうしん'}</h1>
-        <PracticePair {...pairProps} kind="kotoba" spatial={false} answered={kotobaPractice.index===5}>
+        <PracticePair {...pairProps} kind="kotoba" spatial={false} hit={kotobaPractice.index} answered={kotobaPractice.index===5}>
           <div key={kotobaPractice.index} className="foundation-step" data-progressed={kotobaPractice.index>0||undefined}><PracticePips index={kotobaPractice.index}/></div>
         {kotobaPractice.index===5?<Tap className="gold" onClick={()=>go('letters')}>おしまい</Tap>:
           <FoundationMission key={kotobaPractice.lesson.id} plan={kotobaPractice.lesson.plan} reduced={reduced}
@@ -1853,7 +1873,11 @@ export default function App() {
             onFirstAssist={() => update(s => assistCognitive(s,cognitiveRun.id))}
             initialStep={cognitiveRun.moraStep}
             onStep={() => update(s => markMoraAttempt(s,cognitiveRun.id,'step'))}
-            onMiss={() => update(s => markMoraAttempt(s,cognitiveRun.id,'wrong'))}
+            compareFrames={composeSupport.current.next}
+            onMiss={() => {
+              if(cognitiveQuestion.kind==='compose') composeSupport.current.misses++;
+              else update(s => markMoraAttempt(s,cognitiveRun.id,'wrong'));
+            }}
             onSolve={first=>recordPractice(cognitiveQuestion,cognitiveRun.id,first,true,(s,f)=>commitCognitiveAnswer(s,cognitiveRun.id,{first:f,eligible:true}),cognitiveRun.mode)}
             onPracticeComplete={()=>recordPractice(cognitiveQuestion,cognitiveRun.id,false,false,s=>commitCognitiveAnswer(s,cognitiveRun.id,{first:false,eligible:false}),cognitiveRun.mode)}/>)}
         </>}
@@ -2006,7 +2030,7 @@ export default function App() {
           update(previous=>{const today=withToday(previous);return {...today,tests:today.tests+1,totalTests:today.totalTests+1};});
           go('wanted','',true,stageFor(saveRef.current,station(saveRef.current.distance)));
         }}/>
-        <HangarProgressV91 save={save} battleAction={<Tap className="test-trigger" label={dailyLimitReached(save)?'あした':'そうじゅう'} onClick={() => {
+        <HangarProgressV91 save={save} battleAction={<Tap className="test-trigger" label={dailyLimitReached(save)?'あした':'おためし バトル'} onClick={() => {
             if (dailyLimitReached(saveRef.current)) { speak('あした パトロールで そうじゅう しよう！'); return; }
             update(previous => {
               const today = withToday(previous);
@@ -2017,10 +2041,10 @@ export default function App() {
         <div className="hangar-controls">
           <div className="hangar-tabs">
             <div className="category-grid">{partGroups.map(group=><Tap key={group.title} selected={group===partGroup}
-              onClick={()=>chooseCategory(group.keys[0])}><span aria-hidden="true">{group.icon}</span>{group.title}</Tap>)}</div>
+              onClick={()=>chooseCategory(group.keys[0])}><PlayCue name={group.icon}/>{group.title}</Tap>)}</div>
             <div className="hangar-subtabs" role="group" aria-label={partGroup.title}>{partGroup.keys.map(key=>
               <Tap key={key} data-category-tab={key} selected={category===key} onClick={()=>chooseCategory(key)}>
-                <span aria-hidden="true">{categoryIcons[key]}</span> {categoryNames[key]}
+                <PlayCue name={categoryCue[key]}/> {categoryNames[key]}
               </Tap>)}</div>
           </div>
           {partNotice&&<p className="part-notice" role="status">🔒 ぼうけんで みつけよう！</p>}
@@ -2052,6 +2076,7 @@ export default function App() {
                   {category === 'color' ? '●' : category==='emblem' ? categoryIcons.emblem : partPictogram[category][partIndex]}
                 </span>
                 {unlocked ? (category === 'emblem' ? name : shortParts[category][partIndex]) : <small className="part-lock" aria-hidden="true">🔒</small>}
+                {equipped && <small className="part-equipped" aria-hidden="true"><PlayCue name="check"/></small>}
                 {unlocked && <small className="part-stars">{'★'.repeat(category==='weapon'?progression(save).weaponLevels['weapon:'+partIndex]??1:stars)}</small>}
               </Tap>;
             })}

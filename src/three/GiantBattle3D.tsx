@@ -49,8 +49,8 @@ function hear(event: GiantEvent, g: Giant) {
 }
 
 /** The second half of a robot battle: the very same rival, now giant. */
-export default function GiantBattle3D({ card, reduced = false, onWin, onExit }: {
-  card: number;
+export default function GiantBattle3D({ card, reduced = false, soundEnabled, onSound, onWin, onExit }: {
+  card: number; soundEnabled?:boolean; onSound?:()=>void;
   reduced?: boolean;
   /** Called once, at the moment of victory. */
   onWin?: () => void;
@@ -148,15 +148,18 @@ export default function GiantBattle3D({ card, reduced = false, onWin, onExit }: 
     <button type="button" className="tap giant-zone" aria-label="がめんを タップして たたかう"><span aria-hidden="true"/></button>
     <i className="giant-flash" aria-hidden="true"/>
     <div className="giant-top">
-      <Tap className="giant-ui giant-back" label={confirmBack?'もういちどで もどる':'もどる'}
+      <Tap className="giant-ui giant-back" label={confirmBack?'おわる？':'もどる'}
         data-confirm-back={confirmBack||undefined} onClick={()=>{
           if(confirmBack) leave();
           else {setConfirmBack(true);sound.effect('small');}
-        }}><PlayCue name="undo"/>{confirmBack&&<span>もういちど</span>}</Tap>
+        }}><PlayCue name="undo"/><span>{confirmBack?'おわる？':'もどる'}</span></Tap>
       {hud.phase !== 'entrance' && <>
         <div className="giant-life" aria-label="カイザーマン"><b aria-hidden="true">🌟</b><span><i style={{ width: `${100 * hud.hp / HERO_HP}%` }}/></span></div>
         <div className="giant-life foe" aria-label="あいての たいりょく"><span><i style={{ width: `${100 * hud.foeHp / FOE_HP}%` }}/></span><b aria-hidden="true">{kaijuFor(card).rig==='mecha'?'🤖':'🦖'}</b></div>
       </>}
+      {onSound && <button type="button" className="giant-ui battle-audio" aria-label="おと" aria-pressed={soundEnabled} onClick={onSound}>
+        <PlayCue name={soundEnabled?'listen':'muted'}/>
+      </button>}
     </div>
     {hud.phase === 'entrance' && <p className="giant-name">ひかりの きょじん<strong>カイザーマン</strong></p>}
     {call && hud.phase !== 'entrance' && !hud.finished && <p key={call.id} className="giant-call" data-big={call.big || undefined} role="status">{call.word}</p>}

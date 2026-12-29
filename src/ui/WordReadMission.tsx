@@ -5,6 +5,7 @@ import {kotobaLines, readingScene, readingWordIndex, wordPictureAnswer, wordPict
 import {kotobaWords} from '../learning/kotobaTopics';
 import {LessonListen} from './LessonListen';
 import {HapticButton} from './HapticButton';
+import {PlayCue} from './PlayCue';
 
 export function WordReadMission({plan,assisted,onAssist,onSolve,reduced,voiceAllowed=true}:{voiceAllowed?:boolean;plan:KotobaPlan;assisted?:boolean;reduced?:boolean;
   onAssist?:()=>void;onSolve:(result:KotobaResult)=>void}) {
@@ -16,20 +17,24 @@ function StoryRead({plan,assisted,onAssist,onSolve,voiceAllowed}:ReadProps) {
   const {cards,correct}=readingScene(plan.item);
   const supported=useRef(!!assisted);
   const finished=useRef(false);
-  const [retry,setRetry]=useState(false);
+  const [wrong,setWrong]=useState<number>();
   const [done,setDone]=useState(false);
-  useEffect(()=>{sound.say(kotobaLines.picture);},[]);
+  const hadVoice=useRef(voiceAllowed);
+  useEffect(()=>{
+    if(voiceAllowed) sound.say(hadVoice.current===false?cards[correct].text:kotobaLines.picture);
+    hadVoice.current=voiceAllowed;
+  },[voiceAllowed]);
   return <section className="kotoba-panel" data-kotoba-stage="R4">
     <header className="kotoba-step"><h2>ほんよみステップ</h2></header>
     <p className="kotoba-prompt">{cards[correct].text}</p>
     <LessonListen voiceAllowed={voiceAllowed} caption={cards[correct].text} onReplay={()=>sound.say(cards[correct].text)}/>
     <div className="kotoba-choices">{plan.order.map(i=>
-      <HapticButton key={i} className="kotoba-choice" label={cards[i].text+' え'} data-picture={i} disabled={done} onClick={()=>{
+      <HapticButton key={i} className="kotoba-choice" label={cards[i].text+' え'} data-picture={i} data-feedback={wrong===i?'wrong':undefined} disabled={done} onClick={()=>{
         if(finished.current)return;
         if(i!==correct) {
           supported.current=true;
           onAssist?.();
-          setRetry(true);
+          setWrong(i);
           sound.say(kotobaLines.again);
           return;
         }
@@ -38,7 +43,7 @@ function StoryRead({plan,assisted,onAssist,onSolve,voiceAllowed}:ReadProps) {
         sound.say(kotobaLines.nice);
         onSolve(supported.current?'kotoba-supported':'kotoba-independent');
       }}><span style={{filter:cards[i].filter,scale:cards[i].scale}}>{cards[i].art}</span></HapticButton>)}</div>
-    {retry&&!done&&<p role="status">{kotobaLines.again}</p>}
+    {wrong!==undefined&&!done&&<p role="status">{kotobaLines.again}</p>}
     {done&&<p role="status">{kotobaLines.nice}</p>}
   </section>;
 }
@@ -51,6 +56,7 @@ function ReadWord({plan,assisted,onAssist,onSolve,reduced,voiceAllowed}:ReadProp
   const [tryAgain,setTryAgain]=useState(false);
   const [nudge,setNudge]=useState<{key:string; count:number}>();
   const [wrongPicture,setWrongPicture]=useState<number>();
+  const [wrongLetter,setWrongLetter]=useState<number>();
   const [pictureMisses,setPictureMisses]=useState(0);
   function guideLetter(key:string) {
     setNudge(previous=>({key,count:(previous?.count??0)+1}));
@@ -84,7 +90,8 @@ function ReadWord({plan,assisted,onAssist,onSolve,reduced,voiceAllowed}:ReadProp
     if(finished.current)return;
     if(building) {
       if(assembly.current.includes(i))return;
-      if(word[i]!==word[assembly.current.length]) {incorrect();return;}
+      if(word[i]!==word[assembly.current.length]) {setWrongLetter(i);incorrect();return;}
+      setWrongLetter(undefined);
       assembly.current=[...assembly.current,i];
       setPlaced(assembly.current);
       setTryAgain(false);
@@ -97,21 +104,33 @@ function ReadWord({plan,assisted,onAssist,onSolve,reduced,voiceAllowed}:ReadProp
       setTouched(cursor.current);
       setNudge(undefined);
       sound.say(kanaMoraVoice(word[i]),i>0);
-      if(cursor.current===word.length) sound.say(wordSound(word),true);
+      if(cursor.current===word.length) {
+        sound.say(wordSound(word),true);
+        sound.say(kotobaLines.picture,true);
+      }
     } else if(i<cursor.current) sound.say(kanaMoraVoice(word[i]),true);
     else guideLetter("letter"+i);
   }
   const pictures=building?[]:wordPictures(plan);
   const pictureReady=joining&&touched===word.length;
+  const replayCaption=pictureReady ? wordSound(word)+' '+kotobaLines.picture : prompt;
+  function replay() {
+    sound.say(replayCaption);
+  }
+  const hadVoice=useRef(voiceAllowed);
+  useEffect(()=>{
+    if(voiceAllowed && hadVoice.current===false && !finished.current) replay();
+    hadVoice.current=voiceAllowed;
+  },[voiceAllowed]);
   return <section className="kotoba-panel" data-kotoba-stage={'R'+(plan.stage+1)} data-reduced={reduced||undefined}>
     <header className="kotoba-step"><h2>{['おとつなぎ','じぶんで よむ','くみたてる'][plan.stage]}</h2></header>
-    <p className="kotoba-prompt" aria-live="polite">{pictureReady?'つながった！ えを えらぼう':prompt}</p>
-    <LessonListen voiceAllowed={voiceAllowed} caption={prompt} onReplay={()=>sound.say(prompt)}/>
+    <p className="kotoba-prompt" aria-live="polite">{pictureReady?<>つながった！ <strong>{word}</strong> · えを えらぼう</>:prompt}</p>
+    <LessonListen voiceAllowed={voiceAllowed} caption={replayCaption} onReplay={replay}/>
     {building&&<><div className="kotoba-scene">{art}</div>
       <div className="kotoba-tiles" aria-label="もじの ならび">{[...word].map((_,i)=><span key={i}>{word[placed[i]]??'　'}</span>)}</div>
     </>}
     <div className="kotoba-tiles">{(building?plan.order:[...word].map((_,i)=>i)).map(i=>
-      <HapticButton key={i} className="kotoba-mora" data-next={joining&&!done&&i===touched||undefined} data-letter-index={i} data-touched={joining&&i<touched||undefined}
+      <HapticButton key={i} className="kotoba-mora" data-next={joining&&!done&&i===touched||undefined} data-letter-index={i} data-feedback={wrongLetter===i?'wrong':undefined} data-touched={joining&&i<touched||undefined}
         disabled={done||building&&placed.includes(i)} onClick={()=>tile(i)}>
         <span key={nudge?.key==='letter'+i?nudge.count:0} className={nudge?.key==='letter'+i?'kotoba-shake':undefined}>{word[i]}</span>
         {joining&&!done&&i===touched&&<small aria-hidden="true">👆</small>}
@@ -134,7 +153,7 @@ function ReadWord({plan,assisted,onAssist,onSolve,reduced,voiceAllowed}:ReadProp
             sound.say(kotobaLines.again,!!name);
           }
         }}>
-        <span key={nudge?.key==='picture'+i?nudge.count:0} className={nudge?.key==='picture'+i?'kotoba-shake':undefined}>{pictures[i]}</span>
+        <span key={nudge?.key==='picture'+i?nudge.count:0} className={nudge?.key==='picture'+i?'kotoba-shake':undefined}>{name==='つき'?<PlayCue name="crescent"/>:pictures[i]}</span>
       </HapticButton>;
     })}</div>}
     {nudge&&!done&&<p className="kotoba-nudge" role="status">↑ うえの もじから さわろう！</p>}

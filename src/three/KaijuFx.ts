@@ -137,7 +137,7 @@ export function KaijuFx(
     pillar.position.copy(foot).setY(floorY + 6);
     pillar.material.opacity = (reduced ? 0.12 : 0.38) * (e.act === 'spawn' ? 1 : 1 - seg(t, 0, 0.55));
     if (changed && e.act === 'roar') {
-      fx.ring(world(k.anchors.mouth), color.glow2, { rot: [0, 0, 0], r1: 4 });
+      fx.ring(world(k.anchors.mouth), color.glow2, { rot: [0, 0, 0], r1: 4, outline:'#122745' });
       fx.emit(foot, 48, color.glow, { ring: true, up: 3 });
     }
     if (changed && block) {

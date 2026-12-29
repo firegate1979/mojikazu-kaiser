@@ -33,26 +33,25 @@ export function MissionPair({duel}: {duel:Duel}) {
 }
 
 type PracticeProps = Omit<Duel,'battle'> & {
-  variant:number; kind:string; answered:boolean; spatial:boolean; children:ReactNode;
+  variant:number; kind:string; answered:boolean; hit?:number; spatial:boolean; children:ReactNode;
 };
 
 /** Standalone workshops use exactly the same opponent, equipped rig, timing,
  * and reactions as route missions. This visual clock never writes a save:
  * play is already committed, so "next" remains immediately available. */
-export function PracticePair({children,kind,answered,spatial,variant,...props}:PracticeProps) {
+export function PracticePair({children,kind,answered,hit,spatial,variant,...props}:PracticeProps) {
   const header=useRef<HTMLDivElement>(null);
   const [beat,setBeat]=useState<'question'|'attack'|'hit'|'won'>(answered?'won':'question');
   useEffect(()=>{
-    if(!answered) { setBeat('question'); return; }
-    if(beat!=='question') return;
+    if(!answered && !hit) { setBeat('question'); return; }
     setBeat('attack');
     const impact=setTimeout(()=>setBeat('hit'),attackFor(props.robot.weapon,'weapon').hit);
-    const rest=setTimeout(()=>setBeat('won'),attackDuration);
+    const rest=setTimeout(()=>setBeat(answered?'won':'question'),attackDuration);
     return ()=>{clearTimeout(impact);clearTimeout(rest);};
-  },[answered]);
+  },[answered,hit]);
   const phase=beat==='hit'?'attack':beat;
   const duel:Duel={ ...props, battle:{variant,phase,move:'weapon',miss:0,
-    barriers:beat==='hit'||beat==='won'?0:1,total:1,power:0} };
+    barriers:beat==='hit'||beat==='won'?0:1,total:1,power:0,strikeNumber:hit} };
   return <SplitMission.Provider value={spatial&&!answered?{...duel,header}:null}>
     <div className="practice-duel" data-practice-duel={kind} data-phase={phase} aria-hidden="true">
       <MissionPair duel={duel}/>

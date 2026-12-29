@@ -11,6 +11,7 @@ import { V, glowMat, mesh, seg } from './geometry';
 export type Battle = {
   variant: number;
   phase: string;
+  strikeNumber?: number;
   move: Move;
   miss: number;
   total: number;

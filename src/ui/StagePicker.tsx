@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { dayKey, places, stageIds, todayStage, type StageId } from '../game/stages';
 import type { Save } from '../game/save';
+import { PlayCue } from './PlayCue';
 
 export function StagePicker({save, pick}: {save: Save; pick: (id?: StageId) => void}) {
   const now = new Date();
@@ -30,8 +31,8 @@ export function HangarScenery(props: Parameters<typeof StagePicker>[0]) {
     return ()=>{ if (dialog.open) dialog.close?.(); };
   },[open]);
   return <>
-    <button className="utility" type="button" data-scenery-open="" aria-haspopup="dialog" aria-label="れんしゅうの はいけい"
-      onClick={()=>setOpen(true)}>🌄</button>
+    <button className="utility" type="button" data-scenery-open="" aria-haspopup="dialog" title="れんしゅうの はいけい" aria-label="れんしゅうの はいけい"
+      onClick={()=>setOpen(true)}><PlayCue name="scenery"/></button>
     {open && <dialog ref={ref} className="scenery-panel" aria-label="れんしゅうの はいけい" onCancel={()=>setOpen(false)}>
       <h2>れんしゅうの はいけい</h2>
       <StagePicker {...props}/>

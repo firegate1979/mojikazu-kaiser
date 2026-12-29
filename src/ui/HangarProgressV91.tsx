@@ -54,7 +54,7 @@ export function HangarProgressV91({save,battleAction}:{save:Save;battleAction?:R
   return <section className="v91-strip" data-hangar-progress="" aria-label="ロボの ちから">
     <div className="hangar-practice" role="group" aria-label="ためして みる">
       {battleAction}
-      <Tap className="purple" label="ためしぎりと バッジ" data-dummy-open="" onClick={practice}>
+      <Tap className="purple" label="ためしぎり" data-dummy-open="" onClick={practice}>
         <PlayCue name="target"/> ためしぎり
       </Tap>
     </div>

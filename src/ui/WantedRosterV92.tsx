@@ -19,7 +19,7 @@ export function WantedRosterV92({progress,onEnter}:{progress?:WantedProgress;onE
   return <section className="panel wanted-notice v92-wanted" aria-label="てはい ボス" data-wanted-notice="">
     <div className="v92-wanted-heading">
       <h2>{active?'🛡️ '+active.name:'🏅 ぜんぶ まもれたね！'}</h2>
-      <p>{!active?'おめでとう！':active.hp<active.max?<VitalHeartsV93 hp={active.hp} max={active.max}/>:'てはい ボス · わっかを みて まもろう'}</p>
+      <p>{!active?'おめでとう！':active.hp<active.max?<VitalHeartsV93 hp={active.hp} max={active.max}/>:'てはいボス · わっかで ガード！'}</p>
     </div>
     {active&&<Tap className="blue" label={active.name+'に いく'} onClick={()=>onEnter(active.id)}>
       <PlayCue name="sword"/>{active.hp<active.max?'もういちど あう':'ボスに あいにいく'}

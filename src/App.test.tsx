@@ -130,7 +130,7 @@ function reachMovie(mode = 'かず') {
 function reachFinish(mode = 'かず') {
   reachMovie(mode);
   click('スキップ');
-  if (mode.includes('しゅつどう')) { click('ごほうびへ'); click('ごほうびへ'); }
+  if (mode.includes('しゅつどう')) { click('もどる'); click('おわる？'); }
   expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
 }
 
@@ -267,9 +267,9 @@ describe('そうじゅう', () => {
     act(()=>pilot.querySelector('.pilot-stage')!.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientY:-10})));
     tick(300);
     expect(Number(pilot.dataset.hp)).toBeLessThan(62);
-    click('ごほうびへ');
+    click('もどる');
     expect(pilot.querySelector('[data-confirm-skip]')).toBeTruthy();
-    click('ごほうびへ');
+    click('おわる？');
     expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
     expect(readSave()).toMatchObject({distance:1,stamps:1,plays:1});
   });
@@ -282,8 +282,8 @@ describe('そうじゅう', () => {
     expect(pilot.dataset).toMatchObject({v90Phase:'escaped',hp:'62'});
     expect(pilot.dataset.enemy).not.toBe('down');
     expect(pilot.dataset.action).not.toBe('beam');
-    click('ごほうびへ');
-    click('ごほうびへ');
+    click('もどる');
+    click('おわる？');
     expect(container.querySelector('[data-screen="finish"]')).toBeTruthy();
     expect(readSave()).toMatchObject({stamps:1,plays:1});
   });
@@ -291,9 +291,9 @@ describe('そうじゅう', () => {
     persist({...newSave(),limit:3,stamps:2});
     startApp();
     click('ロボ');
-    click('そうじゅう');
-    click('おわる');
-    click('おわる');
+    click('おためし バトル');
+    click('もどる');
+    click('おわる？');
     click('🏠 きち');
     click('ロボ');
     click('あした');
@@ -354,8 +354,8 @@ describe('基地とシアターの描画機能が使えないとき', () => {
     act(() => vi.advanceTimersByTime(4950));
     expect(container.querySelector('.pilot .render-retry')).toBeTruthy();
     expect(container.querySelector('.home-3d,.movie-3d,.pilot-3d')).toBeNull();
-    click('ごほうびへ');
-    click('ごほうびへ');
+    click('もどる');
+    click('おわる？');
     expect(readSave().stamps).toBe(1);
   });
   it('参加直後のスキップで操縦を二重開始しない', () => {
@@ -591,7 +591,7 @@ describe('てつどう すごろく', () => {
     } else if(mode==='escape') {
       act(()=>vi.advanceTimersByTime(60100));
       expect(hud().v90Phase).toBe('escaped');
-    } else { click('ごほうびへ'); click('ごほうびへ'); }
+    } else { click('もどる'); click('おわる？'); }
     expect(readSave().sugorokuReward?.rideStar).toBeUndefined();
     if (mode==='escape'||mode==='exit') {
       expect(readSave().autoGachaV100).toMatchObject({owner:'ao',count:1,lastId:'j1'});
@@ -638,7 +638,7 @@ describe('てつどう すごろく', () => {
     writes.mockClear();
     expect(vi.mocked(sound.diceCount).mock.calls.map(([mark])=>mark)).toEqual(Array.from({length:7},()=>[1,2,3,4,5,6]).flat());
     click('ごほうびを もらう');
-    expect(writes).toHaveBeenCalledTimes(1);
+    expect(writes.mock.calls.filter(([key])=>key===pilotSaveKey('ao'))).toHaveLength(1);
     const pendingGate={owner:'ao',serial:1,kind:'next',from:'ocean',to:'dino'};
     expect(readSave()).toMatchObject({distance:1,plays:1,
       journeyV1:{serial:1,lastSettledSerial:1,daySeals:['ocean'],pendingGate},
@@ -653,8 +653,8 @@ describe('てつどう すごろく', () => {
     click('もういちど');
     expect(progression(readSave()).boost).toBe(0);
     expect(readSave().sugorokuReward).toMatchObject({phase:'pilot',boost:{charge:2,weakBonus:true}});
-    click('ごほうびへ');
-    blockedClick('ごほうびへ');
+    click('もどる');
+    blockedClick('おわる？');
     expect(readSave().sugorokuReward?.phase).toBe('pilot');
     expect(container.querySelector('[data-receipt-retry]')).toBeTruthy();
     click('もういちど');
@@ -785,8 +785,8 @@ describe('てつどう すごろく', () => {
     click('スキップ');
     expect(container.querySelector('.pilot')).toBeTruthy();
     expect(readSave().sugorokuReward?.phase).toBe('pilot');
-    click('ごほうびへ');
-    click('ごほうびへ');
+    click('もどる');
+    click('おわる？');
     expect(container.querySelector('[data-screen="capsule"][data-automatic]')).toBeTruthy();
     expect(readSave().sugorokuReward?.drops).toHaveLength(1);
     click('すぐに みる');

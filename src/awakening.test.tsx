@@ -127,7 +127,7 @@ describe('board boss', () => {
 it('a hangar test battle awakens too and returns to the hangar without a reward', () => {
   start({ giantEnergy: oneTicket });
   click('ロボ');
-  click('そうじゅう');
+  click('おためし バトル');
   win();
   const before = read();
   click('カイザーマンに へんしん');
@@ -139,7 +139,7 @@ it('a hangar test battle awakens too and returns to the hangar without a reward'
 
 it('the badge only explains: it never opens the giant by itself', () => {
   start({ giantEnergy: oneTicket });
-  expect(q('.giant-trigger')!.getAttribute('aria-label')).toBe('へんしん パワー ×1');
+  expect(q('.giant-trigger')!.getAttribute('aria-label')).toBe('へんしん ×1');
   for (const place of ['home', 'hangar']) {
     if (place === 'hangar') click('ロボ');
     act(() => q('.giant-trigger')!.click());

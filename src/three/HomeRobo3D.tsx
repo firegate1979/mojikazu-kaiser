@@ -52,13 +52,15 @@ export function roboFrame(screen:HTMLCanvasElement,
     const ribbon = battle && trail(scene, '#ff9a35');
     const enemy = battle && encounter(scene, screen, battle, reduced, arena === 'sky', stage?.floorY);
     let phase = '';
+    let strikeNumber:number|undefined;
     const salute = hero(robot.weapon);
     let last = 0, start = -10;
     return (time:number, dt:number) => {
       if (hud.current && enemy) {
         const current = hud.current;
-        if (current.phase !== phase) {
+        if (current.phase !== phase || current.strikeNumber !== strikeNumber) {
           phase = current.phase;
+          strikeNumber = current.strikeNumber;
           start = time;
           screen.dataset.action = phase;
           screen.dataset.move = current.move;
@@ -71,7 +73,7 @@ export function roboFrame(screen:HTMLCanvasElement,
         // Place both actors in the same perspective view, beside the centre HUD.
         // Allow room for the V crest, flared wings and the attack lift,
         // but use the full strip when both actors are at rest.
-        const halfHeight = Math.max(2.12, 5.5 / camera.aspect);
+        const halfHeight = Math.max(2.48, 5.5 / camera.aspect);
         const offset = halfHeight * camera.aspect * .60;
         const distance = Math.max(15, offset * 3);
         camera.fov = 2 * Math.atan(halfHeight / distance) * 180 / Math.PI;

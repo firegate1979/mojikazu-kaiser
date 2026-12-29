@@ -130,8 +130,8 @@ export function NumeralMission({plan, voiceAllowed, reduced, firstChoice, hinted
         {n}
       </Tap>)}
     </div>
-    {(level > 0 || won) && <div className="numeral-followup">
-      {won ? <div className="numeral-frame" role="img" aria-label={digit + 'この コア'}>
+    <div className="numeral-followup">
+      {won || level===0 ? <div className="numeral-frame" data-explore={level===0&&!won||undefined} role="img" aria-label={digit + 'この コア'}>
         <NumeralCue value={digit} dots={2} rows={digit === 0 || digit > 5 ? 2 : 1}/>
       </div> : (level === 1 || help || wrong !== undefined) && <div className="numeral-rail" aria-label="かぞえレール">
         {digit === 0 && <span className="numeral-zero" data-numeral-lamp={lamp === 0 || undefined}>0</span>}
@@ -139,6 +139,6 @@ export function NumeralMission({plan, voiceAllowed, reduced, firstChoice, hinted
       </div>}
       {level > 0 && !won && wrong === undefined && <Tap className="energy-listen"
         disabled={busy} onClick={() => void showHint()}>ヒント</Tap>}
-    </div>}
+    </div>
   </section>;
 }

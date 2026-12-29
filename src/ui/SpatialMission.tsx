@@ -344,7 +344,7 @@ function SpatialRound({
         <button type="button" className="spatial-tool" aria-label="ひとつ もどす"
           data-bridge-tool="undo" disabled={solved || !!gate.hinting || bridge.dragging || !past.length} onClick={undoEdit}><PlayCue name="undo"/><span>もどす</span></button>
         <button type="button" className="spatial-check" aria-label="できた"
-          data-bridge-tool="check" disabled={solved || gate.locked || bridge.dragging || !hasConstruction(house)}
+          data-bridge-tool="check" data-bridge-filled={q.target.stacks.every((stack,i)=>house.stacks[i].length>=stack.length)||undefined} disabled={solved || gate.locked || bridge.dragging || !hasConstruction(house)}
           onPointerUp={e=>{
             // A quick tap after dragging can lose its compatibility click.
             // check() latches the submitted house if a click follows as well.

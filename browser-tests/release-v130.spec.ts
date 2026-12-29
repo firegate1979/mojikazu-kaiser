@@ -40,18 +40,25 @@ async function measure(page:Page) {
       return {label,gear:el.matches('.topbar .gear'),x:r.x,y:r.y,width:r.width,height:r.height,
         left:c?Math.max(r.left,c.left):r.left,right:c?Math.min(r.right,c.right):r.right,
         top:c?Math.max(r.top,c.top):r.top,bottom:c?Math.min(r.bottom,c.bottom):r.bottom};
-    }).filter(r=>r.right-r.left>1&&r.bottom-r.top>1);
-    const overlaps:string[][]=[];
+    }).filter(r=>r.right>r.left&&r.bottom>r.top);
+    const overlaps:{labels:string[];x:number;y:number}[]=[];
+    const closePairs:{labels:string[];gap:number}[]=[];
+    let minButtonGap:number|null=null;
     boxes.forEach((a,i)=>boxes.slice(i+1).forEach(b=>{
-      if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)
-        overlaps.push([a.label,b.label]);
+      const x=Math.max(a.left,b.left)-Math.min(a.right,b.right);
+      const y=Math.max(a.top,b.top)-Math.min(a.bottom,b.bottom);
+      const labels=[a.label,b.label];
+      if(x<0&&y<0) overlaps.push({labels,x:-x,y:-y});
+      const gap=Math.hypot(Math.max(0,x),Math.max(0,y));
+      minButtonGap=Math.min(minButtonGap??Infinity,gap);
+      if(gap<4) closePairs.push({labels,gap});
     }));
-    const outOfBounds=boxes.filter(b=>b.left<-.75||b.top<-.75||b.right>innerWidth+.75||b.bottom>innerHeight+.75).map(b=>b.label);
+    const outOfBounds=boxes.filter(b=>b.left<0||b.top<0||b.right>innerWidth||b.bottom>innerHeight).map(b=>b.label);
     const undersized=boxes.filter(b=>!b.gear&&Math.min(b.width,b.height)<47.98).map(b=>b.label);
     const root=document.documentElement;
     return {innerWidth,innerHeight,scrollWidth:root.scrollWidth,scrollHeight:root.scrollHeight,
       visibleButtonCount:boxes.length+gestures.length,fullStageGestureCount:gestures.length,buttons:boxes,
-      overlapCount:overlaps.length,outOfBoundsCount:outOfBounds.length,overlaps,outOfBounds,undersized};
+      overlapCount:overlaps.length,outOfBoundsCount:outOfBounds.length,overlaps,outOfBounds,undersized,minButtonGap,closePairs};
   });
 }
 
@@ -119,12 +126,16 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     await screen(page,'numbers').getByText(/すうじ コール/).tap();
     await expect(page.locator('.numeral-tile')).toBeVisible();
     await shot(page,'06-numeral-land');
+    await expect(page.locator('.numeral-frame[data-explore]')).toBeVisible();
+    await page.locator('.numeral-tile').tap();
+    await expect(page.locator('.practice-duel')).toHaveAttribute('data-phase','attack');
     await back(page);
     await back(page);
 
     await menu(page,'もじ').tap();
     await screen(page,'letters').getByText(/カイザーつうしん/).tap();
-    await expect(page.locator('.comms-listen')).toBeVisible();
+    await expect(page.locator('.comms-listen')).toHaveText('もういちど きく');
+    await expect(page.locator('.comms-listen')).toHaveAccessibleName('もういちど きく');
     await shot(page,'07-kotoba-comms-land');
     const bears=await page.locator('.comms-art:has(svg)').evaluateAll(items=>items.map(el=>el.getBoundingClientRect().width));
     expect(bears).toHaveLength(2);
@@ -142,6 +153,7 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     await expect(reading.locator('[data-next]')).toHaveAttribute('data-letter-index','1');
     await reading.locator('[data-next]').tap();
     await expect(reading.locator('[data-pictures-ready=true]')).toBeVisible();
+    await expect(reading.locator('.kotoba-prompt')).toContainText('いぬ');
     await page.locator('.topbar .audio').tap();
     await reading.getByRole('button',{name:'おとを だす'}).tap();
     await expect.poll(async()=>(await stored(page))?.sound).toBe(true);
@@ -161,6 +173,8 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     const before=await bridge.locator('[data-spatial-cell]').evaluateAll(items=>items.map(el=>el.getAttribute('data-height')));
     await bridge.locator('[data-spatial-hint]').tap();
     expect(await bridge.locator('[data-spatial-cell]').evaluateAll(items=>items.map(el=>el.getAttribute('data-height')))).toEqual(before);
+    await expect(bridge.locator('[data-sample] .bridge-focus-marker')).toHaveCount(1);
+    await expect(bridge.locator('.spatial-check')).not.toHaveAttribute('data-bridge-filled');
     await shot(page,'09-spatial3d-bridge-land');
     await back(page);
     await back(page);
@@ -194,7 +208,14 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     await expect(fight).not.toHaveAttribute('data-enemy','spawn');
     await shot(page,'12-battle-robo-land');
     const skip=page.locator('.pilot-skip');
+    const battleSound=fight.getByRole('button',{name:'おと',exact:true});
+    await battleSound.tap();
+    await expect(battleSound).toHaveAttribute('aria-pressed','false');
+    await battleSound.tap();
+    await expect(battleSound).toHaveAttribute('aria-pressed','true');
+    await expect(skip).toHaveAccessibleName('もどる');
     await skip.tap();
+    await expect(skip).toHaveAccessibleName('おわる？');
     await skip.tap();
     await expect(hangar).toBeVisible();
     await back(page);
@@ -217,9 +238,13 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
       await expect(giant.locator('canvas.giant-3d')).toHaveAttribute('data-phase','fight',{timeout:20000});
       await expect(giant.locator('.giant-hint')).toContainText('タップ！');
       await shot(giant,'13-battle-giant-land');
+      const giantSound=giant.getByRole('button',{name:'おと',exact:true});
+      await expect(giantSound).toHaveAttribute('aria-pressed','false');
+      await giantSound.tap();
+      await expect(giantSound).toHaveAttribute('aria-pressed','true');
       await giant.getByRole('button',{name:'もどる',exact:true}).tap();
       await expect(screen(giant,'giant')).toBeVisible();
-      await giant.getByRole('button',{name:'もういちどで もどる'}).tap();
+      await giant.getByRole('button',{name:'おわる？',exact:true}).tap();
       await expect(screen(giant,'giant')).toHaveCount(0);
     } finally {await giantContext.close();}
 
@@ -243,8 +268,11 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     await expect(dashboard).toHaveAttribute('data-parent-view','learn');
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
-    expect(metrics.filter(m=>m.overlapCount||m.outOfBoundsCount||m.undersized.length||m.scrollWidth!==m.innerWidth)
-      .map(({screen,innerWidth,overlaps,outOfBounds,scrollWidth,undersized})=>({screen,innerWidth,overlaps,outOfBounds,scrollWidth,undersized}))).toEqual([]);
+    expect(metrics).toHaveLength(39);
+    expect(metrics.filter(m=>m.closePairs.length||m.outOfBoundsCount||m.undersized.length||
+      m.scrollWidth!==m.innerWidth||m.scrollHeight!==m.innerHeight)
+      .map(({screen,innerWidth,closePairs,overlaps,outOfBounds,undersized,scrollWidth,scrollHeight})=>
+        ({screen,innerWidth,closePairs,overlaps,outOfBounds,undersized,scrollWidth,scrollHeight}))).toEqual([]);
   } finally {
     await writeFile(output('ui-eval-v130-metrics.json'),JSON.stringify({gpu,consoleErrors,pageErrors,metrics},null,2));
   }

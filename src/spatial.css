@@ -41,7 +41,7 @@
   word-break:keep-all;
   text-wrap:balance;
 }
-.spatial-help { display:flex; gap:4px }
+.spatial-help { display:flex; gap:10px }
 .spatial-mission :is(button) {
   min-height:48px;
   min-width:0;

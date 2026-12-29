@@ -160,7 +160,7 @@ export function AdventureMap({stops,tour,initialChoice,onSwitch,resume,onTravel,
     ?? open.find(stop=>stop.kind==='frontier') ?? open[0];
   return <section data-screen="adventure-map" data-map-tour={tour} className="atlas">
     <div className="atlas-paper">
-      <h1><span aria-hidden="true">{night?'🌙':'🗺️'}</span> {night?'ほしぞらごう':'ぼうけん ちず'}</h1>
+      <h1><PlayCue name={night?'crescent':'map'}/> {night?'ほしぞらごう':'ぼうけん ちず'}</h1>
       <div className="atlas-route">
         <Track/><Track wide/>
         {stops.map((stop,index)=>

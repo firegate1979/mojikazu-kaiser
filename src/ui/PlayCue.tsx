@@ -12,6 +12,39 @@ const cues = {
     <path d="m36 20-5 1 2 4 4-4m-12 4-4 3" stroke="#ffedd4"/>
     <circle cx="33" cy="12" r="2.5" fill="#10213b" stroke="none"/>
   </>,
+  crescent: <>
+    <path d="M32 5a19 19 0 1 0 11 27C26 34 16 17 32 5Z" fill="#ffca52" stroke="#524025"/>
+    <path d="M12 29q3 9 13 11" stroke="#fff3b6"/>
+  </>,
+  hero: <>
+    <path d="M24 4c10 0 17 8 17 18v11L31 44H17L7 33V22C7 12 14 4 24 4Z" fill="#e7f9ff" stroke="#6bb8da"/>
+    <path d="M7 29l9 9v5m25-14-9 9v5M24 5v14" stroke="#e56e65" strokeWidth="5"/>
+    <path d="M12 22l9 2-2 6-7-2Zm24 0-9 2 2 6 7-2Z" fill="#ffde76" stroke="#915a25" strokeWidth="1.7"/>
+    <path d="M20 36h8" stroke="#3a526c"/>
+  </>,
+  scenery: <>
+    <rect x="4" y="7" width="40" height="34" rx="5" fill="#2b6682"/>
+    <path d="m7 34 13-16 9 11 5-7 7 12Z" fill="#91ead8" stroke="#e7fbff"/>
+    <circle cx="33" cy="16" r="4" fill="#ffd974" stroke="none"/>
+  </>,
+  movie: <>
+    <path d="M5 20h38v19H5Z" fill="#6887da"/>
+    <path d="m5 20-1-9 37-6 2 9Z" fill="#94ebec"/>
+    <path d="m13 10 6 7m5-9 6 7m5-8 5 6" stroke="#254069"/>
+    <path d="m21 24 9 5-9 6Z" fill="#ffe28a" stroke="none"/>
+  </>,
+  shoulder: <>
+    <path d="M5 38V21l8-9h22l8 9v17H30V26H18v12Z" fill="#83d6ec"/>
+    <path d="M9 25h8m14 0h8M19 16h10" stroke="#385e93"/>
+  </>,
+  wing: <path d="M9 37 29 8l14-3-4 19-17 13Z" fill="#8fd8f9"/>,
+  shield: <><path d="m24 5 16 6v13c0 9-8 16-16 20-8-4-16-11-16-20V11z" fill="#79c7ec"/><path d="M24 13v23m-8-15h16" stroke="#244c7a"/></>,
+  turtle: <>
+    <path d="M4 30c5-3 6-9 11-9h21c3-5 9-4 9 2 0 4-4 6-8 6l-4 8h-6l1-6H18l-4 6H8l2-7Z" fill="#99f9bd" stroke="#c9ffe1"/>
+    <path d="M10 26a13 13 0 0 1 25 0Z" fill="#30c997" stroke="#c9ffe1"/>
+    <path d="m19 16 5 10 4-9" stroke="#17685c" strokeWidth="2"/>
+    <circle cx="41" cy="22" r="1.5" fill="#173448" stroke="none"/>
+  </>,
   numbers: <>
     <rect x="5" y="5" width="38" height="38" rx="8" fill="#3189d9"/>
     <path d="m12 17 5-4v21m-5 0h11m3-17c1-6 12-5 12 1 0 4-7 8-11 14v2h11" stroke="#fff6cd" strokeWidth="4"/>

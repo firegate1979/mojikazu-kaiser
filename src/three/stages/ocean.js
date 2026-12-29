@@ -30,7 +30,7 @@ export function ocean(c) {
         vec3 body=mix(uShallow,uDeep,smoothstep(8.,110.,dist))*(.55+.45*max(dot(n,uSunDir),0.)); body+=uShallow*.35*pow(clamp(vW.y-uLevel+.25,0.,.6),2.);
         vec3 c=mix(body,refl,clamp(fres*.9,0.,1.));
         c+=uSunCol*pow(max(dot(R,uSunDir),0.),300.)*3.5;
-        c+=vec3(2.6)*step(.995,hash(floor(p*3.)+floor(uTime*7.)))*pow(max(dot(R,uSunDir),0.),14.);
+        c+=vec3(2.6)*step(.995,hash(floor(p*3.)+floor(uTime*7.)))*pow(max(dot(R,uSunDir),0.),14.)*smoothstep(13.,25.,dist);
         foam+=smoothstep(.32,.5,vW.y-uLevel)*.35*noise(p*1.5+uTime);
         c=mix(c,vec3(1.,1.,1.02),clamp(foam,0.,1.));
         c=mix(c,skyCol(normalize(vec3(vW.x-cameraPosition.x,.003,vW.z-cameraPosition.z))),smoothstep(140.,420.,dist));

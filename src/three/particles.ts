@@ -116,18 +116,26 @@ export function particles(scene: THREE.Scene) {
     r1: number;
     sphere: boolean;
     laser?: boolean;
+    outline?: THREE.Mesh<THREE.RingGeometry,THREE.MeshBasicMaterial>;
   }[] = [];
   function ring(
     pos: THREE.Vector3,
     color: string,
-    o: { thick?: number; k?: number; rot?: XYZ; dur?: number; r0?: number; r1?: number } = {},
+    o: { thick?: number; k?: number; rot?: XYZ; dur?: number; r0?: number; r1?: number; outline?: string } = {},
   ) {
-    const m = new THREE.Mesh(new THREE.TorusGeometry(1, o.thick ?? 0.06, 8, 48), glowMat(color, o.k ?? 3, 1));
+    const thickness=o.thick??0.06;
+    const m = new THREE.Mesh(new THREE.TorusGeometry(1, thickness, 8, 48), glowMat(color, o.k ?? 3, 1));
+    const outline=o.outline && new THREE.Mesh(new THREE.RingGeometry(1-thickness*1.55,1+thickness*1.55,64),
+      new THREE.MeshBasicMaterial({color:o.outline,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
+    if(outline) {
+      m.add(outline);
+      m.renderOrder=outline.renderOrder+1;
+    }
     m.position.copy(pos);
     if (o.rot) m.rotation.set(...o.rot);
     else m.rotation.x = PI / 2;
     scene.add(m);
-    rings.push({ m, t: 0, dur: o.dur ?? 0.6, r0: o.r0 ?? 0.3, r1: o.r1 ?? 4, sphere: false });
+    rings.push({ m, t: 0, dur: o.dur ?? 0.6, r0: o.r0 ?? 0.3, r1: o.r1 ?? 4, sphere: false, outline:outline||undefined });
   }
   function flash(pos: THREE.Vector3, color: string, r = 2, dur = 0.4) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), glowMat(color, 3, 1));
@@ -144,11 +152,14 @@ export function particles(scene: THREE.Scene) {
         scene.remove(r.m);
         r.m.geometry.dispose();
         r.m.material.dispose();
+        r.outline?.geometry.dispose();
+        r.outline?.material.dispose();
         rings.splice(i, 1);
         continue;
       }
       if (!r.laser) r.m.scale.setScalar(lerp(r.r0, r.r1, easeOut(k)));
       r.m.material.opacity = (1 - k) * (r.sphere ? 0.8 : 1);
+      if(r.outline) r.outline.material.opacity=1-k;
     }
   }
   function laser(from: THREE.Vector3, to: THREE.Vector3, light: string) {

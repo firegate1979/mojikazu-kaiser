@@ -13,6 +13,7 @@ import {
   spatialRadialSegments, spatialTubeFaceFactors, spatialTurntableYaw, spatialViewFor,
   type SpatialBox, type SpatialKind, type SpatialView, type Vec,
 } from './SpatialScene';
+import { bridgeCell, bridgeLayout } from './BridgeLayout';
 import { cargoRotation, type CargoPose } from './CargoOrbit';
 import { cargoCheckPose, cargoGeometry, cargoPolygons } from './CargoPaint';
 import { StationObserverSvg, stationFrame, stationObserver } from './StationObserver';
@@ -587,8 +588,7 @@ function SpatialSvgFrame({frame,className,label,onSettled}:{
 }) {
   const {kind,view,inspectPlane,reduced,house,focusCell,solved,solvedAt,quarters}=frame;
   const orbit=orbitFor(frame);
-  const poseGoal=useMemo(()=>frame.sample&&kind==='bridge'
-    ? spatialPose('iso',undefined,'bridge',undefined,true) : framePose(frame),
+  const poseGoal=useMemo(()=>framePose(frame),
     [view,inspectPlane,kind,frame.sample,frame.observerPlane,orbit?.yaw,orbit?.pitch]);
   const [pose,setPose]=useState(poseGoal);
   const [progress,setProgress]=useState(()=>artProgress(frame,performance.now()));
@@ -644,13 +644,13 @@ function SpatialSvgFrame({frame,className,label,onSettled}:{
   const station=kind==='camera'?frame.observerPlane:undefined;
   const observer=station && !solved ? station : undefined;
   const sampleCrop=useMemo(()=>{
-    if(!frame.sample)return;
+    if(!frame.sample||kind==='bridge')return;
     const vertices=polygons.flatMap(p=>p.points.split(' ').map(point=>point.split(',').map(Number)));
     if(!vertices.length)return;
     const xs=vertices.map(([x])=>x),ys=vertices.map(([,y])=>y);
     const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
     return {x:(minX+maxX)/2,y:(minY+maxY)/2,w:maxX-minX+.24,h:maxY-minY+.24};
-  },[frame.sample,polygons]);
+  },[frame.sample,kind,polygons]);
   const crop=sampleCrop??(station && stationFrame(house,station,pose,solved));
   const [w,h]=crop ? [crop.w,crop.h] : spatialExtent(house,kind,pose,cargoProgress);
   const actualView=pose.equals(poseGoal)?view:'moving';
@@ -677,5 +677,25 @@ function SpatialSvgFrame({frame,className,label,onSettled}:{
     viewBox={`${(crop?.x??0)-w/2} ${(crop?.y??0)-h/2} ${w} ${h}`} preserveAspectRatio="xMidYMid meet">
     {observer && <StationObserverSvg house={house} plane={observer} pose={pose}/>}
     {polygons.map(p=><polygon key={p.id} data-spatial-part={p.part} data-spatial-layer={solved?p.layer:undefined} points={p.points} fill={p.fill} stroke={p.fill} strokeWidth=".007"/>)}
+    {kind==='bridge' && frame.sample && focusCell!==undefined &&
+      <BridgeSampleFocus house={house} cell={focusCell} pose={pose}/>}
   </svg>;
+}
+
+function BridgeSampleFocus({house,cell,pose}:{
+  house:BlockHouse; cell:number; pose:T.Quaternion;
+}) {
+  const [x,z]=bridgeCell(house,cell);
+  const inverse=pose.clone().invert();
+  const aim=spatialAim('bridge');
+  const height=house.stacks[cell].length*bridgeLayout.dy;
+  const {width,depth}=bridgeLayout;
+  const upper=new T.Vector3(x,height+.095,z-depth/2).sub(aim).applyQuaternion(inverse);
+  const lower=new T.Vector3(x,0,z+depth/2).sub(aim).applyQuaternion(inverse);
+  const top=-upper.y-.09;
+  const bottom=-lower.y+.08;
+  return <g className="bridge-focus-marker" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
+    <rect x={x-width/2-.062} y={top} width={width+.124} height={bottom-top} rx=".09" strokeDasharray=".14 .08"/>
+    <path d={`M${x-.12} ${top-.17} L${x} ${top-.045} L${x+.12} ${top-.17}`}/>
+  </g>;
 }

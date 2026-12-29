@@ -100,7 +100,7 @@ test('a ticket awakens the giant once and is spent only by winning', async ({ pa
   await giantFight(page);
   await expect.poll(async () => giantTicketState((await stored(page))!).tickets).toBe(0);
   await page.getByLabel('もどる', { exact: true }).tap();
-  await page.getByLabel('もういちどで もどる').tap();
+  await page.getByLabel('おわる？').tap();
   await expect(page.locator('[data-automatic=true]')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -109,7 +109,7 @@ test('the badge explains the power and never opens the giant', async ({ page }) 
   const errors = await prepare(page, { ...empty('ao'), reducedFx: false }, false);
   await expect(home(page).locator('.version')).toHaveText('v13.0');
   const badge = page.locator('.giant-trigger'), modal = page.locator('.giant-ticket-modal');
-  await expect(badge).toHaveAccessibleName('へんしん パワー ×1');
+  await expect(badge).toHaveAccessibleName('へんしん ×1');
   await badge.tap();
   await expect(modal).toContainText('ロボバトルで カイザーマンにへんしん できるよ！');
   await expect(modal.locator('.giant-ticket-card')).toBeInViewport({ ratio: 1 });

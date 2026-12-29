@@ -29,6 +29,7 @@ export function KaiserCommsMission({plan,voiceAllowed,reduced,assisted,onAssist,
   const misses=useRef(0);
   const [caption,setCaption]=useState(!voiceAllowed);
   const heard=useRef(false);
+  const caregiverPrompt=useRef<HTMLParagraphElement>(null);
   const supported=useRef(!!assisted);
   const locked=useRef(false);
   const finished=useRef(false);
@@ -131,9 +132,9 @@ export function KaiserCommsMission({plan,voiceAllowed,reduced,assisted,onAssist,
   const stage=(plan.domain==='listen'?'L':'D')+(plan.stage+1);
   const correctIndex=twoSteps ? apple===undefined?Math.floor(item.correct/2):item.correct%2 : item.correct;
   return <section className="kotoba-panel" data-kotoba-stage={stage} data-kotoba-phase={phase}>
-    <header className="comms-header"><h2>ききとり</h2></header>
-    {phase==='question'&&<LessonListen className="comms-listen" voiceAllowed={voiceAllowed} label="もういちど きく" caption={item.prompt} onReplay={()=>void ask()}/>}
-    {phase==='question'&&<p className="kotoba-prompt">{caption || plan.domain==='dialogue'?item.prompt:
+    <header className="comms-header"><h2>{plan.domain==='dialogue'?'やりとり':'ききとり'}</h2></header>
+    {phase==='question'&&<LessonListen className="comms-listen" onVisualReplay={()=>caregiverPrompt.current?.focus({preventScroll:true})} voiceAllowed={voiceAllowed} label="もういちど きく" caption={item.prompt} onReplay={()=>void ask()}/>}
+    {phase==='question'&&<p className="kotoba-prompt" ref={caregiverPrompt} tabIndex={-1}>{caption && plan.domain==='listen' && <small className="caregiver-cue">おうちのひとと いっしょに</small>}{caption || plan.domain==='dialogue'?item.prompt:
       twoSteps && apple!==undefined ? 'どの はこかな？' : 'きいて、えを えらぼう！'}</p>}
     {item.scene&&<div className="kotoba-scene" aria-label="おはなしの え">{item.scene}</div>}
     {phase==='question'&&<div className="kotoba-choices">

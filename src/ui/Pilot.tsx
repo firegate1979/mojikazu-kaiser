@@ -27,7 +27,7 @@ import './wanted.css';
 
 export type Action = PilotAction | 'charge';
 const modes = [
-  ['normal', 'ふつう',''], ['slow', 'ゆっくり','🐢'], ['together', 'いっしょに','🤝'],
+  ['normal', 'ふつう',''], ['slow', 'ゆっくり',''], ['together', 'いっしょに','🤝'],
 ] as const;
 
 type Props = {
@@ -53,6 +53,7 @@ type Props = {
   tickets?: number;
   /** Go on against the same, now giant, rival. Takes over from `exit`. */
   onTransform?: (card: number, awakening: Awakening) => void;
+  onSound?: () => void;
   exit: () => void;
 };
 
@@ -98,7 +99,7 @@ function announceBoss(s:Battle) {
   sound.say(boss.id === 1 ? 'こうてつアームだ！' : boss.id === 2 ? 'つばさガードだ！' : 'ほしぞらキングだ！');
 }
 
-export function Pilot({ arena, night=false, save, trip, test, practice=false, reduced, patrolSeconds, classic=false, forceWanted, wantedBossId, register, onWanted, patrolBoost, rideStar, onRideStarSpent, onBoostChange, onBattleComplete, tickets = 0, onTransform, exit }: Props) {
+export function Pilot({ arena, night=false, save, trip, test, practice=false, reduced, patrolSeconds, classic=false, forceWanted, wantedBossId, register, onWanted, patrolBoost, rideStar, onRideStarSpent, onBoostChange, onBattleComplete, tickets = 0, onTransform, onSound, exit }: Props) {
   const [robot] = useState(()=>robotLook(save));
   const [stars] = useState(()=>equippedStars(save));
   const learningReward = !test && !forceWanted;
@@ -461,17 +462,21 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
           {modes.map(([mode,label,icon]) => (
             <button type="button" data-assist={mode} key={mode} disabled={done || cinematic}
               aria-label={label} aria-pressed={s.notes.mode === mode} onClick={() => select(mode)}>
-              {mode==='normal'?<PlayCue name="robot"/>:<span aria-hidden="true">{icon}</span>}
+              {mode!=='together'?<PlayCue name={mode==='normal'?'robot':'turtle'}/>:<span aria-hidden="true">{icon}</span>}
               <small aria-hidden="true">{mode==='together'?'いっしょ':label}</small>
             </button>
           ))}
         </div>
-        {!practice && <Tap disabled={cinematic} className="pilot-skip" selected={confirmSkip} data-confirm-skip={confirmSkip || undefined}
-          label={learningReward ? patrolBoost ? 'ごほうびへ' : 'カプセルへ' : 'おわる'}
+        <div className="pilot-utilities">
+        {onSound && <button type="button" className="battle-audio" aria-label="おと" aria-pressed={save.sound} onClick={onSound}>
+          <PlayCue name={save.sound?'listen':'muted'}/>
+        </button>}
+        {!practice && <Tap disabled={cinematic} className="pilot-skip" data-confirm-skip={confirmSkip || undefined}
           onClick={() => {
             if (confirmSkip) leave();
             else { setConfirmSkip(true); sound.effect('small'); }
-          }}>{confirmSkip ? '⏭️ もういちど' : '⏭️'}</Tap>}
+          }}><PlayCue name="undo"/>{confirmSkip?'おわる？':'もどる'}</Tap>}
+        </div>
       </div>
       <div className="pilot-stage" onPointerDownCapture={e => {
         if (e.button !== 0 || (e.target as HTMLElement).closest('.wanted-choose,.pilot-special,.render-retry,.pilot-evade')) return;

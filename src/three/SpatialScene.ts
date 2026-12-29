@@ -35,14 +35,14 @@ export const spatialTurntableYaw=(quarters:1|2|3,progress=1)=>-quarters*Math.PI/
 export const spatialViewFor=(kind:SpatialKind,view:SpatialView,solved:boolean):SpatialView =>
   kind==='cargo' ? solved?'iso':'front' : view;
 
-export function spatialPose(view:SpatialView, inspect?:SpatialPlane, kind?:SpatialKind, observer?:SpatialPlane, bridgeSample=false) {
+export function spatialPose(view:SpatialView, inspect?:SpatialPlane, kind?:SpatialKind, observer?:SpatialPlane) {
   // Inspect obliquely, not from the lens. In the roof view the nearest
   // taller stack must not obscure the symbols on lower roofs.
   const watching=kind==='camera' && observer;
   const inspection=inspect??observer;
   const height=observer==='top'?1.32:.82;
   const positions: Record<SpatialView,Vec> = {
-    iso: kind==='bridge' ? [bridgeSample ? .38 : 0,bridgeSample ? .72 : bridgeLayout.pitch,1] : kind==='turntable' ? [.83,1.52,1.28] : kind==='cargo' ? [.82,.85,1.55] : watching
+    iso: kind==='bridge' ? [0,bridgeLayout.pitch,1] : kind==='turntable' ? [.83,1.52,1.28] : kind==='cargo' ? [.82,.85,1.55] : watching
       ? inspection==='top' ? [.25,1,.25] : inspection==='front' ? [.25,height,1] : [1,height,.25]
       : inspect==='top' ? [.65,1.61,.9] : inspect==='front' ? [.38,.82,1.49]
       : inspect==='right' ? [1.47,.82,.41] : [1.08,.88,1.46],
@@ -161,8 +161,7 @@ export function spatialBoxes(house:BlockHouse,kind:SpatialKind,view:SpatialView,
     }
     for(const [index,stack] of house.stacks.entries()) {
       const [x,zz]=bridgeCell(house,index);
-      const focus=index===focusCell;
-      boxes.push(box([x,-.032,zz],[width+.06,.06,depth+.12],focus?'#ffe17e':'#799bad'));
+      boxes.push(box([x,-.032,zz],[width+.06,.06,depth+.12],'#799bad'));
       for(const [level,color] of stack.entries()) {
         const y=(level+1)*dy, paint=spatialColors[color];
         boxes.push({...box([x,y-dy/2,zz],[width,dy-.026,depth],
@@ -176,11 +175,7 @@ export function spatialBoxes(house:BlockHouse,kind:SpatialKind,view:SpatialView,
           }
         }
       }
-      if(focus) for(const side of [-1,1]) {
-        const y=stack.length*dy-.04;
-        boxes.push(box([x+side*width/2,y,zz],[.044,.07,depth+.06],'#ffed88','focus'));
-        boxes.push(box([x,y,zz+side*depth/2],[width+.04,.07,.044],'#ffed88','focus'));
-      }
+
     }
     return boxes;
   } else if(view==='iso' && kind!=='turntable') {
@@ -232,6 +227,8 @@ export function spatialTrain(house:BlockHouse):SpatialBox[] {
     train([.068,2.00,z],[.024,.108,.23],'#274c6b'),
     train([-.11,2.00,z+.16],[.19,.112,.03],'#17354f'),
     train([.18,1.88,z+.18],[.13,.075,.02],'#175781'),
+    train([.065,1.91,z+.181],[.077,.13,.023],'#f3fdff'),
+    train([.255,1.79,z+.184],[.13,.031,.026],'#ffc773'),
     train([.265,1.81,z+.182],[.045,.038,.025],'#fff0a0'),
     train([-.06,1.76,z+.18],[.48,.033,.025],'#3487c6'),
     train([-.11,2.00,z-.16],[.17,.104,.025],'#274c6b'),

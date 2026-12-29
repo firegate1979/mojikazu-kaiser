@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { pilotIds, pilotInfo, type PilotId } from '../game/pilotProfiles';
 import type { ProgressTheme } from '../game/progressSettings';
 import { dayKey, type Save } from '../game/save';
+import { todayPlayMinutes } from '../game/playClock';
 import {
   selectParentDashboard, type DashboardCell, type DashboardLane, type DashboardPeriod,
   type DashboardSkill, type ParentDashboard as Snapshot,
@@ -34,7 +35,9 @@ function Summary({save,data,more,action}:{save:Save;data:Snapshot;more:string;ac
   return <article className="pd-summary" data-pd-owner={id} data-parent-summary={id}>
     <div className="pd-row">
       <h2><PilotName id={id} save={save}/></h2>
-      <span className="pd-today">きょうの 出動 {save.day===dayKey()?save.todayRuns:0}回</span>
+      <div className="pd-today">きょうの出動 {save.day===dayKey()?save.todayRuns:0}回
+        <small>この端末で 約{todayPlayMinutes(id)}分</small>
+      </div>
       <div className="pd-pilot-art"><PilotMark id={id}/></div>
     </div>
     <div>
@@ -42,8 +45,8 @@ function Summary({save,data,more,action}:{save:Save;data:Snapshot;more:string;ac
       <p>{data.status==='unavailable'?'この端末で学びの記録を読み込めませんでした。':!data.totals.n?'出動やミッションで遊ぶと、ここに記録がたまります。':data.recent}</p>
     </div>
     <div>
-      <h3>おうちで次に試すこと</h3>
-      <p>{data.tip}</p>
+      <h3>おうちで次に試すこと{!data.totals.n&&<small>（はじめの遊び例）</small>}</h3>
+      <p className="pd-play-tip">{data.tip.split(/(?<=[、。])/u).map((part,i)=><span key={i}>{part}</span>)}</p>
     </div>
     <button type="button" className="pd-button pd-primary" onClick={action}
       aria-label={pilotInfo[id].alias+'の'+more}>{more}<span aria-hidden="true"> →</span></button>

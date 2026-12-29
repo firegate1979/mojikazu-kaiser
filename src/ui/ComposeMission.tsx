@@ -1,6 +1,6 @@
 import {LessonListen} from './LessonListen';
 import { PlayCue } from './PlayCue';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
 import { composeCopy, isComposeAnswer, type ComposePair, type ComposeQuestion } from '../learning/compose';
@@ -15,6 +15,7 @@ type Props = {
   reduced?: boolean;
   /** An earlier hint or miss for this round has already been persisted. */
   assisted?: boolean;
+  compareFrames?: boolean;
   onFirstAssist?: () => void;
 };
 
@@ -67,7 +68,7 @@ export function ComposeMission(props: Props) {
   return <ComposeRound key={props.question.id} {...props}/>;
 }
 
-function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, assisted, onFirstAssist }: Props) {
+function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, assisted, compareFrames, onFirstAssist }: Props) {
   const title = useId();
   const gate = useAnswerScaffold();
   const [hinted, setHinted] = useState(false);
@@ -127,7 +128,7 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
       speak(composeCopy.retry);
       return;
     }
-    const first = !assisted && !assistanceRecorded.current;
+    const first = !assisted && !assistanceRecorded.current && !(q.level===4&&compareFrames);
     gate.finish();
     win.current = { first, charge: first && !gate.assisted ? 2 : 1 };
     setSelected(i);
@@ -152,7 +153,7 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
   const original = q.level === 4;
   const movement = reduced ? 'still' : undefined;
   const totalShown = q.level >= 3;
-  const showFrames=original&&hinted&&!disclosed;
+  const showFrames=original&&(hinted||compareFrames)&&!disclosed;
   const filledFrame=(pair:readonly [number, number])=><span className="compose-ten" role="img"
     aria-label={pair[0]+' と '+pair[1]+'、'+(pair[0]+pair[1])+'こ'}>
     {Array.from({length:Math.max(q.total,pair[0]+pair[1])},(_,i)=>
@@ -171,10 +172,12 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
         ぜんぶで <b>{q.total}</b> こ
       </div>}
       <div className="compose-scene-groups" data-compose-hint={hinted || (!disclosed && gate.guide === 2) || undefined}>
-        {([0, 1] as const).map(side => q.level === 3 && q.hidden === side
-          ? <Garage key={side} side={side} count={q.parts[side]} open={disclosed}/>
-          : <PipGroup key={side} side={side} count={q.parts[side]} train={train}
-            numeral={hinted || disclosed || q.level >= 3}/>)}
+        {([0, 1] as const).map(side => <Fragment key={side}>
+          {original&&side===1&&<b className="compose-plus" aria-hidden="true">＋</b>}
+          {q.level === 3 && q.hidden === side
+          ? <Garage side={side} count={q.parts[side]} open={disclosed}/>
+          : <PipGroup side={side} count={q.parts[side]} train={train}
+            numeral={hinted || disclosed || q.level >= 3}/>}</Fragment>)}
       </div>
       {showFrames&&filledFrame(q.parts)}
       {q.level === 3 && disclosed
@@ -186,7 +189,6 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
           </div> : null}
     </div>
     <div className="compose-controls">
-      {showFrames&&filledFrame(q.parts)}
       {q.level === 3 && disclosed
         ? <div ref={nextButton} data-compose-continue="">
           <HapticButton className="compose-next" label="つぎへ" disabled={phase === 'done' || !revealReady} onClick={() => {
