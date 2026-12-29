@@ -109,7 +109,7 @@ test('v13.1 D3D11 screen audit and learning recovery',async({page,context},info)
     expect(gpu).toMatch(/D3D11|Direct3D11/i);
     await shot(page,'01-title-land');
     await enter(page);
-    await expect(home(page).locator('.version')).toHaveText('v13.1');
+    await expect(home(page).locator('.version')).toHaveText('v13.2');
     await shot(page,'02-home-land',landscape,false);
     await shot(page,'03-home-ipad-port',tablet,false);
     await shot(page,'04-home-phone-port',phone,false);

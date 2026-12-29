@@ -18,7 +18,7 @@ import { readFoundationDays } from '../learning/foundationReport';
 import { foundationDomains, readFoundationCommands, type FoundationCommands } from '../learning/foundationRemote';
 import { committedPilot, newPilotSave, isPilotId, pilotIds, pilotSaveKey, type PilotId } from '../game/pilotProfiles';
 import type { Save } from '../game/save';
-import { parentAnalyticsDayLabel, parentAnalyticsDayNumber, parseAnalyticsCellKey, readParentAnalytics, type AnalyticsCounts } from '../game/parentAnalyticsV1';
+import { parentAnalyticsDayLabel, parentAnalyticsDayNumber, parseAnalyticsCellKey, readParentAnalytics, recoverParentAnalyticsBase, type AnalyticsCounts } from '../game/parentAnalyticsV1';
 import { projectFamily } from '../family/project';
 import { device } from '../family/store';
 
@@ -174,6 +174,15 @@ export function kaiserAdapter(hooks: Hooks, storage: Pick<Storage, 'getItem'> = 
   received?: (id:PilotId, commands:FoundationCommands) => void): CloudAdapter {
   return {
     app: 'kaiser', slots: pilotIds, schemaV: 1, rules: kaiserRules,
+    normalize(slot, doc) {
+      const analytics = isPilotId(slot) && readParentAnalytics(doc.parentAnalyticsV1,slot);
+      return analytics && analytics!==doc.parentAnalyticsV1 ? {...doc,parentAnalyticsV1:analytics} : doc;
+    },
+    recoverLocal(slot, local, shadow, normalizedShadow) {
+      const analytics = isPilotId(slot) && recoverParentAnalyticsBase(
+        local.parentAnalyticsV1,shadow.parentAnalyticsV1,normalizedShadow.parentAnalyticsV1,slot);
+      return analytics ? {...local,parentAnalyticsV1:analytics} : local;
+    },
     read(slot) {
       const id = slot as PilotId;
       const raw = storage.getItem(pilotSaveKey(id));

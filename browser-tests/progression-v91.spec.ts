@@ -150,7 +150,7 @@ test('v9.1 通常は3巡、保留した初回券を格納庫から選んで3Dで
   const ao=atGoal(previousPatrol(previousPatrol(empty('ao'))));
   expect(progression(ao)).toMatchObject({patrols:2,stamps:2,vouchers:0});
   const errors=await prepare(page,ao,browserName==='webkit',empty('riku'));
-  await expect(home(page).locator('.version')).toHaveText('v13.1');
+  await expect(home(page).locator('.version')).toHaveText('v13.2');
   const pilot=await finish(page);
   await expect(pilot).toHaveAttribute('data-charge','0');
   await endBattle(page,0);

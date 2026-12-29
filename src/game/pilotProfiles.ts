@@ -4,7 +4,7 @@ import { partKey } from './parts';
 import { consistentJourney, newJourney, readJourney } from './journeyV1';
 import { newSave, readSave, saveKey, type Save } from './save';
 import { readBoard } from './sugoroku';
-import { shrinkParentAnalyticsOnQuota, stopParentAnalyticsOnQuota } from './parentAnalyticsV1';
+import { readParentAnalytics, shrinkParentAnalyticsOnQuota, stopParentAnalyticsOnQuota } from './parentAnalyticsV1';
 
 export const pilotIds = ['ao', 'riku'] as const;
 export type PilotId = typeof pilotIds[number];
@@ -118,7 +118,9 @@ export function committedPilot(id:PilotId, raw:string):Save {
   if (!suitable(candidate,newPilotSave(id)) ||
       !Array.isArray(candidate.owned) || !record(candidate.robot) ||
       !validPilotData(id,candidate as Save)) throw Error('Unreadable pilot');
-  return candidate as Save;
+  const save=candidate as Save;
+  const analytics=readParentAnalytics(save.parentAnalyticsV1,id);
+  return analytics ? {...save,parentAnalyticsV1:analytics} : save;
 }
 
 export function persistPilotSave(id: PilotId, save: Save, storage?: WriteStorage): boolean {

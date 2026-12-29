@@ -108,7 +108,7 @@ export function merge3<T>(S: T|undefined, L: T, R: T, options: MergeOptions): T 
   function node(path: string[], s: Json, l: Json, r: Json): Json {
     const rule = ruleFor(compiled, path);
     if (rule === 'local') return l;
-    if (deepEqual(l, r) && (join || s === undefined || deepEqual(l, s) || !addBelow(path))) return r;
+    if (deepEqual(l, r) && (join || deepEqual(l, s) || !addBelow(path))) return r;
     if (!join && s !== undefined) {
       if (deepEqual(l, s)) return r;
       if (deepEqual(r, s)) return l;

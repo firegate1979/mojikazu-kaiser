@@ -234,7 +234,7 @@ const short=d=>Number(d.slice(5,7))+'/'+Number(d.slice(8,10));
 const rate=r=>r==null?'—':Math.round(100*r)+'%';
 const count=c=>c ? c.i+c.t+c.s : 0;
 const label=(k,l)=>themes[k][1]+' · Lv'+l;
-const recordsNote=(v)=>v.status==='partial'?'一部の記録のみ。内訳の欠けた日は割合に含みません。':
+const recordsNote=(v)=>v.status==='partial'?'一部の記録のみ。内訳が確認できる問題を割合に含めています。':
   v.status==='empty'?'日付つきの記録はこれからです。':'';
 function options(values,current,change,title,cls='period'){
   const group=attrs(box(cls),{role:'group','aria-label':title});

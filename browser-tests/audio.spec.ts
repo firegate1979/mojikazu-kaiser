@@ -148,7 +148,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
       .toBeGreaterThan(0.0001);
   }
   await music('base');
-  await expect(q('.version')).toHaveText('v13.1');
+  await expect(q('.version')).toHaveText('v13.2');
   await check('.patrol,.menu-grid .tap');
   await expect(q('.home-3d')).toHaveAttribute('data-arena','ocean');
   await expect(q('.stage-picker')).toHaveCount(0);

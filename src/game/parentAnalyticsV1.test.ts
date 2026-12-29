@@ -4,6 +4,7 @@ import { completeMission, acknowledgeParentAnalyticsGate } from './save';
 import { commitStudy, updateStudyAttempt } from './studyV90';
 import { learningFact } from '../learning/learningEngine';
 import type { Question } from '../learning/curriculum';
+import { FAMILY_SKILL_IDS } from '../familyProjection';
 import {
   analyticsCellKey, analyticsReasonBits, analyticsStable, hasParentAnalyticsDay,
   noteParentAnalyticsDay, parentAnalyticsDayLabel, parentAnalyticsDayNumber,
@@ -181,5 +182,39 @@ describe('parent observations',()=>{
     expect(sanitized.days[day]).toMatchObject({partial:true,cells:{}});
     expect(parentAnalyticsDayNumber('2026-2-29')).toBeUndefined();
     expect(parentAnalyticsDayLabel(parentAnalyticsDayNumber('2028-2-29')!)).toBe('2028-02-29');
+  });
+
+  it('rejects conflicting or invalid aliases before counting their cells',()=>{
+    const save=recordParentAnalyticsObservation(newPilotSave('ao'),'ao',row());
+    for(const counts of [
+      {i:1,independent:2,t:0,s:0,u:0,p:0}, {i:1,t:-1,s:0,u:0,p:0},
+      {i:1,t:0,s:0,u:0}, {i:1,t:0,s:0,u:0,p:1000000},
+    ]){
+      const raw=structuredClone(a(save));
+      const cell={counts,last:1};
+      const input={...raw,lifetime:{[key]:cell},days:{[day]:{...raw.days[day],cells:{[key]:cell}}}};
+      const read=readParentAnalytics(input,'ao')!;
+      expect(read.lifetime).toEqual({});
+      expect(read.days[day]).toMatchObject({partial:true,cells:{}});
+    }
+  });
+
+  it('keeps the full recent fortnight when less recent detail would exceed 128 KiB',()=>{
+    const save=recordParentAnalyticsObservation(newPilotSave('ao'),'ao',row());
+    const raw=structuredClone(a(save));
+    const cell=raw.lifetime[key];
+    const cells=Object.fromEntries(FAMILY_SKILL_IDS.map(kind=>[analyticsCellKey(kind,2,'auto'),cell]));
+    const dayCounts={...cell.counts,independent:FAMILY_SKILL_IDS.length};
+    const totals={...raw.days[day],counts:dayCounts,cells};
+    raw.startedDay=day-34;
+    raw.days=Object.fromEntries(Array.from({length:35},(_,i)=>[day-i,totals]));
+    raw.lifetime=Object.fromEntries(FAMILY_SKILL_IDS.flatMap(kind=>
+      ([1,2,3,4] as const).flatMap(level=>(['auto','fixed','focus'] as const).map(lane=>[analyticsCellKey(kind,level,lane),cell]))));
+    expect(JSON.stringify(raw).length*2).toBeGreaterThan(128*1024);
+    const read=readParentAnalytics(raw,'ao')!;
+    expect(JSON.stringify(read).length*2).toBeLessThanOrEqual(128*1024);
+    expect(read.limited).toBe(true);
+    for(let i=0;i<14;i++)expect(read.days[day-i].cells).toEqual(cells);
+    expect(read.days[day-14]).toMatchObject({partial:true,cells:{},counts:dayCounts});
   });
 });

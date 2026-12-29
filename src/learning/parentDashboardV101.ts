@@ -180,7 +180,6 @@ function collect(a:ParentAnalyticsV1|undefined,start:number,period:DashboardPeri
     const completed=row.board+row.mission;
     plays=(plays??0)+completed;
     practice=(practice??0)+row.practice;
-    if (status==='partial') return {day,status,plays:completed,practice:row.practice,counts:null,criteriaChanged:false};
     const results=counts(),conditions:string[]=[];
     for (const [key,cell] of Object.entries(row.cells)) {
       const parsed=parseAnalyticsCellKey(key);
@@ -203,6 +202,8 @@ function collect(a:ParentAnalyticsV1|undefined,start:number,period:DashboardPeri
       }
       groups.set(key,group);
     }
+    // The period can use verified cells even when the daily breakdown is incomplete.
+    if (status==='partial') return {day,status,plays:completed,practice:row.practice,counts:null,criteriaChanged:false};
     const current=conditions.sort().join(';');
     const criteriaChanged=!!(current && prior && prior!==current);
     if (current) prior=current;
@@ -255,8 +256,8 @@ function timeline(a:ParentAnalyticsV1|undefined,lane:DashboardLane,start:number,
 
 function heatCell(level:Lv4,kind:DashboardKind,g:Group|undefined,a:ParentAnalyticsV1|undefined,
   start:number,end:number,seen:boolean,wasStable:boolean):DashboardCell {
-  const rows=(g ? a?.evidence[g.key]??[] : []).filter(row=>row.day>=start && row.day<=end &&
-    parentAnalyticsDayStatus(a,row.day)==='covered').slice(-5);
+  const rows=g ? (a?.evidence[g.key]??[]).filter(row=>row.day>=start && row.day<=end &&
+    (parentAnalyticsDayStatus(a,row.day)==='covered'||!!a?.days[row.day]?.cells[g.key])).slice(-5) : [];
   const evidence=evidenceCounts(rows);
   const tally=g?.counts??counts();
   // The bounded evidence window is not another source of dated counts.

@@ -15,6 +15,10 @@ export interface CloudAdapter {
   slots: readonly string[];
   schemaV: number;
   rules: Rules;
+  /** Canonicalize older encodings before comparing revisions or merging counters. */
+  normalize?(slot: string, doc: Doc): Doc;
+  /** Repair shared data an older local reader could not decode. */
+  recoverLocal?(slot: string, local: Doc, shadow: Doc, normalizedShadow: Doc): Doc;
   applyPull?(slot: string, doc: Doc|null, metadata: unknown): Doc|null;
   /** Local save as a cloud document (device-only fields may remain; they are stripped). */
   read(slot: string): {doc: Doc|null; token: string|null};
@@ -369,10 +373,14 @@ export class CloudSave {
           resetEpoch: number; revision: number; schemaV: number; updatedAt: number|null; serverNow: number; applied: number; doc: Doc|null; foundation?:unknown};
         if (res.schemaV > a.schemaV) { await save({...st, lastError: 'update'}); this.lastError = 'update'; return {state: 'error', changed}; }
         const sameRev = !st.stale && res.resetEpoch === st.resetEpoch && res.revision === st.revision;
-        const R: Doc|null = sameRev ? st.shadow : res.doc;
-        if (!sameRev && res.revision > 0 && !R) throw new HttpError(502, 'service');
-        let S: Doc|undefined = st.shadow ?? undefined;
-        if (st.pending && res.applied >= st.pending.opSeq) S = st.pending.base ?? st.pending.doc; // our earlier push landed (lost ACK)
+        const rawRemote = sameRev ? st.shadow : res.doc;
+        if (!sameRev && res.revision > 0 && !rawRemote) throw new HttpError(502, 'service');
+        const normalize = (doc: Doc) => a.normalize?.(slot, doc) ?? doc;
+        const R = rawRemote && normalize(rawRemote);
+        const rawShadow = st.pending && res.applied >= st.pending.opSeq
+          ? st.pending.base ?? st.pending.doc // our earlier push landed (lost ACK)
+          : st.shadow;
+        const S = R && rawShadow === rawRemote ? R : rawShadow ? normalize(rawShadow) : undefined;
         const local = a.read(slot);
         const L = local.doc ? stripLocal(local.doc, a.rules) : null;
         const initial = !L && !R ? a.applyPull?.(slot,null,res.foundation) : null;
@@ -388,12 +396,13 @@ export class CloudSave {
           else if (eR > eL) M = R;
           else {
             const shadow = S && a.epoch(S) === eL ? S : undefined;
-            M = merge3(shadow, L, R, {rules: a.rules, preferLocal});
+            const left = shadow && rawShadow ? a.recoverLocal?.(slot, L, rawShadow, shadow) ?? L : L;
+            M = normalize(merge3(shadow, left, R, {rules: a.rules, preferLocal}));
             if (!a.validate(slot, M)) M = preferLocal ? L : R;
             if (!dominates(a.manifest(M), a.manifest(R))) {
               // Never regress the cloud, and never drop this device's play either:
               // fall back to the join of both histories (max / union, nothing counted twice).
-              const J = merge3(undefined, L, R, {rules: a.rules, preferLocal});
+              const J = normalize(merge3(undefined, left, R, {rules: a.rules, preferLocal}));
               M = a.validate(slot, J) && dominates(a.manifest(J), a.manifest(R)) ? J : R;
             }
           }
@@ -433,9 +442,9 @@ export class CloudSave {
         }
         // M already contains R: R becomes the shadow before pushing, so a failed
         // push can never add the same remote delta twice on the next attempt.
-        await save({...st, shadow: R, stale: false, resetEpoch: res.resetEpoch, revision: res.revision, deferred: false,
+        await save({...st, shadow: rawRemote, stale: false, resetEpoch: res.resetEpoch, revision: res.revision, deferred: false,
           pending: st.pending && res.applied >= st.pending.opSeq ? undefined : st.pending});
-        if (R && deepEqual(M, R)) {
+        if (rawRemote && deepEqual(M, rawRemote)) {
           await save({...st, pending: undefined, lastSync: Date.now(), lastError: undefined});
           return {state: 'synced', changed};
         }

@@ -9,12 +9,15 @@ import { fakeCloud } from './fakeServer';
 import { kaiserAdapter, kaiserCard, kaiserRules, REPORT_SKILLS } from './kaiserCloud';
 import { committedPilot, newPilotSave, pilotSaveKey, readPilotSave, type PilotId } from '../game/pilotProfiles';
 import type { Save } from '../game/save';
-import { parentAnalyticsDayNumber, recordParentAnalyticsCompletion, recordParentAnalyticsObservation, type AnalyticsObservation } from '../game/parentAnalyticsV1';
+import { analyticsCellKey, parentAnalyticsDayLabel, parentAnalyticsDayNumber, readParentAnalytics, recordParentAnalyticsCompletion, recordParentAnalyticsObservation, type AnalyticsObservation } from '../game/parentAnalyticsV1';
+import { projectFamily } from '../family/project';
+import { FAMILY_DOMAIN_IDS, FAMILY_SKILL_IDS, isSnapshot } from '../familyProjection';
+import { selectParentDashboard } from '../learning/parentDashboardV101';
 import { commitFoundation, newFoundation, planLesson } from '../learning/foundation';
 import { recordLearning } from '../learning/learningEngine';
 import { themeInfo } from '../../workers/family-woff/src/viewer';
 import { readCard } from '../../workers/family-woff/src/v2/report';
-import { merge3 } from './merge3';
+import { merge3, stripLocal } from './merge3';
 
 const ORIGIN = 'https://family.test';
 function ipad(cloud: ReturnType<typeof fakeCloud>, calm: (id: PilotId) => boolean = () => true) {
@@ -75,6 +78,113 @@ describe('モジカズ・カイザー family cloud', () => {
       expect(s.owned).toEqual(expect.arrayContaining(['wing:2', 'aura:1']));
       const counts = (s.parentAnalyticsV1 as {days: Record<number, {counts: Record<string, number>}>}).days[day].counts;
       expect(counts).toMatchObject({independent: 1, supported: 1});
+    }
+  });
+
+  it.each(['riku', 'ao'] as const)('recovers all eight domains for %s from the legacy D1 document shape', async slot => {
+    const asOf = parentAnalyticsDayLabel(20817);
+    const cell = (i: number, t: number, s: number, p: number, last: number) =>
+      ({counts: {i, t, s, u: 0, p}, last});
+    const assessed = ['count', 'word', 'compare', 'pattern', 'shape', 'order', 'memory', 'dots'] as const;
+    const cells = {
+      'order|3|auto|right': cell(1, 0, 0, 0, 537),
+      'camera|2|auto|front': cell(0, 2, 0, 0, 569),
+      'teens|3|auto|teens': cell(3, 0, 0, 0, 576),
+      ...Object.fromEntries(assessed.map((kind, i) =>
+        [analyticsCellKey(kind, 2, 'auto'), cell(7, 2, Number(i < 5), 0, 590+i)])),
+      ...Object.fromEntries(Array.from({length: 36}, (_, i) =>
+        [analyticsCellKey(FAMILY_SKILL_IDS[i % FAMILY_SKILL_IDS.length], i < FAMILY_SKILL_IDS.length ? 1 : 2, 'fixed'),
+          cell(i < 18 ? 2 : 1, Number(i < 19), 0, Number(i === 35), 600+i)])),
+    };
+    const todayCells = Object.fromEntries(FAMILY_SKILL_IDS.slice(0, 12).map((kind, i) =>
+      [analyticsCellKey(kind, 2, 'fixed'), cell(1, 0, 0, 0, 636+i)]));
+    const legacy = {v: 1, owner: slot, seq: 647, startedDay: 20806, latestDay: 20817,
+      lifetime: cells, evidence: {'count|2|auto|count': [
+        {day: 20816, outcome: 'independent', fact: 'a', session: 'b', guide: 0, reasons: 0},
+      ]}, days: {
+        ...Object.fromEntries(Array.from({length: 10}, (_, i) =>
+          [20806+i, {partial: true, cells: {}, counts: cell(1, 0, 0, 0, 0).counts}])),
+        20816: {partial: true, cells, counts: {i: 115, t: 37, s: 5, u: 0, p: 1}},
+        20817: {cells: todayCells, counts: {independent: 12, t: 0, supported: 0, u: 0, practiceOnly: 0}},
+      }};
+    const doc = {...newPilotSave(slot), parentAnalyticsV1: legacy};
+    const committed = committedPilot(slot, JSON.stringify(doc));
+    const analytics = readParentAnalytics(committed.parentAnalyticsV1, slot)!;
+    expect(Object.keys(analytics.days[20816].cells)).toHaveLength(47);
+    expect(Object.keys(analytics.days[20817].cells)).toHaveLength(12);
+    expect(analytics.days[20816].partial).toBe(true);
+    expect(analytics.days[20817].partial).toBeUndefined();
+    const complete = structuredClone(legacy);
+    complete.days[20816].counts.i--;
+    expect(readParentAnalytics(complete, slot)?.days[20816].partial).toBeUndefined();
+
+    const cloud = fakeCloud(ORIGIN), a = ipad(cloud);
+    cloud.slots.set(slot, {resetEpoch: 0, revision: 3280, doc: stripLocal(doc,kaiserRules), manifest: {}, applied: {}, updatedAt: Date.now()});
+    await a.login();
+    if (slot === 'riku') {
+      // A device that already persisted an incomplete day still holds the
+      // legacy cloud document as its shadow for the same revision.
+      const normalize = a.adapter.normalize;
+      a.adapter.normalize = undefined;
+      expect((await a.client.sync(slot)).state).toBe('synced');
+      expect(cloud.pushes).toHaveLength(0);
+      a.adapter.normalize = normalize;
+      const incomplete = {...analytics, days: {
+        20816: {...analytics.days[20816], cells: {}},
+      }};
+      a.rows.set(pilotSaveKey(slot), JSON.stringify({...committed,parentAnalyticsV1:incomplete}));
+    }
+    expect(await a.client.sync(slot)).toMatchObject({state: 'synced', changed: true});
+    const saved = a.save(slot);
+    const dashboard = selectParentDashboard(saved, slot, 14, 'auto', asOf);
+    expect(dashboard.status).toBe('partial');
+    expect(dashboard.totals).toMatchObject({i: 60, t: 18, s: 5, n: 83});
+    expect(dashboard.skills.find(s => s.kind === 'count')?.representative).toMatchObject({observationDays: 1, evidence: {i: 1}});
+    const snapshot = projectFamily(saved, slot, asOf);
+    expect(isSnapshot(snapshot)).toBe(true);
+    expect(snapshot.views.find(v => v.period === 14 && v.lane === 'auto')?.domains).toEqual(
+      FAMILY_DOMAIN_IDS.map((id, i) => ({id, rate: 7/(i < 5 ? 10 : 9), level: 2, observed: 1, n: i < 5 ? 10 : 9, i: 7})),
+    );
+    expect(cloud.slots.get(slot)?.doc?.parentAnalyticsV1).toEqual(saved.parentAnalyticsV1);
+    expect(cloud.pushes).toHaveLength(1);
+    expect((await a.client.sync(slot)).state).toBe('synced');
+    expect(cloud.pushes).toHaveLength(1);
+  });
+
+  it('adds both iPads’ same-cell deltas against a legacy shadow and mixed-key remote', async () => {
+    const cloud = fakeCloud(ORIGIN), a = ipad(cloud), b = ipad(cloud);
+    const legacy = (save: Save) => {
+      const a = readParentAnalytics(save.parentAnalyticsV1, 'riku')!;
+      const day = a.latestDay, row = a.days[day];
+      const key = analyticsCellKey('compose', 2, 'auto');
+      const short = ({independent: i, recoveredTransfer: t, supported: s, unresolved: u, practiceOnly: p}: typeof row.counts) =>
+        ({i, t, s, u, p});
+      return {...save, parentAnalyticsV1: {...a, days: {...a.days, [day]: {...row,
+        counts: short(row.counts), cells: {...row.cells, [key]: {...row.cells[key], counts: short(row.cells[key].counts)}},
+      }}}};
+    };
+    const play = (s: Save) => recordParentAnalyticsObservation(s, 'riku', obs({}));
+    const base = play(newPilotSave('riku'));
+    cloud.slots.set('riku', {resetEpoch: 0, revision: 1, doc: legacy(base), manifest: {}, applied: {}, updatedAt: Date.now()});
+    await a.login(); await b.login();
+    for (const ipad of [a, b]) {
+      const normalize = ipad.adapter.normalize;
+      ipad.adapter.normalize = undefined;
+      expect((await ipad.client.sync('riku')).state).toBe('synced');
+      ipad.adapter.normalize = normalize;
+      ipad.play('riku', s => recordParentAnalyticsObservation(play(s), 'riku', obs({kind: 'mora', mode: 'first'})));
+    }
+    expect((await a.client.sync('riku')).state).toBe('synced');
+    cloud.slots.get('riku')!.doc = legacy(a.save('riku'));
+    expect((await b.client.sync('riku')).state).toBe('synced');
+    expect((await a.client.sync('riku')).state).toBe('synced');
+    for (const ipad of [a, b]) {
+      const a = readParentAnalytics(ipad.save('riku').parentAnalyticsV1, 'riku')!;
+      expect(a.days[a.latestDay]).toMatchObject({counts: {independent: 5}, cells: {
+        'compose|2|auto|compose': {counts: {independent: 3}},
+        'mora|2|auto|first': {counts: {independent: 2}},
+      }});
+      expect(a.days[a.latestDay].partial).toBeUndefined();
     }
   });
 

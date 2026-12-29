@@ -46,11 +46,13 @@ const BYTE_LIMIT=128*1024;
 const MAX_COUNT=999999;
 const MAX_DAY_CELLS=112;
 const MAX_MILESTONES=144;
+const RECENT_DAYS=14;
 const dayMs=86400000;
 const minDay=Date.UTC(2000,0,1)/dayMs;
 const maxDay=Date.UTC(2099,11,31)/dayMs;
 const lanes=new Set<unknown>(['auto','fixed','focus']);
 const outcomes=['independent','recoveredTransfer','supported','unresolved','practiceOnly'] as const;
+const compactKeys=['i','t','s','u','p'] as const;
 const knownOutcomes=new Set<unknown>(outcomes);
 const validPilot=(x:unknown):x is PilotId => x==='ao'||x==='riku';
 const obj=(x:unknown):x is Record<string,unknown> => !!x && typeof x==='object' && !Array.isArray(x);
@@ -118,9 +120,20 @@ const empty=(owner:PilotId,day:number):ParentAnalyticsV1=>({
   v:1,owner,startedDay:day,latestDay:day,seq:0,days:{},lifetime:{},evidence:{},milestones:[],
   activeBits:{},practiceBits:{},stable:{},
 });
-function countRow(v:unknown):AnalyticsCounts {
-  return Object.fromEntries(outcomes.map(k=>[k,obj(v)?uint(v[k]):0])) as AnalyticsCounts;
+function readCounters(raw:unknown):AnalyticsCounts|undefined {
+  if(!obj(raw))return;
+  const counts=emptyAnalyticsCounts();
+  for(const [index,key] of outcomes.entries()){
+    const alias=compactKeys[index];
+    const full=Object.hasOwn(raw,key), short=Object.hasOwn(raw,alias);
+    const value=full?raw[key]:raw[alias];
+    if((!full&&!short)||(full&&short&&value!==raw[alias])||
+      typeof value!=='number'||!Number.isSafeInteger(value)||uint(value)!==value)return;
+    counts[key]=value;
+  }
+  return counts;
 }
+const hasCompactCounters=(raw:unknown)=>obj(raw)&&outcomes.some((key,i)=>!Object.hasOwn(raw,key)&&Object.hasOwn(raw,compactKeys[i]));
 const countWith=(v:AnalyticsCounts,outcome:LearningOutcome):AnalyticsCounts => ({...v,[outcome]:inc(v[outcome])});
 function cellWith(v:AnalyticsCell|undefined,seq:number,outcome:LearningOutcome):AnalyticsCell{
   const scores=v?.counts;
@@ -128,16 +141,13 @@ function cellWith(v:AnalyticsCell|undefined,seq:number,outcome:LearningOutcome):
   return {counts:countWith(scores??emptyAnalyticsCounts(),outcome),
     last:v&&hasAssessed&&!assessed(outcome)?v.last:seq};
 }
-function validCounters(raw:unknown):boolean{
-  return obj(raw)&&outcomes.every(k=>Number.isSafeInteger(raw[k]) && uint(raw[k])===raw[k]);
-}
 function readCells(value:unknown,seq:number,cap=2048):Record<string,AnalyticsCell> {
   if(!obj(value))return {};
   const cells:Record<string,AnalyticsCell>={};
   for(const [k,v] of Object.entries(value).slice(0,cap)){
-    if(!parseAnalyticsCellKey(k)||!obj(v)||!validCounters(v.counts))continue;
-    const counts=countRow(v.counts), last=uint(v.last,seq);
-    if(last && sum(counts))cells[k]={counts,last};
+    if(!parseAnalyticsCellKey(k)||!obj(v))continue;
+    const counts=readCounters(v.counts), last=uint(v.last,seq);
+    if(counts && last && sum(counts))cells[k]={counts,last};
   }
   return cells;
 }
@@ -209,8 +219,9 @@ export function readParentAnalytics(raw:unknown,owner:PilotId):ParentAnalyticsV1
   if(obj(raw.days)){
     for(let d=min;d<=latestDay;d++){
       const v=raw.days[d];
-      if(!obj(v)||!validCounters(v.counts))continue;
-      const counts=countRow(v.counts);
+      if(!obj(v))continue;
+      const counts=readCounters(v.counts);
+      if(!counts)continue;
       let cells=readCells(v.cells,a.seq,MAX_DAY_CELLS);
       const limits=Object.values(cells).reduce((prev,c)=>{
         for(const o of outcomes)prev[o]+=c.counts[o];
@@ -218,7 +229,9 @@ export function readParentAnalytics(raw:unknown,owner:PilotId):ParentAnalyticsV1
       }, emptyAnalyticsCounts());
       const malformed=outcomes.some(o=>limits[o]>counts[o]);
       if(malformed)cells={};
-      const partial=v.partial===true||malformed||outcomes.some(o=>limits[o]!==counts[o]);
+      // Recovered cells can account for the whole day. A flagged zero has
+      // no observations with which to establish that coverage was restored.
+      const partial=malformed||outcomes.some(o=>limits[o]!==counts[o])||(v.partial===true&&!sum(counts));
       a.days[d]={mission:uint(v.mission),board:uint(v.board),practice:uint(v.practice),counts,cells,
         ...(partial?{partial:true}:{})};
     }
@@ -262,6 +275,44 @@ export function readParentAnalyticsBranch(raw:unknown,owner:PilotId|undefined):S
   // version is the unchanged enclosing Save, to keep downgrades reversible.
   if(typeof raw.v==='number'&&Number.isSafeInteger(raw.v)&&raw.v>1 && JSON.stringify(raw).length*2<=BYTE_LIMIT)
     return raw as {v:number;owner:PilotId};
+}
+
+/** An older local reader could erase compact rows even when its cloud
+ * shadow still has them. Restore the shared observations before diffing. */
+export function recoverParentAnalyticsBase(local:unknown,rawBase:unknown,canonicalBase:unknown,owner:PilotId):ParentAnalyticsV1|undefined {
+  if(!obj(rawBase)||!obj(rawBase.days))return;
+  const base=readParentAnalytics(canonicalBase,owner);
+  if(!base)return;
+  const current=readParentAnalytics(local,owner);
+  if(local!==undefined&&!current)return;
+  const latest=Math.max(base.latestDay,current?.latestDay??0);
+  const days={...current?.days};
+  let recovered=false;
+  for(let day=latest-RECENT_DAYS+1;day<=latest;day++){
+    const raw=rawBase.days[day], prior=base.days[day], row=days[day];
+    if(!prior||!obj(raw))continue;
+    if(!row&&hasCompactCounters(raw.counts)){
+      days[day]=prior;
+      recovered=true;
+    }else if(row?.partial&&obj(raw.cells)){
+      const cells={...row.cells};
+      const totals=emptyAnalyticsCounts();
+      for(const cell of Object.values(cells))for(const o of outcomes)totals[o]+=cell.counts[o];
+      for(const [key,cell] of Object.entries(prior.cells)){
+        const rawCell=raw.cells[key];
+        if(Object.hasOwn(cells,key)||!obj(rawCell)||!hasCompactCounters(rawCell.counts)||
+          outcomes.some(o=>totals[o]+cell.counts[o]>row.counts[o]))continue;
+        cells[key]=cell;
+        for(const o of outcomes)totals[o]+=cell.counts[o];
+        recovered=true;
+      }
+      days[day]={...row,cells};
+    }
+  }
+  if(!recovered)return;
+  if(!current)return base;
+  return readParentAnalytics({...current,startedDay:Math.min(base.startedDay,current.startedDay),latestDay:latest,
+    seq:Math.max(base.seq,current.seq),days},owner);
 }
 
 function addBit(bits:Record<string,number>,d:number) {
@@ -325,13 +376,14 @@ function withoutDetails(a:ParentAnalyticsV1,retain=0,retainEvidence=0,retainMile
   return {...a,days,evidence,milestones:a.milestones.slice(-retainMilestones),limited:true};
 }
 function compact(a:ParentAnalyticsV1):ParentAnalyticsV1 {
-  if(JSON.stringify(a).length*2<=BYTE_LIMIT)return known(a);
-  for(const [d,e,m] of [[14,160,100],[7,128,64],[0,64,32],[0,0,16]]){
-    const smaller=withoutDetails(a,d,e,m);
-    if(JSON.stringify(smaller).length*2<=BYTE_LIMIT)return known(smaller);
+  const fits=(value:ParentAnalyticsV1)=>JSON.stringify(value).length*2<=BYTE_LIMIT;
+  if(fits(a))return known(a);
+  for(const [e,m] of [[160,100],[64,32],[0,16]]){
+    const smaller=withoutDetails(a,RECENT_DAYS,e,m);
+    if(fits(smaller))return known(smaller);
   }
   // Retain all aligned level/lane counters, but collapse older mode detail.
-  const base=withoutDetails(a,0,0,16);
+  const base=withoutDetails(a,RECENT_DAYS,0,16);
   const lifetime:ParentAnalyticsV1['lifetime']={};
   for(const [key,current] of Object.entries(a.lifetime)){
     const c=parseAnalyticsCellKey(key);
@@ -341,17 +393,24 @@ function compact(a:ParentAnalyticsV1):ParentAnalyticsV1 {
       o,Math.min(MAX_COUNT,prior.counts[o]+current.counts[o]),
     ])) as AnalyticsCounts}:current;
   }
-  let result={...base,lifetime};
-  if(JSON.stringify(result).length*2<=BYTE_LIMIT)return known(result);
+  let result={...base,lifetime,stable:Object.fromEntries(
+    Object.entries(a.stable).filter(([key])=>Object.hasOwn(lifetime,key)))};
+  if(fits(result))return known(result);
   // The bounded calendar span alone can hold all 100 years of activity bits.
   // In a pathological all-modes save, compact older all-level rows rather
   // than exceed the cap. Callers must not treat a clipped row as zero.
   const rows=Object.entries(lifetime).sort((x,y)=>y[1].last-x[1].last);
-  let keep=rows.length;
-  do {
-    keep=Math.max(0,keep-32);
+  for(let keep=Math.max(0,rows.length-32);;keep=Math.max(0,keep-32)){
     result={...result,lifetime:Object.fromEntries(rows.slice(0,keep)),stable:{}};
-  } while(keep>0 && JSON.stringify(result).length*2>BYTE_LIMIT);
+    if(fits(result))return known(result);
+    if(!keep)break;
+  }
+  // Recent cells alone can exceed the cap when many modes are played.
+  // Keep as many whole days as fit, starting with the newest.
+  for(let retain=RECENT_DAYS-1;retain>=0;retain--){
+    const smaller=withoutDetails(result,retain,0,16);
+    if(fits(smaller))return known(smaller);
+  }
   return known(result);
 }
 
