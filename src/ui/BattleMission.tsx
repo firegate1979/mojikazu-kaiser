@@ -196,7 +196,7 @@ export function BattleMission({ arena, segmentLength, awakenedBoss, question, in
           voiceAllowed={voiceAllowed} reduced={reduced} onCommit={onSolve} onSolve={attack}/>
       : isSpatial(question)
       ? <SpatialMission key={lessonKey??question.id} question={question} robot={robot} stars={stars} reduced={reduced}
-          voiceAllowed={voiceAllowed} progress={spatialInput} onProgress={onSpatialProgress}
+          voiceAllowed={voiceAllowed} foundationNumbers={foundationNumbers} progress={spatialInput} onProgress={onSpatialProgress}
           onCommit={onSolve} onSolve={attack}/>
       // Only the old fixed final station: its four-position dial cannot turn by 45°.
       : slotId==='final-scan' && question.kind==='shape' && question.task==='rotate' && question.voice===sugorokuLines.turntable

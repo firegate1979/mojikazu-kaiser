@@ -1069,9 +1069,10 @@ export default function App() {
   function setKotobaQuestion(current:Save,mode:'comms'|'read',index:number) {
     const id=studySession.current+':kotoba:'+index;
     const domain=mode==='read'?'reading':index%2?'dialogue':'listen';
+    const kanaEnabled=foundationMode(current.foundationV1,activePilot,'kana')!=='off';
     setKotobaPractice({mode,index,lesson:{id,source:mode==='read'?'ことばよみ':'カイザーつうしん',
       plan:planKotoba(current.kotobaV1,domain,studySeed(id),current.foundationV1?.kanaProgress,undefined,
-        {advanced:advancedKotoba(current.learningEngineV1)})}});
+        {kanaEnabled,advanced:advancedKotoba(current.learningEngineV1,kanaEnabled)})}});
   }
 
   function openKotobaPractice(mode:'comms'|'read') {
@@ -1601,7 +1602,7 @@ export default function App() {
           </div>
         </div>
         {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
-          : <small className="version">v12.5 のびしろブースト</small>}
+          : <small className="version">v12.6 のびしろブースト</small>}
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -1749,7 +1750,7 @@ export default function App() {
           <Tap className="gold" onClick={() => nextSpatial(spatialKind,spatialAttemptId(spatialKind,spatialTrial))}>つぎの もんだい</Tap>
         </div></section> :
           wrapPractice(spatialQuestion,spatialAttemptId(spatialKind,spatialTrial),<SpatialMission key={spatialQuestion.id + '/' + spatialAttemptId(spatialKind,spatialTrial)} question={spatialQuestion}
-            robot={robotLook(save)} stars={equippedStars(save)} voiceAllowed={save.sound&&save.voice} reduced={reduced}
+            robot={robotLook(save)} stars={equippedStars(save)} voiceAllowed={save.sound&&save.voice} reduced={reduced} foundationNumbers={foundationNumbers}
             progress={spatialTrial.progress}
             onProgress={value=>update(s=>saveSpatialPracticeInput(s,spatialKind,spatialAttemptId(spatialKind,spatialTrial),value))}
             onCommit={first=>recordPractice(spatialQuestion,spatialAttemptId(spatialKind,spatialTrial),first,true,(s,f)=>latchSpatialPractice(s,spatialKind,spatialAttemptId(spatialKind,spatialTrial),f))}

@@ -1,5 +1,6 @@
 import {strokes} from './strokes';
 import {isKanaLetter, kanaLetters, type KanaLetter} from './kanaDictionary';
+import {kotobaWords} from './kotobaTopics';
 
 export const kanaClusters = ['あおぬめむす','われね','さきちら','はほまよにけ','るろそゆみ','いりこうと','しつくへてひのん'] as const;
 const similar = (a: KanaLetter, b: KanaLetter) => kanaClusters.some(group => group.includes(a) && group.includes(b));
@@ -69,8 +70,11 @@ export function readKanaAttempt(value:KanaAttempt|undefined,plan:KanaPlan):KanaA
 
 // The initial twenty are a presentation order only. Letters beyond this
 // group are offered in pairs as the initial and subsequent groups settle.
-const starter = [...'あおいうえかきくけこさしすせそたちつてと'] as KanaLetter[];
-const spiral = [false,true,true,false,true,true,false,true,true,true];
+const firstLetters = [...new Set([...('あお'+kotobaWords.map(([word])=>word).join(''))].filter(isKanaLetter))];
+const starter = [...firstLetters,...kanaLetters.filter(letter=>!firstLetters.includes(letter))].slice(0,20);
+// Smaller review budgets keep their turns spaced within the same cycle.
+const reviewOrder = [0,1,4,0,6,2,0,5,3,7];
+const reviewBudget = [0,2,3,5,6,7];
 
 export function planKana(state:KanaProgress, policy:'auto'|'on', next:()=>number, session?:string, check?:KanaLetter|null):KanaPlan {
   const skilled = familiarKana(state);
@@ -86,7 +90,8 @@ export function planKana(state:KanaProgress, policy:'auto'|'on', next:()=>number
   const reviews = skilled.filter(letter=>allowed.includes(letter));
   // A child who has heard the audio-only probe today can keep practising
   // other letters. A second session is still needed for that letter.
-  let pool = (spiral[state.turn] ? reviews : ready);
+  const review = reviewOrder[state.turn];
+  let pool = review && review<=reviewBudget[Math.min(skilled.length,5)] ? reviews : ready;
   if (!pool.length) pool = ready.length?ready:reviews.length?reviews:developing;
   const order = (letter:KanaLetter) => state.recent.lastIndexOf(letter);
   const reviewIndex = state.lastReview ? reviews.indexOf(state.lastReview) : -1;
@@ -118,7 +123,7 @@ export function planKana(state:KanaProgress, policy:'auto'|'on', next:()=>number
 export function recordKana(state:KanaProgress, plan:KanaPlan, session:string, result:KanaResult, policy:'auto'|'on'|'off'):KanaProgress {
   const {letter,level}=plan;
   const prior = state.letters[letter];
-  const next = {...state, turn:(state.turn+1)%spiral.length, recent:[...state.recent,letter].slice(-5),
+  const next = {...state, turn:(state.turn+1)%reviewOrder.length, recent:[...state.recent,letter].slice(-5),
     lastReview:(prior?.level??0)>=7 ? letter : state.lastReview};
   // Preserve newer progress when a different lane had a question frozen at
   // the previous level, or when ON keeps displaying the visible model.

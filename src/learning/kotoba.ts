@@ -3,6 +3,7 @@ import { kotobaWords } from './kotobaTopics';
 import { ranks } from './curriculum';
 import { strokes } from './strokes';
 import type { LearningEngineV1 } from './learningEngine';
+import {isKanaLetter} from './kanaDictionary';
 
 export const kotobaDomains = ['listen', 'dialogue', 'reading', 'writing'] as const;
 export type KotobaDomain = typeof kotobaDomains[number];
@@ -40,6 +41,11 @@ export const appleCards = [scene('🍎','おおきい りんご。'),scene('🍎
 export const colorBoxes = [scene('📦','あかい はこ。','#e54a59'),scene('📦','あおい はこ。','#448ef5')];
 const readingGroups = [[0,1,2],[3,4,5],[6,11]] as const;
 const readingItems = readingGroups.flat();
+function readyReadingItems(kana:KanaProgress|undefined) {
+  const words=readingGroups.filter(group=>group.every(index=>
+    [...kotobaWords[index][0]].every(letter=>isKanaLetter(letter) && (kana?.letters[letter]?.level??0)>=4))).flat();
+  return readingItems.flatMap((word,item)=>words.includes(word) ? [item] : []);
+}
 export const readingWordIndex = (plan:KotobaPlan) => plan.stage===1 ? readingItems[plan.item] : plan.item;
 export function wordPictures(plan:KotobaPlan): readonly string[] {
   if(plan.stage===0) return [plan.item,(plan.item+5)%12,(plan.item+8)%12].map(i=>kotobaWords[i][1]);
@@ -108,8 +114,8 @@ const advanced = [...multi,'ひ','そ','ろ','あ','お'];
 const maxStage: Record<KotobaDomain,number> = {listen:3,dialogue:2,reading:3,writing:2};
 const start:Progress = {stage:0,count:0,window:[]};
 const advancedStart:Record<KotobaDomain,number> = {listen:2,dialogue:1,reading:1,writing:0};
-export const advancedKotoba = (engine:LearningEngineV1|undefined) =>
-  (engine?.skills.read?.recommended??1)>=2 || (engine?.skills.word?.recommended??1)>=3;
+export const advancedKotoba = (engine:LearningEngineV1|undefined, kanaEnabled:boolean) =>
+  !kanaEnabled && ((engine?.skills.read?.recommended??1)>=2 || (engine?.skills.word?.recommended??1)>=3);
 const sizes = {listen:listen.map(set=>set.length),dialogue:dialogue.map(set=>set.length),
   reading:[kotobaWords.length,readingItems.length,kotobaWords.length,readingScenes.length*3],
   writing:[circuits.length,easy.length,advanced.length]};
@@ -154,11 +160,15 @@ export function readKotoba(value:unknown):KotobaV1|undefined {
 }
 
 export function planKotoba(state:KotobaV1|undefined, domain:KotobaDomain, seed:number, kana?:KanaProgress, circuit?:number,
-  options?:{advanced?:boolean; storyVisit?:number}):KotobaPlan {
+  options?:{advanced?:boolean; storyVisit?:number; kanaEnabled?:boolean}):KotobaPlan {
   const progress=state?.domains[domain]??{...start,stage:options?.advanced ? advancedStart[domain] : 0};
-  const stage=circuit!==undefined ? 0 : options?.storyVisit!==undefined ? 3 : progress.stage;
-  const count=progress.count;
-  let pool=Array.from({length:sizes[domain][stage]},(_,i)=>i);
+  const requestedStage=circuit!==undefined ? 0 : options?.storyVisit!==undefined ? 3 : progress.stage;
+  const ready=domain==='reading' && requestedStage>0 && options?.kanaEnabled ? readyReadingItems(kana) : undefined;
+  const clamped=ready?.length===0;
+  const stage=clamped ? 0 : requestedStage;
+  // A clamped round does not consume the saved higher-stage count.
+  const count=clamped ? seed : progress.count;
+  const pool=stage===1 && ready ? ready : Array.from({length:sizes[domain][stage]},(_,i)=>i);
   const score=(word:string)=>[...word].reduce((sum,char)=>sum+(kana?.letters[char as keyof KanaProgress['letters']]?.level??0),0)/word.length;
   if(domain==='reading' && stage!==3 || domain==='writing' && stage===1) {
     const text=(i:number)=>domain==='reading'?kotobaWords[stage===1?readingItems[i]:i][0]:easy[i];
@@ -179,6 +189,8 @@ export function planKotoba(state:KotobaV1|undefined, domain:KotobaDomain, seed:n
 export function recordKotoba(state:KotobaV1|undefined, plan:KotobaPlan, session:string, result:KotobaResult, advanced=false):KotobaV1 {
   const prior = state ?? {v:1,domains:{}};
   const p=prior.domains[plan.domain]??{...start,stage:advanced ? advancedStart[plan.domain] : 0};
+  // Frozen questions at a different stage, including kana-clamped R1, do not
+  // supply evidence for the saved stage.
   if(p.stage!==plan.stage) return prior;
   if(result==='kotoba-practice') return {...prior,domains:{...prior.domains,[plan.domain]:{...p,count:p.count+1}}};
   const window=[...p.window,{session,independent:result==='kotoba-independent'}].slice(-5);

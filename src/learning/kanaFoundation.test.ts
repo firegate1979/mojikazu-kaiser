@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {kana,starterKana} from './curriculum';
+import {kana} from './curriculum';
 import {voiceIds} from '../audio/voice';
 import {kanaDictionary,kanaLetters,kanaVoices,type KanaLetter} from './kanaDictionary';
 import {earlyKanaDistractor,familiarKana,kanaClusters,kanaStart,planKana,recordKana,validKanaPlan,type KanaPlan} from './kanaFoundation';
@@ -81,7 +81,7 @@ describe('kana foundations',()=>{
       state=recordKana(state,plan,'s','kana-explored','auto');
     }
     expect(planKana(state,'auto',rng(5)).stage).toBe('K1');
-    const letters=Object.fromEntries(starterKana.slice(0,16).map(letter=>[letter,{level:8}]));
+    const letters=Object.fromEntries([...('あおいぬすしかさめにくまねこつき')].map(letter=>[letter,{level:8}]));
     state={...kanaStart,letters};
     const review:string[]=[];
     for(let i=0;i<10;i++) {
@@ -93,6 +93,19 @@ describe('kana foundations',()=>{
     const allFamiliar={...kanaStart,letters:Object.fromEntries(kanaLetters.map(letter=>[letter,{level:8}]))};
     expect(planKana(allFamiliar,'auto',rng(1))).toMatchObject({stage:'K3'});
     expect(planKana(allFamiliar,'on',rng(1))).toMatchObject({stage:'K1'});
+  });
+
+  it('introduces the 12 reading words’ letters before the rest of the syllabary',()=>{
+    let state=kanaStart;
+    const introduced:KanaLetter[]=[];
+    for(let i=0;introduced.length<46 && i<1800;i++){
+      const plan=planKana(state,'auto',rng(i),'s'+i);
+      if(plan.level===0)introduced.push(plan.letter);
+      const result=plan.level===0?'kana-explored':plan.comparison?'kana-compared':'kana-independent';
+      state=recordKana(state,plan,'s'+i,result,'auto');
+    }
+    const priority=[...'あおいぬすしかさめにくまねこつきなる'];
+    expect(introduced).toEqual([...priority,...kanaLetters.filter(letter=>!priority.includes(letter))]);
   });
 
   it('eventually introduces, compares and reviews all 46 letters',()=>{

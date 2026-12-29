@@ -6,6 +6,7 @@ import { blockLabels as labels, useBridgePlacement } from './BridgePlacement';
 import { useAnswerScaffold } from './AnswerScaffold';
 import {useCogPlanning,useFirstCogAnswer} from '../cog/observation';
 import { sound } from '../audio/sound';
+import { quantityLines } from '../audio/lines';
 import type { Robot } from '../game/parts';
 import {
   bridgeIntroVoice, bridgeMatches, cameraMatches, editBridge, projectHouse, readBridgeProgress, sameProjection,
@@ -39,6 +40,7 @@ type Props = {
   stars: number;
   reduced: boolean;
   voiceAllowed?: boolean;
+  foundationNumbers?: boolean;
   progress?: SpatialMissionProgress;
   onProgress?: (value: SpatialMissionProgress) => void;
   onAssist?: () => void;
@@ -119,7 +121,7 @@ export function SpatialMission(props: Props) {
 }
 
 function SpatialRound({
-  question: q, robot, stars, reduced, voiceAllowed = true, progress, onProgress, onAssist, onCommit, onSolve,
+  question: q, robot, stars, reduced, voiceAllowed = true, foundationNumbers, progress, onProgress, onAssist, onCommit, onSolve,
 }: Props) {
   const title = useId();
   const gate = useAnswerScaffold();
@@ -264,7 +266,10 @@ function SpatialRound({
     // Set the latch before calling out: touch double taps cannot score twice.
     onCommit?.(first, energy, slips);
     sound.effect(q.kind === 'bridge' ? 'rail' : 'connect');
-    if(voiceAllowed && (q.kind==='turntable'||q.kind==='cargo')) sound.say(q.win);
+    if(voiceAllowed && q.kind==='cargo' && foundationNumbers) {
+      sound.say(quantityLines.name(q.choices[q.answer]));
+      sound.say(q.win,true);
+    } else if(voiceAllowed && (q.kind==='turntable'||q.kind==='cargo')) sound.say(q.win);
     // A lost context/suspended page must not strand its saved answer.
     // Reduced motion also waits for its actual settled still frame.
     if (!settled.current) timer.current = setTimeout(rescueReveal, revealWatchdog);

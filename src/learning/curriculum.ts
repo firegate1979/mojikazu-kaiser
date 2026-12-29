@@ -509,16 +509,22 @@ export function adaptiveBoardKinds(turn:number, voice:boolean, engine:LearningEn
       track.window.filter(e=>e.outcome==='independent').length>=4;
   });
   const due=new Set(stable.filter(k=>pool.indexOf(k)%3===turn%3));
-  const replace=(kind:SlotKind, slots:readonly BoardSlotId[])=>{
-    if(Object.values(kinds).includes(kind))return;
-    const slot=slots.find(id=>isHands(kind)===isHands(kinds[id]) && !due.has(kinds[id]) && kinds[id]!=='teens');
-    if(slot) kinds[slot]=kind;
+  const replace=(kind:SlotKind, slots:readonly BoardSlotId[], required=false, sameGesture=true)=>{
+    const current=BOARD_SLOT_IDS.find(id=>kinds[id]===kind);
+    if(current && (!required || requiredRoute.some(id=>id===current)))return;
+    const slot=slots.find(id=>(!sameGesture || isHands(kind)===isHands(kinds[id])) && !due.has(kinds[id]) && kinds[id]!=='teens');
+    if(slot) {
+      if(current) kinds[current]=kinds[slot];
+      kinds[slot]=kind;
+    }
   };
   // Stagger maintenance across rides. A stable theme gets a slot on its
   // own third ride even if the usual ring did not reach it that time.
   for(const kind of due) {
-    replace(kind,[...BOARD_SLOT_IDS.filter(id=>stable.includes(kinds[id])),...BOARD_SLOT_IDS]);
+    replace(kind,[...requiredRoute.filter(id=>stable.includes(kinds[id])),...requiredRoute],true);
   }
+  // A fully mature deck can have six choice themes due on a five-choice ride.
+  for(const kind of due) replace(kind,requiredRoute,true,false);
   if(teens && !stable.includes('teens') && turn%2===0) {
     const numberSlots=BOARD_SLOT_IDS.filter(id=>kinds[id]==='count'||kinds[id]==='pods'||kinds[id]==='complement');
     replace('teens',[...numberSlots,...BOARD_SLOT_IDS]);

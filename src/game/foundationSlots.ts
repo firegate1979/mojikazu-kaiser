@@ -7,7 +7,7 @@ import type { PilotId } from './pilotProfiles';
 import { studySeed } from './studyV90';
 import type { Question } from '../learning/curriculum';
 import {advancedKotoba, isKotobaResult, recordKotoba} from '../learning/kotoba';
-import { commitFoundation, newFoundation, planLesson, type FoundationResult, type FrozenLesson } from '../learning/foundation';
+import { commitFoundation, foundationMode, newFoundation, planLesson, type FoundationResult, type FrozenLesson } from '../learning/foundation';
 
 type Lane = 'board' | 'practice';
 export const boardStudySession = (run: Pick<SugorokuRun, 'seed' | 'atPlay'>) => 'board:' + run.seed.toString(36) + ':' + run.atPlay;
@@ -20,8 +20,11 @@ export function frozenFoundation(save:Save,lane:Lane,id:string|undefined) {
 
 export function freezeFoundation(save:Save,lane:Lane,id:string,q:Question,source:string,offer?:{initialLevel:number;level:number;fixed:boolean},session?:string):Save {
   const owner=save.journeyV1?.owner ?? save.foundationV1?.owner;
-  if(!owner || frozenFoundation(save,lane,id))return save;
-  const prior=save.foundationV1;
+  if(!owner)return save;
+  const prior=save.foundationV1, frozen=frozenFoundation(save,lane,id);
+  const reconsiderReading=frozen?.plan.kind==='kotoba' && frozen.plan.domain==='reading' &&
+    frozen.plan.stage>0 && foundationMode(prior,owner,'kana')!=='off';
+  if(frozen && !reconsiderReading)return save;
   // The rotating deck brings its own number and kana themes round (never more
   // than two of them in one ride), so nothing else is replaced on that Board.
   const rotating = lane === 'board' && (save.sugoroku?.spatialVersion ?? 0) >= 7;
@@ -31,10 +34,9 @@ export function freezeFoundation(save:Save,lane:Lane,id:string,q:Question,source
   const plan=planLesson(owner,prior,question,studySeed(id),{
     session, board: rotating, voice:save.sound&&save.voice, autoLevel:offer?.fixed ? undefined : offer?.level,
     kotoba:save.kotobaV1,kotobaBoard:lane==='board',
-    advancedKotoba:advancedKotoba(save.learningEngineV1),
     wordMastered:save.learningEngineV1?.skills.word?.recommended===4,
   });
-  if(!plan)return save;
+  if(!plan || frozen && !(plan.kind==='kotoba' && plan.domain==='reading' && plan.stage===0))return save;
   const state=prior??newFoundation(owner);
   const lesson:FrozenLesson={id,plan,source,initial:offer?.initialLevel,presented:offer?.level,fixed:offer?.fixed};
   return {...save,foundationV1:{...state,lessons:{...state.lessons,[lane]:lesson}}};
@@ -74,7 +76,7 @@ export function settleFoundation(save:Save,owner:PilotId,lesson:FrozenLesson,ses
   if(state===next)return save;
   const plan=lesson.plan;
   const kotobaV1=plan.kind==='kotoba' && isKotobaResult(result) ?
-    recordKotoba(save.kotobaV1,plan,session,result,advancedKotoba(save.learningEngineV1)) : save.kotobaV1;
+    recordKotoba(save.kotobaV1,plan,session,result,advancedKotoba(save.learningEngineV1,foundationMode(state,owner,'kana')!=='off')) : save.kotobaV1;
   const day = parentAnalyticsDayNumber(new Date());
   return {...save,...(kotobaV1?{kotobaV1}:{}),foundationV1:day === undefined ? next :
     noteFoundationDay(next,parentAnalyticsDayLabel(day),lesson,result)};

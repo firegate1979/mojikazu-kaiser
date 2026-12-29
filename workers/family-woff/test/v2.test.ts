@@ -17,7 +17,8 @@ import { newPilotSave,pilotSaveKey,readPilotSave } from '../../../src/game/pilot
 import { prepareBoardStudy,startJourney,upgradeSugorokuDeck } from '../../../src/game/save';
 import { boardReducer } from '../../../src/game/sugoroku';
 import { newFoundation } from '../../../src/learning/foundation';
-import {planKotoba} from '../../../src/learning/kotoba';
+import {planKotoba,type KotobaV1} from '../../../src/learning/kotoba';
+import {kanaStart} from '../../../src/learning/kanaFoundation';
 import { recordParentAnalyticsObservation } from '../../../src/game/parentAnalyticsV1';
 import { runDailyReport, sendReportNow } from '../src/v2/digest2';
 import { ioCatalog } from '../src/v2/io-catalog';
@@ -266,6 +267,26 @@ it('round-trips v12.5 R2 and phrase reading with schema 1 and existing Foundatio
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('round-trips a kana-clamped R1 attempt and unchanged R2 progress through schema 1', async () => {
+  const release=process.env.MOJIKAZU_RELEASE_WORKER;
+  if (release) syncWorker=(await import(/* @vite-ignore */ release)).default;
+  const dev=await login('kaiser');
+  const kotobaV1:KotobaV1={v:1,domains:{reading:{stage:1,count:0,window:[]}}};
+  const kanaProgress={...kanaStart,letters:{あ:{level:8},お:{level:8},い:{level:2}}};
+  const initial={...newPilotSave('ao'),kotobaV1,foundationV1:{...newFoundation('ao'),kanaProgress}};
+  const plan=planKotoba(kotobaV1,'reading',19,kanaProgress,undefined,{kanaEnabled:true});
+  expect(plan.stage).toBe(0);
+  const local=settleFoundation(initial,'ao',{id:'menu:1',source:'menu',plan},'session','kotoba-independent');
+  const adapter=kaiserAdapter({safe:()=>true,apply:()=>true},{getItem:()=>JSON.stringify(local)},pwa);
+  const {doc}=adapter.read('ao');
+  if(!doc)throw Error('Kaiser document is missing');
+  const cards=adapter.cards('ao',doc), view=adapter.view('ao',doc);
+  expect((await push(dev,'ao',0,doc,adapter.manifest(doc),{cards,view})).status).toBe(200);
+  const pulled=await pull(dev,'ao');
+  expect(pulled.status).toBe(200);
+  expect(await pulled.json()).toMatchObject({schemaV:1,doc:{kotobaV1,foundationV1:{kanaProgress}}});
 });
 
 it('round-trips the original schema followed by a full v11.1 catalog through the Kaiser Worker', async () => {

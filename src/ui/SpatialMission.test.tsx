@@ -7,6 +7,10 @@ import {
   createBridgeQuestion, createCameraQuestion, editBridge, type BlockColor, type BridgeQuestion,
 } from '../learning/spatial';
 import { SpatialMission, type SpatialMissionProgress } from './SpatialMission';
+import { createCargoQuestion } from '../learning/spatialCargo';
+import { sound } from '../audio/sound';
+import { voiceIds } from '../audio/voice';
+import { quantityLines } from '../audio/lines';
 
 vi.mock('../audio/sound', () => ({sound:{ say:vi.fn(), effect:vi.fn() }}));
 vi.mock('../three/SpatialStage3D', () => ({
@@ -37,11 +41,11 @@ const editToTarget = (q:BridgeQuestion) => {
   });
 };
 const mount = (q:Parameters<typeof SpatialMission>[0]['question'], options:{
-  reduced?:boolean;progress?:SpatialMissionProgress;
+  reduced?:boolean;progress?:SpatialMissionProgress;voice?:boolean;foundationNumbers?:boolean;
 } = {}) => {
   const calls = { onSolve:vi.fn(), onCommit:vi.fn(), onAssist:vi.fn(), onProgress:vi.fn() };
   act(() => root.render(<SpatialMission question={q} robot={initialRobot} stars={1} reduced={options.reduced ?? false}
-    voiceAllowed={false} progress={options.progress} {...calls}/>));
+    voiceAllowed={options.voice??false} foundationNumbers={options.foundationNumbers} progress={options.progress} {...calls}/>));
   return calls;
 };
 
@@ -51,6 +55,23 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+});
+
+it.each([
+  {voice:true,foundationNumbers:true},
+  {voice:true,foundationNumbers:false},
+  {voice:false,foundationNumbers:true},
+])('queues the cargo number before praise with number foundation and voice enabled (%o)',options=>{
+  const q=createCargoQuestion(4,()=>0);
+  const name=quantityLines.name(q.choices[q.answer]);
+  expect(voiceIds(name)).toBeDefined();
+  const calls=mount(q,options);
+  press(`[data-spatial-choice="${(q.answer+1)%q.choices.length}"]`);
+  expect(sound.say).not.toHaveBeenCalled();
+  press(`[data-spatial-choice="${q.answer}"]`);
+  expect(calls.onCommit).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(sound.say).mock.calls).toEqual(!options.voice ? [] :
+    options.foundationNumbers ? [[name],[q.win,true]] : [[q.win]]);
 });
 afterEach(() => {
   act(() => root.unmount());

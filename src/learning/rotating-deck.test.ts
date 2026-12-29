@@ -196,6 +196,36 @@ it('空いた枠を伸びしろに回し、安定Lv4は3周に1回、十進位�
   expect(Object.values(adaptiveBoardKinds(0,true,early))).toContain('teens');
 });
 
+it.each([true,false])('moves the due bridge from a detour to a required station (voice %s)',voice=>{
+  const ready=engine(1);
+  const window=Array.from({length:5},(_,i)=>({fact:'fact:'+i,session:'ride:'+i,outcome:'independent' as const}));
+  Object.assign(ready.skills.bridge,{recommended:4,guide:0,window});
+  const turn=Array.from({length:156},(_,i)=>i).find(i=>i%3===(voice?1:0) &&
+    route.slice(10).some(slot=>rotatingKinds(i,voice)[slot]==='bridge'))!;
+  expect(turn).toBeDefined();
+  const kinds=adaptiveBoardKinds(turn,voice,ready);
+  expect(route.slice(0,10).map(slot=>kinds[slot])).toContain('bridge');
+  expect(new Set(Object.values(kinds)).size).toBe(route.length);
+});
+
+it('fits every due theme into required stations even when six choice themes are due',()=>{
+  const stable=['complement','order','count','odd','story','compose','balance','read','pattern','compare','mora','gridMap','fold',
+    'pods','camera','dots','word','maze','shape','bridge','turntable','tangram','load','share','memory','cargo','trace','teens'] as const;
+  const ready=engine(4);
+  ready.skills.teens={...ready.skills.count};
+  const window=Array.from({length:5},(_,i)=>({fact:'fact:'+i,session:'ride:'+i,outcome:'independent' as const}));
+  for(const kind of stable)Object.assign(ready.skills[kind],{guide:0,window});
+  for(const voice of [true,false]){
+    const pool=stable.filter(kind=>voice||kind!=='mora');
+    for(let turn=0;turn<156;turn++){
+      const kinds=adaptiveBoardKinds(turn,voice,ready);
+      const required=route.slice(0,10).map(slot=>kinds[slot]);
+      expect(required).toEqual(expect.arrayContaining(pool.filter((_,i)=>i%3===turn%3)));
+      expect(new Set(Object.values(kinds)).size).toBe(route.length);
+    }
+  }
+});
+
 it('きそoffの先行児は word 駅で単語読み、綴り、短文読み、綴りを交互に遊べる', () => {
   const base=newPilotSave('riku');
   let save={...base,learningEngineV1:engine(4)};
