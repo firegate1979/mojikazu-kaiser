@@ -398,8 +398,7 @@ it('タイトルに出動と2つの切替、設定は長押しで開き、路線
 
 it('地図はメニューから開き、未解放パーツを試しても装備は変わらない', () => {
   startApp();
-  expect(container.querySelector('button.journey-ticket')).toBeNull();
-  click('ぼうけん ちず');
+  act(() => container.querySelector<HTMLButtonElement>('button.journey-ticket')!.click());
   expect(container.querySelector('[data-screen="adventure-map"]')).toBeTruthy();
   click('きち');
   click('ロボ');
@@ -418,7 +417,7 @@ describe('🔷 ひらめき', () => {
   it('ホームは6ボタン、ひらめきのサブ選択から すぐ遊べ、定着は save.brain だけに記録する', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
-    expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
+    expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['かず','もじ','ひらめき','ぼうけん ちず','ロボ','ずかん']);
     expect(container.textContent).toContain('v13.0');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
@@ -1158,14 +1157,14 @@ describe('v9.6 ぼうけん ちず',()=>{
     expect(readSave().journeyV1?.nightUnlocked).toBeUndefined();
   });
 
-  it('雲はすべて同じで、再上映は無記録。再訪中は別の駅から新規乗車できない',()=>{
+  it('雲の絵は異なっても行き先は非開示で、再上映は無記録。再訪中は別の駅から新規乗車できない',()=>{
     persist(afterCoast('ao'));
     startApp();
     click('ぼうけん ちず');
     const clouds=container.querySelectorAll('[data-map-cloud]');
     expect(clouds).toHaveLength(9);
     expect(clouds[0].getAttribute('aria-label')).toBe('このさきは おたのしみ');
-    expect(new Set([...clouds].map(el=>el.outerHTML)).size).toBe(1);
+    expect(new Set([...clouds].map(el=>el.outerHTML)).size).toBeGreaterThan(1);
     expect(container.innerHTML).not.toMatch(/volcano|かざん|しんかい|abyss|おもちゃ|さばく|ピラミッド|さくらまち|ゆきやま|ほしの わっか|skyrail|くものうえ|moon|つきのきち|ほしぞらごう/);
     expect(container.querySelector('[data-map-cloud] :is(button,input,a,title,[aria-label],[tabindex])')).toBeNull();
     const writes=vi.spyOn(Storage.prototype,'setItem');

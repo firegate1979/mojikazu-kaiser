@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { sound } from '../audio/sound';
 import { robotLook, visualKey } from '../game/parts';
 import { battleStats } from '../game/progressionV91';
@@ -37,7 +37,7 @@ function Comparison({ before, after }: { before:Stats; after:Stats }) {
 
 // Equipping is the only operation here. Level-ups come from real patrols
 // and duplicate weapons. A practice run cannot mint or spend anything.
-export function HangarProgressV91({save}:{save:Save}) {
+export function HangarProgressV91({save,battleAction}:{save:Save;battleAction?:ReactNode}) {
   const [testing,setTesting]=useState(false);
   const practice=()=>{
     setTesting(true);
@@ -52,14 +52,19 @@ export function HangarProgressV91({save}:{save:Save}) {
     if (last.key!==key) compare({key,current,before:last.current});
   },[key,last.key]);
   return <section className="v91-strip" data-hangar-progress="" aria-label="ロボの ちから">
-    <Comparison before={last.before} after={current}/>
-    <span className="v100-rank" role="img" aria-label={'ロボの つよさ ほし '+current.mechLv+'こ'}>
-      <span aria-hidden="true">🏅</span>
-      <small aria-hidden="true">{'★'.repeat(current.mechLv)}</small>
-    </span>
-    <Tap className="purple" label="ためしぎりと バッジ" data-dummy-open="" onClick={practice}>
-      <PlayCue name="target"/><MedalsV92 save={save} compact/>
-    </Tap>
+    <div className="hangar-practice" role="group" aria-label="ためして みる">
+      {battleAction}
+      <Tap className="purple" label="ためしぎりと バッジ" data-dummy-open="" onClick={practice}>
+        <PlayCue name="target"/> ためしぎり
+      </Tap>
+    </div>
+    <details className="hangar-power">
+      <summary>ロボの ちから <span className="v100-rank" role="img" aria-label={'ロボの つよさ ほし '+current.mechLv+'こ'}>
+        <small aria-hidden="true">{'★'.repeat(current.mechLv)}</small>
+      </span></summary>
+      <Comparison before={last.before} after={current}/>
+      <MedalsV92 save={save} compact/>
+    </details>
     {testing&&<TargetDummyV92 save={save} close={()=>setTesting(false)}/>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import {PlayCue} from './PlayCue';
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { BlockColor, BlockHouse, BridgeAction, BridgeEdit, BridgeQuestion } from '../learning/spatial';
@@ -134,7 +135,7 @@ export function useBridgePlacement(
     })}
     <button type="button" className="spatial-tool" data-bridge-tool="remove" aria-label="つみきを とる"
       disabled={frozen||!!preview} aria-pressed={tool?.type==='remove'} onClick={()=>select({type:'remove'})}>
-      <b aria-hidden="true">−</b>とる
+      <PlayCue name="unload"/>とる
     </button>
   </div>;
 
@@ -170,6 +171,9 @@ export function useBridgePlacement(
               select(undefined);
               apply(i,pickUp?{type:'remove'}:{type:'place',color});
             }}>
+            {(fixed||loose)&&<span aria-hidden="true" className="bridge-grip">
+              {loose?<PlayCue name="grip"/>:<PlayCue name="lock"/>}
+            </span>}
             {target && preview ? <Block color={preview.color}/> :
               !height ? <span className="bridge-empty" aria-hidden="true">＋</span> :
               height<limit&&(!loose||tool?.type==='place'||!!preview)

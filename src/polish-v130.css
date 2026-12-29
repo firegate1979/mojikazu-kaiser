@@ -60,7 +60,7 @@
 }
 
 /* Foundation cockpit and large choices. */
-.foundation-practice .practice-duel {width:min(100%,820px);margin-inline:auto;border:1px solid #4393b3;border-radius:18px;overflow:hidden;background:#132b48}
+.foundation-practice .practice-duel {width:min(100%,820px);margin-inline:auto;border:1px solid #4393b3;border-radius:18px;overflow:hidden}
 .foundation-practice:has([data-numeral-won],[data-kotoba-phase=done]) .practice-duel {box-shadow:0 0 24px #78f0cfaa;border-color:#9af4cf}
 .foundation-practice > h1 {margin:0}
 .kotoba-panel .kotoba-mora {
@@ -85,11 +85,8 @@
 }
 .kotoba-choice[data-feedback=wrong]::after {content:'↻';background:#ffaea5;color:#482535}
 .kotoba-nudge {color:#ffe6a0;font-weight:900}
-.comms-eating {position:relative;display:inline-block;padding-right:.43em}
-.comms-eating em {position:absolute;bottom:0;right:0;font-size:.6em;font-style:normal}
-.comms-eating small {position:absolute;right:.08em;top:.15em;color:#974600;font-size:.43em}
 @media (min-width:768px) and (min-height:680px) {
-  .kotoba-panel .kotoba-mora {min-width:92px;min-height:92px}
+  .kotoba-panel .kotoba-mora {min-width:112px;min-height:112px;font-size:58px}
   .foundation-practice .lesson-listen {min-width:168px;min-height:60px}
 }
 @media (prefers-reduced-motion:no-preference) {
@@ -134,7 +131,7 @@
 .hangar-tabs {display:grid;gap:8px}
 .hangar-subtabs {display:flex;gap:6px}
 .hangar-subtabs .tap {flex:1;min-width:0;min-height:44px;padding:2px;font-size:clamp(12px,3.2vmin,16px)}
-.app .hangar .hangar-preview .test-trigger {font-size:clamp(17px,4vmin,25px);background:linear-gradient(#245873,#132e56);border-color:#84d9ff;color:#e4faff}
+.app .hangar .test-trigger {background:linear-gradient(#245873,#132e56);border-color:#84d9ff;color:#e4faff}
 .app .hangar .hangar-controls {grid-template-rows:auto minmax(0,1fr)}
 .app .hangar .hangar-controls:has(.part-notice) {grid-template-rows:auto auto minmax(0,1fr)}
 .app .hangar .hangar-controls .part-grid [data-part-locked] > span {
@@ -147,12 +144,23 @@
 @media (min-width:900px) and (min-height:650px) {
   .app .hangar .hangar-controls .category-grid .tap {min-height:78px;gap:5px}
   .app .hangar .hangar-controls .part-grid .tap:not(.part-more) {min-height:127px}
-  .app .hangar .hangar-controls .part-grid .tap > span {font-size:36px}
+  .app .hangar .hangar-controls .part-grid .tap:not(.part-more) > span {font-size:36px}
 }
 
 /* Combat instruments. */
-.app .pilot-v90 .assist-switch {flex:none;display:flex;gap:4px}
-.app .pilot-v90 .assist-switch [data-assist] {min-width:48px;min-height:46px;padding:1px 4px;font-size:20px;border-radius:13px}
+.app .pilot-v90 .assist-switch {
+  flex:none;display:flex;align-items:center;gap:8px;padding:4px 6px;
+  border:1px solid #526f93;border-radius:18px;background:#172744;
+}
+.assist-title {color:#b9eaff;font-size:13px;padding-inline:4px}
+.app .pilot-v90 .pilot-top {gap:16px}
+.app .pilot-v90 .pilot-top .pilot-instruments {justify-content:space-between}
+.app .pilot-v90 .pilot-clock {min-width:48px}
+.app .pilot-v90 .assist-switch small {font-size:11px;font-weight:850;white-space:nowrap}
+.app .pilot-v90 .assist-switch svg {width:22px;height:22px}
+.app .pilot-v90 .assist-switch [data-assist] {
+  width:54px;min-height:52px;padding:2px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:20px;border-radius:12px;
+}
 .pilot-clock {flex:1;display:flex;align-items:center;gap:6px;color:#a8eaff;font-size:20px}
 .app .pilot-v90 .fuel i {background:linear-gradient(90deg,#377fe2,#69edff)}
 .app .pilot-v90 .enemy-bars b {background:linear-gradient(90deg,#e04958,#ffad7a)}
@@ -168,15 +176,18 @@
 .app .giant-gauge i {width:clamp(19px,4vw,32px);height:11px;border-radius:3px;transform:skewX(-12deg);background:#325881}
 .app .giant-gauge i[data-on] {background:#8cf7ff;box-shadow:0 0 7px #71e8ff;scale:1}
 @media (max-width:470px) {
-  .app .pilot-v90 .assist-switch [data-assist] {min-width:44px;font-size:17px}
-  .app .pilot .pilot-top {gap:5px}
+  .app .pilot-v90 .assist-switch {gap:8px;padding:2px 3px}
+  .app .pilot-v90 .assist-switch [data-assist] {width:48px;min-height:48px;font-size:16px}
+  .app .pilot-v90 .assist-title {font-size:11px}
+  .app .pilot-v90 .pilot-top {gap:8px;flex-wrap:wrap;justify-content:space-between}
+  .app .pilot-v90 .pilot-top > div:first-child {flex:1 0 100%}
+  .app .pilot-v90 .pilot-instruments {height:22px}
 }
 
 /* Parent controls keep keyboard focus on interactive elements. */
 .app .parent-gate [tabindex="-1"]:focus {outline:none}
 .parent-gate {justify-items:center;text-align:center}
 .parent-gate .gate {margin-inline:auto;width:min(100%,396px);text-align:center}
-.parent-gate .gate-note {margin:0;color:#b9d6e7;font-size:14px}
 .parent-gate .gate-keys .tap {min-height:56px}
 .pd-root .cloud-panel {background:#142943;color:#e8f6ff;border-color:#4d7596}
 .pd-root .cloud-note {color:#bcd5e8}
@@ -185,21 +196,20 @@
 .pd-root .cloud-badge small {margin-inline-start:.7em}
 
 /* Keep each action illustration on the same baseline and canvas. */
-.kotoba-panel[data-kotoba-stage^="L"] .kotoba-choice > span:not(.kotoba-box) {
-  width:min(100%,2.85em);height:1.65em;white-space:nowrap;display:flex;align-items:center;justify-content:center;
+.kotoba-panel .kotoba-choice > .comms-art {
+  display:grid;place-items:center;width:100%;height:100%;min-width:0;line-height:1;
+  border-radius:14px;padding:4px;
 }
-.comms-eating em {transform:rotate(-17deg)}
+.comms-art > i {display:grid;place-items:center;width:100%;height:100%;min-width:0}
+.comms-art svg {width:100%;height:clamp(68px,12dvh,105px);max-width:168px}
 .app .compose-choice-icons .compose-pips {max-width:100%}
 @media (min-width:900px) and (min-height:650px) {
   .app .compose-choice-icons .compose-cores .compose-pips {--tile-edge:66px;--pip:14px}
   .app .compose-mission [data-compose-option] .compose-pips i {width:var(--pip);height:var(--pip)}
   .app .compose-mission .compose-option {min-height:110px}
-  .app .compose-mission .compose-tools {display:flex;justify-content:center;gap:12px}
-  .app .compose-mission .compose-tools .tap {min-width:150px;min-height:54px}
 }
 .app .spatial-help .spatial-icon:has(>span) {width:auto;min-width:52px;padding-inline:8px;gap:4px;white-space:nowrap}
 .app .spatial-help button.spatial-icon > span {font-size:14px}
-.home-hero div.journey-ticket {background:#0d2136;border-color:transparent;border-block-start:1px solid #52708d;box-shadow:none;border-radius:4px}
 .parent-gate {min-height:100%;align-content:center}
 @media(max-width:480px) {
   .pd-root:has([data-parent-together]) {gap:8px}
@@ -229,3 +239,106 @@
   .app .spatial-practice .rotor-workshop .rotor-swap {min-height:56px}
 }
 .app .rotor-workshop .spatial-check span {font-size:clamp(12px,3.4vmin,17px)}
+
+/* Round 2 sizing and the physical states of the lesson controls. */
+.app .lesson-listen > svg {width:1.35em;height:1.35em;flex:none}
+.app .topbar :is(.theater-trigger,.giant-trigger) {min-height:48px}
+.home-actions .menu-grid .tap > svg {width:clamp(28px,8vmin,44px);height:clamp(28px,8vmin,44px)}
+.home-hero button.journey-ticket {min-height:48px}
+@media (orientation:landscape) and (min-width:900px) and (min-height:680px) {
+  .app .home-actions .menu-grid .tap {flex-direction:column;gap:8px;font-size:21px}
+  .app .home-actions .menu-grid .tap > svg {width:51px;height:51px}
+}
+.app .content > .foundation-practice {align-content:start;padding-top:clamp(12px,5dvh,40px)}
+@media (orientation:portrait) and (min-width:700px) {
+  .app .content > .foundation-practice {padding-top:clamp(76px,11dvh,145px)}
+}
+.app .foundation-practice .practice-duel {width:min(100%,560px)}
+.kotoba-panel .kotoba-prompt {font-size:clamp(20px,2.25vw,24px);font-weight:800;text-wrap:balance}
+.kotoba-panel :is(.kotoba-step,.comms-header) h2 {
+  color:#bbebff;border:1px solid #527ea0;border-radius:99px;background:#193950;
+  padding:3px 13px;font-size:clamp(14px,2vw,17px);
+}
+.kotoba-choice[data-awaiting] {background:#192c45;border-color:#55718a}
+.kotoba-choice[data-awaiting] > span {filter:saturate(.78);opacity:.78}
+.kotoba-choices[data-pictures-ready] .kotoba-choice:not([data-feedback]) {
+  border-color:#89eeff;box-shadow:0 0 0 1px #89eeff50;background:linear-gradient(#265575,#153752);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .app:not([data-reduced]) .kotoba-choices[data-pictures-ready] .kotoba-choice {animation:pictures-ready .65s ease-out}
+}
+@keyframes pictures-ready {30%{box-shadow:0 0 16px #72eaffbf;border-color:#c9fbff}}
+.spatial-mission .bridge-slots {gap:clamp(4px,.75vw,8px)}
+.spatial-mission .bridge-slots .bridge-slot {min-width:0}
+.spatial-mission .bridge-slot:active {box-shadow:inset 0 0 0 3px #c6faff}
+.bridge-slot[data-bridge-loose]::after {display:none}
+.bridge-slot .bridge-grip {
+  position:absolute;right:6%;bottom:9%;display:grid;place-items:center;
+  width:clamp(17px,3.2vmin,27px);aspect-ratio:1;border-radius:5px;
+  background:#162c47eb;color:white;border:1px solid #83a9c2;
+}
+.bridge-slot[data-bridge-loose] .bridge-grip {background:#1d6177;border-color:#caffff}
+.bridge-grip svg {width:80%;height:80%}
+.bridge-palette [data-bridge-tool=remove] svg {width:25px;height:25px}
+.app .compose-mission .compose-tools {
+  width:min(100%,400px);margin-inline:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+}
+.app .compose-mission .compose-tools :is(.lesson-listen-wrap,.tap) {width:100%;min-width:0}
+.app .compose-mission .compose-tools .tap {min-height:48px}
+.compose-ten {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;width:min(100%,160px);margin-inline:auto}
+.compose-ten i {aspect-ratio:1;border:1px solid #7191ac;border-radius:4px;background:#112944}
+.compose-ten i[data-fill=first] {background:#c4a9ff;box-shadow:inset 0 0 0 2px #b395e4;border-radius:50%}
+.compose-ten i[data-fill=second] {background:#7be2b8;box-shadow:inset 0 0 0 2px #4c977e}
+.app .hangar .v91-strip {display:grid;gap:6px;padding:6px}
+.app .hangar .hangar-preview:has(.hangar-3d) {grid-template-rows:minmax(0,1fr) auto}
+.app .hangar .hangar-3d .front {min-height:48px}
+.tap-scroll {touch-action:manipulation}
+.hangar-practice {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hangar-practice svg,.v92-wanted .tap svg {width:25px;height:25px;flex:none}
+.hangar-practice .tap {min-height:52px;gap:6px;padding-inline:6px}
+.hangar-power summary {
+  min-height:48px;align-content:center;padding:0 10px;cursor:pointer;color:#c6def2;
+  border-radius:9px;background:#0d1f35;font-size:14px;font-weight:800;
+}
+.hangar-power summary .v100-rank {display:inline;margin-inline-start:8px;color:#ffd580;font-size:inherit}
+.hangar-power summary .v100-rank small {font-size:inherit}
+.hangar-power .v91-meters {padding:8px 4px}
+.app .hangar .hangar-subtabs .tap {min-height:54px}
+.app .hangar .part-grid .part-more>span {font-size:15px;color:#b9d7ec}
+.app .hangar .v92-wanted .tap {min-height:48px;padding-inline:10px}
+.app .hangar .v92-wanted .v92-wanted-heading p {color:#e2edf7;font-size:13px;white-space:normal;text-wrap:pretty}
+.hangar .v92-wanted-roster li {border:0;background:transparent;border-bottom:2px solid #61798e;border-radius:0}
+.hangar .v92-wanted-roster li[data-boss-status=active] {border-bottom-color:#ffd779}
+@media (max-width:480px) {
+  .app .hangar .v92-wanted .tap {padding-inline:4px;font-size:12px}
+  .app .hangar .hangar-subtabs .tap {min-height:48px}
+  .app .content > .foundation-practice {padding-top:7dvh}
+}
+.app .giant-battle .tap.giant-back {width:54px;height:54px;min-width:54px;min-height:54px}
+.giant-back svg {width:30px;height:30px}
+.app .giant-battle .giant-back[data-confirm-back] {
+  width:auto;padding-inline:8px;border-radius:14px;border-color:#ffeb89;color:#fff0ae;font-size:14px;
+}
+.giant-battle .giant-hint {
+  inset:auto auto 12% 50%;translate:-50% 0;white-space:nowrap;display:flex;align-items:center;gap:6px;
+  font-size:clamp(20px,5vmin,31px);font-weight:900;color:#fff3be;padding:6px 15px;
+  background:#122a54e8;border:1px solid #c4e8ff;border-radius:18px;
+}
+.giant-battle[data-reduced] .giant-hint {animation:none}
+.parent-gate #gate-answer {min-height:48px;text-align:center;font-variant-numeric:tabular-nums}
+.parent-gate #gate-answer::placeholder {color:#a5c4da;opacity:1}
+.app .pd-root :is(button,summary,.pd-cloud-status) {min-height:48px}
+.app .pd-root .pd-cloud-status.is-off {background:#362b23;border-color:#8e683b;color:#f6d596}
+.pd-summary .pd-pilot-art {font-size:clamp(23px,5vmin,39px);order:2}
+.pd-summary .pd-today {font-size:13px;color:#c9dbed;margin-left:auto}
+@media (max-width:480px) {
+  .pd-root:has([data-parent-together]) {gap:6px}
+  .pd-root [data-parent-together] {gap:6px}
+  .pd-root .pd-summary {gap:5px}
+}
+
+@media (orientation:landscape) and (min-width:768px) and (min-height:650px) {
+  .app .content > .foundation-practice {padding-top:18px;gap:10px}
+  .foundation-practice .kotoba-panel {gap:10px;padding-block:16px}
+  .foundation-practice .kotoba-choices .kotoba-choice {min-height:clamp(110px,16dvh,145px)}
+}

@@ -8,7 +8,7 @@ export type SpatialKind = LearningSpatialKind;
 export type SpatialView = 'iso' | SpatialPlane;
 export type Vec = readonly [number, number, number];
 export type SpatialBox = {
-  at:Vec; size:Vec; color:string; part?:'block'|'focus'|'deck'|'train'|'front'|'wagon'|'wheel'|'river';
+  at:Vec; size:Vec; color:string; part?:'block'|'focus'|'deck'|'train'|'front'|'wagon'|'wheel'|'river'|'riverbed';
   profile?:'roundY'|'wheelZ';
   mark?:BlockColor; frontMark?:true; rotor?:true; cargoLayer?:number; cargoId?:string; checked?:boolean;
 };
@@ -130,8 +130,8 @@ export function spatialBoxes(house:BlockHouse,kind:SpatialKind,view:SpatialView,
     boxes.push(box([0,-.18,-.32],[bank,.18,(house.rows-1)*dz+1.94],'#1e78a5','river'));
     for(let row=0;row<house.rows;row++) {
       const [,zz]=bridgeCell(house,row*house.cols);
-      boxes.push(box([0,-.074,zz],[bank,.104,.92],'#244c69'));
-      boxes.push(box([0,-.058,zz+.44],[bank,.06,.05],'#7ecaec'));
+      boxes.push(box([0,-.074,zz],[bank,.104,.92],'#244c69','riverbed'));
+      boxes.push(box([0,-.058,zz+.44],[bank,.06,.05],'#7ecaec','riverbed'));
       for(let i=0;i<house.cols*2;i++) {
         const x=(i+.5)*dx/2-bank/2;
         boxes.push(box([x,-.076,zz-.68-(i%3)*.08],[.31+(i%2)*.21,.014,.043],
@@ -230,7 +230,10 @@ export function spatialTrain(house:BlockHouse):SpatialBox[] {
     train([-.11,1.98,z],[.30,.24,.31],'#409acb'),
     train([-.09,2.107,z],[.36,.055,.35],'#f1f9ff'),
     train([.068,2.00,z],[.024,.108,.23],'#274c6b'),
-    train([-.11,2.00,z+.16],[.17,.104,.025],'#274c6b'),
+    train([-.11,2.00,z+.16],[.19,.112,.03],'#17354f'),
+    train([.18,1.88,z+.18],[.13,.075,.02],'#175781'),
+    train([.265,1.81,z+.182],[.045,.038,.025],'#fff0a0'),
+    train([-.06,1.76,z+.18],[.48,.033,.025],'#3487c6'),
     train([-.11,2.00,z-.16],[.17,.104,.025],'#274c6b'),
     train([.31,1.82,z-.086],[.026,.046,.055],'#ffe490'),
     train([.31,1.82,z+.086],[.026,.046,.055],'#ffe490'),

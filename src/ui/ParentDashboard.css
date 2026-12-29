@@ -13,7 +13,7 @@
   line-height:1.6;
 }
 .pd-root [data-pd-owner="ao"] { --pd-accent:#8ee4ff; --pd-tint:#22516d; }
-.pd-root[data-pd-owner="riku"],.pd-root [data-pd-owner="riku"] { --pd-accent:#d1bcff; --pd-tint:#493d74; }
+.pd-root[data-pd-owner="riku"],.pd-root [data-pd-owner="riku"] { --pd-accent:#ffae99; --pd-tint:#713946; }
 .pd-root :is(h1,h2,h3,p,li,button,summary,label,strong),.pd-stack > * { min-width:0; }
 .pd-root :is(h1,h2,h3) { line-height:1.4; }
 .pd-root h1 { font-size:1.35rem; letter-spacing:.04em; }

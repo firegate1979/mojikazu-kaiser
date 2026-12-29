@@ -63,6 +63,13 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
           const screen = canvas.current!;
           const fx = particles(scene);
           const stage = buildStage(arena,scene,'full',reduced,fx,night);
+          if(arena==='volcano') {
+            const edge=new THREE.DirectionalLight('#9edbff',2.7);
+            edge.position.set(-3,5,2);
+            const fill=new THREE.DirectionalLight('#bac4ff',1.45);
+            fill.position.set(4,3,-7);
+            scene.add(edge,fill);
+          }
           if(night)screen.dataset.arenaTour='night';
           else delete screen.dataset.arenaTour;
           let fallen = false;
@@ -192,7 +199,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             const dodging =
               e.act === 'dodge' || (e.airborne && !e.guard && (warning(e) || (e.act === 'attack' && ground(e.attack))));
             const pushing = e.act === 'push';
-            boss.g.position.set(1.6 * Math.sin(now * 0.55), stage.altitude(now + 1), -10.5 + Math.cos(now * 0.4));
+            boss.g.position.set(1.6 * Math.sin(now * 0.55), stage.altitude(now + 1), -9.3 + Math.cos(now * 0.4));
             if (s.direct?.airborne) boss.g.position.y += reduced ? .55 : 1.5;
             const jointDt = !reduced && s.direct?.stopped && impact === s.foe.impact ? 0 : dt;
             boss.update(now, jointDt, e, home, reduced, arena === 'sky',!!s.direct);

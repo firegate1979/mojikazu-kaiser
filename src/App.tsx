@@ -1641,25 +1641,25 @@ export default function App() {
         <div className="title-head"><h1>モジカズ<span>・</span><br/>カイザー</h1></div>
         <Stage save={save} reduced={reduced}/>
         <PilotSwitch active={activePilot} onSelect={pickPilot} placement="title"/>
-        <Tap className="gold launch full" onClick={() => { sound.unlock(); beforePlay(activePilot,()=>go('home', 'ロケットで しゅつどう！')); }}><PlayCue name="boost"/> はっしん！ <PilotMark id={activePilot}/></Tap>
+        <Tap className="gold launch full" onClick={() => { sound.unlock(); beforePlay(activePilot,()=>go('home', 'ロケットで しゅつどう！')); }}><PlayCue name="home"/> きちへ はっしん！ <PilotMark id={activePilot}/></Tap>
       </section>}
       {screen === 'home' && <section className="home-screen" data-screen="home">
         {offered?<EnergyInvitation robot={<Stage save={save} arena={homeArena} reduced={reduced}/>}
           start={beginEnergyCheck} later={declineEnergyCheck}/>:<div className="home-hero">
           <Stage save={save} arena={homeArena} reduced={reduced} pose={pose} onPose={doPose}/>
-          <JourneyTicket worldId={homeWorld} night={onNightRide}
+          <JourneyTicket worldId={homeWorld} night={onNightRide} onOpenMap={openAdventureMap}
             mode={save.sugorokuReward?'reward':pendingGate?'gate':boardRun?'resume':'frontier'}/>
         </div>}
         <div className="home-actions">
           <PilotSwitch active={activePilot} onSelect={pickPilot} placement="home"/>
           <Tap className="gold patrol full" onClick={()=>beforePlay(activePilot,startSugoroku)}><PlayCue name="boost"/>しゅつどう！<PilotMark id={activePilot}/></Tap>
           <div className="menu-grid">
-            <Tap className="blue" onClick={openNumbers}><span>🔢</span>かず</Tap>
-            <Tap className="purple" onClick={openLetters}><span>✏️</span>もじ</Tap>
+            <Tap className="blue" onClick={openNumbers}><PlayCue name="numbers"/>かず</Tap>
+            <Tap className="purple" onClick={openLetters}><PlayCue name="pencil"/>もじ</Tap>
             <Tap className="brain-link" onClick={openBrain}><PlayCue name="crystal"/>{brainLabel}</Tap>
-            <Tap className="adventure-link" data-adventure-map="" label="ぼうけん ちず" onClick={openAdventureMap}><span>{canSwitch||onNightRide?'🌙':'🗺️'}</span><b>ぼうけん ちず</b></Tap>
-            <Tap onClick={() => go('hangar','パーツを えらぼう！')}><span>🔧</span>ロボ</Tap>
-            <Tap onClick={() => go('book','なかまを タップ！')}><span>📖</span>ずかん</Tap>
+            <Tap className="adventure-link" data-adventure-map="" label="ぼうけん ちず" onClick={openAdventureMap}><PlayCue name="map"/><b>ぼうけん ちず</b></Tap>
+            <Tap onClick={() => go('hangar','パーツを えらぼう！')}><PlayCue name="robot"/>ロボ</Tap>
+            <Tap onClick={() => go('book','なかまを タップ！')}><PlayCue name="book"/>ずかん</Tap>
           </div>
         </div>
         {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
@@ -1695,7 +1695,7 @@ export default function App() {
         </PracticePair>
       </section>}
       {screen==='kotoba-practice'&&kotobaPractice&&<section className="stack foundation-practice" data-screen="kotoba-practice">
-        {kotobaPractice.mode==='read' && <h1>📖 ことばよみ</h1>}
+        <h1>{kotobaPractice.mode==='read'?'ことばよみ':'カイザーつうしん'}</h1>
         <PracticePair {...pairProps} kind="kotoba" spatial={false} answered={kotobaPractice.index===5}>
           <div key={kotobaPractice.index} className="foundation-step" data-progressed={kotobaPractice.index>0||undefined}><PracticePips index={kotobaPractice.index}/></div>
         {kotobaPractice.index===5?<Tap className="gold" onClick={()=>go('letters')}>おしまい</Tap>:
@@ -1995,14 +1995,6 @@ export default function App() {
       </section>}
       {screen === 'hangar' && <section className="hangar stack" data-screen="hangar">
         <div className="hangar-preview">
-          <Tap className="test-trigger" label={dailyLimitReached(save)?'あした':'そうじゅう'} onClick={() => {
-            if (dailyLimitReached(saveRef.current)) { speak('あした パトロールで そうじゅう しよう！'); return; }
-            update(previous => {
-              const today = withToday(previous);
-              return { ...today, tests: today.tests + 1, totalTests: today.totalTests + 1 };
-            });
-            go('test', 'そうじゅう スタート！', false, stageFor(save,here));
-          }}>{dailyLimitReached(save) ? '🔒 あした' : <>🕹️ おためし バトル</>}</Tap>
           <View>
             <Hangar3D weaponLevel={battleStats(save).weaponLv} reduced={reduced} robot={robotLook(save)} stars={equippedStars(save)} pose={pose} onPose={doPose}/>
           </View>
@@ -2014,7 +2006,14 @@ export default function App() {
           update(previous=>{const today=withToday(previous);return {...today,tests:today.tests+1,totalTests:today.totalTests+1};});
           go('wanted','',true,stageFor(saveRef.current,station(saveRef.current.distance)));
         }}/>
-        <HangarProgressV91 save={save}/>
+        <HangarProgressV91 save={save} battleAction={<Tap className="test-trigger" label={dailyLimitReached(save)?'あした':'そうじゅう'} onClick={() => {
+            if (dailyLimitReached(saveRef.current)) { speak('あした パトロールで そうじゅう しよう！'); return; }
+            update(previous => {
+              const today = withToday(previous);
+              return { ...today, tests: today.tests + 1, totalTests: today.totalTests + 1 };
+            });
+            go('test', 'そうじゅう スタート！', false, stageFor(save,here));
+          }}>{dailyLimitReached(save) ? '🔒 あした' : <><PlayCue name="robot"/> おためし バトル</>}</Tap>}/>
         <div className="hangar-controls">
           <div className="hangar-tabs">
             <div className="category-grid">{partGroups.map(group=><Tap key={group.title} selected={group===partGroup}

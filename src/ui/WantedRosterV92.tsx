@@ -1,4 +1,5 @@
 import { wantedEntries, wantedTarget, type BossId, type WantedProgress } from '../game/wanted';
+import {PlayCue} from './PlayCue';
 import { HapticButton as Tap } from './HapticButton';
 import { VitalHeartsV93 } from './VitalHeartsV93';
 import './WantedRosterV92.css';
@@ -21,7 +22,7 @@ export function WantedRosterV92({progress,onEnter}:{progress?:WantedProgress;onE
       <p>{!active?'おめでとう！':active.hp<active.max?<VitalHeartsV93 hp={active.hp} max={active.max}/>:'てはい ボス · わっかを みて まもろう'}</p>
     </div>
     {active&&<Tap className="blue" label={active.name+'に いく'} onClick={()=>onEnter(active.id)}>
-      {active.hp<active.max?'もういちど あう':'ボスに あいにいく'}
+      <PlayCue name="sword"/>{active.hp<active.max?'もういちど あう':'ボスに あいにいく'}
     </Tap>}
     <ol className="v92-wanted-roster" aria-label="てはい ボス">
       {rows.map(item=>{

@@ -79,7 +79,8 @@ describe('おうちのひと・見守り',()=>{
     unlock();
     expect(read).toHaveBeenCalledWith('riku');
     expect(get('[data-parent-together]').textContent).toContain('親用の別名');
-    expect(get('[data-parent-together]').textContent).not.toMatch(/\d|%|順位|合格/);
+    expect(host.querySelectorAll('.pd-today')).toHaveLength(2);
+    expect(get('[data-parent-together]').textContent).not.toMatch(/%|順位|合格/);
     expect(get('[data-parent-sound]')).toBeNull();
     expect(get('[data-parent-reset-open]')).toBeNull();
     expect(document.activeElement).toBe(get('h1'));

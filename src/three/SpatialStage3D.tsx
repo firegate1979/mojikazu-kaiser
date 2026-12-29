@@ -542,7 +542,8 @@ export function spatialPolygons(boxes:readonly SpatialBox[],pose:T.Quaternion,ki
       if(!visible[face]) return [];
       const points=indices.map(idx=>projected[idx]);
       const rawDepth=points.reduce((sum,p)=>sum+p.z,0)/points.length;
-      const depth=item.part==='river' ? rawDepth-10
+      const depth=item.part==='river' ? rawDepth-12
+        : item.part==='riverbed' ? rawDepth-10
         : kind==='turntable' && item.part==='deck' ? rawDepth-10
         : kind==='turntable' && (item.part==='train'||item.part==='front') && item.at[1]+item.size[1]/2<=.1 ? rawDepth-5
         : rawDepth;

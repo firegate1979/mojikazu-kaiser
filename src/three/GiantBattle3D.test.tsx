@@ -95,7 +95,7 @@ test('rapid taps stay light: a dry swish per swing, one impact per contact and n
   const zone = container.querySelector('.giant-zone')!;
   expect(zone.tagName).toBe('BUTTON');
   expect(zone.querySelector('input')).toBeNull();
-  expect(container.querySelector('.giant-back input')).not.toBeNull();
+  expect(container.querySelector('.giant-back input')).toBeNull();
   draw(120);
   tap();
   draw(80);

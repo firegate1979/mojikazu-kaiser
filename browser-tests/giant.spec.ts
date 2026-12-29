@@ -100,6 +100,7 @@ test('a ticket awakens the giant once and is spent only by winning', async ({ pa
   await giantFight(page);
   await expect.poll(async () => giantTicketState((await stored(page))!).tickets).toBe(0);
   await page.getByLabel('もどる', { exact: true }).tap();
+  await page.getByLabel('もういちどで もどる').tap();
   await expect(page.locator('[data-automatic=true]')).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
   grp,
   mesh,
@@ -519,6 +520,11 @@ function buildQuad(k: Model) {
 
 function buildMecha(k: Model) {
   const { m } = k;
+  const box = (x:number,y:number,z:number)=>new RoundedBoxGeometry(x,y,z,2,Math.min(x,y,z)*.14);
+  m.skin.metalness=.48;
+  m.skin.roughness=.35;
+  m.plate.metalness=.58;
+  m.plate.roughness=.28;
   const hips = jt(k, k.hover, 'hips', [0, 2.05, 0]);
   M(box(1.1, 0.5, 0.7), m.plate, hips);
   M(box(1.14, 0.1, 0.74), m.glow, hips, [0, 0.18, 0]);

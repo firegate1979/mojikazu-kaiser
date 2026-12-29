@@ -152,6 +152,12 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
   const original = q.level === 4;
   const movement = reduced ? 'still' : undefined;
   const totalShown = q.level >= 3;
+  const showFrames=original&&hinted&&!disclosed;
+  const filledFrame=(pair:readonly [number, number])=><span className="compose-ten" role="img"
+    aria-label={pair[0]+' と '+pair[1]+'、'+(pair[0]+pair[1])+'こ'}>
+    {Array.from({length:Math.max(q.total,pair[0]+pair[1])},(_,i)=>
+      <i key={i} data-fill={i<pair[0]?'first':i<pair[0]+pair[1]?'second':undefined}/>)}
+  </span>;
 
   return <section className="compose-mission" data-compose="" data-compose-level={q.level}
     data-compose-phase={phase} data-compose-observing={gate.locked&&!disclosed||undefined} data-compose-visual={q.visual} data-compose-motion={movement} aria-labelledby={title}>
@@ -170,6 +176,7 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
           : <PipGroup key={side} side={side} count={q.parts[side]} train={train}
             numeral={hinted || disclosed || q.level >= 3}/>)}
       </div>
+      {showFrames&&filledFrame(q.parts)}
       {q.level === 3 && disclosed
         ? <p className="compose-result" role="status">{q.parts[0]} + {q.parts[1]} = {q.total}</p>
         : q.level === 3 && (hinted || gate.guide > 0)
@@ -179,6 +186,7 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
           </div> : null}
     </div>
     <div className="compose-controls">
+      {showFrames&&filledFrame(q.parts)}
       {q.level === 3 && disclosed
         ? <div ref={nextButton} data-compose-continue="">
           <HapticButton className="compose-next" label="つぎへ" disabled={phase === 'done' || !revealReady} onClick={() => {
@@ -193,7 +201,9 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
               data-compose-wrong={!gate.active && incorrect.includes(i) || undefined} data-compose-selected={selected === i || undefined}>
               <HapticButton className="compose-option" label={label}
                 disabled={gate.locked || disclosed || (!gate.active && incorrect.includes(i))} onClick={() => choose(i)}>
-                {numeric ? <b>{choice}</b> : <PairOption pair={choice} showTotal={!gate.active && hinted}/>}
+                {numeric ? <b>{choice}</b> : showFrames ? <>
+                  {filledFrame(choice)}<b className="compose-choice-equation">{choice[0]} + {choice[1]}</b>
+                </> : <PairOption pair={choice} showTotal={!gate.active && hinted}/>}
               </HapticButton>
             </div>;
           })}

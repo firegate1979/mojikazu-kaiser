@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {sound} from '../audio/sound';
 import {appleCards, colorBoxes, commsItem, kotobaLines, positions, roleReview, type KotobaPlan, type KotobaResult} from '../learning/kotoba';
+import {BearAction} from './BearAction';
 import {LessonListen} from './LessonListen';
 import {HapticButton} from './HapticButton';
 import {useFirstCogAnswer} from '../cog/observation';
@@ -24,6 +25,8 @@ export function KaiserCommsMission({plan,voiceAllowed,reduced,assisted,onAssist,
   const [robot,setRobot]=useState<number>();
   const [feedback,setFeedback]=useState('');
   const [wrong,setWrong]=useState<number>();
+  const [attempts,setAttempts]=useState(0);
+  const misses=useRef(0);
   const [caption,setCaption]=useState(!voiceAllowed);
   const heard=useRef(false);
   const supported=useRef(!!assisted);
@@ -75,8 +78,11 @@ export function KaiserCommsMission({plan,voiceAllowed,reduced,assisted,onAssist,
   function help(chosen:string,correct:string) {
     supported.current=true;
     onAssist?.();
-    setFeedback(`${kotobaLines.other}${chosen} ${kotobaLines.answer}${correct}`);
-    void sound.playStory([kotobaLines.other,chosen,kotobaLines.answer,correct]);
+    const count=++misses.current;
+    setAttempts(count);
+    const ending=count===1?[kotobaLines.again]:[kotobaLines.answer,correct];
+    setFeedback([kotobaLines.other+chosen,...ending].join(' '));
+    void sound.playStory([kotobaLines.other,chosen,...ending]);
   }
   async function correct(answer:number) {
     locked.current=true;
@@ -103,7 +109,7 @@ export function KaiserCommsMission({plan,voiceAllowed,reduced,assisted,onAssist,
     setWrong(i);
     if(twoSteps) {
       if(apple===undefined) {
-        if(i===Math.floor(item.correct/2)) {setApple(i);setFeedback('');setWrong(undefined);}
+        if(i===Math.floor(item.correct/2)) {setApple(i);setFeedback('');setWrong(undefined);misses.current=0;setAttempts(0);}
         else help(appleCards[i].line,appleCards[Math.floor(item.correct/2)].line);
       } else if(i===item.correct%2) void correct(i);
       else help(colorBoxes[i].line,colorBoxes[item.correct%2].line);
@@ -125,19 +131,19 @@ export function KaiserCommsMission({plan,voiceAllowed,reduced,assisted,onAssist,
   const stage=(plan.domain==='listen'?'L':'D')+(plan.stage+1);
   const correctIndex=twoSteps ? apple===undefined?Math.floor(item.correct/2):item.correct%2 : item.correct;
   return <section className="kotoba-panel" data-kotoba-stage={stage} data-kotoba-phase={phase}>
-    <header className="comms-header"><h2>📡 カイザーつうしん</h2>
-    </header>
+    <header className="comms-header"><h2>ききとり</h2></header>
     {phase==='question'&&<LessonListen className="comms-listen" voiceAllowed={voiceAllowed} label="もういちど きく" caption={item.prompt} onReplay={()=>void ask()}/>}
     {phase==='question'&&<p className="kotoba-prompt">{caption || plan.domain==='dialogue'?item.prompt:
       twoSteps && apple!==undefined ? 'どの はこかな？' : 'きいて、えを えらぼう！'}</p>}
     {item.scene&&<div className="kotoba-scene" aria-label="おはなしの え">{item.scene}</div>}
     {phase==='question'&&<div className="kotoba-choices">
       {plan.order.map(i=><HapticButton key={i} className="kotoba-choice" label={position?positions[i]:cards[i].line}
-        data-choice={i} data-feedback={!feedback?undefined:i===correctIndex?'correct':i===wrong?'wrong':undefined} selected={dialogue?selected===i:undefined} onClick={()=>choose(i)}>
+        data-choice={i} data-feedback={!feedback?undefined:i===wrong?'wrong':attempts>1&&i===correctIndex?'correct':undefined} selected={dialogue?selected===i:undefined} onClick={()=>choose(i)}>
         {position?<BoxScene position={i}/>:roles?<span className="kotoba-roles">
           {cards[i].art.split(' ').map((part,i)=><span key={i}>{part}</span>)}
-        </span>:<span style={{background:cards[i].color}} data-small={twoSteps&&apple===undefined&&i===1||undefined}>
-          <i data-blue-car={cards[i].line==='あおい くるま。'||undefined}>{cards[i].art==='🐻 🍎'?<span className="comms-eating">🐻<em>🍎</em><small aria-hidden="true">✦</small></span>:cards[i].art}</i>
+        </span>:<span className="comms-art" style={cards[i].color?{background:cards[i].color}:undefined} data-small={twoSteps&&apple===undefined&&i===1||undefined}>
+          <i data-blue-car={cards[i].line==='あおい くるま。'||undefined}>{cards[i].art.startsWith('🐻 ')&&['たべてる。','ねてる。'].includes(cards[i].line)
+            ? <BearAction eating={cards[i].line==='たべてる。'}/> : cards[i].art}</i>
         </span>}
         {dialogue&&<b>{cards[i].line}</b>}
       </HapticButton>)}

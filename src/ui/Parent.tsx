@@ -803,14 +803,13 @@ function ParentGate({unlock}:{unlock:()=>void}) {
   useLayoutEffect(()=>{heading.current?.focus();},[]);
   return <section className="stack parent parent-gate" data-screen="gate">
     <h1 ref={heading} tabIndex={-1}>おうちのひと</h1>
-    <p className="gate-note">歯車を長押しすると、この画面が開きます。</p>
     <form className="panel gate" data-retry={hint||undefined} onSubmit={event => {
       event.preventDefault();
       if (Number(answer.normalize('NFKC')) === left * right) unlock();
       else {setAnswer('');setHint(true);}
     }}>
       <label htmlFor="gate-answer">{left} × {right} ＝ ？</label>
-      <input id="gate-answer" value={answer} onChange={event => setAnswer(event.target.value)} inputMode="none" autoComplete="off"/>
+      <input id="gate-answer" placeholder="？" value={answer} onChange={event => setAnswer(event.target.value)} inputMode="none" autoComplete="off"/>
       <div className="gate-keys" role="group" aria-label="数字キー">
         {[1,2,3,4,5,6,7,8,9,0].map(digit => <button key={digit} type="button" className="tap"
           onClick={() => { setAnswer(value => value.length < 2 ? value + digit : value); setHint(false); }}>{digit}</button>)}

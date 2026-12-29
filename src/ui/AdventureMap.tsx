@@ -25,7 +25,19 @@ type Props = {
   onPractice:()=>void;
 };
 
-function Cloud({onInspect}:{onInspect:()=>void}){
+const cloudShapes=[
+  'M12 49 27 28 36 41 53 20 76 49Z',
+  'M14 48 32 36 47 44 65 30 78 48M35 27q11-11 19 0',
+  'M18 48v-13l11-8 10 8v13m7 0V28l9-7 10 7v20',
+  'M19 48h54M26 47V38l9-7 8 6 10-13 14 23',
+  'M18 48V35h9v-8h9v21m19 0V23h9v12h9v13',
+  'M44 20v32m-14-24 28 18m0-18L30 46',
+  'M18 48q12-22 29-20 14 1 26 20M44 28v21',
+  'M60 24a15 15 0 1 0 10 22 19 19 0 0 1-10-22Z',
+  'M24 33h12m-6-6v12m29 0h14m-7-7v14',
+  'M20 42q25-21 53 0M36 40a14 14 0 1 0 28 0 14 14 0 1 0-28 0Z',
+];
+function Cloud({onInspect,index}:{onInspect:()=>void;index:number}){
   const [bounce,setBounce]=useState(0);
   return <button type="button" data-map-cloud="" className="atlas-cloud" aria-label="このさきは おたのしみ"
     onClick={()=>{setBounce(n=>n+1);onInspect();}}>
@@ -33,6 +45,8 @@ function Cloud({onInspect}:{onInspect:()=>void}){
       <path d="M21 58a16 16 0 0 1-3-32A23 23 0 0 1 59 16a16 16 0 0 1 21 12A16 16 0 0 1 72 58Z"
         stroke="#84a5ba" strokeWidth="3" fill="#d5e7f2"/>
       <path d="M15 35q7-5 12-2a15 15 0 0 1 26-11" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round"/>
+    <path d={cloudShapes[index%cloudShapes.length]} fill="none" stroke="#6086a4" strokeWidth="2.8" opacity=".4"
+        strokeLinejoin="round" strokeLinecap="round"/>
     </svg><b aria-hidden="true">?</b>
   </button>;
 }
@@ -151,7 +165,7 @@ export function AdventureMap({stops,tour,initialChoice,onSwitch,resume,onTravel,
         <Track/><Track wide/>
         {stops.map((stop,index)=>
           <div className="atlas-slot" key={index}>
-            {stop.kind==='cloud'?<Cloud onInspect={()=>{setCloudNote(true);sound.effect('small');}}/>:
+            {stop.kind==='cloud'?<Cloud index={index} onInspect={()=>{setCloudNote(true);sound.effect('small');}}/>:
               <button type="button" className="atlas-button" data-map-world={stop.worldId} data-map-status={stop.kind}
                 aria-label={stop.name+(stop.kind==='frontier'?'、つぎの えき':night?'、みかづき':'、スタンプ')}
                 aria-pressed={stop.worldId===selected?.worldId}

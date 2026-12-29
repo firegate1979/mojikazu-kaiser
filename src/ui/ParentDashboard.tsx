@@ -1,3 +1,4 @@
+import {PilotMark} from './PilotSwitch';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { pilotIds, pilotInfo, type PilotId } from '../game/pilotProfiles';
 import type { ProgressTheme } from '../game/progressSettings';
@@ -28,34 +29,13 @@ function PilotName({id,save}:{id:PilotId;save:Save}) {
   return <>{pilotInfo[id].alias}{save.parentPilotLabel && <span>（{save.parentPilotLabel}）</span>}</>;
 }
 
-// A tiny local illustration: distinct train liveries, not a performance gauge.
-function Train({id}:{id:PilotId}) {
-  const ao=id==='ao';
-  return <svg viewBox="0 0 144 63" className="pd-train" aria-hidden="true">
-    <circle cx="108" cy="26" r="24" fill="currentColor" opacity=".13"/>
-    <circle cx="108" cy="26" r="18" fill="currentColor" opacity=".19"/>
-    <path d="M0 55Q27 23 55 48Q81 25 96 41Q121 19 144 30V55" fill="currentColor" opacity=".25"/>
-    <path d="M17 15h9m-4.5-4.5v9M71 10h6m-3-3v6m51 13h6m-3-3v6" stroke="#fff3bf" strokeWidth="2" strokeLinecap="round"/>
-    <path d="M4 55h136M23 58v4m14-4v4m14-4v4m14-4v4m14-4v4m14-4v4m14-4v4m14-4v4" stroke="currentColor" strokeWidth="2"/>
-    <g fill="#132545" stroke="currentColor" strokeWidth="1.8">
-      {[29,59,72,105].map(x=><circle key={x} cx={x} cy="50" r="4"/>)}
-    </g>
-    <path d="M41 31l7-7 8 7" fill="none" stroke="currentColor" strokeWidth="2"/>
-    <path d={ao?'M67 30h20q7 0 14 6l14 10q3 4-3 4H67Z':'M67 30h29q12 0 14 12l2 8H67Z'} fill="#eef8ff"/>
-    <rect x="20" y="30" width="44" height="20" rx="3" fill="#eef8ff"/>
-    <path d={ao?'M89 33q6 0 16 9H89Z':'M94 33q11 0 13 9H94Z'} fill="#244279"/>
-    {[24,37,50,71].map(x=><rect key={x} x={x} y="34" width="10" height="7" rx="2" fill="#244279"/>)}
-    <path d="M20 46h44m3 0h44" stroke="currentColor" strokeWidth="4"/>
-    <circle cx="110" cy="46" r="2.5" fill="#ffda82"/>
-  </svg>;
-}
-
 function Summary({save,data,more,action}:{save:Save;data:Snapshot;more:string;action:()=>void}) {
   const id=data.owner;
   return <article className="pd-summary" data-pd-owner={id} data-parent-summary={id}>
     <div className="pd-row">
       <h2><PilotName id={id} save={save}/></h2>
-      <Train id={id}/>
+      <span className="pd-today">きょうの 出動 {save.day===dayKey()?save.todayRuns:0}回</span>
+      <div className="pd-pilot-art"><PilotMark id={id}/></div>
     </div>
     <div>
       <h3>最近できたこと</h3>
@@ -213,7 +193,7 @@ export function ParentDashboard({save,pilot,peek,settings,foundation,commonSetti
       <CloudPanel cloud={kaiserCloud} names={{ao:'あお',riku:'りく'}}/>
     </div> : both ? <>
       <CloudBadge cloud={kaiserCloud} className="pd-cloud-status"/>
-      <p className="pd-note">名前を選ぶと、学び・きろく・設定が開きます。遊んでいるパイロットは変わりません。</p>
+      <p className="pd-note">あお・りくを選ぶと個別設定を開けます。交代は1人15分が目安です。</p>
       <div className="pd-pair" data-parent-together="">
         {pilotIds.map(id=>{
           const snapshot=id===pilot.active?save:peek(id);

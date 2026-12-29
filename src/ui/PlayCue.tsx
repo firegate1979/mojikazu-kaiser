@@ -3,6 +3,44 @@ import './play-cue.css';
 // The control owns the accessible name. These shapes are decoration and
 // never encode which answer is correct (including during observation).
 const cues = {
+  ear: <>
+    <path d="M9 19a15 15 0 0 1 29 0c0 9-8 10-11 16-2 6-6 10-11 7-5-2-4-7-4-11" fill="#ffcb79"/>
+    <path d="M16 20a8 8 0 1 1 15 4c-2 3-6 4-7 7l-2 4m-6-13 4 5" stroke="#914719" strokeWidth="3"/>
+  </>,
+  dino: <>
+    <path d="M4 31c7 1 10-2 13-8l5-12 9-6 10 3 4 9-7 5h-9l-1 9 6 6-2 5h-7l-3-8-3 8H9l4-8z" fill="#f68b71" stroke="#6d2a36"/>
+    <path d="m36 20-5 1 2 4 4-4m-12 4-4 3" stroke="#ffedd4"/>
+    <circle cx="33" cy="12" r="2.5" fill="#10213b" stroke="none"/>
+  </>,
+  numbers: <>
+    <rect x="5" y="5" width="38" height="38" rx="8" fill="#3189d9"/>
+    <path d="m12 17 5-4v21m-5 0h11m3-17c1-6 12-5 12 1 0 4-7 8-11 14v2h11" stroke="#fff6cd" strokeWidth="4"/>
+  </>,
+  pencil: <>
+    <path d="M10 27 32 5l11 11-22 22-15 5z" fill="#ffbb64" stroke="#fff2be"/>
+    <path d="m11 27 10 11M27 10l11 11" stroke="#90402f"/>
+    <path d="m6 43 4-10 6 6z" fill="#24476f"/>
+  </>,
+  map: <>
+    <path d="m4 10 12-5 16 5 12-5v32l-12 6-16-6-12 6z" fill="#a9edbf" stroke="#efffdc"/>
+    <path d="M16 5v32m16-27v33M8 30l14-10 9 5 9-12" stroke="#245a84" strokeWidth="3"/>
+    <circle cx="28" cy="18" r="5" fill="#ffae56"/>
+  </>,
+  robot: <>
+    <path d="m11 9 5 5h16l5-5v27l-7 6H18l-7-6z" fill="#84cfff"/>
+    <rect x="14" y="18" width="20" height="10" rx="3" fill="#203958"/>
+    <path d="M19 23h2m6 0h2m-9 12h8" stroke="#ffdf77" strokeWidth="4"/>
+  </>,
+  book: <>
+    <path d="M4 8q12-5 20 3 8-8 20-3v29q-12-4-20 3-8-7-20-3z" fill="#d7d2ff"/>
+    <path d="M24 12v26m-15-20 8-1m-8 7 8-1m14-6 8 1m-8 5 8 1" stroke="#6453a9"/>
+  </>,
+  sword: <>
+    <path d="m17 25 21-20 6-1-1 7-20 22z" fill="#b2ecff"/>
+    <path d="m13 22 13 13m-8-6L7 41" stroke="#ffcf59" strokeWidth="5"/>
+  </>,
+  lock: <><rect x="11" y="19" width="26" height="22" rx="5" fill="#385773"/><path d="M17 20v-6a7 7 0 0 1 14 0v6m-7 9v5"/></>,
+  grip: <path d="M11 13h26M11 24h26M11 35h26" strokeWidth="5"/>,
   home: <path d="m4 23 20-18 20 18h-6v19H28V29h-8v13H10V23z" fill="#82ddff"/>,
   muted: <><path d="M4 16h8L23 7v34l-11-9H4z" fill="#78d5ff"/><path d="m30 18 12 12m0-12-12 12" stroke="#ffb895" strokeWidth="5"/></>,
   crystal: <><path d="m24 3 19 15-19 27L5 18z" fill="#ffcb47"/><path d="M5 18h38M24 3l-8 15 8 27 8-27z" fill="#fff0a7"/></>,

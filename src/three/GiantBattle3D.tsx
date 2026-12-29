@@ -1,8 +1,9 @@
-import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { sound } from '../audio/sound';
 import { HOLD_SLOP } from '../game/fight';
 import { FOE_HP, FULL, HERO_HP, finisher, newGiant, pinch, press, release, strikes, superReady, swipe, type Giant, type GiantEvent } from '../game/giantFight';
 import { kaijuFor } from '../game/kaiju';
+import {PlayCue} from '../ui/PlayCue';
 import { HapticButton as Tap } from '../ui/HapticButton';
 import { giantFrame, type GiantView } from './GiantFrame';
 import { mount, useSurface } from './Stage3D';
@@ -14,7 +15,7 @@ const LOOK = { head: 2, wing: 8, weapon: 1, shield: 8, color: 4, emblem: 'あ' }
 type Hud = { phase: Giant['phase']; hp: number; foeHp: number; gauge: number; ready: boolean; pinched: boolean; warn: boolean; hint: boolean; finished: boolean };
 const hudOf = (g: Giant, touched: number): Hud => ({
   phase: g.phase, hp: g.hp, foeHp: g.foeHp, gauge: Math.floor(g.gauge / FULL * 5), ready: superReady(g), pinched: pinch(g),
-  warn: g.phase === 'fight' && g.foe === 'tele', hint: g.phase === 'fight' && g.now - touched > HINT_MS && g.foe !== 'knock',
+  warn: g.phase === 'fight' && g.foe === 'tele', hint: g.phase === 'fight' && (touched===0 || g.now-touched>HINT_MS) && g.foe !== 'knock',
   finished: g.phase === 'won' && g.now - g.phaseAt > 2300,
 });
 const buzz = (ms: number | number[]) => { try { navigator.vibrate?.(ms); } catch { /* optional */ } };
@@ -64,6 +65,12 @@ export default function GiantBattle3D({ card, reduced = false, onWin, onExit }: 
   view.current ??= { state: newGiant(card), bands: null };
   const touched = useRef(0);
   const [hud, setHud] = useState<Hud>(() => hudOf(view.current.state, 0));
+  const [confirmBack,setConfirmBack]=useState(false);
+  useEffect(()=>{
+    if(!confirmBack)return;
+    const timer=setTimeout(()=>setConfirmBack(false),2800);
+    return ()=>clearTimeout(timer);
+  },[confirmBack]);
   const [call, setCall] = useState<{ word: string; id: number; big: boolean } | null>(null);
   const seen = useRef('');
   const { host, canvas, id, recovery } = useSurface('giant-3d', LOOK, 0);
@@ -133,15 +140,19 @@ export default function GiantBattle3D({ card, reduced = false, onWin, onExit }: 
     onKeyDown={e => {
       if (e.repeat || !(e.target as HTMLElement).closest('.giant-zone') || !['Enter', ' '].includes(e.key)) return;
       e.preventDefault();
+      touched.current=view.current.state.now;
       press(view.current.state);
       release(view.current.state);
     }}>
     <div ref={host} style={{ display: 'contents' }}/>
-    {/* A plain button: the iOS haptic switch would toggle natively on every one of the rapid taps. */}
     <button type="button" className="tap giant-zone" aria-label="がめんを タップして たたかう"><span aria-hidden="true"/></button>
     <i className="giant-flash" aria-hidden="true"/>
     <div className="giant-top">
-      <Tap className="giant-ui giant-back" label="もどる" onClick={leave}>↩</Tap>
+      <Tap className="giant-ui giant-back" label={confirmBack?'もういちどで もどる':'もどる'}
+        data-confirm-back={confirmBack||undefined} onClick={()=>{
+          if(confirmBack) leave();
+          else {setConfirmBack(true);sound.effect('small');}
+        }}><PlayCue name="undo"/>{confirmBack&&<span>もういちど</span>}</Tap>
       {hud.phase !== 'entrance' && <>
         <div className="giant-life" aria-label="カイザーマン"><b aria-hidden="true">🌟</b><span><i style={{ width: `${100 * hud.hp / HERO_HP}%` }}/></span></div>
         <div className="giant-life foe" aria-label="あいての たいりょく"><span><i style={{ width: `${100 * hud.foeHp / FOE_HP}%` }}/></span><b aria-hidden="true">{kaijuFor(card).rig==='mecha'?'🤖':'🦖'}</b></div>
@@ -155,7 +166,7 @@ export default function GiantBattle3D({ card, reduced = false, onWin, onExit }: 
       {Array.from({ length: 5 }, (_, i) => <i key={i} data-on={i < hud.gauge || undefined}/>) }
     </div>}
     {hud.ready && <Tap className="giant-ui giant-special" label="ひっさつ クロスこうせん" onClick={special}><span aria-hidden="true">✨</span>ひっさつ こうせん！</Tap>}
-    {hud.hint && !hud.ready && <div className="giant-hint" aria-hidden="true"><span>👆</span></div>}
+    {hud.hint && !hud.ready && <div className="giant-hint" role="status"><span aria-hidden="true">👆</span> タップ！</div>}
     {hud.finished && <div className="giant-win">
       <strong>だいしょうり！</strong>
       <div><Tap className="giant-ui gold" label="つぎへ" onClick={leave}>🎁 つぎへ</Tap></div>

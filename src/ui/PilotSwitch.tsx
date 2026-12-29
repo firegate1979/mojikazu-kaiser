@@ -10,7 +10,7 @@ type Props = {
 
 export function PilotMark({id}:{id:PilotId}) {
   return <span className="pilot-mark" data-mark={id} aria-hidden="true">
-    {id==='ao'?<PlayCue name="train"/>:'🦕'}
+    <PlayCue name={id==='ao'?'train':'dino'}/>
   </span>;
 }
 

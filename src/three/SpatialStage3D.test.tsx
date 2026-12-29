@@ -74,7 +74,7 @@ describe('spatial presentation contract',()=>{
     const done=spatialBoxes(house,'bridge','iso',true);
     expect(pre.filter(b=>b.part==='deck' && b.size[0]>bridgeEdge(house))).toHaveLength(0);
     expect(done.filter(b=>b.part==='deck' && b.size[0]>bridgeEdge(house)).length).toBeGreaterThan(2);
-    expect(spatialTrain(house)).toHaveLength(14);
+    expect(spatialTrain(house)).toHaveLength(17);
     expect(spatialTrainX(house,0)).toBeLessThan(-2);
     expect(spatialTrainX(house,.5)).toBe(0);
     expect(spatialTrainX(house,1)).toBeGreaterThan(2);
@@ -82,6 +82,19 @@ describe('spatial presentation contract',()=>{
     expect(svg).toContain('data-spatial-train="arrived"');
     expect(svg).toContain('data-spatial-part="deck"');
     expect(svg).toContain('data-spatial-part="train"');
+  });
+
+  it('keeps every bridge face and color stamp above the wide riverbed in the oblique sample',()=>{
+    for(const cols of [3,4,6]) for(const rows of [1,2]) {
+      const sample:BlockHouse={cols,rows,stacks:Array.from({length:cols*rows},()=>['red','blue'])};
+      const pose=spatialPose('iso',undefined,'bridge',undefined,true);
+      const painted=spatialPolygons(spatialBoxes(sample,'bridge','iso',false),pose,'bridge');
+      const upper=painted.filter(p=>p.part==='mark'||p.part==='block');
+      const floor=painted.filter(p=>p.part==='riverbed');
+      expect(floor.length).toBeGreaterThan(0);
+      expect(upper.filter(p=>p.part==='mark').length).toBeGreaterThanOrEqual(cols*rows);
+      expect(Math.max(...floor.map(p=>p.depth))).toBeLessThan(Math.min(...upper.map(p=>p.depth)));
+    }
   });
 
   it('does not zoom or crop differently just because the build now has more pieces',()=>{

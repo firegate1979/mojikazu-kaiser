@@ -3,7 +3,8 @@ import {join} from 'node:path';
 import {expect,test,type Page} from '@playwright/test';
 import {grantGiantTicket} from '../src/game/giantTicket';
 import {progression} from '../src/game/progressionV91';
-import {questionForCognitive,startCognitive} from '../src/game/save';
+import {questionForCognitive,startCognitive,startSpatialPractice} from '../src/game/save';
+import {spatialQuestionFor} from '../src/game/spatialPractice';
 import {pilotSaveKey} from '../src/game/pilotProfiles';
 import {newFoundation} from '../src/learning/foundation';
 import {choosePilot,empty,enter,home,prepare,screen,stored} from './tier1';
@@ -12,7 +13,11 @@ import {winFight} from './direct-fight';
 const landscape={width:1180,height:820};
 const tablet={width:820,height:1180};
 const phone={width:390,height:844};
-const base={...grantGiantTicket(empty('ao')),foundationV1:newFoundation('ao'),sound:true,voice:true};
+const plain={...grantGiantTicket(empty('ao')),foundationV1:newFoundation('ao'),sound:true,voice:true};
+const base=Array.from({length:128},(_,i)=>startSpatialPractice(plain,'bridge',()=>i/128)).find(save=>{
+  const q=spatialQuestionFor('bridge',save.spatialExercises!.bridge!);
+  return q.kind==='bridge'&&q.target.cols===4&&q.target.stacks[0][0]==='red';
+})!;
 const settings={preset:'auto' as const,perTheme:{compose:4 as const}};
 const compose=Array.from({length:32},(_,i)=>startCognitive({...empty('riku'),progressSettings:settings},'compose',()=>i/32)).find(save=>{
   const q=questionForCognitive(save.cognitiveRun);
@@ -32,7 +37,7 @@ async function measure(page:Page) {
       const clip=el.closest('.part-grid,.v92-gear');
       const c=clip?.getBoundingClientRect();
       const label=el.getAttribute('aria-label')||el.innerText.trim()||el.className;
-      return {label,x:r.x,y:r.y,width:r.width,height:r.height,
+      return {label,gear:el.matches('.topbar .gear'),x:r.x,y:r.y,width:r.width,height:r.height,
         left:c?Math.max(r.left,c.left):r.left,right:c?Math.min(r.right,c.right):r.right,
         top:c?Math.max(r.top,c.top):r.top,bottom:c?Math.min(r.bottom,c.bottom):r.bottom};
     }).filter(r=>r.right-r.left>1&&r.bottom-r.top>1);
@@ -42,10 +47,11 @@ async function measure(page:Page) {
         overlaps.push([a.label,b.label]);
     }));
     const outOfBounds=boxes.filter(b=>b.left<-.75||b.top<-.75||b.right>innerWidth+.75||b.bottom>innerHeight+.75).map(b=>b.label);
+    const undersized=boxes.filter(b=>!b.gear&&Math.min(b.width,b.height)<47.98).map(b=>b.label);
     const root=document.documentElement;
     return {innerWidth,innerHeight,scrollWidth:root.scrollWidth,scrollHeight:root.scrollHeight,
       visibleButtonCount:boxes.length+gestures.length,fullStageGestureCount:gestures.length,buttons:boxes,
-      overlapCount:overlaps.length,outOfBoundsCount:outOfBounds.length,overlaps,outOfBounds};
+      overlapCount:overlaps.length,outOfBoundsCount:outOfBounds.length,overlaps,outOfBounds,undersized};
   });
 }
 
@@ -120,16 +126,22 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     await screen(page,'letters').getByText(/カイザーつうしん/).tap();
     await expect(page.locator('.comms-listen')).toBeVisible();
     await shot(page,'07-kotoba-comms-land');
+    const bears=await page.locator('.comms-art:has(svg)').evaluateAll(items=>items.map(el=>el.getBoundingClientRect().width));
+    expect(bears).toHaveLength(2);
+    expect(bears[0]).toBeCloseTo(bears[1]);
     await back(page);
     await screen(page,'letters').getByText(/ことばよみ/).tap();
     const reading=page.locator('[data-kotoba-stage=R1]');
     await expect(reading.locator('[data-next]')).toHaveAttribute('data-letter-index','0');
     await shot(page,'08-kotoba-read-ipad-port',tablet);
+    for(const word of ['いぬ','かに','つき']) await expect(reading.getByRole('button',{name:word+'の え'})).toBeVisible();
     await reading.locator('.kotoba-choice').first().tap();
     await expect(reading.getByRole('status')).toContainText('うえの もじ');
     await expect(reading.locator('[data-next]')).toHaveAttribute('data-letter-index','0');
     await reading.locator('[data-next]').tap();
     await expect(reading.locator('[data-next]')).toHaveAttribute('data-letter-index','1');
+    await reading.locator('[data-next]').tap();
+    await expect(reading.locator('[data-pictures-ready=true]')).toBeVisible();
     await page.locator('.topbar .audio').tap();
     await reading.getByRole('button',{name:'おとを だす'}).tap();
     await expect.poll(async()=>(await stored(page))?.sound).toBe(true);
@@ -160,6 +172,9 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     await expect(page.locator('[data-answer-scaffold]')).toHaveAttribute('data-phase','ready');
     await expect(page.locator('.compose-resay')).toContainText('おとを だす');
     await shot(page,'10-compose-dots-land');
+    await page.getByRole('button',{name:'ヒント',exact:true}).tap();
+    await expect(page.locator('.compose-scene .compose-ten i')).toHaveCount(10);
+    await expect(page.locator('[data-compose-value="8+1"] .compose-ten i:not([data-fill])')).toHaveCount(1);
     await back(page);
     await back(page);
     await choosePilot(page,'ao');
@@ -167,6 +182,9 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     await menu(page,'ロボ').tap();
     const hangar=screen(page,'hangar');
     await expect(hangar.locator('[data-part-locked]')).toBeVisible();
+    const robot=hangar.locator('canvas.hangar-3d, .hangar-3d canvas');
+    await expect(robot).toBeVisible();
+    expect((await robot.boundingBox())?.height).toBeGreaterThan(300);
     await shot(page,'11-hangar-land');
     await hangar.locator('[data-part-locked]').tap();
     await expect(hangar.getByRole('status')).toContainText('みつけよう');
@@ -197,7 +215,12 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
       await winFight(screen(giant,'pilot'));
       await giant.locator('.giant-awaken').tap();
       await expect(giant.locator('canvas.giant-3d')).toHaveAttribute('data-phase','fight',{timeout:20000});
+      await expect(giant.locator('.giant-hint')).toContainText('タップ！');
       await shot(giant,'13-battle-giant-land');
+      await giant.getByRole('button',{name:'もどる',exact:true}).tap();
+      await expect(screen(giant,'giant')).toBeVisible();
+      await giant.getByRole('button',{name:'もういちどで もどる'}).tap();
+      await expect(screen(giant,'giant')).toHaveCount(0);
     } finally {await giantContext.close();}
 
     await page.locator('.topbar .gear').press('Enter');
@@ -220,8 +243,8 @@ test('v13.0 D3D11 screen audit and learning recovery',async({page,context},info)
     await expect(dashboard).toHaveAttribute('data-parent-view','learn');
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
-    expect(metrics.filter(m=>m.overlapCount||m.outOfBoundsCount||m.scrollWidth!==m.innerWidth)
-      .map(({screen,innerWidth,overlaps,outOfBounds,scrollWidth})=>({screen,innerWidth,overlaps,outOfBounds,scrollWidth}))).toEqual([]);
+    expect(metrics.filter(m=>m.overlapCount||m.outOfBoundsCount||m.undersized.length||m.scrollWidth!==m.innerWidth)
+      .map(({screen,innerWidth,overlaps,outOfBounds,scrollWidth,undersized})=>({screen,innerWidth,overlaps,outOfBounds,scrollWidth,undersized}))).toEqual([]);
   } finally {
     await writeFile(output('ui-eval-v130-metrics.json'),JSON.stringify({gpu,consoleErrors,pageErrors,metrics},null,2));
   }

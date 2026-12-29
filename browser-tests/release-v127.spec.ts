@@ -168,7 +168,7 @@ test('v12.7 WebKit touch uses the same mora target and cue',async({page},info)=>
     Object.defineProperty(navigator,'vibrate',{value:undefined});
   });
   await screen(page,'letters').getByText(/ことばよみ/).tap();
-  const next=page.locator('label.haptic.kotoba-mora[data-next]');
+  const next=page.getByRole('button').and(page.locator('.kotoba-mora[data-next]'));
   await expect(next).toHaveAttribute('data-letter-index','0');
   const tile=await next.boundingBox();
   expect(tile?.width).toBeGreaterThanOrEqual(48);

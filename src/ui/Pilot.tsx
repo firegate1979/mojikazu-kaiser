@@ -18,6 +18,7 @@ import {
 } from '../game/wanted';
 import { awakeningFor, fightAssist, fightChargePower, fightClashProgress, fightEnemy, fightFlick, fightHold, fightRelease, fightTap, flick, hitHeight, holdDelay, HOLD_SLOP, READY_PROMPT_MS, startFight, stepFight, type Awakening, type Bands, type Fight, type Height } from '../game/fight';
 import type { PickTarget } from '../three/Pilot3D';
+import {PlayCue} from './PlayCue';
 import { View, Pilot3D } from '../three/View';
 import { Enemy } from './Enemy';
 import { HapticButton as Tap } from './HapticButton';
@@ -26,7 +27,7 @@ import './wanted.css';
 
 export type Action = PilotAction | 'charge';
 const modes = [
-  ['normal', 'ふつう','⚡'], ['slow', 'ゆっくり','🐢'], ['together', 'いっしょに','🤝'],
+  ['normal', 'ふつう',''], ['slow', 'ゆっくり','🐢'], ['together', 'いっしょに','🤝'],
 ] as const;
 
 type Props = {
@@ -455,12 +456,16 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
             {s.boost.weakBonus && <b className="star-bonus">⭐</b>}
           </div>
         </div>
-          <div className="assist-switch" role="group" aria-label="おたすけ">
-            {modes.map(([mode,label,icon]) => (
-              <button type="button" data-assist={mode} key={mode} disabled={done || cinematic}
-                aria-label={label} aria-pressed={s.notes.mode === mode} onClick={() => select(mode)}><span aria-hidden="true">{icon}</span></button>
-            ))}
-          </div>
+        <div className="assist-switch" role="group" aria-label="おたすけ">
+          <span className="assist-title" aria-hidden="true">おたすけ</span>
+          {modes.map(([mode,label,icon]) => (
+            <button type="button" data-assist={mode} key={mode} disabled={done || cinematic}
+              aria-label={label} aria-pressed={s.notes.mode === mode} onClick={() => select(mode)}>
+              {mode==='normal'?<PlayCue name="robot"/>:<span aria-hidden="true">{icon}</span>}
+              <small aria-hidden="true">{mode==='together'?'いっしょ':label}</small>
+            </button>
+          ))}
+        </div>
         {!practice && <Tap disabled={cinematic} className="pilot-skip" selected={confirmSkip} data-confirm-skip={confirmSkip || undefined}
           label={learningReward ? patrolBoost ? 'ごほうびへ' : 'カプセルへ' : 'おわる'}
           onClick={() => {

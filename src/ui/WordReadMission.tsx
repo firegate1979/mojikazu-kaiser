@@ -20,11 +20,11 @@ function StoryRead({plan,assisted,onAssist,onSolve,voiceAllowed}:ReadProps) {
   const [done,setDone]=useState(false);
   useEffect(()=>{sound.say(kotobaLines.picture);},[]);
   return <section className="kotoba-panel" data-kotoba-stage="R4">
-    <header><h2>📖 ほんよみステップ</h2></header>
+    <header className="kotoba-step"><h2>ほんよみステップ</h2></header>
     <p className="kotoba-prompt">{cards[correct].text}</p>
     <LessonListen voiceAllowed={voiceAllowed} caption={cards[correct].text} onReplay={()=>sound.say(cards[correct].text)}/>
-    <div className="kotoba-choices">{plan.order.map((i,position)=>
-      <HapticButton key={i} className="kotoba-choice" label={'え '+(position+1)} data-picture={i} disabled={done} onClick={()=>{
+    <div className="kotoba-choices">{plan.order.map(i=>
+      <HapticButton key={i} className="kotoba-choice" label={cards[i].text+' え'} data-picture={i} disabled={done} onClick={()=>{
         if(finished.current)return;
         if(i!==correct) {
           supported.current=true;
@@ -51,6 +51,7 @@ function ReadWord({plan,assisted,onAssist,onSolve,reduced,voiceAllowed}:ReadProp
   const [tryAgain,setTryAgain]=useState(false);
   const [nudge,setNudge]=useState<{key:string; count:number}>();
   const [wrongPicture,setWrongPicture]=useState<number>();
+  const [pictureMisses,setPictureMisses]=useState(0);
   function guideLetter(key:string) {
     setNudge(previous=>({key,count:(previous?.count??0)+1}));
     sound.effect('hint');
@@ -101,9 +102,10 @@ function ReadWord({plan,assisted,onAssist,onSolve,reduced,voiceAllowed}:ReadProp
     else guideLetter("letter"+i);
   }
   const pictures=building?[]:wordPictures(plan);
+  const pictureReady=joining&&touched===word.length;
   return <section className="kotoba-panel" data-kotoba-stage={'R'+(plan.stage+1)} data-reduced={reduced||undefined}>
-    <header><h2>📖 {['おとつなぎ','じぶんで よむ','くみたてる'][plan.stage]}</h2></header>
-    <p>{prompt}</p>
+    <header className="kotoba-step"><h2>{['おとつなぎ','じぶんで よむ','くみたてる'][plan.stage]}</h2></header>
+    <p className="kotoba-prompt" aria-live="polite">{pictureReady?'つながった！ えを えらぼう':prompt}</p>
     <LessonListen voiceAllowed={voiceAllowed} caption={prompt} onReplay={()=>sound.say(prompt)}/>
     {building&&<><div className="kotoba-scene">{art}</div>
       <div className="kotoba-tiles" aria-label="もじの ならび">{[...word].map((_,i)=><span key={i}>{word[placed[i]]??'　'}</span>)}</div>
@@ -114,14 +116,23 @@ function ReadWord({plan,assisted,onAssist,onSolve,reduced,voiceAllowed}:ReadProp
         <span key={nudge?.key==='letter'+i?nudge.count:0} className={nudge?.key==='letter'+i?'kotoba-shake':undefined}>{word[i]}</span>
         {joining&&!done&&i===touched&&<small aria-hidden="true">👆</small>}
       </HapticButton>)}</div>
-    {!building&&<div className="kotoba-choices">{plan.order.map((i,position)=>{
-      return <HapticButton key={i} className="kotoba-choice" label={'え '+(position+1)} data-picture={kotobaWords.findIndex(w=>w[1]===pictures[i])}
+    {!building&&<div className="kotoba-choices" data-pictures-ready={pictureReady||undefined}>{plan.order.map(i=>{
+      const pictureId=kotobaWords.findIndex(w=>w[1]===pictures[i]);
+      const name=kotobaWords[pictureId]?.[0];
+      return <HapticButton key={i} className="kotoba-choice" label={(name??'くつ')+'の え'} data-picture={pictureId}
         disabled={done} data-awaiting={joining&&touched<word.length||undefined}
-        data-feedback={wrongPicture===i?'wrong':wrongPicture!==undefined&&i===wordPictureAnswer(plan)?'correct':undefined}
+        data-feedback={wrongPicture===i?'wrong':pictureMisses>1&&i===wordPictureAnswer(plan)?'correct':undefined}
         onClick={()=>{
           if(joining&&cursor.current<word.length) guideLetter('picture'+i);
           else if(i===wordPictureAnswer(plan)) finish();
-          else {setWrongPicture(i);incorrect();}
+          else {
+            setWrongPicture(i);
+            setPictureMisses(n=>n+1);
+            assist();
+            setTryAgain(true);
+            if(name) sound.say(wordSound(name));
+            sound.say(kotobaLines.again,!!name);
+          }
         }}>
         <span key={nudge?.key==='picture'+i?nudge.count:0} className={nudge?.key==='picture'+i?'kotoba-shake':undefined}>{pictures[i]}</span>
       </HapticButton>;

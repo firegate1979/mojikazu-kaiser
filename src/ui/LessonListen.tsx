@@ -1,4 +1,5 @@
 import {createContext, useContext, useState, type ComponentProps} from 'react';
+import {PlayCue} from './PlayCue';
 import {HapticButton} from './HapticButton';
 
 export const LessonAudio = createContext<{sound:boolean; voice:boolean; enable:()=>void}|null>(null);
@@ -20,7 +21,8 @@ export function LessonListen({onReplay, caption, voiceAllowed=true, visualReplay
         if(muted) audio.enable();
         else if(silent) setShown(true);
         else onReplay();
-      }}><span aria-hidden="true">{muted?'🔇':silent?'👀':'👂'}</span>{visible}{muted&&<span aria-hidden="true">🔊</span>}</HapticButton>
+      }}>{silent&&!muted?<span aria-hidden="true">👀</span>:<PlayCue name={muted?'muted':'ear'}/>}
+      {visible}{muted&&<PlayCue name="listen"/>}</HapticButton>
     {silent && !muted && shown && <span className="lesson-caption" role="status">{caption??'こえ オフ · えを みよう'}</span>}
   </span>;
 }
