@@ -9,7 +9,7 @@ import { fakeCloud } from './fakeServer';
 import { kaiserAdapter, kaiserCard, kaiserRules, REPORT_SKILLS } from './kaiserCloud';
 import { committedPilot, newPilotSave, pilotSaveKey, readPilotSave, type PilotId } from '../game/pilotProfiles';
 import type { Save } from '../game/save';
-import { analyticsCellKey, parentAnalyticsDayLabel, parentAnalyticsDayNumber, readParentAnalytics, recordParentAnalyticsCompletion, recordParentAnalyticsObservation, type AnalyticsObservation } from '../game/parentAnalyticsV1';
+import { analyticsCellKey, emptyAnalyticsCounts, parentAnalyticsDayLabel, parentAnalyticsDayNumber, readParentAnalytics, recordParentAnalyticsCompletion, recordParentAnalyticsObservation, type AnalyticsObservation } from '../game/parentAnalyticsV1';
 import { projectFamily } from '../family/project';
 import { FAMILY_DOMAIN_IDS, FAMILY_SKILL_IDS, isSnapshot } from '../familyProjection';
 import { selectParentDashboard } from '../learning/parentDashboardV101';
@@ -131,6 +131,7 @@ describe('モジカズ・カイザー family cloud', () => {
       a.adapter.normalize = normalize;
       const incomplete = {...analytics, days: {
         20816: {...analytics.days[20816], cells: {}},
+        20817: {...analytics.days[20817], board: 1, counts: emptyAnalyticsCounts(), cells: {}},
       }};
       a.rows.set(pilotSaveKey(slot), JSON.stringify({...committed,parentAnalyticsV1:incomplete}));
     }
@@ -138,6 +139,7 @@ describe('モジカズ・カイザー family cloud', () => {
     const saved = a.save(slot);
     const dashboard = selectParentDashboard(saved, slot, 14, 'auto', asOf);
     expect(dashboard.status).toBe('partial');
+    expect(dashboard.days.at(-1)?.plays).toBe(slot === 'riku' ? 1 : 0);
     expect(dashboard.totals).toMatchObject({i: 60, t: 18, s: 5, n: 83});
     expect(dashboard.skills.find(s => s.kind === 'count')?.representative).toMatchObject({observationDays: 1, evidence: {i: 1}});
     const snapshot = projectFamily(saved, slot, asOf);

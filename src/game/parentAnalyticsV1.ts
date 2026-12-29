@@ -291,8 +291,11 @@ export function recoverParentAnalyticsBase(local:unknown,rawBase:unknown,canonic
   for(let day=latest-RECENT_DAYS+1;day<=latest;day++){
     const raw=rawBase.days[day], prior=base.days[day], row=days[day];
     if(!prior||!obj(raw))continue;
-    if(!row&&hasCompactCounters(raw.counts)){
-      days[day]=prior;
+    if((!row||!sum(row.counts))&&hasCompactCounters(raw.counts)){
+      // The legacy reader could replace a discarded day with an empty
+      // calendar row. Keep any completions recorded after that replacement.
+      days[day]=row ? {...prior,mission:Math.max(row.mission,prior.mission),
+        board:Math.max(row.board,prior.board),practice:Math.max(row.practice,prior.practice)} : prior;
       recovered=true;
     }else if(row?.partial&&obj(raw.cells)){
       const cells={...row.cells};
