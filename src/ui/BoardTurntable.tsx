@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { missionVoice } from '../learning/missionVoice';
 import { sound } from '../audio/sound';
@@ -169,8 +170,8 @@ function TurnRound({ question, reduced, voiceAllowed = true, angle, onAngle, pra
             <b aria-hidden="true">⇄</b>いれかえ</CargoButton>}
           <CargoButton className="tap gold board-turntable-confirm" aria-label="はめる" data-turntable-fit=""
             disabled={seated || gate.locked || dragging || (practice&&!moved)} onTap={submit}><b aria-hidden="true">◇</b> はめる</CargoButton>
-          {voiceAllowed && <button type="button" className="tap board-turntable-listen" aria-label="きく"
-            disabled={seated} onClick={()=>sound.say(missionVoice(question))}><span aria-hidden="true">🔊</span></button>}
+          <LessonListen className="board-turntable-listen" voiceAllowed={voiceAllowed} disabled={seated}
+            caption={missionVoice(question)} onReplay={()=>sound.say(missionVoice(question))}/>
         </div>
       </div>}
     />

@@ -35,14 +35,14 @@ export const spatialTurntableYaw=(quarters:1|2|3,progress=1)=>-quarters*Math.PI/
 export const spatialViewFor=(kind:SpatialKind,view:SpatialView,solved:boolean):SpatialView =>
   kind==='cargo' ? solved?'iso':'front' : view;
 
-export function spatialPose(view:SpatialView, inspect?:SpatialPlane, kind?:SpatialKind, observer?:SpatialPlane) {
+export function spatialPose(view:SpatialView, inspect?:SpatialPlane, kind?:SpatialKind, observer?:SpatialPlane, bridgeSample=false) {
   // Inspect obliquely, not from the lens. In the roof view the nearest
   // taller stack must not obscure the symbols on lower roofs.
   const watching=kind==='camera' && observer;
   const inspection=inspect??observer;
   const height=observer==='top'?1.32:.82;
   const positions: Record<SpatialView,Vec> = {
-    iso: kind==='bridge' ? [0,bridgeLayout.pitch,1] : kind==='turntable' ? [.83,1.52,1.28] : kind==='cargo' ? [.82,.85,1.55] : watching
+    iso: kind==='bridge' ? [bridgeSample ? .38 : 0,bridgeSample ? .72 : bridgeLayout.pitch,1] : kind==='turntable' ? [.83,1.52,1.28] : kind==='cargo' ? [.82,.85,1.55] : watching
       ? inspection==='top' ? [.25,1,.25] : inspection==='front' ? [.25,height,1] : [1,height,.25]
       : inspect==='top' ? [.65,1.61,.9] : inspect==='front' ? [.38,.82,1.49]
       : inspect==='right' ? [1.47,.82,.41] : [1.08,.88,1.46],

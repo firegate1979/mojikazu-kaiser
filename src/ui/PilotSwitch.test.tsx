@@ -33,7 +33,7 @@ describe('あそぶ ひとのきりかえ', () => {
       ['button', 'あお'], ['button', 'りく'],
     ]);
     expect(choices().map(e => e.querySelector('.pilot-choice-name')!.textContent)).toEqual(['あお', 'りく']);
-    expect(choices().map(e => e.querySelector('.pilot-choice-emblem')!.textContent)).toEqual(['あ', 'り']);
+    expect(choices().map(e => e.querySelector('.pilot-mark')!.getAttribute('data-mark'))).toEqual(['ao', 'riku']);
     expect(choices().map(e => e.tabIndex)).toEqual([0, 0]);
     expect(pressed()).toEqual(['true', 'false']);
     expect(choices().map(e => Boolean(e.querySelector('.pilot-choice-indicator svg')))).toEqual([true, false]);

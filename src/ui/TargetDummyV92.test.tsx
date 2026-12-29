@@ -43,11 +43,9 @@ it.each([[0,'saber'],[1,'lance'],[2,'drill'],[3,'cannon'],[7,'cross'],[12,'hamme
     const snapshot=JSON.stringify(save);
     act(draw);
     tap('dummy-open');
-    const select=dialog().querySelector('select')!;
-    act(()=>{
-      select.value=String(weapon);
-      select.dispatchEvent(new Event('change',{bubbles:true}));
-    });
+    const select=dialog().querySelector<HTMLButtonElement>(`[data-dummy-weapon="${weapon}"]`)!;
+    act(()=>select.click());
+    expect(select.getAttribute('aria-pressed')).toBe('true');
     expect(battle().dataset).toMatchObject({fightStyle:style,practice:'true'});
     for (const [y,zone] of [[35,'high'],[150,'mid'],[265,'low']] as const) {
       strike(y);

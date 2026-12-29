@@ -176,6 +176,7 @@ export function AnswerScaffold({question,children,initial,guide=0,onChange,onVar
   const wrong = useCallback(()=>prompt(true),[prompt]);
   const help = useCallback(()=>prompt(false),[prompt]);
   const [a,b,c,label] = example(question);
+  const localHelp = ['bridge','turntable','cargo','camera','compose'].includes(question.kind);
   const drawing = ['trace','maze','tangram','dots'].includes(question.kind);
   return <Context.Provider value={{...state,active:true,locked:phase!=='ready',guide,
     canAnswer,wrong,help,finish,practice,support,slip,busy,order}}>
@@ -190,7 +191,7 @@ export function AnswerScaffold({question,children,initial,guide=0,onChange,onVar
       {phase==='observing' && !drawing && !playing && <div className="study-look" role="status">
         👀 {guide>0?label:'よく みよう'}
       </div>}
-      {phase==='ready' && !drawing && !playing &&
+      {phase==='ready' && !localHelp && !drawing && !playing &&
         <button type="button" data-answer-help="" aria-label="いっしょに かんがえる" onClick={help}>
           {guide===2 && <span aria-hidden="true" className="study-preview">{a} {b} {c}</span>}
           {guide===2 ? <>💡 {label}</> : <><PlayCue name="hint"/> いっしょに</>}

@@ -1,4 +1,5 @@
-import { Collected, PlayCue } from './PlayCue';
+import {LessonListen} from './LessonListen';
+import { Collected } from './PlayCue';
 // 🔷 ひらめき questions inside the battle: big shapes, coloured cars with marks, motion,
 // the recorded voice and (v6.6) a pictogram badge per task. Same contract as Mission:
 // onSolve(first, energy) drives the 3D combo and barrier, onMiss() the auto shield.
@@ -158,7 +159,7 @@ function displayQuestion(q:ChoiceQuestion, order:ReturnType<typeof useAnswerScaf
   return {...q,options:order(q.options)};
 }
 
-function ChoiceMission({ question, onSolve, onMiss, reduced }: Props & { question: ChoiceQuestion }) {
+function ChoiceMission({ question, onSolve, onMiss, reduced, voiceAllowed }: Props & { question: ChoiceQuestion }) {
   const gate=useAnswerScaffold();
   const recordMirror=useFirstCogAnswer('mirrorConfusion');
   const q=gate.revision ? displayQuestion(question,gate.order) : question;
@@ -221,8 +222,8 @@ function ChoiceMission({ question, onSolve, onMiss, reduced }: Props & { questio
   </QBadge></div>;
   const feedback = <div className="mission-feedback" role="status">{solved ? <Collected amount={bonus}/> : hint ? '👀' : ''}</div>;
   const tools = <div className="mission-tools">
-    <HapticButton className="replay full" label="きく" disabled={solved || gate.hinting}
-      onClick={() => sound.say(miss.current ? said.current : q.voice)}><PlayCue name="listen"/></HapticButton>
+    <LessonListen className="replay full" voiceAllowed={voiceAllowed} caption={q.prompt} disabled={solved || gate.hinting}
+      onReplay={() => sound.say(miss.current ? said.current : q.voice)}/>
   </div>;
   return <section className={`mission brain-mission mission-${q.kind} ${scan ? 'scan-mission' : 'reference-round'} ${solved ? 'is-solved' : ''}`} data-screen={q.kind}
     data-task={taskOf(q)} data-level={q.level} data-hint={hint || undefined} data-reduced={reduced || undefined}>
@@ -236,7 +237,7 @@ function ChoiceMission({ question, onSolve, onMiss, reduced }: Props & { questio
       {tools}
     </div> : <>
       <header className="reference-title">{badge}{tools}</header>
-      <SampleAndWorkspace
+      <SampleAndWorkspace choosing
         className={q.kind === 'pattern' ? 'pattern-match sample-label-top' : 'shape-match'}
         sample={q.kind === 'shape'
           ? <ShapeStage q={q} hint={hint} picked={picked} solved={solved}/>

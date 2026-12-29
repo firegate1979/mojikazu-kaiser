@@ -139,7 +139,7 @@ it('a hangar test battle awakens too and returns to the hangar without a reward'
 
 it('the badge only explains: it never opens the giant by itself', () => {
   start({ giantEnergy: oneTicket });
-  expect(q('.giant-trigger')!.textContent).toBe('🌟 ×1');
+  expect(q('.giant-trigger')!.getAttribute('aria-label')).toBe('へんしん パワー ×1');
   for (const place of ['home', 'hangar']) {
     if (place === 'hangar') click('ロボ');
     act(() => q('.giant-trigger')!.click());
@@ -150,7 +150,7 @@ it('the badge only explains: it never opens the giant by itself', () => {
   act(() => root.unmount());
   root = createRoot(host);
   start({ giantEnergy: { charge: 4, bonus: 0, used: 1 } });
-  expect(q('.giant-trigger')!.textContent).toBe('⚡ 4/10');
+  expect(q('.giant-trigger')!.textContent).toContain('4/10');
   act(() => q('.giant-trigger')!.click());
   expect(q('.giant-ticket-modal')!.textContent).toContain('あと 6もんでパワーまんたん！');
   expect(q('.giant-ticket-modal')!.textContent).toContain('⚡ 4/10');

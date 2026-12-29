@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import { PlayCue } from './PlayCue';
 import {
   useCallback, useEffect, useId, useRef, useState, type ReactNode,
@@ -9,7 +10,7 @@ import { sound } from '../audio/sound';
 import { quantityLines } from '../audio/lines';
 import type { Robot } from '../game/parts';
 import {
-  bridgeIntroVoice, bridgeMatches, cameraMatches, editBridge, projectHouse, readBridgeProgress, sameProjection,
+  bridgeHint, bridgeIntroVoice, bridgeMatches, cameraMatches, editBridge, projectHouse, readBridgeProgress, sameProjection,
   type BlockHouse, type BridgeAction, type Projection,
   type SpatialPlane, type SpatialQuestion,
 } from '../learning/spatial';
@@ -134,6 +135,7 @@ function SpatialRound({
   const [past, setPast] = useState<readonly BlockHouse[]>([]);
   const undo = useRef<readonly BlockHouse[]>([]);
   const [feedback, setFeedback] = useState('');
+  const [hintStep,setHintStep]=useState(0);
   const [hintedCell, setHintedCell] = useState<number>();
   const [activeCell, setActiveCell] = useState<number>();
   const [lastChoice, setLastChoice] = useState<number>();
@@ -212,6 +214,7 @@ function SpatialRound({
     setPast(history);
     editProgress({ ...latest.current, house:result });
     setHintedCell(undefined);
+    setHintStep(0);
     setFeedback('');
     sound.effect('small');
   }
@@ -224,6 +227,7 @@ function SpatialRound({
     setPast(history);
     editProgress({ ...latest.current, house:h });
     setHintedCell(undefined);
+    setHintStep(0);
     setFeedback('');
     sound.effect('small');
   }
@@ -241,9 +245,14 @@ function SpatialRound({
       onAssist?.();
     }
     if (q.kind === 'bridge') {
-      // Sweep the artwork in a fixed order, including already-correct
-      // and empty stacks. Neither the chosen cell nor the tool is an oracle.
-      setHintedCell(i => i === undefined ? activeCell ?? 0 : (i + 1) % house.stacks.length);
+      const next=bridgeHint(q,house);
+      setHintedCell(next?.cell);
+      setHintStep(step=>step+1);
+      const cue=next?.edit.type==='place'?'＋ ひかる ばしょに つみきを おこう！':'− ひかる ばしょの つみきを とろう！';
+      setFeedback(next?hintStep>0?cue:q.hint:'✨ できた！ を おそう');
+      sound.effect('hint');
+      if(voiceAllowed) sound.say(q.hint);
+      return;
     } else if (q.kind === 'camera' && latest.current.plane !== q.plane) {
       editProgress({ ...latest.current, plane:q.plane });
     }
@@ -333,7 +342,7 @@ function SpatialRound({
       {bridge.tools}
       <div className="spatial-actions">
         <button type="button" className="spatial-tool" aria-label="ひとつ もどす"
-          data-bridge-tool="undo" disabled={solved || !!gate.hinting || bridge.dragging || !past.length} onClick={undoEdit}><PlayCue name="undo"/></button>
+          data-bridge-tool="undo" disabled={solved || !!gate.hinting || bridge.dragging || !past.length} onClick={undoEdit}><PlayCue name="undo"/><span>もどす</span></button>
         <button type="button" className="spatial-check" aria-label="できた"
           data-bridge-tool="check" disabled={solved || gate.locked || bridge.dragging || !hasConstruction(house)}
           onPointerUp={e=>{
@@ -342,7 +351,7 @@ function SpatialRound({
             if(e.pointerType!=='touch' || !e.isPrimary || e.currentTarget.disabled) return;
             const r=e.currentTarget.getBoundingClientRect();
             if(e.clientX>=r.left && e.clientX<r.right && e.clientY>=r.top && e.clientY<r.bottom) check();
-          }} onClick={check}><PlayCue name="check"/></button>
+          }} onClick={check}><PlayCue name="check"/> できた！</button>
       </div>
     </>;
   } else if (q.kind==='camera') {
@@ -389,7 +398,7 @@ function SpatialRound({
           view={sceneView} observerPlane={q.kind==='camera' ? q.plane : undefined} {...part2} className="spatial-presentation-fallback"/>
       </div>
       : <SpatialPresentation kind={q.kind} house={house} robot={robot} stars={stars} reduced={reduced} solved={solved}
-          focusCell={solved ? undefined : (q.kind === 'bridge' ? compareCell ?? activeCell : activeCell)}
+          focusCell={solved ? undefined : (q.kind === 'bridge' ? compareCell ?? (hintStep ? undefined : activeCell) : activeCell)}
           inspectPlane={look} observerPlane={q.kind==='camera' ? q.plane : undefined} view={sceneView} {...part2}
           onRevealComplete={revealComplete} label={sceneLabel}/>
   );
@@ -407,21 +416,21 @@ function SpatialRound({
       <div className="spatial-heading">
         <h1 id={title}><i aria-hidden="true">{themes[q.kind].icon}</i> {q.prompt}</h1>
         <div className="spatial-help">
-          <button type="button" className="spatial-icon" aria-label="きく" data-spatial-listen=""
-            disabled={!voiceAllowed || solved} onClick={() => sound.say(q.kind==='bridge'?bridgeIntroVoice:q.voice)}><PlayCue name="listen"/></button>
+          <LessonListen className="spatial-icon" data-spatial-listen="" voiceAllowed={voiceAllowed}
+            disabled={solved} caption={q.prompt} onReplay={() => sound.say(q.kind==='bridge'?bridgeIntroVoice:q.voice)}/>
           <button type="button" className="spatial-icon" aria-label={q.kind==='cargo'?'ひんと':'ヒント'} data-spatial-hint=""
-            disabled={solved || (q.kind==='cargo' && !!gate.hinting)} onClick={hint}><PlayCue name="hint"/></button>
+            disabled={solved || (q.kind==='cargo' && !!gate.hinting)} onClick={hint}><PlayCue name="hint"/><span>ヒント</span></button>
         </div>
       </div>
       {q.kind==='bridge' ? <SampleAndWorkspace className="spatial-visuals"
         sample={<figure className="spatial-reference" data-bridge-reference="">
-          <SpatialSvg kind="bridge" house={q.target} focusCell={compareCell} reduced label={'みほん。' + houseDescription(q.target)}/>
+          <SpatialSvg sample kind="bridge" house={q.target} focusCell={compareCell} reduced label={'みほん。' + houseDescription(q.target)}/>
         </figure>}
         workspace={<figure className="spatial-working" data-bridge-rows={house.rows}>
           {scene}
           {!solved && bridge.targets}
         </figure>}/>
-      : q.kind==='camera' ? <SampleAndWorkspace className="spatial-visuals"
+      : q.kind==='camera' ? <SampleAndWorkspace choosing className="spatial-visuals"
         sample={<figure className="spatial-reference">{scene}</figure>}
         workspace={shelf}/>
       : <div className="spatial-visuals">

@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import { PlayCue } from './PlayCue';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
@@ -153,15 +154,15 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
   const totalShown = q.level >= 3;
 
   return <section className="compose-mission" data-compose="" data-compose-level={q.level}
-    data-compose-phase={phase} data-compose-visual={q.visual} data-compose-motion={movement} aria-labelledby={title}>
+    data-compose-phase={phase} data-compose-observing={gate.locked&&!disclosed||undefined} data-compose-visual={q.visual} data-compose-motion={movement} aria-labelledby={title}>
     <header className="compose-question">
       <span aria-hidden="true">{train ? '🚃' : q.level === 3 ? '🏠' : '◈'}</span>
-      <h1 id={title}>{q.prompt}</h1>
+      <h1 id={title}>{original?'あわせて おなじ かずは？':q.prompt}</h1>
     </header>
     <div className="compose-scene" data-compose-total={totalShown ? q.total : undefined}
       data-compose-track={train || undefined}>
       {totalShown && <div className="compose-total">
-        {original ? 'まえの わけかた' : 'コアは'} <b>{q.total}</b> {original ? 'こ' : 'こ あるよ'}
+        ぜんぶで <b>{q.total}</b> こ
       </div>}
       <div className="compose-scene-groups" data-compose-hint={hinted || (!disclosed && gate.guide === 2) || undefined}>
         {([0, 1] as const).map(side => q.level === 3 && q.hidden === side
@@ -199,8 +200,8 @@ function ComposeRound({ question: q, onSolve, onMiss, voiceAllowed, reduced, ass
         </div>}
       <p className="compose-feedback" role="status">{feedback}</p>
       {!disclosed && <div className="compose-tools">
-        <HapticButton className="compose-resay" label="きく" disabled={!voiceAllowed} onClick={() => speak(q.voice)}><PlayCue name="listen"/></HapticButton>
-        <HapticButton className="compose-hint" label="ヒント" onClick={showHint}><PlayCue name="hint"/></HapticButton>
+        <LessonListen className="compose-resay" voiceAllowed={voiceAllowed} caption={q.prompt} onReplay={() => speak(q.voice)}/>
+        <HapticButton className="compose-hint" label="ヒント" onClick={showHint}><PlayCue name="hint"/> ヒント</HapticButton>
       </div>}
     </div>
   </section>;

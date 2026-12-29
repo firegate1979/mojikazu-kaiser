@@ -10,6 +10,7 @@ import {TracePad} from './TracePad';
 import {circuits,kotobaLines,writingGlyph} from '../learning/kotoba';
 import {lines} from '../audio/lines';
 import type {KanaAttempt} from '../learning/kanaFoundation';
+import {LessonListen} from './LessonListen';
 import {HapticButton} from './HapticButton';
 import {NumeralCue, QuantityMission} from './QuantityMission';
 import type {QuantitySupport} from '../learning/quantity';
@@ -20,23 +21,20 @@ import './KotobaMission.css';
 const indices=(count:number)=>Array.from({length:count},(_,i)=>i);
 const Dots=({count}:{count:number})=><span className="energy-dots" aria-hidden="true">{indices(count).map(i=><i key={i}/>)}</span>;
 type Props={plan:FoundationPlan; reduced:boolean; voiceAllowed?:boolean; onSolve:(result:FoundationResult)=>void;
-  onEnableSound?:()=>void; kanaAttempt?:KanaAttempt; onKanaAttempt?:(attempt:KanaAttempt)=>void;
+  kanaAttempt?:KanaAttempt; onKanaAttempt?:(attempt:KanaAttempt)=>void;
   firstChoice?:number; onChoice?:(choice:number)=>void; support?:QuantitySupport; onSupport?:(support:QuantitySupport)=>void};
 
-export function FoundationMission({plan,reduced,onSolve,firstChoice,onChoice,support,onSupport,voiceAllowed=true,onEnableSound,kanaAttempt,onKanaAttempt}:Props) {
-  const soundPrompt = onEnableSound && <button type="button" className="lesson-sound" onClick={onEnableSound}>
-    <span aria-hidden="true">🔇</span> おとを だす <span aria-hidden="true">🔊</span>
-  </button>;
+export function FoundationMission({plan,reduced,onSolve,firstChoice,onChoice,support,onSupport,voiceAllowed=true,kanaAttempt,onKanaAttempt}:Props) {
   if(plan.kind==='kotoba') {
     const onAssist=()=>onSupport?.('hint');
     if(plan.domain==='writing')return <LaserWriting plan={plan} reduced={reduced} onSolve={onSolve}/>;
-    if(plan.domain==='reading')return <WordReadMission plan={plan} reduced={reduced} soundPrompt={soundPrompt} assisted={!!support} onAssist={onAssist} onSolve={onSolve}/>;
-    return <KaiserCommsMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed} soundPrompt={soundPrompt} assisted={!!support}
+    if(plan.domain==='reading')return <WordReadMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed} assisted={!!support} onAssist={onAssist} onSolve={onSolve}/>;
+    return <KaiserCommsMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed} assisted={!!support}
       onAssist={onAssist} onSolve={onSolve}/>;
   }
   if (plan.kind==='kana') return <KanaMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed} onSolve={onSolve}
     attempt={kanaAttempt} onAttempt={onKanaAttempt}/>;
-  if (plan.kind==='numeral') return <NumeralMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed} soundPrompt={soundPrompt}
+  if (plan.kind==='numeral') return <NumeralMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed}
     firstChoice={firstChoice} hinted={support==='hint'} onChoice={onChoice} onHint={()=>onSupport?.('hint')} onSolve={onSolve}/>;
   if (plan.kind==='fill')
     return <EnergySlot plan={plan} reduced={reduced} onSolve={onSolve} firstChoice={firstChoice} onChoice={onChoice}/>;
@@ -58,6 +56,7 @@ function LaserWriting({plan,reduced,onSolve}:Pick<Props,'reduced'|'onSolve'>&{pl
   return <section className="kotoba-panel" data-kotoba-stage={'W'+plan.stage}>
     <header><h2>{plan.stage===2&&['あ','お'].includes(glyph)?'🌟 じぶんの なまえ':'⚡ レーザーなぞり'}</h2></header>
     <p>{circuit?glyph:prompt}</p>
+    <LessonListen caption={prompt} onReplay={()=>sound.say(prompt)}/>
     {circuit&&<p>{prompt}</p>}
     <TracePad glyph={glyph} guide={circuit?[circuit[1]]:undefined} width={circuit?13:undefined}
       disabled={done} reducedFx={reduced} onComplete={()=>{setDone(true);onSolve('kotoba-independent');}}/>
@@ -65,7 +64,7 @@ function LaserWriting({plan,reduced,onSolve}:Pick<Props,'reduced'|'onSolve'>&{pl
 }
 
 function Listen({line}:{line:string}) {
-  return <HapticButton className="energy-listen" label="きく" onClick={()=>sound.say(line)}>🔊 きく</HapticButton>;
+  return <LessonListen className="energy-listen" caption={line} onReplay={()=>sound.say(line)}/>;
 }
 
 type Fill = Extract<FoundationPlan,{kind:'fill'}>;

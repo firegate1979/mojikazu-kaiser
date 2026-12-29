@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { sound } from '../audio/sound';
@@ -252,8 +253,7 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
         ? q.prompt.split('、').map((part,i)=><span key={i}>{part}{i===0?'、':''}</span>)
         : q.prompt}</h1>
       <div className="gm-help">
-        <button type="button" data-gridmap-listen="" aria-label="きく" disabled={frozen||!voiceAllowed}
-          onClick={()=>sound.say(q.voice)}><span aria-hidden="true">🔊</span></button>
+        <LessonListen data-gridmap-listen="" voiceAllowed={voiceAllowed} caption={q.prompt} disabled={frozen} onReplay={()=>sound.say(q.voice)}/>
         <button type="button" data-gridmap-hint="" aria-label="ヒント" disabled={frozen} onClick={showHint}>
           <span aria-hidden="true">💡</span>
         </button>

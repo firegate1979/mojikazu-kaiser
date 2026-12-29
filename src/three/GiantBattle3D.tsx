@@ -144,14 +144,15 @@ export default function GiantBattle3D({ card, reduced = false, onWin, onExit }: 
       <Tap className="giant-ui giant-back" label="もどる" onClick={leave}>↩</Tap>
       {hud.phase !== 'entrance' && <>
         <div className="giant-life" aria-label="カイザーマン"><b aria-hidden="true">🌟</b><span><i style={{ width: `${100 * hud.hp / HERO_HP}%` }}/></span></div>
-        <div className="giant-life foe" aria-label="かいじゅう"><span><i style={{ width: `${100 * hud.foeHp / FOE_HP}%` }}/></span><b aria-hidden="true">🦖</b></div>
+        <div className="giant-life foe" aria-label="あいての たいりょく"><span><i style={{ width: `${100 * hud.foeHp / FOE_HP}%` }}/></span><b aria-hidden="true">{kaijuFor(card).rig==='mecha'?'🤖':'🦖'}</b></div>
       </>}
     </div>
     {hud.phase === 'entrance' && <p className="giant-name">ひかりの きょじん<strong>カイザーマン</strong></p>}
     {call && hud.phase !== 'entrance' && !hud.finished && <p key={call.id} className="giant-call" data-big={call.big || undefined} role="status">{call.word}</p>}
     {hud.warn && <p className="giant-warn" aria-hidden="true">⚠️</p>}
-    {fighting && !hud.ready && <div className="giant-gauge" aria-label={`ひっさつ ${hud.gauge}`}>
-      {Array.from({ length: 5 }, (_, i) => <i key={i} data-on={i < hud.gauge || undefined}>★</i>)}
+    {fighting && !hud.ready && <div className="giant-gauge" role="meter" aria-label="ひっさつ こうせん" aria-valuemin={0} aria-valuemax={5} aria-valuenow={hud.gauge}>
+      <b aria-hidden="true">⚡</b>
+      {Array.from({ length: 5 }, (_, i) => <i key={i} data-on={i < hud.gauge || undefined}/>) }
     </div>}
     {hud.ready && <Tap className="giant-ui giant-special" label="ひっさつ クロスこうせん" onClick={special}><span aria-hidden="true">✨</span>ひっさつ こうせん！</Tap>}
     {hud.hint && !hud.ready && <div className="giant-hint" aria-hidden="true"><span>👆</span></div>}

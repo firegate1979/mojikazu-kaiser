@@ -100,7 +100,7 @@ export function CloudBadge({cloud, className}: {cloud: CloudSave; className?: st
     const label = errs.includes('offline') ? '☁️ オフライン（あとで送信）' : waiting ? '☁️ 同期まち' : '☁️ 同期OK';
     return <button type="button" className={cls + (waiting ? ' is-wait' : ' is-ok')} data-cloud-badge={waiting ? 'wait' : 'ok'} data-testid="cloud-badge"
       disabled={status.busy} title={'最終同期 ' + fmt(last || undefined)} aria-label={label + '（最終同期 ' + fmt(last || undefined) + '）'}
-      onClick={() => void cloud.syncAll('manual')}>{label}</button>;
+      onClick={() => void cloud.syncAll('manual')}>{label}<small>最終同期 {fmt(last || undefined)}</small></button>;
   }
   if (status.device === 'pending') {
     return <a className={cls + ' is-pending'} data-cloud-badge="pending" data-testid="cloud-badge" href={status.loginUrl} target="_blank" rel="noopener noreferrer"

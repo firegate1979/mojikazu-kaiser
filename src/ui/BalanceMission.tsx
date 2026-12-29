@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import {sound} from '../audio/sound';
@@ -226,8 +227,7 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,reduced=false,vo
     data-pair={double||undefined} aria-labelledby={heading}>
     <header className="bl-head">
       <h1 id={heading}>{q.prompt}</h1>
-      <button type="button" data-balance-listen="" aria-label="きく" disabled={!voiceAllowed||frozen}
-        onClick={()=>sound.say(q.voice)}><span aria-hidden="true">🔊</span></button>
+      <LessonListen data-balance-listen="" voiceAllowed={voiceAllowed} caption={q.prompt} disabled={frozen} onReplay={()=>sound.say(q.voice)}/>
       <button type="button" data-balance-hint="" aria-label="ひんと" disabled={frozen}
         onClick={help}><span aria-hidden="true">💡</span></button>
     </header>

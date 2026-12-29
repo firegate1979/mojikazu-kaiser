@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import { Collected, PlayCue } from './PlayCue';
 import { MissionOperand3D } from '../three/MissionOperand3D';
 import { useEffect, useRef, useState } from 'react';
@@ -54,6 +55,7 @@ type Props = {
 export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed, reduced, legacyGuidance, foundationNumbers, foundationKana }: Props) {
   const gate = useAnswerScaffold();
   const recordSlip=useFirstCogAnswer('kanaClusterSlip');
+  const [letterCue,setLetterCue]=useState<number>();
   const listening = gate.active && q.kind==='read' && !q.support;
   const [play,setPlay] = useState(0);
   const [hearing,setHearing] = useState(listening);
@@ -228,8 +230,8 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
       const content = i < progress ? char : i === progress ? '？' : '·';
       const mora = char==='ー'?'あ':char;
       return foundationKana && i>=progress
-        ? <HapticButton className={car+' kana-word-car'} key={i} label={(i+1)+'ばんめの おと'} disabled={!voiceAllowed}
-          onClick={()=>{gate.support();sound.say(kanaMoraVoice(mora));}}>{content}</HapticButton>
+        ? <HapticButton className={car+' kana-word-car'} key={i} label={(i+1)+'ばんめの おと'}
+          onClick={()=>{gate.support();setLetterCue(i);sound.say(kanaMoraVoice(mora));}}>{!voiceAllowed&&letterCue===i?char:content}</HapticButton>
         : <span className={car} key={i}>{content}</span>;
     })}
   </div>;
@@ -254,7 +256,7 @@ export function Mission({ question: q, onSolve, onMiss, onLoadMiss, voiceAllowed
     </div>
   </div>;
   const tools = <div className="mission-tools">
-    <HapticButton className="replay full" label="きく" disabled={answer || hearing || gate.hinting} onClick={replay}><PlayCue name="listen"/></HapticButton>
+    <LessonListen className="replay full" voiceAllowed={voiceAllowed} disabled={!!answer || hearing || gate.hinting} onReplay={replay}/>
     {q.kind === 'trace' && <HapticButton label="かきなおす" disabled={inactive} onClick={() => { gate.support(); setTraceAttempt(attempt => attempt + 1); }}><PlayCue name="undo"/></HapticButton>}
   </div>;
   // The existing displayed kana/word is a model; an audio-only question is not.

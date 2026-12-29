@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import {useFirstCogAnswer} from '../cog/observation';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
@@ -440,8 +441,7 @@ function ShareRound({question:q,progress,onProgress,onCommit,onSolve,voiceAllowe
         {q.level===4?'わけよう':paired && comparisons?'どの え？':'つなごう'}
       </h1>
       <div className="share-help">
-        <button type="button" data-share-listen="" aria-label="きく" disabled={frozen||!voiceAllowed}
-          onClick={()=>sound.say(paired&&comparisons ? q.level===3?shareCopy.compareRows:shareCopy.compareSeats : q.voice)}><PlayCue name="listen"/></button>
+        <LessonListen data-share-listen="" voiceAllowed={voiceAllowed} disabled={frozen} onReplay={()=>sound.say(paired&&comparisons ? q.level===3?shareCopy.compareRows:shareCopy.compareSeats : q.voice)}/>
         <button type="button" data-share-hint="" aria-label="ヒント" disabled={frozen}
           onClick={showHint}><PlayCue name="hint"/></button>
       </div>

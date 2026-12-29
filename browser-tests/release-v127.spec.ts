@@ -49,9 +49,9 @@ for (const [width,height] of sizes) {
     await page.setViewportSize({width,height});
     const errors=await prepare(page,base,false,totalTen);
     const captureThis=width===1180;
-    await expect(home(page).locator('.version')).toHaveText('v12.7');
+    await expect(home(page).locator('.version')).toHaveText('v13.0');
     await expect(page.locator('.topbar strong')).toContainText('🚩');
-    await expect(page.locator('.giant-trigger')).toContainText('🌟');
+    await expect(page.locator('.giant-trigger')).toContainText('×');
     await expect(home(page).locator('.home-3d[data-renderer=webgl]')).toBeVisible();
     await fit(page,'.topbar button,.topbar strong,.home-hero .robot-stage,.home-hero .journey-ticket,.home-actions .tap,.home-actions button,.version');
     if (captureThis) {
@@ -65,7 +65,7 @@ for (const [width,height] of sizes) {
       }
       await capture(page,info,'mojikazu-v127-home-saber.png');
     }
-    await home(page).locator('.journey-ticket').tap();
+    await home(page).locator('[data-adventure-map]').tap();
     await expect(screen(page,'adventure-map')).toBeVisible();
     await back(page);
 
@@ -83,6 +83,7 @@ for (const [width,height] of sizes) {
     await fit(page,'.kotoba-panel,.lesson-sound,.kotoba-mora,.kotoba-choice,.practice-pips');
     await reading.getByRole('button',{name:'おとを だす'}).tap();
     await expect(reading.locator('.lesson-sound')).toHaveCount(0);
+    await expect(reading.getByRole('button',{name:'おだいを みる'})).toBeVisible();
     await expect.poll(async()=>(await stored(page))?.sound).toBe(true);
     await back(page);
     await screen(page,'letters').getByText(/カイザーつうしん/).tap();

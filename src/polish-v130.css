@@ -1,0 +1,231 @@
+
+/* Shared controls and access to narration. */
+.app .topbar { padding-block:6px; }
+.app .topbar .utility:not(.gear) { width:54px; height:54px; min-height:54px; flex:none }
+.topbar .utility svg,.title-screen .launch > svg,.home-actions .patrol > svg { width:30px; height:30px }
+.daily-status {
+  display:inline-flex; align-items:center; gap:.45em; padding:.25em .6em;
+  color:#c4e6f5; border-block:1px solid #486982; background:#101e32; font-size:14px;
+}
+.daily-status span {color:#a9c9da;font-size:.85em}
+.transform-mark {display:inline-flex;align-items:center;gap:2px}
+.transform-mark i {font-style:normal;color:#fff3a4}
+.lesson-listen-wrap {display:inline-grid;justify-items:center;min-width:0;max-width:100%;vertical-align:middle}
+.app .lesson-listen,.app .topbar .lesson-recovery {
+  display:inline-flex;align-items:center;justify-content:center;gap:.4em; width:auto;
+  min-width:112px; min-height:52px; height:auto; padding:5px 14px;
+  white-space:nowrap; border:1px solid #78d9ff;border-bottom:4px solid #3175a0;border-radius:16px;
+  background:linear-gradient(#245473,#12354f);color:#ecfbff;font-size:clamp(14px,3.6vmin,20px);
+  box-shadow:inset 0 1px #b4e4ff57;
+}
+.app .lesson-listen.lesson-sound,.app .topbar .lesson-recovery {
+  border-color:#ffda78; border-bottom-color:#ac6928; background:linear-gradient(#4f3d28,#2e2630);color:#fff1ba;
+}
+.app:has(main .lesson-sound) .topbar .lesson-recovery {display:none}
+.lesson-voice-off,.lesson-caption {
+  color:#cff6ff;background:#172f48;border:1px solid #407092;border-radius:12px;padding:4px 8px;font-size:13px;
+}
+.lesson-caption {max-width:min(100%,250px);text-align:center; white-space:normal}
+.app .topbar .lesson-voice-off {margin-inline:auto}
+@media (max-height:530px) and (orientation:landscape) {
+  .app .topbar {padding-block:4px}
+  .app .topbar .utility:not(.gear) {width:48px;height:48px;min-height:48px}
+  .app .lesson-listen,.app .topbar .lesson-recovery {min-width:72px;min-height:44px;padding-inline:6px;font-size:13px}
+}
+
+/* The two sides share eye level at tablet sizes. */
+.spatial-help {align-items:start}
+.spatial-help .spatial-icon:is(button,label) {min-height:52px}
+.spatial-actions .spatial-check {
+  min-height:58px; gap:6px; padding-inline:5px; color:#38200b;
+  background:linear-gradient(#fff1a8,#ffc941 62%,#ffab31);
+  border:2px solid #fff3b7; border-bottom:5px solid #aa5919; font-size:clamp(14px,3.7vmin,21px);
+}
+.spatial-actions .spatial-check:is(:disabled,[data-disabled]) {opacity:.67;filter:saturate(.6)}
+.spatial-actions .spatial-check svg {width:1.1em}
+.spatial-paired [data-sample] {border-color:#d7ad5f;background:radial-gradient(ellipse at 50% 52%,#355c72,#172d46 76%)}
+.spatial-paired .spatial-reference [data-spatial-svg] {width:100%;height:100%}
+@media (orientation:landscape) and (min-width:900px) and (min-height:600px) {
+  .app .spatial-practice .spatial-paired:is([data-spatial-kind=bridge],[data-spatial-kind=camera],[data-spatial-kind=turntable]) {grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:center;gap:12px}
+  .app .spatial-practice .spatial-paired .spatial-workbench {grid-template-rows:auto auto}
+  .app .spatial-practice .spatial-paired .sample-and-workspace {grid-template-columns:minmax(0,38fr) minmax(0,62fr);height:min(43dvh,354px);--panel-label:34px}
+  .spatial-practice .spatial-paired > .spatial-controls {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px}
+  .spatial-practice .spatial-paired .spatial-controls .spatial-feedback {flex-basis:100%;margin:0}
+  .spatial-practice .spatial-paired :is(.spatial-tool,.spatial-check) {min-width:100px;min-height:56px}
+  .spatial-practice .spatial-paired :is(.spatial-actions,.spatial-tools) {display:flex;gap:10px}
+  .spatial-practice .spatial-paired .spatial-check {min-width:178px;min-height:62px}
+}
+@media (max-height:520px) and (orientation:landscape) {
+  .spatial-help .spatial-icon:is(button,label),.spatial-actions .spatial-check {min-height:44px}
+}
+
+/* Foundation cockpit and large choices. */
+.foundation-practice .practice-duel {width:min(100%,820px);margin-inline:auto;border:1px solid #4393b3;border-radius:18px;overflow:hidden;background:#132b48}
+.foundation-practice:has([data-numeral-won],[data-kotoba-phase=done]) .practice-duel {box-shadow:0 0 24px #78f0cfaa;border-color:#9af4cf}
+.foundation-practice > h1 {margin:0}
+.kotoba-panel .kotoba-mora {
+  position:relative; margin-bottom:12px;
+  background:linear-gradient(#336289,#162b4d);border-bottom:5px solid #0a172e;
+}
+.kotoba-mora small {position:absolute;bottom:2px;right:2px;font-size:22px}
+.kotoba-panel .kotoba-mora[data-next] {background:linear-gradient(#67563f,#38334d);border-bottom:5px solid #aa7133}
+.kotoba-choices .kotoba-choice {background:linear-gradient(#264a69,#142b45);position:relative}
+.kotoba-choice > span:not(.kotoba-box), .kotoba-choice > .kotoba-box {
+  display:grid; place-content:center; min-width:min(100%,1.55em);min-height:1.45em;padding:.10em .16em;
+  background:linear-gradient(#fff6da,#c9eff9);border:1px solid #fff8e5;border-radius:.42em;color:#14324e;
+  box-shadow:inset 0 -4px #6292aa38;
+}
+.kotoba-choice > .kotoba-roles {display:flex; padding:.24em}
+.kotoba-choice[data-awaiting] {border-style:dashed}
+.kotoba-choice[data-feedback=wrong] {border-color:#ff9c8d;background:#5b2b3b}
+.kotoba-choice[data-feedback=correct] {border-color:#a0ffca;background:#174e45;box-shadow:0 0 0 2px #80f4b5}
+.kotoba-choice:is([data-feedback=correct],[data-feedback=wrong])::after {
+  content:'✓';position:absolute;right:5px;top:4px;background:#a0ffca;color:#14382f;
+  border-radius:50%;width:1.5em;height:1.5em;display:grid;place-items:center;
+}
+.kotoba-choice[data-feedback=wrong]::after {content:'↻';background:#ffaea5;color:#482535}
+.kotoba-nudge {color:#ffe6a0;font-weight:900}
+.comms-eating {position:relative;display:inline-block;padding-right:.43em}
+.comms-eating em {position:absolute;bottom:0;right:0;font-size:.6em;font-style:normal}
+.comms-eating small {position:absolute;right:.08em;top:.15em;color:#974600;font-size:.43em}
+@media (min-width:768px) and (min-height:680px) {
+  .kotoba-panel .kotoba-mora {min-width:92px;min-height:92px}
+  .foundation-practice .lesson-listen {min-width:168px;min-height:60px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .app:not([data-reduced]) .kotoba-shake,.app:not([data-reduced]) .atlas-cloud-bounce,
+  .app:not([data-reduced]) .gate[data-retry] input {animation:prompt-shake .25s ease-out}
+}
+@keyframes prompt-shake {25%{translate:-4px}65%{translate:4px}}
+.compose-total b {
+  display:inline-grid;place-items:center;min-width:1.4em;aspect-ratio:1;
+  padding:.08em;border:2px solid #ffdc77;border-radius:.42em;background:#27384c;
+  color:#fff0a2;font-size:clamp(23px,5vmin,38px);line-height:1;
+}
+.compose-mission[data-compose-level="4"]:not([data-compose-observing]) .compose-option:not(:disabled):not([data-disabled]) {
+  border-color:#86e6ff;box-shadow:inset 0 1px #a9f0ff55,0 0 0 1px #3c8fad;
+}
+.compose-mission[data-compose-observing] .compose-option {border-style:dashed}
+@media (min-width:900px) and (min-height:650px) {
+  .compose-mission [data-compose-option] .compose-pips {gap:5px}
+  .compose-mission [data-compose-option] .compose-pips i {width:14px;height:14px}
+}
+
+/* Flight deck, map and hangar. */
+.pilot-mark {display:inline-grid;place-items:center;flex:none;width:1.3em;height:1.3em;border-radius:50%;background:#1c547a;color:#fff}
+.pilot-mark svg {width:80%;height:80%}
+.pilot-mark[data-mark=riku] {border-radius:28% 28% 44%;background:#a83f40}
+.pilot-choice-emblem .pilot-mark {background:transparent;font-size:inherit}
+.home-actions .menu-grid .brain-link > svg {width:clamp(28px,8vmin,44px);height:clamp(28px,8vmin,44px)}
+@media (orientation:landscape) and (min-width:900px) and (min-height:680px) {
+  .app .home-actions .menu-grid {gap:12px}
+  .app .home-actions .menu-grid .tap {min-height:min(18dvh,150px)}
+  .app .title-screen .robot-stage {height:min(66dvh,550px)}
+  .app .title-screen .robot-stage canvas {height:100%;max-height:100%;transform:scale(1.2)}
+}
+.brain-more summary {cursor:pointer;padding:14px;background:#183454;border:1px solid #4f83a8;border-radius:14px;font-weight:800}
+.brain-more > div {margin-block-start:8px}
+.app .atlas-cloud {background:none;border:0;padding:0;cursor:pointer;min-width:44px;min-height:44px}
+.atlas-launch-icon,.atlas-menu [data-play-cue] {width:40px;height:40px;flex:none}
+.app .atlas-menu .map-link {min-height:56px;border-color:#75c9f0}
+.app .atlas-menu {gap:12px;padding:12px;border:1px solid #4f789a;border-radius:20px;background:linear-gradient(#183959,#14263f)}
+.app .atlas-menu .atlas-cloud-note {margin:0;color:#fff0b5}
+.app .hangar .hangar-controls .category-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+.hangar-tabs {display:grid;gap:8px}
+.hangar-subtabs {display:flex;gap:6px}
+.hangar-subtabs .tap {flex:1;min-width:0;min-height:44px;padding:2px;font-size:clamp(12px,3.2vmin,16px)}
+.app .hangar .hangar-preview .test-trigger {font-size:clamp(17px,4vmin,25px);background:linear-gradient(#245873,#132e56);border-color:#84d9ff;color:#e4faff}
+.app .hangar .hangar-controls {grid-template-rows:auto minmax(0,1fr)}
+.app .hangar .hangar-controls:has(.part-notice) {grid-template-rows:auto auto minmax(0,1fr)}
+.app .hangar .hangar-controls .part-grid [data-part-locked] > span {
+  filter:grayscale(1) brightness(.74) drop-shadow(0 0 2px #a9e9ff) drop-shadow(0 0 5px #6adfff);
+}
+.part-notice {margin:0;color:#ffebad;text-align:center}
+.app .hangar .wanted-notice {background:linear-gradient(125deg,#462c37,#202a41);border-color:#b08574}
+.v92-gear {display:flex;overflow-x:auto;gap:6px}
+.v92-gear .tap {flex:0 0 52px;min-height:50px;padding:0;font-size:25px}
+@media (min-width:900px) and (min-height:650px) {
+  .app .hangar .hangar-controls .category-grid .tap {min-height:78px;gap:5px}
+  .app .hangar .hangar-controls .part-grid .tap:not(.part-more) {min-height:127px}
+  .app .hangar .hangar-controls .part-grid .tap > span {font-size:36px}
+}
+
+/* Combat instruments. */
+.app .pilot-v90 .assist-switch {flex:none;display:flex;gap:4px}
+.app .pilot-v90 .assist-switch [data-assist] {min-width:48px;min-height:46px;padding:1px 4px;font-size:20px;border-radius:13px}
+.pilot-clock {flex:1;display:flex;align-items:center;gap:6px;color:#a8eaff;font-size:20px}
+.app .pilot-v90 .fuel i {background:linear-gradient(90deg,#377fe2,#69edff)}
+.app .pilot-v90 .enemy-bars b {background:linear-gradient(90deg,#e04958,#ffad7a)}
+.enemy-hp-icon {font-style:normal;color:#ff8f94;font-size:17px}
+.app .pilot .pilot-stagger {
+  display:flex;align-items:center;gap:7px;width:clamp(83px,15vw,150px);height:auto;
+  padding:5px 9px;background:#131d38e8;border:1px solid #ffce72;border-radius:12px;
+}
+.pilot-stagger i {flex:1;height:8px;background:#344261;border-radius:9px;overflow:hidden}
+.pilot-stagger b {display:block;height:100%;background:linear-gradient(90deg,#ff9364,#ffea87)}
+.app .giant-gauge {align-items:center;border:1px solid #91ecff;background:#14315be8;gap:6px;padding:8px 14px}
+.giant-gauge b {color:#ffec8c}
+.app .giant-gauge i {width:clamp(19px,4vw,32px);height:11px;border-radius:3px;transform:skewX(-12deg);background:#325881}
+.app .giant-gauge i[data-on] {background:#8cf7ff;box-shadow:0 0 7px #71e8ff;scale:1}
+@media (max-width:470px) {
+  .app .pilot-v90 .assist-switch [data-assist] {min-width:44px;font-size:17px}
+  .app .pilot .pilot-top {gap:5px}
+}
+
+/* Parent controls keep keyboard focus on interactive elements. */
+.app .parent-gate [tabindex="-1"]:focus {outline:none}
+.parent-gate {justify-items:center;text-align:center}
+.parent-gate .gate {margin-inline:auto;width:min(100%,396px);text-align:center}
+.parent-gate .gate-note {margin:0;color:#b9d6e7;font-size:14px}
+.parent-gate .gate-keys .tap {min-height:56px}
+.pd-root .cloud-panel {background:#142943;color:#e8f6ff;border-color:#4d7596}
+.pd-root .cloud-note {color:#bcd5e8}
+.pd-root .cloud-code,.pd-root .cloud-row button {background:#203d58;color:#e8f6ff;border-color:#7196b2}
+.pd-root .cloud-row .cloud-sub {color:#ffd2c5}
+.pd-root .cloud-badge small {margin-inline-start:.7em}
+
+/* Keep each action illustration on the same baseline and canvas. */
+.kotoba-panel[data-kotoba-stage^="L"] .kotoba-choice > span:not(.kotoba-box) {
+  width:min(100%,2.85em);height:1.65em;white-space:nowrap;display:flex;align-items:center;justify-content:center;
+}
+.comms-eating em {transform:rotate(-17deg)}
+.app .compose-choice-icons .compose-pips {max-width:100%}
+@media (min-width:900px) and (min-height:650px) {
+  .app .compose-choice-icons .compose-cores .compose-pips {--tile-edge:66px;--pip:14px}
+  .app .compose-mission [data-compose-option] .compose-pips i {width:var(--pip);height:var(--pip)}
+  .app .compose-mission .compose-option {min-height:110px}
+  .app .compose-mission .compose-tools {display:flex;justify-content:center;gap:12px}
+  .app .compose-mission .compose-tools .tap {min-width:150px;min-height:54px}
+}
+.app .spatial-help .spatial-icon:has(>span) {width:auto;min-width:52px;padding-inline:8px;gap:4px;white-space:nowrap}
+.app .spatial-help button.spatial-icon > span {font-size:14px}
+.home-hero div.journey-ticket {background:#0d2136;border-color:transparent;border-block-start:1px solid #52708d;box-shadow:none;border-radius:4px}
+.parent-gate {min-height:100%;align-content:center}
+@media(max-width:480px) {
+  .pd-root:has([data-parent-together]) {gap:8px}
+  .pd-root .pd-head {gap:6px}
+  .pd-root .pd-summary {gap:7px;padding:10px 12px}
+  .pd-root .pd-summary p {font-size:.88rem;line-height:1.35}
+  .pd-root [data-parent-together] {gap:8px}
+  .pd-root .pd-summary .pd-row svg {height:42px}
+  .kotoba-panel .kotoba-mora {min-width:70px;min-height:70px}
+}
+
+.app .topbar .lesson-voice-off {margin-inline:0;white-space:nowrap}
+.home-hero .pose-trigger span {
+  position:absolute;bottom:9px;left:10px;display:grid;place-items:center;
+  min-width:38px;min-height:38px;border:1px solid #9ce6ef;border-radius:50%;
+  font-size:19px;background:#183653d9;color:#fff;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .app:not([data-reduced]) .foundation-step[data-progressed] {animation:foundation-charge .7s ease-out}
+}
+@keyframes foundation-charge {
+  25% {filter:drop-shadow(0 0 9px #91ffdd);transform:scale(1.1)}
+}
+
+@media (min-width:768px) and (min-height:600px) {
+  .app .hangar .v92-wanted .tap {min-height:56px}
+  .app .spatial-practice .rotor-workshop .rotor-swap {min-height:56px}
+}
+.app .rotor-workshop .spatial-check span {font-size:clamp(12px,3.4vmin,17px)}

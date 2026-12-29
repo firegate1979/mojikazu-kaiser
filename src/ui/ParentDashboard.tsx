@@ -59,7 +59,7 @@ function Summary({save,data,more,action}:{save:Save;data:Snapshot;more:string;ac
     </div>
     <div>
       <h3>最近できたこと</h3>
-      <p>{data.status==='unavailable'?'この端末で学びの記録を読み込めませんでした。':data.recent}</p>
+      <p>{data.status==='unavailable'?'この端末で学びの記録を読み込めませんでした。':!data.totals.n?'出動やミッションで遊ぶと、ここに記録がたまります。':data.recent}</p>
     </div>
     <div>
       <h3>おうちで次に試すこと</h3>
@@ -147,6 +147,7 @@ function Individual({save,pilot,period,tab,go}:Pick<Props,'save'|'pilot'> & {
 
 export function ParentDashboard({save,pilot,peek,settings,foundation,commonSettings}:Props) {
   const [both,setBoth]=useState(true);
+  const [chooseFor,setChooseFor]=useState<'learn'|'records'>();
   const [period,setPeriod]=useState<DashboardPeriod>(14);
   const [tab,setTab]=useState<Tab>('overview');
   const [target,setTarget]=useState<SettingsTarget>();
@@ -158,9 +159,15 @@ export function ParentDashboard({save,pilot,peek,settings,foundation,commonSetti
     setTarget(undefined);
     setBoth(id==='both');
     if(id==='both') setTab('overview');
-    else if(id!==pilot.active) pilot.onSelect(id);
+    else {
+      if(chooseFor) setTab(chooseFor);
+      if(id!==pilot.active) pilot.onSelect(id);
+    }
+    setChooseFor(undefined);
   }
   function go(next:Tab,jump?:SettingsTarget) {
+    if(both&&(next==='learn'||next==='records')) {setChooseFor(next);return;}
+    setChooseFor(undefined);
     setTab(next);
     setTarget(jump);
   }
@@ -196,8 +203,9 @@ export function ParentDashboard({save,pilot,peek,settings,foundation,commonSetti
     <nav className="pd-tabs" aria-label="おうちのひとのメニュー">
       {(Object.keys(tabs) as Tab[]).map(key=>
         <button type="button" key={key} data-parent-tab={key} aria-current={key===tab?'page':undefined}
-          disabled={both && (key==='learn' || key==='records')} onClick={()=>go(key)}>{both&&key==='settings'?'共通設定':tabs[key]}</button>)}
+          onClick={()=>go(key)}>{both&&key==='settings'?'共通設定':tabs[key]}</button>)}
     </nav>
+    {chooseFor&&<p className="pd-focus" role="status">上の「あお」か「りく」を選ぶと、{tabs[chooseFor]}を詳しく見られます。</p>}
     {!both&&tab!=='records'&&foundation}
     {both && tab==='settings' ? <div className="pd-stack pd-settings">
       <h2>共通設定</h2>

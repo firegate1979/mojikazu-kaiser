@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import { PlayCue } from './PlayCue';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
@@ -239,7 +240,7 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
     data-audible={heard===step && playable || undefined} data-hinted={hinted || undefined}>
     <div className="mora-head">
       <h1><span aria-hidden="true">🚉</span> {q.prompt}</h1>
-      {!playable && <p className="mora-practice">おと なし・れんしゅう</p>}
+      {!playable && <p className="mora-practice">👀 えで れんしゅう</p>}
     </div>
     <div className="mora-source">
       {stage}
@@ -247,7 +248,7 @@ function Round({question,voiceAllowed,reduced,assisted: previouslyAssisted=false
         : q.task==='last' ? 'さいごの おとは どっち？' : 'つぎの えきを えらぼう'}</p>
       {supported && head && <div className="mora-model" data-support=""><Parts word={head} mark="tail"/></div>}
       {playable && <div className="mora-tools">
-        <Tap className="mora-replay" label="おだいを きく" onClick={()=>void listen(true)} disabled={done || !!reading}><PlayCue name="listen"/></Tap>
+        <LessonListen className="mora-replay" label="おだいを きく" onReplay={()=>void listen(true)} disabled={done || !!reading}/>
         {retryOffered
           ? <Tap className="mora-hint" onClick={()=>setUnavailable(true)}>👀 えで れんしゅう</Tap>
           : <Tap className="mora-hint" label="つなぐ おとの ヒント" onClick={()=>{gate.support(); assist(); setHinted(true);}} disabled={done}><PlayCue name="hint"/></Tap>}

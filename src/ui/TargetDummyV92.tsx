@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import {partPictogram} from './partPictogram';
 import { parts } from '../game/parts';
 import { station } from '../game/routes';
 import type { Save } from '../game/save';
@@ -47,11 +48,10 @@ export function TargetDummyV92({save,close}:{save:Save;close:()=>void}) {
         <small>ごほうびは ないよ</small>
         <Tap label="ためしぎりを おわる" data-dummy-close="" onClick={close}>✕</Tap>
       </header>
-      <label className="v92-gear">ぶき
-        <select value={weapon} onChange={event=>selectWeapon(Number(event.target.value))}>
-          {parts.weapon.map((name,index)=><option key={name} value={index}>{name}</option>)}
-        </select>
-      </label>
+      <div className="v92-gear" role="group" aria-label="ぶき">
+        {parts.weapon.map((name,index)=><Tap key={name} label={name} data-dummy-weapon={index} selected={weapon===index}
+          scrollable onClick={()=>selectWeapon(index)}>{partPictogram.weapon[index]}</Tap>)}
+      </div>
       <Pilot key={weapon} practice test arena="city" save={{...save,robot:{...save.robot,weapon}}}
         trip={trainingTrip} reduced={reduced} register={ignore} exit={close}/>
       <MedalsV92 save={save}/>

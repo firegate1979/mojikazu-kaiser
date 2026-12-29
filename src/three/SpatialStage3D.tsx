@@ -29,6 +29,7 @@ export type SpatialArtProps = {
   solved?: boolean;
   reduced?: boolean;
   focusCell?: number;
+  sample?: boolean;
   quarters?: TurntableQuarter;
   /** Freehand clockwise yaw. Absent on legacy reveal-only samples. */
   rotorDegrees?: number;
@@ -585,7 +586,9 @@ function SpatialSvgFrame({frame,className,label,onSettled}:{
 }) {
   const {kind,view,inspectPlane,reduced,house,focusCell,solved,solvedAt,quarters}=frame;
   const orbit=orbitFor(frame);
-  const poseGoal=useMemo(()=>framePose(frame),[view,inspectPlane,kind,frame.observerPlane,orbit?.yaw,orbit?.pitch]);
+  const poseGoal=useMemo(()=>frame.sample&&kind==='bridge'
+    ? spatialPose('iso',undefined,'bridge',undefined,true) : framePose(frame),
+    [view,inspectPlane,kind,frame.sample,frame.observerPlane,orbit?.yaw,orbit?.pitch]);
   const [pose,setPose]=useState(poseGoal);
   const [progress,setProgress]=useState(()=>artProgress(frame,performance.now()));
   const current=useRef(poseGoal);
@@ -632,13 +635,22 @@ function SpatialSvgFrame({frame,className,label,onSettled}:{
     if(kind!=='bridge') return spatialPolygons(terrain,pose,kind,{
       house,cargoProgress,yaw:kind==='turntable'?rotorYaw(frame,progress):0,
     });
+    if(frame.sample) return spatialPolygons(terrain,pose,kind);
     const x=spatialTrainX(house,progress);
     const train=spatialTrain(house).map(({at,...item})=>({...item,at:[at[0]+x,at[1],at[2]] as Vec}));
     return spatialPolygons([...terrain,...train],pose,kind);
-  },[terrain,house,pose,kind,progress,cargoProgress,quarters,frame.rotorDegrees,solved,reduced]);
+  },[terrain,house,pose,kind,progress,cargoProgress,quarters,frame.rotorDegrees,frame.sample,solved,reduced]);
   const station=kind==='camera'?frame.observerPlane:undefined;
   const observer=station && !solved ? station : undefined;
-  const crop=station && stationFrame(house,station,pose,solved);
+  const sampleCrop=useMemo(()=>{
+    if(!frame.sample)return;
+    const vertices=polygons.flatMap(p=>p.points.split(' ').map(point=>point.split(',').map(Number)));
+    if(!vertices.length)return;
+    const xs=vertices.map(([x])=>x),ys=vertices.map(([,y])=>y);
+    const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+    return {x:(minX+maxX)/2,y:(minY+maxY)/2,w:maxX-minX+.24,h:maxY-minY+.24};
+  },[frame.sample,polygons]);
+  const crop=sampleCrop??(station && stationFrame(house,station,pose,solved));
   const [w,h]=crop ? [crop.w,crop.h] : spatialExtent(house,kind,pose,cargoProgress);
   const actualView=pose.equals(poseGoal)?view:'moving';
   const complete=revealReady(frame,progress,actualView);

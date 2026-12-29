@@ -1,5 +1,5 @@
+import {LessonListen} from './LessonListen';
 import {useFirstCogAnswer} from '../cog/observation';
-import { PlayCue } from './PlayCue';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { SampleAndWorkspace } from './SampleAndWorkspace';
@@ -229,13 +229,12 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
     {/* Only picture practice has a model. Never expose a panel during playback
         or a scored listening attempt, even when replaying from visual mode. */}
     {!gated&&visual
-      ? <SampleAndWorkspace className="story-match sample-label-top" sample={<Pictures q={q}/>} workspace={response}/>
+      ? <SampleAndWorkspace choosing className="story-match sample-label-top" sample={<Pictures q={q}/>} workspace={response}/>
       : response}
     <div className="story-feedback" role="status" data-story-error={error}>{feedback}</div>
     <div className="story-tools">
-      <button type="button" data-story-replay="" aria-label="もういちど きく" onClick={replay} disabled={!voiceAllowed||phase==='listening'||frozen}>
-        <PlayCue name="listen"/>
-      </button>
+      <LessonListen data-story-replay="" voiceAllowed={voiceAllowed} label="もういちど きく" onReplay={replay}
+        disabled={phase==='listening'||frozen}/>
       {visual&&!gated?<span data-story-visual=""><b aria-hidden="true">🖼️</b>えで れんしゅう</span>:
         <button type="button" data-story-practice="" disabled={frozen} onClick={practice}>
           <b aria-hidden="true">🖼️</b>えで れんしゅう

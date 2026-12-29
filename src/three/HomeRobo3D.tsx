@@ -40,7 +40,10 @@ export function roboFrame(screen:HTMLCanvasElement,
     pad.rotation.x = -Math.PI / 2;
     scene.add(rig.root, pad);
     // Keep metallic trim legible without generating environment textures.
-    rig.M.gold.metalness = .46;
+    rig.M.gold.metalness = .32;
+    rig.M.gold.color.set('#ffcb42');
+    rig.M.gold.emissive.set('#e5991b');
+    rig.M.gold.emissiveIntensity = .34;
     rig.M.steel.metalness = .55;
     if (!stage) key.position.set(4, 6, -8);
     camera.fov = 37;

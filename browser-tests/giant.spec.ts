@@ -106,9 +106,9 @@ test('a ticket awakens the giant once and is spent only by winning', async ({ pa
 
 test('the badge explains the power and never opens the giant', async ({ page }) => {
   const errors = await prepare(page, { ...empty('ao'), reducedFx: false }, false);
-  await expect(home(page).locator('.version')).toHaveText('v12.4 カイザーマン覚醒');
+  await expect(home(page).locator('.version')).toHaveText('v13.0');
   const badge = page.locator('.giant-trigger'), modal = page.locator('.giant-ticket-modal');
-  await expect(badge).toHaveText('🌟 ×1');
+  await expect(badge).toHaveAccessibleName('へんしん パワー ×1');
   await badge.tap();
   await expect(modal).toContainText('ロボバトルで カイザーマンにへんしん できるよ！');
   await expect(modal.locator('.giant-ticket-card')).toBeInViewport({ ratio: 1 });
@@ -124,7 +124,7 @@ test('the badge explains the power and never opens the giant', async ({ page }) 
 
 test('a badge without a ticket counts the questions left', async ({ page }) => {
   await prepare(page, { ...empty('ao'), giantEnergy: { charge: 4, bonus: 0, used: 1 } }, false);
-  await expect(page.locator('.giant-trigger')).toHaveText('⚡ 4/10');
+  await expect(page.locator('.giant-trigger')).toContainText('4/10');
   await page.locator('.giant-trigger').tap();
   await expect(page.locator('.giant-ticket-modal')).toContainText('あと 6もんでパワーまんたん！');
   await shoot(page, '3b-home-badge-charging');

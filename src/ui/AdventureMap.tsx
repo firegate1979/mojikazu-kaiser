@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import {PlayCue} from './PlayCue';
 import { sound } from '../audio/sound';
 import type { JourneyTour } from '../game/journeyV1';
 import type { WorldId } from '../game/worlds';
@@ -6,7 +7,7 @@ import { HapticButton as Tap } from './HapticButton';
 import './AdventureMap.css';
 
 // No Save, route table or hidden destinations in this component. A cloud has
-// neither a world id nor a palette, label, hit target, asset or voice cue.
+// neither a world id nor a destination-specific label or asset.
 export type JournalStop = {kind:'cloud'} | {
   kind:'cleared'|'frontier'; worldId:WorldId; name:string; stamped:boolean;
   canReplay:boolean; canRide:boolean; selected?:boolean;
@@ -24,14 +25,16 @@ type Props = {
   onPractice:()=>void;
 };
 
-function Cloud(){
-  return <span data-map-cloud="" className="atlas-cloud" role="img" aria-label="このさきは おたのしみ">
-    <svg aria-hidden="true" viewBox="0 0 92 64">
+function Cloud({onInspect}:{onInspect:()=>void}){
+  const [bounce,setBounce]=useState(0);
+  return <button type="button" data-map-cloud="" className="atlas-cloud" aria-label="このさきは おたのしみ"
+    onClick={()=>{setBounce(n=>n+1);onInspect();}}>
+    <svg key={bounce} className={bounce?"atlas-cloud-bounce":undefined} aria-hidden="true" viewBox="0 0 92 64">
       <path d="M21 58a16 16 0 0 1-3-32A23 23 0 0 1 59 16a16 16 0 0 1 21 12A16 16 0 0 1 72 58Z"
         stroke="#84a5ba" strokeWidth="3" fill="#d5e7f2"/>
       <path d="M15 35q7-5 12-2a15 15 0 0 1 26-11" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round"/>
     </svg><b aria-hidden="true">?</b>
-  </span>;
+  </button>;
 }
 
 // Cut-paper souvenirs. Only the stamp requested by an opened stop is drawn.
@@ -135,6 +138,7 @@ function Track({wide=false}:{wide?:boolean}) {
 export function AdventureMap({stops,tour,initialChoice,onSwitch,resume,onTravel,onReplay,onResume,onPractice}:Props) {
   const night=tour==='night';
   // A replay restores the viewed stamp, not the parent's actual reservation.
+  const [cloudNote,setCloudNote]=useState(false);
   const [choice,setChoice]=useState<WorldId|undefined>(initialChoice);
   const open=stops.filter(stop=>stop.kind!=='cloud');
   const ticket=open.find(stop=>stop.selected);
@@ -147,11 +151,11 @@ export function AdventureMap({stops,tour,initialChoice,onSwitch,resume,onTravel,
         <Track/><Track wide/>
         {stops.map((stop,index)=>
           <div className="atlas-slot" key={index}>
-            {stop.kind==='cloud'?<Cloud/>:
+            {stop.kind==='cloud'?<Cloud onInspect={()=>{setCloudNote(true);sound.effect('small');}}/>:
               <button type="button" className="atlas-button" data-map-world={stop.worldId} data-map-status={stop.kind}
                 aria-label={stop.name+(stop.kind==='frontier'?'、つぎの えき':night?'、みかづき':'、スタンプ')}
                 aria-pressed={stop.worldId===selected?.worldId}
-                onClick={()=>{setChoice(stop.worldId);sound.effect('connect');}}>
+                onClick={()=>{setCloudNote(false);setChoice(stop.worldId);sound.effect('connect');}}>
                 <Medal stop={stop} night={night}/>
               </button>}
           </div>)}
@@ -166,6 +170,7 @@ export function AdventureMap({stops,tour,initialChoice,onSwitch,resume,onTravel,
     </div>
     <div className="atlas-menu">
       <h2 aria-live="polite">{selected?.name ?? 'おうちの ひとに きいてね'}</h2>
+      {cloudNote&&<p className="atlas-cloud-note" role="status">☁️ つぎの ぼうけんで ひらくよ！</p>}
       <div className="atlas-actions">
         {resume?<Tap data-map-resume="" className="gold" onClick={onResume}>
           <b>{resume==='ride'?'🚂 つづきから':resume==='reward'?'🎁 ごほうびへ':'🔑 とびらへ'}
@@ -173,14 +178,15 @@ export function AdventureMap({stops,tour,initialChoice,onSwitch,resume,onTravel,
           </b>
         </Tap>:selected && <Tap data-map-depart="" className="gold" disabled={!selected.canRide}
           onClick={()=>onTravel(selected.worldId)}>
-          {selected.kind==='frontier'?'🚂 しゅつどう！':'🚂 ここへ もういちど'}
+          <svg className="atlas-launch-icon" viewBox="0 0 80 72" aria-hidden="true"><Souvenir id={selected.worldId}/></svg>
+          {selected.kind==='frontier'?'しゅつどう！':'ここへ もういちど'}
         </Tap>}
         {!resume && selected?.canReplay && <Tap data-map-replay="" className="blue" onClick={()=>onReplay(selected.worldId)}>
           <span aria-hidden="true">▶</span> とびらを みる
         </Tap>}
       </div>
       {!resume && selected && !selected.canRide && <p>{ticket ? 'きょうは '+ticket.name+' だよ' : 'いまは ほかの れっしゃだよ'}</p>}
-      <Tap data-station-practice="" className="map-link" onClick={onPractice}>🚉 えきで れんしゅう</Tap>
+      <Tap data-station-practice="" className="map-link" onClick={onPractice}><PlayCue name="train"/> えきで れんしゅう</Tap>
     </div>
   </section>;
 }

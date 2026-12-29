@@ -68,7 +68,7 @@ export function FamilySyncCard({slot}:{slot:PilotId}) {
   return <section className="pd-panel pd-family" data-family-slot={slot} data-family-state={state}
     aria-label={alias+'の家族連携'}>
     <div className="pd-row">
-      <h3>LINE WORKS 家族グラフ連携</h3>
+      <h3>LINE WORKS 連携（学びのグラフ通知）</h3>
       <span className="pd-tag" role="status">{state?labels[state]:'確認中'}</span>
     </div>
     {state==='disabled' ? <p className="pd-note">家族用の送信先は未設定です。この端末だけに記録します。</p> :

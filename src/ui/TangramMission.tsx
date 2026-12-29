@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import { Collected, PlayCue } from './PlayCue';
 // 🧩 カイザー・メカ・タングラム inside the battle (v6.9). Drag a piece near the shadow and it
 // clicks into place (magnet); or tap a piece, then tap the shadow. From Lv3 a tap on a piece
@@ -241,7 +242,7 @@ export function TangramMission({ question: q, onSolve, reduced }: Props) {
         </span>
       </QBadge></div>
       <div className="mission-tools tangram-tools">
-        <HapticButton className="replay" label="きく" disabled={won} onClick={() => sound.say(q.voice)}><PlayCue name="listen"/></HapticButton>
+        <LessonListen className="replay" disabled={won} caption={q.prompt} onReplay={() => sound.say(q.voice)}/>
         <HapticButton className="hint-button" label="ヒント" disabled={won} onClick={askHint}><PlayCue name="hint"/><small>{hints || ''}</small></HapticButton>
       </div>
     </header>

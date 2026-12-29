@@ -82,6 +82,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function openStationPractice() {
+  click('ぼうけん ちず');
+  click('えきで れんしゅう');
+}
+
 function click(text: string) {
   const button = [...container.querySelectorAll('button')].find(button => button.textContent?.includes(text) || button.getAttribute('aria-label') === text);
   expect(button, text).toBeDefined();
@@ -115,7 +120,7 @@ function capacityFixture() {
 
 function reachMovie(mode = 'かず') {
   startApp();
-  if (mode.includes('しゅつどう')) click('えきで れんしゅう'); // Legacy patrol remains in the route map.
+  if (mode.includes('しゅつどう')) openStationPractice(); // Legacy patrol remains in the route map.
   click(mode);
   if (mode === 'かず') click('おまかせ');
   for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
@@ -340,7 +345,7 @@ describe('基地とシアターの描画機能が使えないとき', () => {
     startApp();
     expect(container.querySelector('.home-hero .render-retry')).toBeTruthy();
     act(() => container.querySelector<HTMLButtonElement>('.pose-trigger')!.click());
-    click('えきで れんしゅう');
+    openStationPractice();
     click('しゅつどう');
     for (let i = 1; i <= 4; i++) click('テスト解答 ' + i);
     expect(container.querySelector('.movie-view .render-retry')).toBeTruthy();
@@ -384,16 +389,17 @@ it('タイトルに出動と2つの切替、設定は長押しで開き、路線
   act(() => vi.advanceTimersByTime(900));
   expect(container.querySelector('.gate')).toBeTruthy();
   click('きち');
-  click('えきで れんしゅう');
+  openStationPractice();
   click('うちゅう');
   expect(container.querySelectorAll('.stops button:disabled')).toHaveLength(10);
   click('ひかり');
   expect(container.querySelectorAll('.stops button:enabled')).toHaveLength(1);
 });
 
-it('ゆきさきチケットから地図を開き、未解放パーツを試しても装備は変わらない', () => {
+it('地図はメニューから開き、未解放パーツを試しても装備は変わらない', () => {
   startApp();
-  act(() => container.querySelector<HTMLButtonElement>('button.journey-ticket')!.click());
+  expect(container.querySelector('button.journey-ticket')).toBeNull();
+  click('ぼうけん ちず');
   expect(container.querySelector('[data-screen="adventure-map"]')).toBeTruthy();
   click('きち');
   click('ロボ');
@@ -412,13 +418,17 @@ describe('🔷 ひらめき', () => {
   it('ホームは6ボタン、ひらめきのサブ選択から すぐ遊べ、定着は save.brain だけに記録する', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
-    expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','🔷ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
-    expect(container.textContent).toContain('v12.7');
+    expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['🔢かず','✏️もじ','ひらめき','🗺️ぼうけん ちず','🔧ロボ','📖ずかん']);
+    expect(container.textContent).toContain('v13.0');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
-    expect([...container.querySelectorAll('[data-screen="brain"] button')].map(b => b.textContent))
-      .toEqual(['🎲 おまかせ','🔷かたち','🚄パターン','📡スキャン','⚡メモリー','🌀めいろ','⭐てんつなぎ','🧩タングラム','🚃 れんけつ・しゃこ','🔤 えきめい・しりとり','🌉 はし','📷 カメラ','🔄 くるりん','🧱 にもつ','🚃 わけっこ','🗺️ マップ','📢 おはなし','⚖️ シーソー','🪞 かがみ']);
+    const lab=container.querySelector('[data-screen="brain"]')!;
+    const more=lab.querySelector<HTMLDetailsElement>('details')!;
+    expect(more.open).toBe(false);
+    expect(lab.querySelectorAll('button')).toHaveLength(19);
+    expect(lab.querySelectorAll('button.gold')).toHaveLength(1);
+    expect(lab.querySelectorAll('[data-spatial-launch]')).toHaveLength(4);
     click('かたち');
     for (let i = 1; i <= 4; i++) click(`テスト解答 ${i}`);
     const save = readSave();

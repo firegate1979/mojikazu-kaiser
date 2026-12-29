@@ -1,4 +1,5 @@
-import { Collected, PlayCue } from './PlayCue';
+import {LessonListen} from './LessonListen';
+import { Collected } from './PlayCue';
 import { MissionOperand3D } from '../three/MissionOperand3D';
 // 🌀 シンカレール・めいろ inside the battle (v6.7). Put a finger on the 🚄 and trace the road:
 // the train stays on the centre line (magnet snap), lays a glowing シンカ・レーザーレール and
@@ -348,7 +349,7 @@ function MazeRound({ question: q, onSolve, onMiss, reduced, mazeProgress, onMaze
         <div className="mission-feedback" role="status">{solved ? <Collected amount={bonus}/> : ''}</div>
       </div>
       <div className="mission-tools">
-        <HapticButton className="replay full" label="きく" disabled={solved} onClick={() => { wake(); sound.say(q.voice); }}><PlayCue name="listen"/></HapticButton>
+        <LessonListen className="replay full" disabled={solved} caption={q.prompt} onReplay={() => { wake(); sound.say(q.voice); }}/>
       </div>
     </div>
   </section>;

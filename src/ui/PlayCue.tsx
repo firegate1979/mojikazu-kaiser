@@ -3,6 +3,10 @@ import './play-cue.css';
 // The control owns the accessible name. These shapes are decoration and
 // never encode which answer is correct (including during observation).
 const cues = {
+  home: <path d="m4 23 20-18 20 18h-6v19H28V29h-8v13H10V23z" fill="#82ddff"/>,
+  muted: <><path d="M4 16h8L23 7v34l-11-9H4z" fill="#78d5ff"/><path d="m30 18 12 12m0-12-12 12" stroke="#ffb895" strokeWidth="5"/></>,
+  crystal: <><path d="m24 3 19 15-19 27L5 18z" fill="#ffcb47"/><path d="M5 18h38M24 3l-8 15 8 27 8-27z" fill="#fff0a7"/></>,
+  train: <><path d="M5 9h19q9 0 17 17v9H5z" fill="#86e7ff"/><path d="M9 14h14q7 0 13 10H9z" fill="#184565"/><circle cx="13" cy="37" r="5"/><circle cx="32" cy="37" r="5"/></>,
   listen: <>
     <path d="M4 16h8L23 7v34l-11-9H4z" fill="#78d5ff"/>
     <path d="M12 17v14M30 16q6 8 0 16M36 9q13 15 0 30" stroke="#ffdf77"/>

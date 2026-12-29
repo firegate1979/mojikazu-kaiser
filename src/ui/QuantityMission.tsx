@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import {useEffect, useRef, useState} from 'react';
 import {foundationLines, lines, numeralLines, quantityLines} from '../audio/lines';
 import {sound} from '../audio/sound';
@@ -110,7 +111,7 @@ function LoadQuantity({plan, reduced, onSolve, firstChoice, onChoice}: Props) {
 }
 
 function Listen({onClick, disabled}: {onClick: () => void; disabled?: boolean}) {
-  return <HapticButton className="energy-listen" label="きく" disabled={disabled} onClick={onClick}>🔊 きく</HapticButton>;
+  return <LessonListen className="energy-listen" disabled={disabled} onReplay={onClick}/>;
 }
 
 
@@ -222,7 +223,7 @@ function ChooseQuantity({plan, reduced, voiceAllowed, firstChoice, support, onCh
     data-energy-reduced={reduced || undefined}>
     <header className="energy-question">
       <h2 aria-live="polite">{message}</h2>
-      <Listen disabled={countFinishing || (ear && !voiceAllowed)} onClick={() => {
+      <Listen disabled={countFinishing} onClick={() => {
         if (ear && !help) void hear();
         else sound.say(message === prompt ? spokenPrompt : message);
       }}/>

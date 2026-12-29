@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import {kanaClusterSlip,useFirstCogAnswer} from '../cog/observation';
 import {useEffect, useRef, useState} from 'react';
 import {sound} from '../audio/sound';
@@ -203,7 +204,7 @@ function Choose({plan,voiceAllowed,attempt,onAttempt,onSolve}:Props) {
   return <>
     <header className="kana-question">
       <h2>{prompt}</h2>
-      <Tap className="kana-listen" label="おだいを きく" disabled={!voiceAllowed||busy||playing} onClick={replay}>🔊</Tap>
+      <LessonListen className="kana-listen" label="おだいを きく" voiceAllowed={voiceAllowed} disabled={busy||playing} onReplay={replay}/>
     </header>
     <div className="kana-model" aria-live="polite">
       {(level<=4 || visualFallback) && <span role="img" aria-label={item.word}>{item.picture}</span>}

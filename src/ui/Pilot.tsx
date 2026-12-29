@@ -26,7 +26,7 @@ import './wanted.css';
 
 export type Action = PilotAction | 'charge';
 const modes = [
-  ['normal', 'ふつう','🚀'], ['slow', 'ゆっくり','🐢'], ['together', 'いっしょに','🤝'],
+  ['normal', 'ふつう','⚡'], ['slow', 'ゆっくり','🐢'], ['together', 'いっしょに','🤝'],
 ] as const;
 
 type Props = {
@@ -440,15 +440,13 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
       data-boss={s.wanted || undefined} data-limit={s.limit/1000} data-scans={s.notes.scans}>
       <div className="pilot-top">
         <div>
-          <div className="assist-switch" role="group" aria-label="おたすけ">
-            {modes.map(([mode,label,icon]) => (
-              <button type="button" data-assist={mode} key={mode} disabled={done || cinematic}
-                aria-label={label} aria-pressed={s.notes.mode === mode} onClick={() => select(mode)}><span aria-hidden="true">{icon}</span></button>
-            ))}
-          </div>
           <div className="pilot-instruments">
-            {!practice && <div className="fuel" style={{ '--battle': s.limit / 1000 + 's' } as CSSProperties}>
-              <i style={{transform:'scaleX(' + Math.max(0,1 - battleElapsed/s.limit) + ')'}} />
+            {!practice && <div className="pilot-clock" role="meter" aria-label="のこり じかん" aria-valuemin={0}
+              aria-valuemax={s.limit} aria-valuenow={Math.max(0,s.limit-battleElapsed)}>
+              <span aria-hidden="true">⏱</span>
+              <div className="fuel" style={{ '--battle': s.limit / 1000 + 's' } as CSSProperties}>
+                <i style={{transform:'scaleX(' + Math.max(0,1 - battleElapsed/s.limit) + ')'}} />
+              </div>
             </div>}
             <div className="beam-cells" role="meter" aria-label="ビーム チャージ"
               aria-valuemin={0} aria-valuemax={FULL_CHARGE} aria-valuenow={s.charge}>
@@ -457,6 +455,12 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
             {s.boost.weakBonus && <b className="star-bonus">⭐</b>}
           </div>
         </div>
+          <div className="assist-switch" role="group" aria-label="おたすけ">
+            {modes.map(([mode,label,icon]) => (
+              <button type="button" data-assist={mode} key={mode} disabled={done || cinematic}
+                aria-label={label} aria-pressed={s.notes.mode === mode} onClick={() => select(mode)}><span aria-hidden="true">{icon}</span></button>
+            ))}
+          </div>
         {!practice && <Tap disabled={cinematic} className="pilot-skip" selected={confirmSkip} data-confirm-skip={confirmSkip || undefined}
           label={learningReward ? patrolBoost ? 'ごほうびへ' : 'カプセルへ' : 'おわる'}
           onClick={() => {
@@ -533,7 +537,7 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
               {plates.map(bit=><i key={bit} data-plate={bit} data-wear={direct?.plates[bit]} data-open={!!(bits & bit)}>{bits & bit ? '◇' : '◆'}</i>)}
             </span>}
             {!practice && <div className="enemy-bars" role="meter" aria-label="てきの たいりょく" aria-valuemin={0} aria-valuemax={s.max} aria-valuenow={s.hp}>
-              <span><i>
+              <span><em className="enemy-hp-icon" aria-hidden="true">♥</em><i>
                 <b style={{ width: (100 * s.hp / s.max) + '%' }} />
                 {armor && <em aria-hidden="true" style={{width:(100 * Math.min(ARMORED_HP,s.hp) / s.max) + '%'}} />}
               </i></span>
@@ -546,7 +550,9 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
         </div>
         {direct && !done && direct.foe === 'tele' && !direct.clash && <Tap className="pilot-evade" label="かわす" onClick={() => updateFight(battle => fightFlick(battle,'dodge'))}>❗</Tap>}
         {direct?.clash && <meter className="pilot-clash" aria-label="つばぜりあい" min={0} max={1} value={clash}/>}
-        {direct && !done && !direct.clash && <meter className="pilot-stagger" aria-label="よろけ" min={0} max={10} value={direct.stagger}/>}
+        {direct && !done && !direct.clash && <div className="pilot-stagger" role="meter" aria-label="よろけ" aria-valuemin={0} aria-valuemax={10} aria-valuenow={direct.stagger}>
+          <span aria-hidden="true">💥</span><i><b style={{width:direct.stagger*10+'%'}}/></i>
+        </div>}
         {direct && !done && full && <Tap className="pilot-special" data-prompted={prompted} label="ひっさつわざ" onClick={() => directInput('special')}>⭐</Tap>}
         {cinematic && <div className="pilot-super-title" role="status" style={{'--super-color':superColor} as CSSProperties}>
           {specialName(robot)}

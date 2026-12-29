@@ -1,3 +1,4 @@
+import {LessonListen} from './LessonListen';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAnswerScaffold } from './AnswerScaffold';
 import { SampleAndWorkspace } from './SampleAndWorkspace';
@@ -248,11 +249,10 @@ function Round({question:q,progress,onProgress,onCommit,onSolve,voiceAllowed=tru
     data-fold-still={still||undefined} aria-labelledby={title}>
     <header className="fold-title">
       <h1 id={title}>{q.prompt}</h1>
-      <button type="button" data-fold-listen="" aria-label="きく" disabled={frozen||!voiceAllowed}
-        onClick={()=>sound.say(q.voice)}>🔊</button>
+      <LessonListen data-fold-listen="" voiceAllowed={voiceAllowed} caption={q.prompt} disabled={frozen} onReplay={()=>sound.say(q.voice)}/>
       <button type="button" data-fold-hint="" aria-label="ひんと" disabled={frozen} onClick={help}>💡</button>
     </header>
-    <SampleAndWorkspace className="fold-match"
+    <SampleAndWorkspace choosing className="fold-match"
       sample={
         <div className="fold-stage" data-compare={still&&verified||undefined}>
           {still&&verified&&<><Scene q={q} t={0}/><span aria-hidden="true">➜</span></>}

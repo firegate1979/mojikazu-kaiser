@@ -57,7 +57,7 @@ function makeMats(L: Loadout) {
     }),
     frame: new THREE.MeshStandardMaterial({ color: '#2b3346', metalness: 0.88, roughness: 0.4 }),
     steel: new THREE.MeshStandardMaterial({ color: '#b8c3d4', metalness: 1, roughness: 0.24, side: THREE.DoubleSide }),
-    gold: new THREE.MeshStandardMaterial({ color: star3 ? '#ffcf4a' : '#d6b25a', metalness: 1, roughness: star3 ? 0.16 : 0.3 }),
+    gold: new THREE.MeshStandardMaterial({ color: star3 ? '#ffdf69' : '#ffcb42', metalness: .44, roughness: .29, emissive:'#f5a62a', emissiveIntensity:.24 }),
     dark: new THREE.MeshPhysicalMaterial({ color: '#07101f', metalness: 0.3, roughness: 0.1, clearcoat: 1 }),
     eye: new THREE.MeshStandardMaterial({ color: '#000', emissive: L.awake ? L.light : '#5ff6ff', emissiveIntensity: 7 }),
     gem: new THREE.MeshStandardMaterial({ color: '#000', emissive: accent, emissiveIntensity: 4 }),
@@ -172,10 +172,42 @@ function emblemTexture(ch: string, glow: string) {
   x.shadowColor = '#ffb300';
   x.shadowBlur = 9;
   x.fillStyle = '#ffe48a';
-  x.fillText(ch, 128, 138, 164);
-  x.shadowBlur = 0;
-  x.fillStyle = '#fff8d8';
-  x.fillText(ch, 128, 138, 164);
+  if(ch==='あ'||ch==='り') {
+    x.fillStyle=ch==='あ'?'#78dbff':'#ff9991';
+    if(ch==='あ') {
+      x.beginPath();
+      x.moveTo(61,155);
+      x.lineTo(61,98);
+      x.lineTo(126,98);
+      x.quadraticCurveTo(171,98,194,143);
+      x.lineTo(194,155);
+      x.closePath();
+      x.fill();
+      x.fillStyle='#1c4160';
+      x.fillRect(74,109,50,20);
+      x.beginPath();
+      x.arc(82,163,10,0,TAU);
+      x.arc(168,163,10,0,TAU);
+      x.fill();
+    } else {
+      x.beginPath();
+      x.moveTo(58,153);
+      x.lineTo(89,123);
+      x.lineTo(109,121);
+      x.lineTo(124,84);
+      x.lineTo(166,77);
+      x.lineTo(194,104);
+      x.lineTo(159,116);
+      x.lineTo(157,177);
+      x.lineTo(137,185);
+      x.lineTo(125,156);
+      x.lineTo(108,184);
+      x.lineTo(90,184);
+      x.lineTo(95,148);
+      x.closePath();
+      x.fill();
+    }
+  } else x.fillText(ch,128,138,164);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
