@@ -131,6 +131,7 @@ test('v9.1 全6・実際の10問から初期チャージ2と最初の弱点だ�
   await breakWithBoost(pilot,true);
   await breakWithBoost(pilot,false);
   await pilot.locator('.pilot-top .tap').first().tap();
+  await pilot.locator('.pilot-top .tap').first().tap();
   const prize=await receipt(page);
   await expect(prize).toHaveAttribute('data-tier','rainbow');
   const drop=(await saved(page)).sugorokuReward!.drops[0];

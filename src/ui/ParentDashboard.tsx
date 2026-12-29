@@ -10,7 +10,7 @@ import type { ParentPilotControls } from './Parent';
 import { DomainRadar, Growth, JourneySummary, laneLabel, Milestones, Rhythm } from './ParentCharts';
 import { ActiveFocus, Findings, ThemeDetail, ThemeHeatmap } from './ParentLearning';
 import { FamilySyncCard } from './FamilySyncCard';
-import { CloudPanel } from '../cloud/ui';
+import { CloudBadge, CloudPanel } from '../cloud/ui';
 import { kaiserCloud } from '../cloud/kaiserCloud';
 import './ParentDashboard.css';
 
@@ -19,6 +19,7 @@ type Tab=keyof typeof tabs;
 export type SettingsTarget={theme:ProgressTheme; scope:string; journey?:never}|{theme?:never; journey:true};
 type Props={
   save:Save; pilot:ParentPilotControls; peek:(id:PilotId)=>Save;
+  commonSettings?:ReactNode;
   settings:(target?:SettingsTarget)=>ReactNode;
   foundation?:ReactNode;
 };
@@ -144,7 +145,7 @@ function Individual({save,pilot,period,tab,go}:Pick<Props,'save'|'pilot'> & {
   </>;
 }
 
-export function ParentDashboard({save,pilot,peek,settings,foundation}:Props) {
+export function ParentDashboard({save,pilot,peek,settings,foundation,commonSettings}:Props) {
   const [both,setBoth]=useState(true);
   const [period,setPeriod]=useState<DashboardPeriod>(14);
   const [tab,setTab]=useState<Tab>('overview');
@@ -195,10 +196,15 @@ export function ParentDashboard({save,pilot,peek,settings,foundation}:Props) {
     <nav className="pd-tabs" aria-label="おうちのひとのメニュー">
       {(Object.keys(tabs) as Tab[]).map(key=>
         <button type="button" key={key} data-parent-tab={key} aria-current={key===tab?'page':undefined}
-          disabled={both && key!=='overview'} onClick={()=>go(key)}>{tabs[key]}</button>)}
+          disabled={both && (key==='learn' || key==='records')} onClick={()=>go(key)}>{both&&key==='settings'?'共通設定':tabs[key]}</button>)}
     </nav>
     {!both&&tab!=='records'&&foundation}
-    {both ? <>
+    {both && tab==='settings' ? <div className="pd-stack pd-settings">
+      <h2>共通設定</h2>
+      {commonSettings && <div className="panel settings">{commonSettings}</div>}
+      <CloudPanel cloud={kaiserCloud} names={{ao:'あお',riku:'りく'}}/>
+    </div> : both ? <>
+      <CloudBadge cloud={kaiserCloud} className="pd-cloud-status"/>
       <p className="pd-note">名前を選ぶと、学び・きろく・設定が開きます。遊んでいるパイロットは変わりません。</p>
       <div className="pd-pair" data-parent-together="">
         {pilotIds.map(id=>{

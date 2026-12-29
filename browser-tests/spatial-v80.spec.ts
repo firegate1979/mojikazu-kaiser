@@ -177,7 +177,7 @@ async function parent(page: Page) {
   const factors = (await gate.locator('.gate label').innerText()).match(/\d+/g);
   if (!factors || factors.length !== 2) throw Error('Expected parent gate multiplication');
   await gate.locator('#gate-answer').fill(String(Number(factors[0]) * Number(factors[1])));
-  await gate.locator('.gate button').press('Enter');
+  await gate.locator('.gate button[type=submit]').press('Enter');
   return openParentSettings(page);
 }
 async function level(settings: Locator, kind: NewKind, value: ProgressLevel | 'auto') {

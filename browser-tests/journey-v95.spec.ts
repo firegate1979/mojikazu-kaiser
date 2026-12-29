@@ -75,6 +75,7 @@ async function teaser(page:Page, from:WorldId, to:WorldId, svg:boolean) {
 }
 async function leaveBattle(pilot:Locator) {
   await pilot.locator('.pilot-top .tap').first().tap();
+  await pilot.locator('.pilot-top .tap').first().tap();
   await (await receipt(pilot.page())).locator('.gacha-next').tap();
 }
 
@@ -356,6 +357,7 @@ test('v9.5 旧市街乗車 → 精算後に再読込 → 旧雪ゲートの再�
   const pilot=await claim(field);
   await expect(pilot.locator('canvas.pilot-3d')).toHaveAttribute('data-arena','city');
   await gpu(page,svg);
+  await pilot.locator('.pilot-top .tap').first().tap();
   await pilot.locator('.pilot-top .tap').first().tap();
   await receipt(page);
   const paid=(await stored(page))!;

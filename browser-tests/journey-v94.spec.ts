@@ -237,6 +237,7 @@ test('v9.4 旧v9.3の宇宙の完走・未受取を維持。過去の駅数は�
   expect((await run(page)).journeyRide).toBeUndefined();
   const pilot=await claim(field);
   await pilot.locator('.pilot-top .tap').first().tap();
+  await pilot.locator('.pilot-top .tap').first().tap();
   await receipt(page);
   await reload(page);
   await home(page).locator('.patrol').tap();
@@ -344,6 +345,7 @@ for(const wanted of [false,true]) test('v9.4 森の完走 → '+(wanted?'手配�
   await home(page).locator('.patrol').tap();
   await expect(terrain).toHaveAttribute('data-arena','dino',{timeout:22000});
   await expect(pilot).toHaveAttribute('data-card',wanted?'20':'9');
+  await pilot.locator('.pilot-top .tap').first().tap();
   await pilot.locator('.pilot-top .tap').first().tap();
   await (await receipt(page)).locator('.gacha-next').tap();
   await expect(gate(page)).toHaveAttribute('data-gate-to','volcano');

@@ -1,17 +1,17 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState,type ReactNode} from 'react';
 import {sound} from '../audio/sound';
 import {appleCards, colorBoxes, commsItem, kotobaLines, positions, roleReview, type KotobaPlan, type KotobaResult} from '../learning/kotoba';
 import {HapticButton} from './HapticButton';
 import {useFirstCogAnswer} from '../cog/observation';
 
-type Props = {plan:KotobaPlan; voiceAllowed:boolean; reduced:boolean; assisted?:boolean;
+type Props = {plan:KotobaPlan; voiceAllowed:boolean; reduced:boolean; assisted?:boolean; soundPrompt?:ReactNode;
   onAssist?:()=>void; onSolve:(result:KotobaResult)=>void};
 
 function BoxScene({position}:{position:number}) {
   return <span className="kotoba-box" data-position={position}><i>📦</i><b>🤖</b></span>;
 }
 
-export function KaiserCommsMission({plan,voiceAllowed,reduced,assisted,onAssist,onSolve}:Props) {
+export function KaiserCommsMission({plan,voiceAllowed,reduced,soundPrompt,assisted,onAssist,onSolve}:Props) {
   const item=commsItem(plan);
   const position=plan.domain==='listen'&&plan.stage===1;
   const roles=plan.domain==='listen'&&plan.stage===2;
@@ -123,9 +123,11 @@ export function KaiserCommsMission({plan,voiceAllowed,reduced,assisted,onAssist,
   const titles=plan.domain==='listen'?['うごき・ようす','ばしょ','だれが だれを','ふたつの おねがい']:
     ['だれ・なに・どこ','なんて いう？','きもち・どうして'];
   return <section className="kotoba-panel" data-kotoba-stage={stage} data-kotoba-phase={phase}>
-    <header><h2>📡 {titles[plan.stage]}</h2>
-      {phase==='question'&&<HapticButton onClick={()=>void ask()} label="もういちど きく">🔊 きく</HapticButton>}
+    {soundPrompt}
+    <header className="comms-header"><h2>🤖 カイザーつうしん</h2>
+      <span className="comms-topic">{titles[plan.stage]}</span>
     </header>
+    {phase==='question'&&<HapticButton className="comms-listen" onClick={()=>void ask()} label="もういちど きく">👂 きく</HapticButton>}
     {phase==='question'&&<p className="kotoba-prompt">{caption || plan.domain==='dialogue'?item.prompt:
       twoSteps && apple!==undefined ? 'どの はこかな？' : 'きいて、えを えらぼう！'}</p>}
     {item.scene&&<div className="kotoba-scene" aria-label="おはなしの え">{item.scene}</div>}
@@ -141,7 +143,7 @@ export function KaiserCommsMission({plan,voiceAllowed,reduced,assisted,onAssist,
       </HapticButton>)}
     </div>}
     {feedback&&phase==='question'&&<p role="status" className="kotoba-feedback">{feedback}</p>}
-    {roles&&feedback&&phase==='question'&&<HapticButton onClick={()=>sound.say(roleReview[plan.item])}>🔊 いいかえて きく</HapticButton>}
+    {roles&&feedback&&phase==='question'&&<HapticButton onClick={()=>sound.say(roleReview[plan.item])}>👂 いいかえて きく</HapticButton>}
     {phase==='command'&&<><p>{kotobaLines.command}</p><BoxScene position={robot??0}/>
       <div className="kotoba-choices">{positions.map((p,i)=><HapticButton key={p} onClick={()=>{
         setRobot(i);

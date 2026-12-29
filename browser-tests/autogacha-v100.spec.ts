@@ -245,6 +245,7 @@ test('v10.0 今日の上限・戦闘スキップ・回転中の再読込・戻�
     observer.observe(document.body,{childList:true,attributes:true,subtree:true,attributeFilter:['data-phase']});
   });
   await pilot.locator('.pilot-top .tap').first().tap();
+  await pilot.locator('.pilot-top .tap').first().tap();
   await enter(page);
   const interrupted = (await stored(page))!;
   expect(interrupted.stamps).toBe(3);

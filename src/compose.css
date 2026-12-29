@@ -360,3 +360,14 @@
 @media (prefers-reduced-motion: reduce) {
   .compose-mission .compose-garage-opening::after { animation: none; opacity: 0; }
 }
+
+.compose-mission:has(+ [data-answer-scaffold][data-phase="observing"]) [data-compose-option] :is(button:disabled,[data-disabled]) {
+  opacity:1;
+}
+@media (min-width:768px) and (min-height:680px) {
+  .compose-choice-icons {gap:8px}
+  .compose-choice-icons .compose-cores .compose-pips {
+    --tile-edge:clamp(42px,6vw,52px);
+    --pip:clamp(9px,1.3vw,11px);
+  }
+}

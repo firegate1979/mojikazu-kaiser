@@ -11,7 +11,7 @@ const nightWorld:Partial<Record<Arena,WorldId>>={ocean:'ocean',dino:'dino',volca
 
 /** Arenas can be saved and picked; 'town' is a set for the giant battle only. */
 export type StageSet = Arena | 'town';
-export function buildStage(id: StageSet, scene: THREE.Scene, quality: 'lite'|'movie'|'full', reduced: boolean, fx?: ReturnType<typeof particles>, night=false) {
+export function buildStage(id: StageSet, scene: THREE.Scene, quality: 'lite'|'movie'|'full', reduced: boolean, fx?: ReturnType<typeof particles>, night=false, home=false) {
   const def = themes[id];
   const root = grp(scene);
   const lite = quality === 'lite';
@@ -19,7 +19,7 @@ export function buildStage(id: StageSet, scene: THREE.Scene, quality: 'lite'|'mo
   if (quality !== 'full') root.rotation.y = Math.PI;
   const world=id === 'town' ? undefined : nightWorld[id];
   const colors=night && world ? nightPalette[world] : undefined;
-  const U = skyUniforms(colors ? {...def.sky, top:colors.sky,hor:'#233759',bot:'#0c1434',stars:1.17,sunCol:'#dcecff',glowCol:colors.accent} : def.sky);
+  const U = skyUniforms(colors ? {...def.sky, top:colors.sky,hor:'#233759',bot:'#0c1434',stars:1.17,sunCol:'#dcecff',glowCol:colors.accent} : home && id === 'ocean' ? {...def.sky, top:'#2378c8', hor:'#3895c5', bot:'#275e9c', glow:.02} : def.sky);
   if (quality !== 'full') {
     U.uSunDir.value.x *= -1;
     U.uSunDir.value.z *= -1;

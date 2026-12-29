@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState,type ReactNode} from 'react';
 import {numeralLines, quantityLines} from '../audio/lines';
 import {sound} from '../audio/sound';
 import type {NumeralPlan, NumeralResult} from '../learning/numeralFoundation';
@@ -10,6 +10,7 @@ type Props = {
   plan: NumeralPlan;
   voiceAllowed: boolean;
   reduced: boolean;
+  soundPrompt?: ReactNode;
   firstChoice?: number;
   hinted?: boolean;
   onChoice?: (choice: number) => void;
@@ -18,7 +19,7 @@ type Props = {
 };
 const rail = Array.from({length: 10}, (_, i) => i + 1);
 
-export function NumeralMission({plan, voiceAllowed, reduced, firstChoice, hinted, onChoice, onHint, onSolve}: Props) {
+export function NumeralMission({plan, voiceAllowed, reduced, soundPrompt, firstChoice, hinted, onChoice, onHint, onSolve}: Props) {
   const {digit, level, choices} = plan;
   const restoredWrong = firstChoice === digit ? undefined : firstChoice;
   const [selected, select] = useState<number>();
@@ -114,10 +115,11 @@ export function NumeralMission({plan, voiceAllowed, reduced, firstChoice, hinted
 
   return <section className="energy-panel numeral-panel" data-numeral-level={level}
     data-energy-reduced={reduced || undefined} data-numeral-won={won || undefined}>
+    {soundPrompt}
     <header className="energy-question">
       <h2 aria-live="polite">{message}</h2>
       {level > 0 && <Tap className="energy-listen" label="きく" disabled={busy || won || wrong !== undefined}
-        onClick={() => void hear()}>🔊 きく</Tap>}
+        onClick={() => void hear()}>👂 きく</Tap>}
     </header>
     <div className="numeral-choices">
       {(level === 0 ? [digit] : choices).map(n => <Tap className="energy-card numeral-tile" key={n}
@@ -128,13 +130,15 @@ export function NumeralMission({plan, voiceAllowed, reduced, firstChoice, hinted
         {n}
       </Tap>)}
     </div>
-    {won ? <div className="numeral-frame" role="img" aria-label={digit + 'この コア'}>
-      <NumeralCue value={digit} dots={2} rows={digit === 0 || digit > 5 ? 2 : 1}/>
-    </div> : (level === 1 || help || wrong !== undefined) && <div className="numeral-rail" aria-label="かぞえレール">
-      {digit === 0 && <span className="numeral-zero" data-numeral-lamp={lamp === 0 || undefined}>0</span>}
-      <div>{rail.map(n => <span key={n} data-numeral-lamp={lamp === n || undefined}>{n}</span>)}</div>
+    {(level > 0 || won) && <div className="numeral-followup">
+      {won ? <div className="numeral-frame" role="img" aria-label={digit + 'この コア'}>
+        <NumeralCue value={digit} dots={2} rows={digit === 0 || digit > 5 ? 2 : 1}/>
+      </div> : (level === 1 || help || wrong !== undefined) && <div className="numeral-rail" aria-label="かぞえレール">
+        {digit === 0 && <span className="numeral-zero" data-numeral-lamp={lamp === 0 || undefined}>0</span>}
+        <div>{rail.map(n => <span key={n} data-numeral-lamp={lamp === n || undefined}>{n}</span>)}</div>
+      </div>}
+      {level > 0 && !won && wrong === undefined && <Tap className="energy-listen"
+        disabled={busy} onClick={() => void showHint()}>ヒント</Tap>}
     </div>}
-    {level > 0 && !won && wrong === undefined && <Tap className="energy-listen"
-      disabled={busy} onClick={() => void showHint()}>ヒント</Tap>}
   </section>;
 }

@@ -58,6 +58,7 @@ async function settle(page:Page){
   const field=await launchBoard(page);
   const pilot=await claim(field);
   await pilot.locator('.pilot-top .tap').first().tap();
+  await pilot.locator('.pilot-top .tap').first().tap();
   await (await receipt(page)).locator('.gacha-next').tap();
   return gate(page);
 }
@@ -106,6 +107,7 @@ for(const id of ['skyrail','moon'] as const){
     await expect(canvas).toHaveAttribute('data-renderer',svg?'cpu':/webgl|bloom/);
     await expect(pilot).toHaveAttribute('data-card',String(worlds[id].enemy));
     await shot(page,'arena-'+id,'v96');
+    await pilot.locator('.pilot-top .tap').first().tap();
     await pilot.locator('.pilot-top .tap').first().tap();
     await (await receipt(page)).locator('.gacha-next').tap();
     const panel=gate(page);

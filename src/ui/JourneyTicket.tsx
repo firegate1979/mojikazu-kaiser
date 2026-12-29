@@ -7,6 +7,7 @@ type TicketProps = {
   night?:boolean;
   progress?: number;
   complete?: boolean;
+  onOpenMap?: () => void;
 };
 const labels = {
   frontier: 'ゆきさき', resume: 'つづき', reward: 'ごほうび', gate: 'とびらの さきへ',
@@ -14,9 +15,10 @@ const labels = {
 
 // Only the visible station enters this component. No next-world title,
 // hidden shortcut or preloaded destination asset can spoil the surprise.
-export function JourneyTicket({worldId,mode,night=false,progress=0,complete}:TicketProps) {
+export function JourneyTicket({worldId,mode,night=false,progress=0,complete,onOpenMap}:TicketProps) {
   const place=worlds[worldId];
-  return <div className="journey-ticket" data-world={worldId} data-journey={mode} data-ticket-night={night||undefined}>
+  const Ticket = onOpenMap ? 'button' : 'div';
+  return <Ticket type={onOpenMap ? 'button' : undefined} onClick={onOpenMap} className="journey-ticket" data-world={worldId} data-journey={mode} data-ticket-night={night||undefined}>
     <span className="journey-origin"><i aria-hidden="true">{night?'🌙':place.icon}</i>{place.name}</span>
     {mode!=='rail' ? <span className="journey-call">{labels[mode]}</span> : <>
       <span className="journey-track" aria-hidden="true">
@@ -36,5 +38,5 @@ export function JourneyTicket({worldId,mode,night=false,progress=0,complete}:Tic
         <b>{complete?'✓':'?'}</b>
       </span>
     </>}
-  </div>;
+  </Ticket>;
 }

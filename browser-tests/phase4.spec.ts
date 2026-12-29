@@ -208,6 +208,7 @@ test('3D v6.4 全カード・対峙・ライバル決戦', async ({ page }, info
   await step(page,2300);
   await expect(pilot).toHaveAttribute('data-action','victory');
   await click('.pilot-top .tap');
+  await click('.pilot-top .tap');
   await step(page,1000);
   await expect(page.locator('[data-screen=finish]')).toBeVisible();
   await expect(page.locator('[data-screen=capsule]')).toHaveCount(0);
@@ -286,7 +287,7 @@ test('保護者による先行解放と再ロック', async ({ page }, info) => 
     await press(page.locator('.gear'));
     const [a, b] = (await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
     await page.locator('#gate-answer').fill(String(a * b));
-    await press(page.locator('.gate button'));
+    await press(page.locator('.gate button[type=submit]'));
     await openParentSettings(page);
     await press(page.locator('[data-screen=settings] button.utility[aria-pressed]:not([data-parent-sound])'));
     await press(page.locator('.back'));

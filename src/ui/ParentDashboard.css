@@ -267,3 +267,10 @@
   .pd-panel [data-trend-point],.pd-panel [data-observation-point],.pd-daily rect { fill:CanvasText; }
   .pd-panel [data-trend-link],.pd-panel [data-observation-link],.pd-axis line { stroke:CanvasText; }
 }
+
+.pd-root .pd-cloud-status {
+  justify-self:start;
+  max-width:100%;
+  min-height:44px;
+  white-space:normal;
+}

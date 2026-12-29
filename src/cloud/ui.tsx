@@ -87,14 +87,18 @@ export function CloudLoading({show}: {show: boolean}) {
  * Not logged in → tap to start the LINE WORKS login; pending → tap to open it again. */
 export function CloudBadge({cloud, className}: {cloud: CloudSave; className?: string}) {
   const status = useCloudStatus(cloud);
-  if (!status?.configured || (status.server === 'missing' && status.device !== 'active')) return null;
+  if (!status?.configured) return null;
   const cls = 'cloud-badge' + (className ? ' ' + className : '');
+  if (status.server === 'missing' && status.device !== 'active') {
+    return <span className={cls + ' is-wait'} data-cloud-badge="missing">☁️ クラウド接続待ち</span>;
+  }
   if (status.device === 'active') {
     const slots = Object.values(status.slots);
     const errs = slots.map(s => s.error).filter(Boolean) as string[];
     const last = Math.max(0, ...slots.map(s => s.lastSync ?? 0));
-    const label = errs.includes('offline') ? '☁️ オフライン（あとで送信）' : errs.length ? '☁️ 同期まち' : '☁️ 同期OK';
-    return <button type="button" className={cls + (errs.length ? ' is-wait' : ' is-ok')} data-cloud-badge={errs.length ? 'wait' : 'ok'} data-testid="cloud-badge"
+    const waiting = status.busy || errs.length > 0 || slots.some(s => s.deferred || !s.lastSync);
+    const label = errs.includes('offline') ? '☁️ オフライン（あとで送信）' : waiting ? '☁️ 同期まち' : '☁️ 同期OK';
+    return <button type="button" className={cls + (waiting ? ' is-wait' : ' is-ok')} data-cloud-badge={waiting ? 'wait' : 'ok'} data-testid="cloud-badge"
       disabled={status.busy} title={'最終同期 ' + fmt(last || undefined)} aria-label={label + '（最終同期 ' + fmt(last || undefined) + '）'}
       onClick={() => void cloud.syncAll('manual')}>{label}</button>;
   }

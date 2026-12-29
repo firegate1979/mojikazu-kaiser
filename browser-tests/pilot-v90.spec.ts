@@ -50,6 +50,7 @@ async function breakthrough(battle:Locator, initial:number) {
 }
 async function exitToCapsule(page:Page, battle:Locator) {
   await leave(battle).tap();
+  await leave(battle).tap();
   await expect(screen(page,'capsule')).toBeVisible();
   const save = await stored(page);
   expect(save?.sugorokuReward?.phase).toBe('capsule');
@@ -88,6 +89,7 @@ test('v9.0 しめいてはい：タップで装甲破壊→手動帰還・残り
   await expect(again).toHaveAttribute('data-hp',String(hp));
   await expect(again).toHaveAttribute('data-part-break-bits',String(persisted.wanted?.partBreakBits));
   await expect(again).toHaveAttribute('data-mode','together');
+  await leave(again).tap();
   await leave(again).tap();
   await expect(screen(page,'hangar')).toBeVisible();
   expect((await stored(page))?.sugorokuReward).toEqual(persisted.sugorokuReward);
@@ -169,6 +171,7 @@ test('v9.0 格納庫：縦・短横・タブレットの部品と再戦ボタン
   }
   await retry.tap();
   await expect(screen(page,'pilot')).toHaveAttribute('data-hp','74');
+  await leave(screen(page,'pilot')).tap();
   await leave(screen(page,'pilot')).tap();
   await expect(hangar).toBeVisible();
   expect((await stored(page))?.sugorokuReward).toBeUndefined();

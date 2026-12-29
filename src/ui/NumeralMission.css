@@ -54,6 +54,7 @@
   background: #ffe17c;
   color: #2d1b02;
 }
+.numeral-followup {display:grid;justify-items:center;align-content:start;gap:8px}
 .numeral-frame .numeral-cue > b {
   display: none;
 }
@@ -87,5 +88,45 @@
   }
   [data-screen="numeral-practice"] > :is(.numeral-panel, .gold) {
     grid-column: 1 / -1;
+  }
+}
+
+.energy-panel.numeral-panel .numeral-tile {
+  border-bottom:5px solid #a97838;
+  background:linear-gradient(#344e75,#192c47);
+}
+.practice-pips {display:flex;gap:9px;justify-content:center}
+.practice-pips i {width:12px;height:12px;border-radius:50%;border:1px solid #7db1d0;background:#1f3550}
+.practice-pips i[data-step="done"] {background:#7bdffa;border-color:#7bdffa}
+.practice-pips i[data-step="current"] {background:#ffdc78;border-color:#fff4c2;box-shadow:0 0 0 2px #ffdc7855}
+:is(.kotoba-panel,.energy-panel.numeral-panel) .lesson-sound {
+  min-height:48px;
+  border:2px solid #ffe18a;
+  border-radius:999px;
+  padding:4px 16px;
+  background:#463827;
+  color:#fff5d0;
+  font-weight:800;
+}
+@media (min-width:768px) and (min-height:680px) {
+  :is(.content-numeral-practice,.content-kotoba-practice) {
+    display:grid;
+    align-items:safe center;
+  }
+  .content > :is([data-screen="numeral-practice"],[data-screen="kotoba-practice"]) {
+    width:min(100%,840px);
+    gap:16px;
+    text-align:center;
+  }
+  :is([data-screen="numeral-practice"],[data-screen="kotoba-practice"]) > h1 {margin:0}
+  .battle-mission:has(> :is(.numeral-panel,.kotoba-panel)) {align-content:center}
+  .sg-rail-question .battle-mission > :is(.numeral-panel,.kotoba-panel) {align-self:center}
+  .energy-panel.numeral-panel {width:min(100%,820px);gap:16px;padding:20px}
+  .numeral-panel:not([data-numeral-level="0"]) .numeral-followup {min-height:130px}
+  .energy-panel.numeral-panel .numeral-tile {
+    width:clamp(150px,19vw,180px);
+    min-height:clamp(150px,23dvh,180px);
+    font-size:clamp(5rem,11vw,7rem);
+    border-bottom-width:8px;
   }
 }

@@ -165,6 +165,7 @@ test('neural voice pack plays through Web Audio on every main screen', async ({ 
   await breakPlate(q('.pilot'));
   await hear('armor break');
   await click('.pilot-top .tap');
+  await click('.pilot-top .tap');
   await expect(q('[data-screen=finish]')).toBeVisible();
   await hear('mission clear');
   await press(q('.finish-home'));

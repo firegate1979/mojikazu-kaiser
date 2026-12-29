@@ -1,17 +1,17 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {sound} from '../audio/sound';
 import {kanaMoraVoice} from '../learning/kanaDictionary';
 import {kotobaLines, readingScene, readingWordIndex, wordPictureAnswer, wordPictures, wordSound, type KotobaPlan, type KotobaResult} from '../learning/kotoba';
 import {kotobaWords} from '../learning/kotobaTopics';
 import {HapticButton} from './HapticButton';
 
-export function WordReadMission({plan,assisted,onAssist,onSolve}:{plan:KotobaPlan;assisted?:boolean;
+export function WordReadMission({plan,assisted,onAssist,onSolve,reduced,soundPrompt}:{plan:KotobaPlan;assisted?:boolean;reduced?:boolean;soundPrompt?:ReactNode;
   onAssist?:()=>void;onSolve:(result:KotobaResult)=>void}) {
-  return plan.stage===3 ? <StoryRead plan={plan} assisted={assisted} onAssist={onAssist} onSolve={onSolve}/>
-    : <ReadWord plan={plan} assisted={assisted} onAssist={onAssist} onSolve={onSolve}/>;
+  return plan.stage===3 ? <StoryRead soundPrompt={soundPrompt} plan={plan} assisted={assisted} onAssist={onAssist} onSolve={onSolve}/>
+    : <ReadWord reduced={reduced} soundPrompt={soundPrompt} plan={plan} assisted={assisted} onAssist={onAssist} onSolve={onSolve}/>;
 }
 type ReadProps = Parameters<typeof WordReadMission>[0];
-function StoryRead({plan,assisted,onAssist,onSolve}:ReadProps) {
+function StoryRead({plan,assisted,onAssist,onSolve,soundPrompt}:ReadProps) {
   const {cards,correct}=readingScene(plan.item);
   const supported=useRef(!!assisted);
   const finished=useRef(false);
@@ -19,6 +19,7 @@ function StoryRead({plan,assisted,onAssist,onSolve}:ReadProps) {
   const [done,setDone]=useState(false);
   useEffect(()=>{sound.say(kotobaLines.picture);},[]);
   return <section className="kotoba-panel" data-kotoba-stage="R4">
+    {soundPrompt}
     <header><h2>📖 ほんよみステップ</h2></header>
     <p className="kotoba-prompt">{cards[correct].text}</p>
     <div className="kotoba-choices">{plan.order.map((i,position)=>
@@ -40,7 +41,7 @@ function StoryRead({plan,assisted,onAssist,onSolve}:ReadProps) {
     {done&&<p role="status">{kotobaLines.nice}</p>}
   </section>;
 }
-function ReadWord({plan,assisted,onAssist,onSolve}:ReadProps) {
+function ReadWord({plan,assisted,onAssist,onSolve,reduced,soundPrompt}:ReadProps) {
   const [word,art]=kotobaWords[readingWordIndex(plan)];
   const building=plan.stage===2;
   const joining=plan.stage===0;
@@ -90,14 +91,15 @@ function ReadWord({plan,assisted,onAssist,onSolve}:ReadProps) {
     } else if(i<cursor.current) sound.say(kanaMoraVoice(word[i]),true);
   }
   const pictures=building?[]:wordPictures(plan);
-  return <section className="kotoba-panel" data-kotoba-stage={'R'+(plan.stage+1)}>
+  return <section className="kotoba-panel" data-kotoba-stage={'R'+(plan.stage+1)} data-reduced={reduced||undefined}>
+    {soundPrompt}
     <header><h2>📖 {['おとつなぎ','じぶんで よむ','くみたてる'][plan.stage]}</h2></header>
     <p>{prompt}</p>
     {building&&<><div className="kotoba-scene">{art}</div>
       <div className="kotoba-tiles" aria-label="もじの ならび">{[...word].map((_,i)=><span key={i}>{word[placed[i]]??'　'}</span>)}</div>
     </>}
     <div className="kotoba-tiles">{(building?plan.order:[...word].map((_,i)=>i)).map(i=>
-      <HapticButton key={i} data-letter-index={i} data-touched={joining&&i<touched||undefined}
+      <HapticButton key={i} className="kotoba-mora" data-next={joining&&!done&&i===touched||undefined} data-letter-index={i} data-touched={joining&&i<touched||undefined}
         disabled={done||building&&placed.includes(i)||joining&&i>touched} onClick={()=>tile(i)}>{word[i]}</HapticButton>)}</div>
     {!building&&<div className="kotoba-choices">{plan.order.map((i,position)=>{
       return <HapticButton key={i} className="kotoba-choice" label={'え '+(position+1)} data-picture={kotobaWords.findIndex(w=>w[1]===pictures[i])}

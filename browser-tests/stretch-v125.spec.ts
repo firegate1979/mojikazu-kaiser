@@ -66,7 +66,7 @@ test('Lv4 に10個が出て、正解とダミーのコア数が描画と一致�
   expect(errors).toEqual([]);
 });
 
-test('きそoffの理功にR2・L3が開き、短文の答えは絵だけで選ぶ',async({page,context},info)=>{
+test('きそoffのりくにR2・L3が開き、短文の答えは絵だけで選ぶ',async({page,context},info)=>{
   const errors=await prepare(page,empty('ao'),false,advanced());
   const menu=await letters(page);
   await expect(menu.getByText(/カイザーつうしん/u)).toBeVisible();

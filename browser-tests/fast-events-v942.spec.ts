@@ -364,6 +364,7 @@ test('v9.4.2 星一個はこの乗車の操縦だけ。再読込でも二重加�
     expect((await stored(page))?.sugorokuReward).toMatchObject({ qualityTier: 0, phase: 'pilot', rideStar: true });
   }
   await pilot.locator('.pilot-top .tap').first().tap();
+  await pilot.locator('.pilot-top .tap').first().tap();
   await expect(screen(page, 'capsule')).toHaveAttribute('data-automatic', 'true', { timeout });
   const paid = (await stored(page))!;
   expect(paid.sugorokuReward?.rideStar).toBeUndefined();

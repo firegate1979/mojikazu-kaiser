@@ -926,3 +926,9 @@ input:not([type="checkbox"], [type="range"]), select {
   font-size: .85rem;
   pointer-events: none;
 }
+
+.gate-keys {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.gate-keys .tap {min-height:48px;padding:0;font-size:1.3rem}
+.gate-keys .tap:nth-last-child(2) {grid-column:2}
+.gate .gate-keys .tap:nth-last-child(1) {grid-column:3}
+.gate:has(.gate-keys) {width:min(100%,360px)}

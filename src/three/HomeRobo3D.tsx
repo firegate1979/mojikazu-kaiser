@@ -33,7 +33,7 @@ export function roboFrame(screen:HTMLCanvasElement,
   hud:{current:Battle|undefined},signal={current:0}, split=false) {
   return ({ scene, camera, key }:Stage) => {
     if (battle) screen.dataset.missionPair = split ? 'split' : 'battle';
-    const stage = arena && !battle ? buildStage(arena, scene, 'lite', reduced) : undefined;
+    const stage = arena && !battle ? buildStage(arena, scene, 'lite', reduced, undefined, false, true) : undefined;
     const rig = Robot3D(robot, stars, weaponLevel);
     screen.dataset.weaponLevel = String(rig.loadout.weaponLevel);
     const pad = new Mesh(new RingGeometry(1.27, 1.32, 48), new MeshBasicMaterial({color: arena ? places[arena][4] : '#52caff'}));

@@ -36,7 +36,7 @@ test('kana foundation keeps a saved R2 at R1 and starts listening at L1',async({
   await expect(answer).toBeEnabled();
   await page.screenshot({path:screenshot('ao-r1-clamp',info),scale:'css'});
   await answer.tap();
-  await expect(screen(page,'kotoba-practice').locator('.board-meter')).toHaveText('2 / 5');
+  await expect(screen(page,'kotoba-practice').getByRole('img',{name:'2 / 5'})).toBeVisible();
   expect((await stored(page))?.kotobaV1?.domains.reading).toEqual(reading);
   await page.locator('.topbar .back').tap();
   await letters.getByText(/カイザーつうしん/).tap();

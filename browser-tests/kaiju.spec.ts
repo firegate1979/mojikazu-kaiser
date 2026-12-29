@@ -138,6 +138,7 @@ test('怪獣と格納庫への30往復', async ({ page }, info) => {
     }
     await expect(page.locator('.pilot')).toHaveAttribute('data-card', '26');
     await press(page.locator('.pilot-top .tap'));
+    await press(page.locator('.pilot-top .tap'));
     await step(page, 160);
     await expect(page.locator('.hangar-3d canvas[data-memory]')).toBeVisible();
   }
@@ -177,6 +178,7 @@ test('v9.0 みているあいだだけすすむ・自動ガード・時間切れ
   await expect(pilot).toHaveAttribute('data-hp',hp!);
   await expect(pilot).toHaveAttribute('data-action','idle');
   await expect(pilot.locator('.kaiju-card')).toHaveCount(0);
+  await press(page.locator('.pilot-top .tap'));
   await press(page.locator('.pilot-top .tap'));
   await step(page,160);
   await expect(page.locator('.hangar-3d canvas[data-memory]')).toBeVisible();

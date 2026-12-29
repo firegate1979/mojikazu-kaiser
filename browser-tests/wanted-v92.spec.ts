@@ -114,6 +114,7 @@ test('v9.2 連撃で装甲が外れ、再読込しても同じ部品がない。
   expect(bits).toBeGreaterThan(0);
   await armor(page,bits,cpu);
   await field.locator('.pilot-top .tap').first().tap();
+  await field.locator('.pilot-top .tap').first().tap();
   await expect(notice(page).locator('[data-hearts]')).toHaveAttribute('data-hearts',String(hp));
   await expect(notice(page).locator('[data-smoke]')).toBeVisible();
   expect((await stored(page))?.wanted).toMatchObject({hp,partBreakBits:bits,defeated:false});
@@ -124,6 +125,7 @@ test('v9.2 連撃で装甲が外れ、再読込しても同じ部品がない。
   await armor(page,bits,cpu);
   await expect(field.locator('canvas[data-boss-id]')).toHaveAttribute('data-armor-flight','0');
   await capture(page,'rematch');
+  await field.locator('.pilot-top .tap').first().tap();
   await field.locator('.pilot-top .tap').first().tap();
   await medals(page,2);
   await toHome(page);
@@ -185,6 +187,7 @@ test('v9.2 実戦で4武器を表示し第2号へ進む',async({page,browserName
       await field.locator('[data-v90-exit]').tap();
     } else {
       hp=Number(await field.getAttribute('data-hp'));
+      await field.locator('.pilot-top .tap').first().tap();
       await field.locator('.pilot-top .tap').first().tap();
     }
   }

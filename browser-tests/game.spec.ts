@@ -117,6 +117,7 @@ for (const reducedFx of [true,false]) test((reducedFx?'軽量3D':'Phase 3A')+' �
   await expect(pilot).toHaveAttribute('data-special-hit','true');
   await shot('pilot');
   await tap(page,'⏭️');
+  await tap(page,'⏭️');
   await expect(screen(page,'finish')).toBeVisible();
   await tap(page,'きち');
   await tap(page,'ずかん');
@@ -840,6 +841,7 @@ test('旧セーブの10回から基地・路線マップ・再出動で6回連�
     await tap(page, 'アタック');
     await expect(pilot).toHaveAttribute('data-action', 'attack');
     await tap(page, '⏭️');
+    await tap(page, '⏭️');
     await expect(screen(page,'capsule')).toHaveCount(0);
     const finish = screen(page, 'finish');
     await expect(finish).toBeVisible();
@@ -917,6 +919,7 @@ test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page 
   await phases.dispose();
   await shot('pilot');
   await tap(page,'⏭️');
+  await tap(page,'⏭️');
   await expect(screen(page,'capsule')).toHaveCount(0);
   await ready('.finish .home-3d');
   await verifyLayout(page,'finish');
@@ -952,6 +955,7 @@ test('Phase 3B 通し・参加・短縮スキップ・再鑑賞', async ({ page 
   await expect(theater).toHaveAttribute('data-full','false');
   await tap(page,'⏭️');
   await ready('.pilot-3d');
+  await tap(page,'⏭️');
   await tap(page,'⏭️');
   await expect(screen(page,'finish')).toBeVisible();
   await verify(1);
@@ -1024,6 +1028,7 @@ for (const reducedFx of [false,true]) test('CPU 3D reducedFx=' + reducedFx, asyn
   await expect(page.locator('.movie-view canvas[data-renderer=cpu]')).toBeVisible();
   await tap(page,'⏭️');
   await expect(page.locator('.pilot canvas[data-renderer=cpu]')).toBeVisible();
+  await tap(page,'⏭️');
   await tap(page,'⏭️');
   await tap(page,'きち');
   await tap(page,'ロボ');
@@ -1164,6 +1169,7 @@ test('3D 全経路30周で描画資源を解放', async ({page}, info) => {
       await click('.movie-skip .tap');
       await render('.pilot-3d');
       await click('.pilot-top .tap');
+      await click('.pilot-top .tap');
       await render('.finish canvas');
       document.querySelector<HTMLElement>('.reward-equip')?.click();
       await click('.finish-actions .blue:not(.reward-equip)');
@@ -1252,6 +1258,7 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
   await page.locator('.test-trigger').tap();
   await ready('.pilot-3d');
   await page.locator('.pilot-top .tap').tap();
+  await page.locator('.pilot-top .tap').tap();
   await ready('.hangar-3d canvas');
   for (const [i,slot] of categories.entries()) {
     await page.locator('.category-grid .tap').nth(i).tap();
@@ -1263,6 +1270,7 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
   await patrol4(page);
   await tap(page,'⏭️');
   await ready('.pilot-3d');
+  await tap(page,'⏭️');
   await tap(page,'⏭️');
   await tap(page,'きち');
   await tap(page,'しゅつどう');
@@ -1288,6 +1296,7 @@ test('装備直後のWebGLピクセルと保存・再出撃', async ({page},info
   await page.locator('.test-trigger').tap();
   expect(await ready('.pilot-3d')).toEqual(after);
   // A/B on the very same station and boss, changing only the newly acquired part.
+  await page.locator('.pilot-top .tap').tap();
   await page.locator('.pilot-top .tap').tap();
   await page.locator('.category-grid .tap').nth(4).tap();
   await page.locator('.part-grid .tap').nth(1).tap();
@@ -1394,6 +1403,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.waitForSelector('.theater[data-phase=final]');
     await check('theater','.movie-3d');
     await check('pilot','.pilot-3d');
+    await tap(page,'⏭️');
     await tap(page,'⏭️');
     await tap(page,'きち');
     await tap(page,'しゅつどう');

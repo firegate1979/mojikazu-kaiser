@@ -169,7 +169,7 @@ async function parent(page:Page,info:TestInfo) {
   await page.mouse.up();
   const [a,b]=(await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
   await page.locator('#gate-answer').fill(String(a*b));
-  await page.locator('.gate button').tap();
+  await page.locator('.gate button[type=submit]').tap();
   await openParentSettings(page);
   await verifyLayout(page,'settings',true);
   const radar=page.locator('[data-balance] svg.balance-radar');

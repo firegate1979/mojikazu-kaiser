@@ -244,6 +244,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   // Practice does not issue a patrol reward. Resume a pre-v10 paid gift
   // to exercise the same automatic machine, its sounds and its controls.
   await click('.pilot-top .tap');
+  await click('.pilot-top .tap');
   await check('.finish-actions .tap');
   await press(q('.finish-home'));
   await click('[data-saved-gift]');
@@ -281,7 +282,7 @@ test('Phase 6 music, battle, settings and native output', async ({ page, browser
   await page.mouse.up();
   const [a, b] = (await q('.gate label').innerText()).match(/[0-9]+/g)!.map(Number);
   await q('#gate-answer').fill(String(a * b));
-  await click('.gate button');
+  await click('.gate button[type=submit]');
   await openParentSettings(page);
   const rows = q('.settings .toggle-row');
   await expect(rows.first()).toBeVisible();

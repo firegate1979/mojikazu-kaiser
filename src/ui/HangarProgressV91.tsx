@@ -25,7 +25,7 @@ function Comparison({ before, after }: { before:Stats; after:Stats }) {
       return <div key={id} data-meter={id} data-before={from} data-after={to}
         data-direction={from<to?'up':from>to?'down':'same'}>
         <span aria-hidden="true">{icon}</span>
-        <strong aria-label={name+' '+direction}><b>{from<to?'↗':from>to?'↘':'→'}</b></strong>
+        {from!==to && <strong aria-label={name+' '+direction}><b>{from<to?'↗':'↘'}</b></strong>}
         <div className="v91-track" aria-hidden="true">
           <i style={{width:100*to/max+'%'}}/>
           {from!==to&&<em style={{left:100*from/max+'%'}}/>}

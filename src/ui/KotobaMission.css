@@ -21,7 +21,7 @@
 .kotoba-panel h2 {font-size:clamp(1.05rem,4vw,1.5rem)}
 .kotoba-panel .kotoba-prompt,.kotoba-feedback {line-height:1.5}
 .kotoba-panel[data-kotoba-stage="R4"] .kotoba-prompt {font-size:clamp(1.25rem,5vw,1.8rem);font-weight:700}
-.kotoba-panel button {
+.kotoba-panel :is(button,.haptic) {
   color:inherit;
   min-height:44px;
   padding:.35rem .65rem;
@@ -34,11 +34,11 @@
   border-color:#ffd470;
   background:#3d3b45;
 }
-.kotoba-panel button:disabled {opacity:.62}
+.kotoba-panel :is(button:disabled,[data-disabled]) {opacity:.62}
 .kotoba-choices,.kotoba-tiles {
   display:flex;
   justify-content:center;
-  gap:.4rem;
+  gap:clamp(6px,2vw,18px);
   width:100%;
 }
 .kotoba-choices .kotoba-choice {
@@ -51,7 +51,7 @@
   min-height:4.5rem;
   padding:.25rem;
 }
-.kotoba-choice>span,.kotoba-scene {font-size:clamp(1.6rem,6vw,2.75rem);line-height:1.25}
+.kotoba-choice>span,.kotoba-scene {font-size:clamp(34px,8.5vw,64px);line-height:1.25}
 .kotoba-choice>span:not(.kotoba-box) {border-radius:.45rem;padding:.1rem}
 .kotoba-choice .kotoba-roles {display:flex;align-items:center;gap:.15em;font-size:clamp(1.05rem,5.5vw,2.05rem);white-space:nowrap}
 .kotoba-choice span>i {display:inline-block;font-style:normal}
@@ -62,7 +62,23 @@
   background:#264666;
   border-radius:.6rem;
 }
-.kotoba-tiles button,.kotoba-tiles>span {min-width:2.65rem;font-size:1.65rem;text-align:center}
+.kotoba-tiles {flex-wrap:wrap;gap:clamp(5px,1.2vw,10px)}
+.kotoba-panel .kotoba-mora,.kotoba-tiles>span {
+  min-width:48px;
+  min-height:48px;
+  font-size:clamp(1.65rem,4.5vw,2.75rem);
+  text-align:center;
+}
+.kotoba-panel .kotoba-mora[data-next] {
+  color:#fff3ce;
+  background:#494055;
+  border:2px solid #ffda70;
+  box-shadow:0 0 0 2px #ffd76b55;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .kotoba-panel:not([data-reduced]) .kotoba-mora[data-next] {animation:kotoba-next 1s ease-in-out 3 alternate}
+}
+@keyframes kotoba-next {to {box-shadow:0 0 0 3px #ffd76b,0 0 12px #ffda7070}}
 .kotoba-box {display:block;position:relative;width:2.4em;height:2.1em;font-size:1.5rem}
 .kotoba-box i,.kotoba-box b {font-style:normal;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 .kotoba-box i {font-size:1.4em}
@@ -90,4 +106,26 @@
   .kotoba-panel {gap:.35rem}
   .kotoba-choice>span,.kotoba-scene {font-size:1.5rem}
   .kotoba-choices .kotoba-choice {min-height:3rem}
+}
+
+.kotoba-panel .comms-header {width:100%;gap:.35rem .75rem}
+.comms-topic {border:1px solid #557c9d;border-radius:999px;color:#d0e6fa;padding:.22em .65em;font-size:.78rem}
+.kotoba-panel .comms-listen {
+  min-height:54px;
+  min-width:128px;
+  border-color:#7cd9ff;
+  border-bottom-width:4px;
+  background:#214b70;
+  font-size:clamp(18px,3.5vw,25px);
+}
+.kotoba-panel:has(.comms-header) {border-top:3px solid #79cce9}
+.kotoba-choice .kotoba-box {font-size:clamp(18px,4vw,34px)}
+
+@media (min-width:768px) and (min-height:680px) {
+  .kotoba-panel {width:min(100%,820px);gap:clamp(12px,2dvh,20px);padding:clamp(16px,3dvh,28px)}
+  .kotoba-choices .kotoba-choice {flex-basis:220px;min-height:clamp(124px,19dvh,176px);border-bottom-width:5px}
+  .kotoba-choice .kotoba-roles {font-size:clamp(28px,4.2vw,48px)}
+  .kotoba-choice [data-small] {font-size:2.4rem}
+  .kotoba-panel .kotoba-mora {min-width:68px;min-height:68px}
+  .kotoba-panel .comms-listen {min-height:70px;min-width:185px}
 }

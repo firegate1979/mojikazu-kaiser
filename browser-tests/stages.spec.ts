@@ -181,6 +181,7 @@ test('Daily stages, direct attacks and land impacts', async ({page},info) => {
     await step(page,450);
     await expect(pilot).toHaveAttribute('data-impact','land');
     await click('.pilot-top .tap');
+    await click('.pilot-top .tap');
     await click('.back');
     await step(page,100);
     expect(errors).toEqual([]);
@@ -236,6 +237,7 @@ test('30 full stage round trips with reduced effects', async ({page},info) => {
       await expect(canvas).toHaveAttribute('data-weapon-visible','true');
       await expect(page.locator('.pilot')).toHaveAttribute('data-impact','1');
     }
+    await press(page.locator('.pilot-top .tap'));
     await press(page.locator('.pilot-top .tap'));
     await step(page,100);
     await press(page.locator('.back'));

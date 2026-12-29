@@ -157,6 +157,7 @@ test('v9.6 夜の戦場・受取・予告で再起動。三日月も報酬も一
   await home(page).locator('.patrol').tap();
   await expect(pilot).toHaveAttribute('data-pilot-night','true');
   await pilot.locator('.pilot-top .tap').first().tap();
+  await pilot.locator('.pilot-top .tap').first().tap();
   await receipt(page);
   await reload(page);
   const map=await open(page);

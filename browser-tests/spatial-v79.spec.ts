@@ -323,7 +323,7 @@ async function viewParent(page:Page) {
   await expect(gate).toBeVisible();
   const [x,y]=(await gate.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
   await gate.locator('#gate-answer').fill(String(x*y));
-  await gate.locator('.gate button').press('Enter');
+  await gate.locator('.gate button[type=submit]').press('Enter');
   return openParentSettings(page);
 }
 async function chooseTheme(settings:Locator,kind:SpatialKind,x:ProgressLevel|'auto'){

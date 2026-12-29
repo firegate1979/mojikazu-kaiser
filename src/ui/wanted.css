@@ -173,7 +173,7 @@
 .pilot-direct .pilot-plates [data-open=true] { color:#d0edff }
 
 .pilot-evade,.pilot-clash,.pilot-stagger{position:absolute;z-index:4}
-.pilot-evade{top:24%;left:50%;transform:translateX(-50%);border-radius:50%;background:#471a28;color:white;width:52px;height:52px;font-size:1.65rem}
+.pilot-evade{top:24%;left:50%;transform:translateX(-50%);border-radius:50%;background:#471a28;color:white;width:clamp(64px,11vmin,88px);height:clamp(64px,11vmin,88px);font-size:clamp(26px,5vmin,38px)}
 .pilot-clash{top:47%;left:25%;width:50%;height:25px;pointer-events:none}
 .pilot-stagger{right:5%;bottom:6%;width:20%;height:12px;pointer-events:none}
 .pilot-combo{position:absolute;right:10px;bottom:5px;font-size:clamp(9px,2.2vmin,12px);color:#9cecfa}
@@ -208,4 +208,11 @@
 @media (orientation:landscape) {
   .pilot-v90 .wanted-summary[data-awakening] { flex-wrap:nowrap }
   .pilot-v90 .wanted-summary .tap.giant-awaken { flex:1 1 auto; min-height:clamp(58px,11vmin,92px) }
+}
+
+.pilot-v90 .pilot-top .pilot-skip[data-confirm-skip] {
+  color:#2f2713;
+  background:#ffdc86;
+  font-size:clamp(11px,2.75vw,16px);
+  padding-inline:5px;
 }

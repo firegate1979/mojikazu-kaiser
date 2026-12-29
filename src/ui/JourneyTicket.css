@@ -89,3 +89,10 @@
 .journey-ticket[data-ticket-night] {color:#e2efff}
 .journey-ticket[data-ticket-night] .journey-track > span {background:linear-gradient(90deg,#9a8bff,#98efff)}
 .journey-ticket[data-ticket-night] .journey-cloud {color:#b9ddfd}
+
+.home-hero button.journey-ticket {
+  pointer-events:auto;
+  cursor:pointer;
+  min-height:44px;
+}
+.home-hero button.journey-ticket:active {background:var(--stub)}

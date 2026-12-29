@@ -20,20 +20,23 @@ import './KotobaMission.css';
 const indices=(count:number)=>Array.from({length:count},(_,i)=>i);
 const Dots=({count}:{count:number})=><span className="energy-dots" aria-hidden="true">{indices(count).map(i=><i key={i}/>)}</span>;
 type Props={plan:FoundationPlan; reduced:boolean; voiceAllowed?:boolean; onSolve:(result:FoundationResult)=>void;
-  kanaAttempt?:KanaAttempt; onKanaAttempt?:(attempt:KanaAttempt)=>void;
+  onEnableSound?:()=>void; kanaAttempt?:KanaAttempt; onKanaAttempt?:(attempt:KanaAttempt)=>void;
   firstChoice?:number; onChoice?:(choice:number)=>void; support?:QuantitySupport; onSupport?:(support:QuantitySupport)=>void};
 
-export function FoundationMission({plan,reduced,onSolve,firstChoice,onChoice,support,onSupport,voiceAllowed=true,kanaAttempt,onKanaAttempt}:Props) {
+export function FoundationMission({plan,reduced,onSolve,firstChoice,onChoice,support,onSupport,voiceAllowed=true,onEnableSound,kanaAttempt,onKanaAttempt}:Props) {
+  const soundPrompt = onEnableSound && <button type="button" className="lesson-sound" onClick={onEnableSound}>
+    <span aria-hidden="true">🔇</span> おとを だす <span aria-hidden="true">🔊</span>
+  </button>;
   if(plan.kind==='kotoba') {
     const onAssist=()=>onSupport?.('hint');
     if(plan.domain==='writing')return <LaserWriting plan={plan} reduced={reduced} onSolve={onSolve}/>;
-    if(plan.domain==='reading')return <WordReadMission plan={plan} assisted={!!support} onAssist={onAssist} onSolve={onSolve}/>;
-    return <KaiserCommsMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed} assisted={!!support}
+    if(plan.domain==='reading')return <WordReadMission plan={plan} reduced={reduced} soundPrompt={soundPrompt} assisted={!!support} onAssist={onAssist} onSolve={onSolve}/>;
+    return <KaiserCommsMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed} soundPrompt={soundPrompt} assisted={!!support}
       onAssist={onAssist} onSolve={onSolve}/>;
   }
   if (plan.kind==='kana') return <KanaMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed} onSolve={onSolve}
     attempt={kanaAttempt} onAttempt={onKanaAttempt}/>;
-  if (plan.kind==='numeral') return <NumeralMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed}
+  if (plan.kind==='numeral') return <NumeralMission plan={plan} reduced={reduced} voiceAllowed={voiceAllowed} soundPrompt={soundPrompt}
     firstChoice={firstChoice} hinted={support==='hint'} onChoice={onChoice} onHint={()=>onSupport?.('hint')} onSolve={onSolve}/>;
   if (plan.kind==='fill')
     return <EnergySlot plan={plan} reduced={reduced} onSolve={onSolve} firstChoice={firstChoice} onChoice={onChoice}/>;

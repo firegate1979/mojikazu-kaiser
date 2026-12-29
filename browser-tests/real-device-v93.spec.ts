@@ -400,7 +400,7 @@ test('v9.3 ごほうび: 途中の再戦から点灯済み必殺玉、3つ星と
   await expect(pilot).toHaveAttribute('data-charge','2');
   await expect(pilot).toHaveAttribute('data-hp','35');
   await expect(pilot.locator('[data-lit=true]')).toHaveCount(2);
-  await expect(pilot.locator('[data-hearts]')).toBeInViewport();
+  await expect(pilot.locator('.enemy-bars[role=meter]')).toBeInViewport();
   if(process.env.MK_SHOTS) await page.waitForTimeout(750);
   await shot(page,'pilot-lit');
   const flight=await page.evaluateHandle(()=>{
@@ -415,6 +415,7 @@ test('v9.3 ごほうび: 途中の再戦から点灯済み必殺玉、3つ星と
     watcher.observe(document.body,{subtree:true,attributes:true,attributeFilter:['data-reward-model','data-absorption']});
     return ()=>{watcher.disconnect();return changes;};
   });
+  await pilot.locator('.pilot-top .tap').first().tap();
   await pilot.locator('.pilot-top .tap').first().tap();
   const reward=screen(page,'patrol-rewards');
   await expect(reward).toHaveAttribute('data-tier','2');

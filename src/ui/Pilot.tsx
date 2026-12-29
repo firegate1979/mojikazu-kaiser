@@ -276,6 +276,13 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
     };
   }, []);
 
+  const [confirmSkip, setConfirmSkip] = useState(false);
+  useEffect(() => {
+    if (!confirmSkip) return;
+    const timer = setTimeout(() => setConfirmSkip(false), 2600);
+    return () => clearTimeout(timer);
+  }, [confirmSkip]);
+
   function leave() {
     if (left.current) return;
     tick();
@@ -450,7 +457,12 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
             {s.boost.weakBonus && <b className="star-bonus">⭐</b>}
           </div>
         </div>
-        {!practice && <Tap disabled={cinematic} label={learningReward ? patrolBoost ? 'ごほうびへ' : 'カプセルへ' : 'おわる'} onClick={leave}>⏭️</Tap>}
+        {!practice && <Tap disabled={cinematic} className="pilot-skip" selected={confirmSkip} data-confirm-skip={confirmSkip || undefined}
+          label={learningReward ? patrolBoost ? 'ごほうびへ' : 'カプセルへ' : 'おわる'}
+          onClick={() => {
+            if (confirmSkip) leave();
+            else { setConfirmSkip(true); sound.effect('small'); }
+          }}>{confirmSkip ? '⏭️ もういちど' : '⏭️'}</Tap>}
       </div>
       <div className="pilot-stage" onPointerDownCapture={e => {
         if (e.button !== 0 || (e.target as HTMLElement).closest('.wanted-choose,.pilot-special,.render-retry,.pilot-evade')) return;
@@ -520,14 +532,13 @@ export function Pilot({ arena, night=false, save, trip, test, practice=false, re
             {rival && <span className="pilot-plates" role="img" aria-label={'よろい あと ' + (3 - removed) + 'まい'}>
               {plates.map(bit=><i key={bit} data-plate={bit} data-wear={direct?.plates[bit]} data-open={!!(bits & bit)}>{bits & bit ? '◇' : '◆'}</i>)}
             </span>}
-            {!practice && <div className="enemy-bars">
+            {!practice && <div className="enemy-bars" role="meter" aria-label="てきの たいりょく" aria-valuemin={0} aria-valuemax={s.max} aria-valuenow={s.hp}>
               <span><i>
                 <b style={{ width: (100 * s.hp / s.max) + '%' }} />
                 {armor && <em aria-hidden="true" style={{width:(100 * Math.min(ARMORED_HP,s.hp) / s.max) + '%'}} />}
               </i></span>
             </div>}
             {armor && <b aria-hidden="true">🔒</b>}
-            {!practice && <VitalHeartsV93 hp={s.hp} max={s.max}/>}
           </div>
           {direct && s.combo > 1 && direct.hero && <b className="pilot-combo">{s.combo} コンボ</b>}
           {direct ? <strong className="direct-cue">{paused ? '⏸️' : prompted && !cinematic ? '⭐ ほしを タッチ！' : caption(s)}</strong> : warn ? <div role="img" aria-label={caption(s)} className="enemy-alert" data-special={spec.special.label}>◎ {cueIcon}</div>

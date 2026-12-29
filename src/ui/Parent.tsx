@@ -641,6 +641,15 @@ function ProgressPanel({save,update,alias,target}:{save:Save;update:SaveUpdate;a
 
 type ParentProps = {save:Save; update:SaveUpdate; pilot?:ParentPilotControls; reduced?:boolean; classicBattle?:boolean; onBattleControl?:(classic:boolean)=>void};
 
+function BattleControl({classicBattle,onBattleControl}:Pick<ParentProps,'classicBattle'|'onBattleControl'>) {
+  return onBattleControl && <label className="toggle-row">バトル操作
+    <select value={classicBattle ? 'classic' : 'direct'} onChange={event => onBattleControl(event.target.value === 'classic')}>
+      <option value="direct">ダイレクト格闘</option>
+      <option value="classic">クラシック</option>
+    </select>
+  </label>;
+}
+
 function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,target,classicBattle,onBattleControl}:
   ParentProps & {switcher:boolean; target?:SettingsTarget}) {
   const today=withToday(save), areas=balance(save);
@@ -662,12 +671,7 @@ function ParentSettings({save,update,pilot,reduced=save.reducedFx,switcher,targe
         update(previous => ({ ...previous, bgm: Number(event.target.value) }))}/></label>
       <label>効果音の音量 <input type="range" min="0" max="1" step=".05" value={save.se} onChange={event =>
         update(previous => ({ ...previous, se: Number(event.target.value) }))}/></label>
-      {onBattleControl && <label className="toggle-row">バトル操作
-        <select value={classicBattle ? 'classic' : 'direct'} onChange={event => onBattleControl(event.target.value === 'classic')}>
-          <option value="direct">ダイレクト格闘</option>
-          <option value="classic">クラシック</option>
-        </select>
-      </label>}
+      <BattleControl {...{classicBattle,onBattleControl}}/>
       <label className="toggle-row">エフェクトひかえめ<input type="checkbox" checked={save.reducedFx} onChange={event =>
         update(previous => ({ ...previous, reducedFx: event.target.checked }))}/></label>
       <label>1日のミッション上限<select value={save.limit} onChange={event =>
@@ -805,7 +809,13 @@ function ParentGate({unlock}:{unlock:()=>void}) {
       else setHint(true);
     }}>
       <label htmlFor="gate-answer">{left} × {right} ＝ ？</label>
-      <input id="gate-answer" value={answer} onChange={event => setAnswer(event.target.value)} inputMode="numeric" autoComplete="off"/>
+      <input id="gate-answer" value={answer} onChange={event => setAnswer(event.target.value)} inputMode="none" autoComplete="off"/>
+      <div className="gate-keys" role="group" aria-label="数字キー">
+        {[1,2,3,4,5,6,7,8,9,0].map(digit => <button key={digit} type="button" className="tap"
+          onClick={() => { setAnswer(value => value.length < 2 ? value + digit : value); setHint(false); }}>{digit}</button>)}
+        <button type="button" className="tap" aria-label="1文字消す"
+          onClick={() => { setAnswer(value => value.slice(0,-1)); setHint(false); }}>⌫</button>
+      </div>
       <button type="submit" className="tap gold">ひらく</button>
       {hint && <p role="status">もう一度お試しください。</p>}
     </form>
@@ -872,5 +882,6 @@ export function Parent(props:ParentProps) {
   }
   return <ParentDashboard save={save} pilot={pilot} peek={pilot.peek}
     foundation={<FoundationCard owner={pilot.active} save={save} update={props.update}/>}
+    commonSettings={<BattleControl classicBattle={props.classicBattle} onBattleControl={props.onBattleControl}/>}
     settings={target=><ParentSettings {...props} switcher={false} target={target}/>}/>;
 }

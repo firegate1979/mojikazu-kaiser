@@ -107,7 +107,7 @@ async function back(page:Page) {
 
 async function parent(page: Page,id: PilotId) {
   // Pointer press and hold, not a bypass of the production gate.
-  const gear=page.getByRole('button',{name:'おうちのひと ながおし'});
+  const gear=page.getByRole('button',{name:'おうちのひと'});
   const box=(await gear.boundingBox())!;
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
   await page.mouse.down();
@@ -115,7 +115,7 @@ async function parent(page: Page,id: PilotId) {
   await page.mouse.up();
   const [a,b]=(await page.locator('.gate label').innerText()).match(/\d+/g)!.map(Number);
   await page.locator('#gate-answer').fill(String(a*b));
-  await page.locator('.gate button').tap();
+  await page.locator('.gate button[type=submit]').tap();
   const settings=await openParentSettings(page);
   await expect(settings).toHaveAttribute('data-parent-pilot',id);
   return settings;

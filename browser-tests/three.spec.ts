@@ -149,6 +149,7 @@ test('3D操縦 4段チェインとファンネル', async ({ page }, info) => {
       await expect(gl).toHaveAttribute('data-action','idle');
     }
     await page.locator('.pilot-top .tap').tap();
+    await page.locator('.pilot-top .tap').tap();
   }
   expect(errors).toEqual([]);
 });

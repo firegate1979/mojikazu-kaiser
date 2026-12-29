@@ -73,7 +73,7 @@ async function unlock(page:Page, probe=false) {
   } else await gear.press('Enter');
   await expect(gate).toBeVisible();
   await expect(page.locator('.topbar .audio,[data-parent-sound],[data-pilot-choice],[data-parent-tab]')).toHaveCount(0);
-  const answer=gate.locator('#gate-answer'), open=gate.locator('.gate button');
+  const answer=gate.locator('#gate-answer'), open=gate.locator('.gate button[type=submit]');
   if (probe) {
     await answer.fill('0');
     await open.tap();
@@ -176,7 +176,7 @@ test('v10.1 長押しと掛け算、ふたり・8軸・112セル・7/14日・昼
   });
   const panel=await unlock(page,true);
   await expect(panel.locator('[data-parent-summary=ao]')).toContainText('テスト用Ａ');
-  await expect(panel.locator('[data-parent-tab=settings]')).toBeDisabled();
+  await expect(panel.locator('[data-parent-tab=settings]')).toBeEnabled();
   await matrix(panel,'overview','[data-pilot-choice=both]');
   await dashboardShot(panel,'both-overview');
   await inspect(panel,'ao');

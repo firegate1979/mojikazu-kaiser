@@ -135,15 +135,35 @@ function studyReasons(gate:StudyGateState, slips=0, fallback=false, replay=false
 
 const categoryIcons = { head: '🪖', wing: '🪽', weapon: '⚔️', shield: '🛡️', color: '🎨', shoulder:'🦾', aura:'✨', nose:'🚅', livery:'🌈', emblem: '⭐' };
 
+function PracticePips({index}: {index: number}) {
+  return <div className="practice-pips" role="img" aria-label={Math.min(index + 1, 5) + ' / 5'}>
+    {Array.from({length:5}, (_, i) => <i key={i} data-step={i < index ? 'done' : i === index ? 'current' : undefined}/>)}
+  </div>;
+}
+
 function ParentLock({ open }: { open: () => void }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const cancel = () => clearTimeout(timer.current);
-  useEffect(() => cancel, []);
-  return <button className="utility gear" aria-label="おうちのひと ながおし"
-    onPointerDown={() => { cancel(); timer.current = setTimeout(open, 900); }}
+  const [holding, setHolding] = useState(false);
+  const [hint, setHint] = useState(false);
+  const hintTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => { clearTimeout(timer.current); clearTimeout(hintTimer.current); }, []);
+  const cancel = () => { clearTimeout(timer.current); setHolding(false); };
+  return <><button className="utility gear" aria-label="おうちのひと" data-holding={holding || undefined}
+    onPointerDown={event => {
+      if (event.button !== 0) return;
+      cancel();
+      setHint(false);
+      setHolding(true);
+      timer.current = setTimeout(open, 900);
+    }}
     onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
     onContextMenu={event => event.preventDefault()}
-    onClick={event => { if (!event.detail) open(); else sound.say('おうちのひとが ながおし！'); }}>⚙️</button>;
+    onClick={event => {
+      if (!event.detail) { open(); return; }
+      clearTimeout(hintTimer.current);
+      setHint(true);
+      hintTimer.current = setTimeout(() => setHint(false), 1800);
+    }}>⚙️</button>{hint && <span className="gear-hint" role="status">おうちのひとを よんでね</span>}</>;
 }
 
 function Stage({ save, arena, pose, onPose, reduced, focus }: { arena?: Arena; focus?: Category; save: Save; pose?: number; onPose?: () => void; reduced: boolean }) {
@@ -220,6 +240,7 @@ export default function App() {
   }, [today]);
   const [pose, setPose] = useState(0);
   const [tier2Kind,setTier2Kind]=useState<Tier2Kind>('balance');
+  const [expandedParts, setExpandedParts] = useState<Category>();
   const [category, setCategory] = useState<Category | 'emblem'>('head');
   const [guide, setGuide] = useState('');
   const [mission, setMission] = useState<{ arena: Arena; mode: Mode; questions: Question[]; id: number; variant: number; trip?: Station; sugoroku?: true; journeyRide?: JourneyRide; learningSession?:string; chosenGlyph?:string; circuit?:number }>();
@@ -312,6 +333,7 @@ export default function App() {
     setPose(0);
     setCard(undefined);
     setCategory('head');
+    setExpandedParts(undefined);
     setMovie(previous => ({gallery:false,run:previous.run+1}));
     setRewardCursor(0);
     energy.current=0;
@@ -499,6 +521,7 @@ export default function App() {
     if (destination==='parent' || liveScreen.current==='parent') parentUnlocked.current=false;
     if (liveScreen.current==='parent' && destination==='home') restoreParentEntrance.current=true;
     if(destination!=='wanted')enteringWanted.current=false;
+    if(destination!=='hangar')setExpandedParts(undefined);
     if (destination !== 'capsule' && destination !== 'saved-gift') sound.stopVoice();
     sound.stopLaser();
     // Theater starts its one-shot on mount using the same clock as the 3D cues.
@@ -942,7 +965,7 @@ export default function App() {
 
   function openNumbers() {
     if (dailyLimitReached(saveRef.current)) openDock();
-    else go('numbers');
+    else go('numbers', 'すきな あそびを えらぼう！');
   }
 
   function practiceStep(kind:FocusKind, step:(s:Save)=>Save) {
@@ -1525,8 +1548,21 @@ export default function App() {
   // A status badge only: the transformation itself starts inside a robot battle.
   const giantTrigger = <Tap className="giant-trigger" data-ready={giantTicket.tickets >= 1 || undefined}
     label={giantTicket.tickets >= 1 ? `へんしん パワー ×${giantTicket.tickets}` : `へんしん パワー あと${giantTicket.remaining}もん`}
-    onClick={() => { sound.effect('small'); setShowGiantNeed(true); }}>{giantTicket.tickets >= 1 ? `🌟 ×${giantTicket.tickets}` : `⚡ ${giantTicket.gauge}/${giantTicket.goal}`}</Tap>;
+    onClick={() => {
+      sound.effect('small');
+      speak(giantTicket.tickets >= 1 ? 'へんしん！' : 'あと いくつで まんたん？');
+      setShowGiantNeed(true);
+    }}>{giantTicket.tickets >= 1 ? `🌟 ×${giantTicket.tickets}` : `⚡ ${giantTicket.gauge}/${giantTicket.goal}`}</Tap>;
   const fromHirameki=screen==='spatial-practice'||screen==='share-practice'||screen==='gridmap-practice'||screen==='story-practice'||screen==='tier2-practice';
+  const backTo = letterPractice ? 'letters' : screen === 'cognitive' ? cognitiveBack.current :
+    screen === 'numeral-practice' ? 'numbers' : fromHirameki ? 'brain' : 'home';
+  const backLabel = {letters:'もじ',numbers:'かず',brain:'あそびを えらぶ',home:'きち'}[backTo];
+  const inventory = screen === 'hangar' ? (category === 'emblem' ? emblems(save.name) : parts[category])
+    .map((name, partIndex) => ({name, partIndex, unlocked: category === 'emblem' || owns(save, category, partIndex)})) : [];
+  const lockedParts = inventory.filter(part => !part.unlocked);
+  const partsExpanded = category === expandedParts;
+  const visibleParts = [...inventory.filter(part => part.unlocked), ...lockedParts.slice(0, partsExpanded ? undefined : 1)];
+  const enableLessonSound = save.sound ? undefined : toggleSound;
   if(screen==='energy-check'&&energyCheck) return <div className="app" data-active-pilot={activePilot}>
     <main className="content"><EnergyCheck {...energyCheck} onComplete={finishEnergyCheck} onExit={done=>{
       if(!done)declineEnergyCheck();
@@ -1539,12 +1575,12 @@ export default function App() {
     {screen !== 'title' && screen !== 'finish' && <header className="topbar">
       <div className="top-left">
         {screen === 'home' ? <ParentLock open={() => go('parent')}/>
-          : <button className="utility back" aria-label={letterPractice ? 'もじ' : screen === 'numeral-practice' ? 'かず' : screen==='cognitive'||fromHirameki ? 'あそびを えらぶ' : 'きち'} onClick={() => go(letterPractice ? 'letters' : screen === 'cognitive' ? cognitiveBack.current : screen === 'numeral-practice' ? 'numbers' : fromHirameki ? 'brain' : 'home')} >{letterPractice || screen === 'numeral-practice' ? '↩️' : '🏠'}</button>}
+          : <button className="utility back" aria-label={backLabel} onClick={() => go(backTo)}>{backTo === 'home' ? '🏠' : '↩️'}</button>}
       </div>
       {screen === 'home' && <Tap className="map-link" label="えきで れんしゅう" onClick={() => go('map','えきを タップ！')}>🚉</Tap>}
       {screen === 'home' && (save.voucherRevealV91 ?
         <Tap label="カプセルを あける" data-saved-gift="" onClick={()=>go('saved-gift')}>🎁</Tap>
-        : <strong aria-label={'きょう '+todayRuns+'かい'}>⭐ ×{todayRuns}</strong>)}
+        : <strong aria-label={'きょう '+todayRuns+'かい'}>🚩 ×{todayRuns}</strong>)}
       {screen === 'home' && giantTrigger}
       {screen === 'hangar' && picker}
       {screen === 'hangar' && <Tap className="theater-trigger" label="ガッタイ" onClick={() => openTheater(true)}>🎬</Tap>}
@@ -1586,7 +1622,7 @@ export default function App() {
         {offered?<EnergyInvitation robot={<Stage save={save} arena={homeArena} reduced={reduced}/>}
           start={beginEnergyCheck} later={declineEnergyCheck}/>:<div className="home-hero">
           <Stage save={save} arena={homeArena} reduced={reduced} pose={pose} onPose={doPose}/>
-          <JourneyTicket worldId={homeWorld} night={onNightRide}
+          <JourneyTicket worldId={homeWorld} night={onNightRide} onOpenMap={openAdventureMap}
             mode={save.sugorokuReward?'reward':pendingGate?'gate':boardRun?'resume':'frontier'}/>
         </div>}
         <div className="home-actions">
@@ -1602,7 +1638,7 @@ export default function App() {
           </div>
         </div>
         {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
-          : <small className="version">v12.6 のびしろブースト</small>}
+          : <small className="version">v12.7</small>}
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -1622,9 +1658,9 @@ export default function App() {
       </section>}
       {screen === 'numeral-practice' && numeralPractice && <section className="stack" data-screen="numeral-practice">
         <h1>🔢 すうじ コール</h1>
-        <span className="board-meter">{Math.min(numeralPractice.index + 1,5)} / 5</span>
+        <PracticePips index={numeralPractice.index}/>
         {numeralPractice.index === 5 ? <Tap className="gold" onClick={() => go('numbers')}>おしまい</Tap> :
-          <FoundationMission key={numeralPractice.lesson.id} plan={numeralPractice.lesson.plan} reduced={reduced}
+          <FoundationMission key={numeralPractice.lesson.id} plan={numeralPractice.lesson.plan} reduced={reduced} onEnableSound={enableLessonSound}
             voiceAllowed={save.sound && save.voice} onSolve={result=>{
               if (liveScreen.current!=='numeral-practice' || studySession.current!==renderedStudySession || !isCurrentPilot()) return;
               const next = settleMenuLesson(numeralPractice.lesson,result);
@@ -1632,10 +1668,10 @@ export default function App() {
             }}/>}
       </section>}
       {screen==='kotoba-practice'&&kotobaPractice&&<section className="stack" data-screen="kotoba-practice">
-        <h1>{kotobaPractice.mode==='read'?'📖 ことばよみ':'📡 カイザーつうしん'}</h1>
-        <span className="board-meter">{Math.min(kotobaPractice.index+1,5)} / 5</span>
+        {kotobaPractice.mode==='read' && <h1>📖 ことばよみ</h1>}
+        <PracticePips index={kotobaPractice.index}/>
         {kotobaPractice.index===5?<Tap className="gold" onClick={()=>go('letters')}>おしまい</Tap>:
-          <FoundationMission key={kotobaPractice.lesson.id} plan={kotobaPractice.lesson.plan} reduced={reduced}
+          <FoundationMission key={kotobaPractice.lesson.id} plan={kotobaPractice.lesson.plan} reduced={reduced} onEnableSound={enableLessonSound}
             voiceAllowed={save.sound&&save.voice} onSolve={result=>{
               if(liveScreen.current!=='kotoba-practice'||studySession.current!==renderedStudySession||!isCurrentPilot())return;
               const next=settleMenuLesson(kotobaPractice.lesson,result);
@@ -1810,7 +1846,7 @@ export default function App() {
           dispatch={action => dispatchSugoroku(boardRun,action)} onFinish={() => finishSugorokuBoard(boardRun)}>
           {boardQuestion && boardLength && <BattleMission weaponLevel={pairProps.weaponLevel} arena={boardArena} key={board.v !== 1 ? `${board.pos}:${boardKind}` : board.pos} question={boardQuestion}
             lessonKey={boardGateId?boardGateId+':'+(boardRun.study?.revision??0):undefined}
-            foundationLesson={boardFoundation?attack=><FoundationMission key={boardFoundation.id} plan={boardFoundation.plan} reduced={reduced} voiceAllowed={save.sound&&save.voice}
+            foundationLesson={boardFoundation?attack=><FoundationMission key={boardFoundation.id} plan={boardFoundation.plan} reduced={reduced} onEnableSound={enableLessonSound} voiceAllowed={save.sound&&save.voice}
               firstChoice={boardFoundation.firstChoice} support={boardFoundation.support} kanaAttempt={boardFoundation.kanaAttempt}
               onKanaAttempt={attempt=>update(s=>rememberKanaAttempt(s,boardFoundation.id,attempt))}
               onSupport={support=>update(s=>rememberFoundationSupport(s,'board',boardFoundation.id,support))}
@@ -1839,7 +1875,7 @@ export default function App() {
             next={() => advanceSugorokuAnswer(boardRun,board.solved,boardSlot)} finish={() => advanceSugorokuAnswer(boardRun,board.solved,boardSlot)}/>}
         </SugorokuBoard>}
       {screen === 'mission' && mission && visibleMissionQuestion && <BattleMission weaponLevel={pairProps.weaponLevel} arena={mission.arena} key={mission.id} question={visibleMissionQuestion}
-        foundationLesson={missionFoundation?attack=><FoundationMission key={missionFoundation.id} plan={missionFoundation.plan} reduced={reduced} voiceAllowed={save.sound&&save.voice}
+        foundationLesson={missionFoundation?attack=><FoundationMission key={missionFoundation.id} plan={missionFoundation.plan} reduced={reduced} onEnableSound={enableLessonSound} voiceAllowed={save.sound&&save.voice}
           onSolve={result=>{solve(false,foundationCharge(result),0,result);attack(false,foundationCharge(result));}}/>:undefined}
         lessonKey={missionStudyId?missionStudyId+':'+(missionGate?.revision??0):undefined}
         wrapLesson={!missionFoundation&&missionStudyId&&offeredMissionQuestion?(child=><AnswerScaffold key={missionStudyId} question={visibleMissionQuestion}
@@ -1951,18 +1987,22 @@ export default function App() {
         <HangarProgressV91 save={save}/>
         <div className="hangar-controls">
           <div className="category-grid">{Object.entries(categoryNames).map(([key, title]) =>
-            <Tap key={key} data-category-tab={key} label={title} selected={category === key} onClick={() => { setCategory(key as typeof category); if(voiceIds(title))sound.say(title);else sound.effect('small'); }}>
+            <Tap key={key} data-category-tab={key} label={title} selected={category === key} onClick={() => { setCategory(key as typeof category); setExpandedParts(undefined); if(voiceIds(title))sound.say(title);else sound.effect('small'); }}>
               <span aria-hidden="true">{categoryIcons[key as keyof typeof categoryIcons]}</span>
             </Tap>)}</div>
           <div key={category} className="part-grid" data-category={category}>
-            {(category === 'emblem' ? emblems(save.name) : parts[category]).map((name, partIndex) => {
-              const unlocked = category === 'emblem' || owns(save, category, partIndex);
+            {visibleParts.map(({name, partIndex, unlocked}) => {
               const stars = category === 'emblem' ? 1 : partStars(save, category, partIndex);
               const equipped = category === 'emblem' ? save.robot.emblem === name : save.robot[category] === partIndex;
-              return <Tap key={partIndex} scrollable selected={equipped} disabled={!unlocked}
+              return <Tap key={partIndex} scrollable selected={equipped} data-part-locked={!unlocked || undefined}
                 label={unlocked?name:name+' ロック'}
                 onClick={() => {
                   if (liveScreen.current!=='hangar' || !isCurrentPilot()) return;
+                  if (!unlocked) {
+                    sound.effect('small');
+                    speak('ひみつだよ！');
+                    return;
+                  }
                   const value=category==='emblem'?name:partIndex;
                   const next=update(previous=>({...previous,robot:{...previous.robot,[category]:value}}),true);
                   if (next.robot[category]!==value) return;
@@ -1973,12 +2013,20 @@ export default function App() {
                   sound.say(voiceIds(text)?text:'パーツを そうび したぞ！');
                 }}>
                 <span aria-hidden="true" style={{color: category === 'color' ? paint[partIndex][0] : '#ffdb63'}}>
-                  {!unlocked ? '🔒' : category === 'color' ? '●' : category==='emblem' ? categoryIcons.emblem : partPictogram[category][partIndex]}
+                  {category === 'color' ? '●' : category==='emblem' ? categoryIcons.emblem : partPictogram[category][partIndex]}
                 </span>
-                {category === 'emblem' ? name : shortParts[category][partIndex]}
+                {unlocked ? (category === 'emblem' ? name : shortParts[category][partIndex]) : <small className="part-lock" aria-hidden="true">🔒</small>}
                 {unlocked && <small className="part-stars">{'★'.repeat(category==='weapon'?progression(save).weaponLevels['weapon:'+partIndex]??1:stars)}</small>}
               </Tap>;
             })}
+            {category !== 'emblem' && lockedParts.length > 1 && <button type="button" className="tap part-more"
+              aria-expanded={partsExpanded} onClick={event => {
+                if (partsExpanded) {
+                  const grid = event.currentTarget.parentElement;
+                  if (grid) grid.scrollTop = 0;
+                  setExpandedParts(undefined);
+                } else setExpandedParts(category);
+              }}>{partsExpanded ? 'とじる' : <>もっとみる <span>🔒×{lockedParts.length - 1}</span></>}</button>}
           </div>
 
         </div>

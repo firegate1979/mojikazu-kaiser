@@ -35,6 +35,7 @@ test('v9.3 つづきの操縦 → v10の自動ガチャ。再入場でも二重�
   await expect(battle.locator('canvas[data-rematch-smoke=true]')).toBeVisible({timeout:25000});
   await capture(page,'pilot');
   await battle.locator('.pilot-top .tap').first().tap();
+  await battle.locator('.pilot-top .tap').first().tap();
   const machine=screen(page,'capsule');
   await expect(machine).toHaveAttribute('data-automatic','true');
   await expect(machine).toHaveAttribute('data-tier','rainbow');
