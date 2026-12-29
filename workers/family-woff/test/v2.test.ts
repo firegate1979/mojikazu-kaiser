@@ -21,7 +21,8 @@ import {planKotoba} from '../../../src/learning/kotoba';
 import { recordParentAnalyticsObservation } from '../../../src/game/parentAnalyticsV1';
 import { runDailyReport, sendReportNow } from '../src/v2/digest2';
 import { ioCatalog } from '../src/v2/io-catalog';
-import { ALT_TEXT, buildReport, flexMessage, FLEX_LIMIT, type Pending } from '../src/v2/report';
+import { ALT_TEXT, buildReport, flexMessage, FLEX_LIMIT, readCard, type Pending } from '../src/v2/report';
+import { homeBridge } from '../src/v2/home-bridge';
 import type { Env } from '../src/types';
 import { createTestDb, migration } from './sqlite';
 import { cogReportPath, probeAnchor } from '../../../src/cog/protocol';
@@ -36,12 +37,14 @@ const digest = (s: string) => createHash('sha256').update(s).digest('base64url')
 let db: ReturnType<typeof createTestDb>;
 let env: Env;
 let time: number;
+let syncWorker: typeof worker;
 const today = '2028-03-10';
 const noonJst = Date.parse(today + 'T12:00:00+09:00');
 
 beforeEach(() => {
   db = createTestDb({v2: true});
   time = noonJst;
+  syncWorker = worker;
   vi.spyOn(Date, 'now').mockImplementation(() => time);
   vi.stubGlobal('fetch', vi.fn(async () => { throw Error('no network in tests'); }));
   env = {
@@ -65,7 +68,7 @@ async function signedPost(path: string, body: object, key: Key, origin = pwa) {
   const stamp = String(Math.floor(Date.now() / 1000)), nonce = b64(randomBytes(18));
   const sig = new Uint8Array(await crypto.subtle.sign({name: 'ECDSA', hash: 'SHA-256'}, key.priv,
     enc.encode(['POST', path, stamp, nonce, raw].join('\n'))));
-  return worker.fetch(new Request(base + path, {method: 'POST', body: raw, headers: {
+  return syncWorker.fetch(new Request(base + path, {method: 'POST', body: raw, headers: {
     'Content-Type': 'application/json', Origin: origin, 'User-Agent': 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)',
     'X-Sync-Timestamp': stamp, 'X-Sync-Nonce': nonce, 'X-Sync-Signature': b64(sig),
   }}), env);
@@ -217,7 +220,7 @@ it('accepts a calibrated save with a rotating Board in progress, unchanged and w
     const local=prepareBoardStudy(id==='ao'?started:upgradeSugorokuDeck({...started,sugoroku:{...started.sugoroku!,spatialVersion:6,
       board:boardReducer(started.sugoroku!.board,{type:'solve',index:0,slotId:'departure'})}}));
     expect(local.sugoroku?.carried).toEqual(id==='ao'?undefined:['compose']);
-    expect(local.sugoroku?.spatialVersion).toBe(8);
+    expect(local.sugoroku?.spatialVersion).toBe(id==='ao'?9:8);
     let restored:typeof local|undefined;
     const app=kaiserAdapter({safe:()=>true,apply:(_,s)=>{restored=s;return true;}},{getItem:k=>k===pilotSaveKey(id)?JSON.stringify(local):null},pwa);
     const {doc,token}=app.read(id);
@@ -230,6 +233,38 @@ it('accepts a calibrated save with a rotating Board in progress, unchanged and w
     expect(app.write(id,cloud.doc,token)).toBe(true);
     expect(restored?.learningEngineV1).toEqual(local.learningEngineV1);
     expect(restored?.learningEngineV1?.skills.memory).toMatchObject({recommended:3,guide:0});
+  }
+});
+
+it('round-trips v12.5 R2 and phrase reading with schema 1 and existing FoundationDay keys', async () => {
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(noonJst);
+  try {
+    const dev=await login('kaiser');
+    // Can also run against an esbuild bundle of the deployed 6035b914 Worker.
+    const release=process.env.MOJIKAZU_RELEASE_WORKER;
+    if (release) syncWorker=(await import(/* @vite-ignore */ release)).default;
+    const original=newPilotSave('riku');
+    const first=planKotoba(undefined,'reading',23,undefined,undefined,{advanced:true});
+    const word=settleFoundation(original,'riku',{id:'session:word',source:'menu',plan:first},'session','kotoba-independent');
+    const r4={...word,kotobaV1:{v:1 as const,domains:{reading:{stage:3,count:0,window:[]}}}};
+    const phrase=planKotoba(r4.kotobaV1,'reading',27);
+    const local=settleFoundation(r4,'riku',{id:'session:phrase',source:'menu',plan:phrase},'session','kotoba-independent');
+    const adapter=kaiserAdapter({safe:()=>true,apply:()=>true},{getItem:()=>JSON.stringify(local)},pwa);
+    for (const [baseRev,doc] of [original,word,local].entries()) {
+      const cards=adapter.cards('riku',doc);
+      for(const c of cards) expect(readCard('riku',c)).toEqual(c);
+      const receipt=await push(dev,'riku',baseRev,doc,adapter.manifest(doc),{cards,view:adapter.view('riku',doc)});
+      expect(receipt.status).toBe(200);
+    }
+    const result=await pull(dev,'riku');
+    expect(result.status).toBe(200);
+    const cloud=await result.json();
+    expect(cloud.schemaV).toBe(1);
+    expect(cloud.doc.kotobaV1.domains.reading.stage).toBe(3);
+    expect(cloud.doc.foundationV1.days[today]).toEqual({events:2,independent:[],fills:[],numerals:[],letters:[],topics:[8]});
+  } finally {
+    vi.useRealTimers();
   }
 });
 
@@ -713,8 +748,22 @@ describe('21:00 JST report (played days only)', () => {
     expect(texts.join('\n')).toContain('36問（自力 89%）');
     expect(texts.join('\n')).toContain('8×7（4回つまずき）');
     expect(texts.join('\n')).toContain('💬 きょうの ことば');
-    expect(texts.join('\n')).toContain('🏠 おうちで1分');
+    expect(texts.join('\n')).toContain('🏠 あした聞く1問（おうちで1分）');
+    const bridges = texts.filter(t => t.startsWith('🏠'));
+    expect(bridges).toHaveLength(4);
+    expect(bridges[0]).toContain('8×7');
+    expect(bridges[1]).toContain('くるま');
+    for (const text of bridges) {
+      expect(text).toContain('見るポイント');
+      expect(text.split('\n').every(line => line.trim().length > 0)).toBe(true);
+      expect(text).not.toMatch(/羅針盤|発達年齢|偏差|きょうだい/);
+    }
     expect(enc.encode(posted[0]).byteLength).toBeLessThanOrEqual(FLEX_LIMIT);
+    const overview=await(await parent('overview',grant())).json();
+    Object.values(overview.bridges as Record<string,{question:string;observe:string}>).forEach(({question,observe})=>{
+      expect(bridges.some(text=>text.includes(question)&&text.includes(observe))).toBe(true);
+    });
+    expect(Object.keys(overview.bridges).sort()).toEqual(['ao','io','kake','riku']);
   });
   it('puts 20:30 play into the next day as a dated night line, never mixing numbers', async () => {
     const {posted} = provider();
@@ -964,6 +1013,7 @@ describe('production LINE WORKS response shapes + manual send', () => {
       }}, notifiedCard: null},
       {slot: 'riku', day: today, events: 104, notified: 0, card: kaiserCard(today, 104), notifiedCard: null},
       {slot: 'kake', day: today, events: 58, notified: 0, card: kakeCard(today, 58, 50), notifiedCard: null},
+      {slot: 'io', day: today, events: 8, notified: 0, card: ioCard(today, 8), notifiedCard: null},
     ];
     for (const report of [buildReport(today, many, () => true), buildReport(today, [], () => true)]) {
       const json = flexMessage(report, 'test-woff');
@@ -996,6 +1046,23 @@ describe('production LINE WORKS response shapes + manual send', () => {
     expect(ioCatalog).toHaveLength(120);
     expect(new Set(ioCatalog.map(w => w[0])).size).toBe(120);
     expect(ioCatalog.every(w => w[2] && w[3])).toBe(true);
+  });
+  it('links existing cards to the observed operation, skill, numeral, vocabulary or delivery', () => {
+    const bridge=(slot:Pending['slot'],raw:unknown)=>{
+      const card=readCard(slot,raw);
+      expect(card).not.toBeNull();
+      return homeBridge(slot,card!).question;
+    };
+    expect(bridge('riku',{...kaiserCard(today,5),weak:['pattern']})).toContain('フォーク');
+    expect(bridge('riku',{...kaiserCard(today,5),weak:[],strong:['teens']})).toContain('10本の束');
+    expect(bridge('ao',{...kaiserCard(today,5),weak:['camera']})).toContain('何枚撮る');
+    expect(bridge('ao',{...kaiserCard(today,5),foundation:{events:1,numerals:[6],fills:[],independent:[],letters:[]}})).toContain('6と9');
+    expect(bridge('kake',{...kakeCard(today,5),weak:[['div',12,3,2]]})).toContain('お皿3枚に12こ');
+    expect(bridge('io',{...ioCard(today,8),feed:8})).toContain('パンふたつ');
+    const io={v:2,day:today,events:8,dom:{word:8,feed:0,peek:0,match:0,wash:0,bake:0,ride:0},words:1,cats:{},
+      top:[0],trips:{harbor:0,forest:0,camp:0},share:0,prizes:0,minutes:2};
+    for (const [id,[,,word]] of ioCatalog.entries()) expect(bridge('io',{...io,top:[id]})).toContain(word+'、どこかな');
+    expect(bridge('io',{...io,dom:{...io.dom,ride:10},trips:{...io.trips,harbor:3}})).toContain('うみべのみなと');
   });
 });
 

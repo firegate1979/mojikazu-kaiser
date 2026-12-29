@@ -4,7 +4,8 @@
 import { readFoundationDay, type FoundationDay } from '../../../../src/learning/foundationReport';
 import {kotobaTopicLines} from '../../../../src/learning/kotobaTopics';
 import { themeInfo } from '../viewer';
-import { ioCatalog, ioCategoryLabels, ioGameLabels, ioHomeIdeas } from './io-catalog';
+import { ioCatalog, ioCategoryLabels, ioGameLabels } from './io-catalog';
+import { homeBridge } from './home-bridge';
 import { ioCounts, ioDestinations, ioExact, ioGames, ioTrips, type IoDoc } from './io-schema';
 
 export type SlotId = 'ao'|'riku'|'kake'|'io';
@@ -101,7 +102,7 @@ export function readCard(slot: SlotId, v: unknown): Card|null {
 }
 
 export type Pending = {slot: SlotId; day: string; events: number; notified: number; card: Card; notifiedCard: Card|null; rawNotified?: number; rawNotifiedCard?: string|null};
-export type Section = {slot: SlotId; title: string; lines: {kind: 'progress'|'strong'|'grow'|'night'; text: string}[]};
+export type Section = {slot: SlotId; title: string; lines: {kind: 'progress'|'strong'|'grow'|'night'|'bridge'; text: string}[]};
 export type Report = {day: string; headline: string; sections: Section[]};
 
 export const shortDay = (d: string) => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
@@ -109,12 +110,6 @@ const pct = (n: number, d: number) => d ? Math.round(100 * n / d) + '%' : '—';
 const sym: Record<FactOp,string> = {mul:'×', div:'÷', add:'+', sub:'−'};
 const factText = ([op, x, y]: Fact|[FactOp,number,number,number]) => x + sym[op] + y;
 const opName: Record<FactOp,string> = {mul:'かけ算', div:'わり算', add:'たし算', sub:'ひき算'};
-const kakeTip: Record<FactOp,string> = {
-  mul: '「しち はち ごじゅうろく」のように、いっしょに声に出して となえてみましょう。',
-  div: 'かけ算の 九九に もどして「いくつの だん？」と いっしょに考えてみましょう。',
-  add: '「10の まとまり」を つくると かんたん。おはじきで 10を つくってみましょう。',
-  sub: '10から ひく考え方（さくらんぼ計算）を、指や おはじきで ためしてみましょう。',
-};
 
 function kakeLines(c: KakeCard): Section['lines'] {
   const lines: Section['lines'] = [];
@@ -134,15 +129,14 @@ function kakeLines(c: KakeCard): Section['lines'] {
     }
     if (c.weak.length) {
       const top = c.weak.slice(0, 3);
-      lines.push({kind: 'grow', text: '🌱 のびしろ：' + top.map(f => factText(f) + '（' + f[3] + '回つまずき）').join('・') +
-        '\n声かけ：' + kakeTip[top[0][0]]});
+      lines.push({kind: 'grow', text: '🌱 のびしろ：' + top.map(f => factText(f) + '（' + f[3] + '回つまずき）').join('・')});
     } else {
       lines.push({kind: 'grow', text: '🌱 のびしろ：つまずきなし！ つぎの しまにも チャレンジしてみよう。'});
     }
   }
   return lines;
 }
-function kaiserLines(c: KaiserCard, ao:boolean): Section['lines'] {
+function kaiserLines(c: KaiserCard): Section['lines'] {
   const lines: Section['lines'] = [];
   const assessed = c.i + c.t + c.s + c.u;
   const parts: string[] = [];
@@ -161,7 +155,8 @@ function kaiserLines(c: KaiserCard, ao:boolean): Section['lines'] {
       kana ? 'ひらがな「' + kana + '」を絵や音で練習' : '',
     ].filter(Boolean);
     if (steps.length) lines.push({kind:'progress',text:'📈 きその歩み：' + steps.join('。')});
-    if (ao) for (const text of kotobaTopicLines(f.topics)) lines.push({kind:'progress',text});
+    const [topic] = kotobaTopicLines(f.topics);
+    if (topic) lines.push({kind:'progress',text:topic});
   }
   const markText: Record<string,string> = {independent:'はじめての自力', transfer:'別の問題で自力', stable:'自力が安定', world:'冒険の印を獲得', gate:'新しい扉が開通'};
   if (assessed >= 3) {
@@ -170,9 +165,8 @@ function kaiserLines(c: KaiserCard, ao:boolean): Section['lines'] {
     if (strong.length || marks.length) lines.push({kind: 'strong', text: '🌟 得意・よくできた点：' +
       [...(strong.length ? [strong.join('・') + ' が 自力でよくできました'] : []), ...(marks.length ? ['（' + marks.join('・') + '）'] : [])].join('')});
     if (c.weak.length) {
-      const k = c.weak[0] as keyof typeof themeInfo;
       lines.push({kind: 'grow', text: '🌱 のびしろ：' + c.weak.map(w => themeInfo[w as keyof typeof themeInfo][1]).join('・') +
-        ' は 手がかりと いっしょに練習中\n声かけ：' + themeInfo[k][2]});
+        ' は 手がかりと いっしょに練習中'});
     } else if (assessed >= 5) {
       lines.push({kind: 'grow', text: '🌱 のびしろ：きょうは つまずきなし！ あしたも 楽しく つづけましょう。'});
     }
@@ -182,21 +176,9 @@ function kaiserLines(c: KaiserCard, ao:boolean): Section['lines'] {
   if (f?.independent.length && !lines.some(l => l.kind === 'strong')) {
     lines.push({kind:'strong',text:'🌟 よくできた点：空いたところを 一つずつ埋められました。'});
   }
-  if (f && !f.topics?.length && !lines.some(l => l.kind === 'grow')) {
-    const tip = f.letters.length ? '絵本で「' + f.letters.at(-1) + '」から始まるものを一緒にさがしてみましょう。'
-      : f.fills.length ? 'お皿の空いたところに 一つずつ置いてみましょう。' : 'おやつを一つずつ指さして、数を声に出してみましょう。';
-    lines.push({kind:'grow',text:'🌱 のびしろ：' + tip});
-  }
   return lines;
 }
 const catLabel: Record<typeof ioCats[number], string> = {animal:'どうぶつ', vehicle:'のりもの', food:'たべもの', color:'いろ', feeling:'きもち'};
-const ioIdea: Record<typeof ioCats[number], string> = {
-  animal: '絵本やおさんぽで「わんわん、どこかな？」と指さし遊びをしてみましょう。',
-  vehicle: '窓の外やおもちゃで「でんしゃ、どれかな？」と一緒にさがしてみましょう。',
-  food: 'おやつのときに本物を指さして「これ、なあに？」と聞いてみましょう。',
-  color: 'おうちで同じ いろの ものを 一緒に さがしてみましょう。',
-  feeling: '絵本の表情を見て「うれしいかな？」と、大人が まねして見せてみましょう。',
-};
 export function makeIoCard2(doc: IoDoc, day: string): IoCard2|null {
   const d = doc.days[day];
   if (!d) return null;
@@ -228,20 +210,18 @@ export function ioToday(c: IoCard2) {
   ].filter(Boolean).join(' → ');
   const categories = Object.entries(c.cats).filter(([,n]) => n > 0).sort((a,b) => b[1]-a[1])
     .map(([k]) => k as keyof typeof ioCategoryLabels);
-  const fresh = (Object.keys(ioCategoryLabels) as (keyof typeof ioCategoryLabels)[]).find(k => !c.cats[k]);
-  return {story, idea:ioHomeIdeas[categories[0] ?? fresh ?? 'animal'], categories:categories.map(k => ({label:ioCategoryLabels[k],words:c.cats[k]}))};
+  return {story, categories:categories.map(k => ({label:ioCategoryLabels[k],words:c.cats[k]}))};
 }
 
 function ioLines(c: IoCard|IoCard2): Section['lines'] {
   if (c.v === 2) {
-    const {story,idea} = ioToday(c);
+    const {story} = ioToday(c);
     const words = c.top.flatMap(id => ioCatalog[id] ? [ioCatalog[id][2]] : []);
     const progress = [story, c.words ? 'ふれたことば ' + c.words + '語' : '',
       c.share ? 'パンを ' + c.share + 'こ おすそわけ' : '', c.prizes ? 'カプセル ' + c.prizes + 'こ' : ''].filter(Boolean);
     return [
       {kind:'progress', text:'📈 きょうの進度：' + progress.join('。')},
       ...(words.length ? [{kind:'strong' as const, text:'🌟 ふれたことば：「' + words.join('・') + '」'}] : []),
-      {kind:'grow', text:'🌱 のびしろ：' + idea},
     ];
   }
   const lines: Section['lines'] = [];
@@ -261,8 +241,7 @@ function ioLines(c: IoCard|IoCard2): Section['lines'] {
     const fresh = ioCats.find(k => !(c.cats[k] ?? 0));
     const nextCount = c.feedMax && c.feedMax < 3 ? (c.feedMax + 1) + 'こ は これから' : '';
     const grow = [fresh ? catLabel[fresh] + 'の ことばは これから' : '', nextCount].filter(Boolean);
-    lines.push({kind: 'grow', text: '🌱 のびしろ（これから）：' + (grow.length ? grow.join('・') : 'たくさん あそべました') +
-      '\nおうちで：' + ioIdea[fresh ?? cats[0] ?? 'animal']});
+    lines.push({kind: 'grow', text: '🌱 のびしろ（これから）：' + (grow.length ? grow.join('・') : 'たくさん あそべました')});
   }
   return lines;
 }
@@ -296,7 +275,9 @@ export function buildReport(day: string, pending: Pending[], enabled: (slot: Slo
     const today = mine.find(p => p.day === day);
     if (today) {
       const c = today.card;
-      lines.push(...(slot === 'kake' ? kakeLines(c as KakeCard) : slot === 'io' ? ioLines(c as IoCard|IoCard2) : kaiserLines(c as KaiserCard,slot==='ao')));
+      lines.push(...(slot === 'kake' ? kakeLines(c as KakeCard) : slot === 'io' ? ioLines(c as IoCard|IoCard2) : kaiserLines(c as KaiserCard)));
+      const {question, observe} = homeBridge(slot, c);
+      lines.push({kind:'bridge',text:'🏠 あした聞く1問（おうちで1分）\n' + question + '\n見るポイント：' + observe});
     }
     for (const p of mine.filter(p => p.day < day).sort((a, b) => a.day < b.day ? -1 : 1)) {
       lines.push({kind: 'night', text: nightLine(slot, p, day)});

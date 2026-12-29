@@ -150,12 +150,17 @@ function shuffle(items: number[], next: () => number) {
 }
 
 export function planLesson(owner: PilotId, state: FoundationV1 | undefined, base: Pick<Question, 'kind'>, seed: number,
-  context?: QuantityContext & {kotoba?:KotobaV1; kotobaBoard?:boolean}): FoundationPlan | undefined {
+  context?: QuantityContext & {kotoba?:KotobaV1; kotobaBoard?:boolean; advancedKotoba?:boolean; wordMastered?:boolean}): FoundationPlan | undefined {
+  if (context?.kotobaBoard && owner==='riku' && context.wordMastered && base.kind==='word') {
+    const visit=context.kotoba?.boardWord??0;
+    if (visit%2===0) return planKotoba(context.kotoba,'reading',seed,state?.kanaProgress,undefined,
+      {advanced:true,...(visit%4===2?{storyVisit:Math.floor(visit/4)}:{})});
+  }
   if (context?.kotobaBoard && owner==='ao' && foundationMode(state,owner,'kana')!=='off') {
     const progress = context.kotoba;
     const domain = base.kind==='story' ? (progress?.boardStory??0)%2 ? 'dialogue' : 'listen'
       : base.kind==='trace' ? 'writing' : base.kind==='word' && !((progress?.boardWord??0)%2) ? 'reading' : undefined;
-    if(domain) return planKotoba(progress,domain,seed,state?.kanaProgress);
+    if(domain) return planKotoba(progress,domain,seed,state?.kanaProgress,undefined,{advanced:context.advancedKotoba});
   }
   if (base.kind === 'read') {
     const policy = foundationMode(state, owner, 'kana');

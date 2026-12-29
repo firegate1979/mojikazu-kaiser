@@ -67,8 +67,8 @@ function sign(level: Lv4, total: number, pair: ComposePair) {
   return 'compose:' + [level, total, pair[0], pair[1]].join(':');
 }
 
-export function createCompose(level: Lv4, rng: () => number, avoid?: ReadonlySet<string>): ComposeQuestion {
-  const totals = level === 1 ? [3, 4] : [5, 6];
+export function createCompose(level: Lv4, rng: () => number, avoid?: ReadonlySet<string>, legacy = false): ComposeQuestion {
+  const totals = level === 1 ? [3, 4] : level === 4 && !legacy ? [6, 7, 8, 9, 10] : [5, 6];
   const candidates = totals.flatMap(total => partitions(total)
     .flatMap(pair => level === 3 && pair[0] !== pair[1] ? [pair, invert(pair)] : [pair])
     .map(pair => ({ pair, total, id: sign(level, total, pair) })));
@@ -97,7 +97,7 @@ export function createCompose(level: Lv4, rng: () => number, avoid?: ReadonlySet
     // round) also adds up, so it must never be offered as a "wrong" answer.
     // The answer's rank among the three totals varies: no middle giveaway.
     const wrong = (shift: number): ComposePair => {
-      const pairs = partitions(total + shift).filter(option => option[1] <= 5);
+      const pairs = partitions(total + shift).filter(option => option[1] <= (legacy ? 5 : 9));
       const option = pairs[take(pairs.length, rng)];
       return take(2, rng) ? invert(option) : option;
     };

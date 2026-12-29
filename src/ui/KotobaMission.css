@@ -20,6 +20,7 @@
 .kotoba-panel h2,.kotoba-panel p {margin:0;text-align:center}
 .kotoba-panel h2 {font-size:clamp(1.05rem,4vw,1.5rem)}
 .kotoba-panel .kotoba-prompt,.kotoba-feedback {line-height:1.5}
+.kotoba-panel[data-kotoba-stage="R4"] .kotoba-prompt {font-size:clamp(1.25rem,5vw,1.8rem);font-weight:700}
 .kotoba-panel button {
   color:inherit;
   min-height:44px;

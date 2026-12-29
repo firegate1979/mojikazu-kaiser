@@ -17,11 +17,13 @@ export const kotobaWords = [
 export const validKotobaTopic = (id: unknown): id is number =>
   typeof id === 'number' && Number.isInteger(id) && id >= 1 && id <= topics.length + kotobaWords.length;
 
+export function kotobaTopicEntry(id:number) {
+  const word = kotobaWords[id - topics.length - 1]?.[0];
+  return word ? [`「${word}」のことばよみ`, `紙に「${word}」と書き、絵本やおもちゃで一緒に探してみましょう。`] as const : topics[id - 1];
+}
+
 export function kotobaTopicLines(ids: number[] = []) {
-  const entries = ids.filter(validKotobaTopic).map(id => {
-    const word = kotobaWords[id - topics.length - 1]?.[0];
-    return word ? [`「${word}」のことばよみ`, `紙に「${word}」と書き、絵本やおもちゃで一緒に探してみましょう。`] : topics[id - 1];
-  });
+  const entries = ids.filter(validKotobaTopic).map(kotobaTopicEntry);
   return entries.length ? [
     '💬 きょうの ことば　' + entries.map(([label]) => label).join('・'),
     '🏠 おうちで1分（会話のタネ）　' + entries.at(-1)![1],

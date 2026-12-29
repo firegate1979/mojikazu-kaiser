@@ -9,6 +9,7 @@ import { isSnapshot as isKakeView, SNAPSHOT_MAX_BYTES as KAKE_VIEW_MAX } from '.
 import { isIoView, IO_VIEW_MAX_BYTES, IO_DOC_V2_MAX_BYTES, isIoDoc2, isLegacyIoDoc, ioLegacyDoc,
   ioView2, updateIoLegacy, type IoDoc } from './io-schema';
 import { readCard, makeIoCard2, ioToday, type SlotId } from './report';
+import { homeBridge } from './home-bridge';
 import type { DB, Env } from '../types';
 import { foundationOverview, loadFoundationCommands, saveFoundationCommand } from './foundation';
 import { readFoundation } from '../../../../src/learning/foundation';
@@ -425,18 +426,22 @@ export async function v2Parent(request: Request, env: Env, path: string, reportP
   if (path === '/parent-api/v2/overview') {
     const now = Date.now();
     const today = jstDay(now);
-    const [devices, logins, saves, views, ioActivity] = await Promise.all([
+    const [devices, logins, saves, views, activity] = await Promise.all([
       db.prepare(`SELECT id,app,label,origin_v1,created_at,last_seen_at FROM sync_devices WHERE revoked_at IS NULL ORDER BY app,created_at`).all<{
         id: string; app: App; label: string; origin_v1: string|null; created_at: number; last_seen_at: number|null}>(),
       db.prepare(`SELECT id,app,label,hint,created_at,expires_at FROM device_login WHERE state='pending' AND expires_at>? ORDER BY created_at DESC LIMIT 16`).bind(now).all<LoginRow>(),
       db.prepare('SELECT slot,reset_epoch,revision,updated_at FROM save_slots').all<{slot: SlotId; reset_epoch: number; revision: number; updated_at: number|null}>(),
       db.prepare("SELECT slot,snapshot,received_at FROM slot_views WHERE slot='io'").all<{slot: SlotId; snapshot: string|null; received_at: number|null}>(),
-      db.prepare("SELECT card FROM activity_days WHERE slot='io' AND device_id='merged' AND day=?").bind(today).first<{card:string}>(),
+      db.prepare("SELECT slot,card FROM activity_days WHERE device_id='merged' AND day=? AND events>0").bind(today).all<{slot:SlotId;card:string}>(),
     ]);
     const on = (a: App) => !!appOrigin(env, a);
     const io = views.results[0];
     const ioView = io?.snapshot ? JSON.parse(io.snapshot) : null;
-    const ioCard = ioActivity ? readCard('io', JSON.parse(ioActivity.card)) : null;
+    const cards = activity.results.filter(row => enabledSlot(env, row.slot)).flatMap(({slot,card}) => {
+      const parsed = readCard(slot, JSON.parse(card));
+      return parsed ? [{slot,card:parsed}] : [];
+    });
+    const ioCard = cards.find(row => row.slot === 'io')?.card;
     return Response.json({
       enabled: {kaiser: on('kaiser'), kake: on('kake'), io: on('io')},
       maxDevices: MAX_DEVICES,
@@ -447,6 +452,7 @@ export async function v2Parent(request: Request, env: Env, path: string, reportP
       io: on('io') ? {snapshot: isIoView(ioView) ? ioView : null, receivedAt: io?.received_at ?? null,
         ...(ioCard?.v === 2 && 'dom' in ioCard ? {today:ioToday(ioCard)} : {})} : null,
       foundation: on('kaiser') ? await foundationOverview(db) : null,
+      bridges: Object.fromEntries(cards.map(({slot,card}) => [slot,homeBridge(slot,card)])),
       report: await reportPreview(),
     });
   }

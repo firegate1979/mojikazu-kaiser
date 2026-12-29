@@ -630,6 +630,8 @@ function render(){
     if(document.scrollingElement)document.scrollingElement.scrollTop=0;
   },'対象',kakeEnabled||ioEnabled?'tools kake-tools':'tools'));
   const report=reportCard(),devices=devicesPanel();
+  const bridge=owner==='both'?null:homeBridgeCard(owner);
+  if(bridge)app.append(bridge);
   if(report)app.append(report);
   const quit=()=>button('表示を終了',()=>{stop('表示を終了しました。');try{if(window.woff.isInClient())window.woff.closeWindow?.()}catch{}});
   if(owner==='kake'){app.append(kakeContent());mountCog(owner);if(devices)app.append(devices);app.append(quit());return}

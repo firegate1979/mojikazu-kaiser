@@ -21,6 +21,7 @@ type Props = {
 // on separate cards so a child can recognize familiar chunks at a glance.
 const pips: readonly (readonly number[])[] = [
   [], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8],
+  [0, 2, 3, 4, 5, 6, 8], [0, 1, 2, 3, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5, 6, 7, 8],
 ];
 function PipGroup({ count, side, train = false, numeral = false, compact = false }: {
   count: number; side: 0 | 1; train?: boolean; numeral?: boolean; compact?: boolean;

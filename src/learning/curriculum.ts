@@ -12,6 +12,8 @@ import { createGridMapQuestion, type GridMapQuestion } from './gridMap';
 import { createStoryQuestion, type StoryQuestion } from './story';
 import { createBalanceQuestion, type BalanceQuestion } from './balance';
 import { createFoldQuestion, type FoldQuestion } from './fold';
+import type { LearningEngineV1 } from './learningEngine';
+import { createCompose } from './compose';
 export { numberNames };
 export { brainKey, brainKinds, isBrain, type BrainKind, type BrainQuestion } from './brain';
 export type { LevelMap } from './brainTypes';
@@ -71,6 +73,7 @@ export type Profile = {
   /** ⭐ per figure (assist and best rank) and 🧩 per silhouette (guide stage), v6.8–6.9. */
   numeralDots?: boolean;
   traceNamePriority?: boolean;
+  legacyCompose?: boolean;
   dotsProgress?: Record<string, DotsRecord>;
   tangramProgress?: Record<string, TangramRecord>;
   /** Parent selection; distinct from everything the child has earned. */
@@ -300,20 +303,21 @@ export function boardV3SilentSwitch(profile:Profile,plays:number,rng:()=>number,
 type BoardSpatialKind = 'bridge'|'camera'|'turntable'|'cargo';
 type BoardStationKind = BoardSpatialKind|'share'|'gridMap'|'story'|'balance'|'fold';
 export type BoardSpatialLevels = Readonly<Partial<Record<BoardStationKind,Lv4>>>;
-export type BoardSpatialVersion = 1|2|3|4|5|6|7|8;
+export type BoardSpatialVersion = 1|2|3|4|5|6|7|8|9;
 type FlexibleStation = 'power'|'rescue'|'outfit';
 const expandedPairs = [
   ['power','rescue'], ['power','rescue'], ['power','outfit'], ['rescue','outfit'],
 ] as const satisfies readonly (readonly [FlexibleStation,FlexibleStation])[];
 
 export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,line:number,cognitive?:CognitiveDeck,
-  spatialVersion:BoardSpatialVersion|boolean=false,spatialAuto?:BoardSpatialLevels,legacyRescue=true,done:BoardKinds={}):BoardV3Deck {
+  spatialVersion:BoardSpatialVersion|boolean=false,spatialAuto?:BoardSpatialLevels,legacyRescue=true,done:BoardKinds={},
+  scheduled?:Record<BoardSlotId,SlotKind>):BoardV3Deck {
   // `true` is the old in-process API for the v7.9 policy (marker 1).
   // Keep older policies' private streams and draws verbatim.
-  if(spatialVersion===7 || spatialVersion===8) {
+  if(spatialVersion===7 || spatialVersion===8 || spatialVersion===9) {
     const voice=cognitive?.voice===true;
-    return createRotatingDeck(spatialVersion===8 ? rotatingKinds(plays,voice,done) : rotatingKindsV7(plays,voice),
-      profile,plays,rng,line,cognitive,spatialAuto);
+    return createRotatingDeck(scheduled ?? (spatialVersion===7 ? rotatingKindsV7(plays,voice) : rotatingKinds(plays,voice,done)),
+      profile,plays,rng,line,cognitive,spatialAuto,spatialVersion!==9);
   }
   const policy=spatialVersion===true ? 1 : spatialVersion===false ? 0 : spatialVersion;
   const spatialEnabled=policy>=1 && policy<=6;
@@ -435,7 +439,7 @@ export function createBoardV3Deck(profile:Profile,plays:number,rng:()=>number,li
   };
 }
 
-type SlotKind = Exclude<Question['kind'],'teens'>;
+type SlotKind = Question['kind'];
 export type BoardKinds = Partial<Record<BoardSlotId,SlotKind>>;
 
 /** Policy 8: two rings of 13 themes, tap-a-choice and hands-on. A ride takes
@@ -447,7 +451,7 @@ const choiceRing = ['complement','order','count','odd','story','compose','balanc
 const handsRing = ['camera','dots','word','maze','shape','bridge','turntable','tangram','load','share','memory','cargo','trace'] as const satisfies readonly SlotKind[];
 const RING=13, STEP=5;
 const boardKinds:readonly SlotKind[] = [...choiceRing,'pods',...handsRing];
-export const isBoardKind=(k:unknown):k is SlotKind=>boardKinds.some(kind=>kind===k);
+export const isBoardKind=(k:unknown):k is SlotKind=>k==='teens'||boardKinds.some(kind=>kind===k);
 const isHands=(k:SlotKind)=>handsRing.some(kind=>kind===k);
 const gesture=(k:SlotKind)=>k==='trace'||k==='dots' ? 'draw' : k==='bridge'||k==='tangram' ? 'build'
   : k==='word'||k==='load' ? 'sequence' : isHands(k) ? k : 'choice';
@@ -493,6 +497,43 @@ export function rotatingKinds(turn:number,voice:boolean,done:BoardKinds={}):Reco
   return kinds as Record<BoardSlotId,SlotKind>;
 }
 
+export function adaptiveBoardKinds(turn:number, voice:boolean, engine:LearningEngineV1|undefined) {
+  const kinds=rotatingKinds(turn,voice);
+  const skills=engine?.skills;
+  const level=(k:SlotKind)=>skills?.[k]?.recommended??1;
+  const teens=(level('count')>=3 && level('pods')>=3) || level('complement')>=3;
+  const pool=[...boardKinds,...(teens?['teens' as const]:[])].filter(k=>voice||k!=='mora');
+  const stable=pool.filter(k=>{
+    const track=skills?.[k];
+    return track?.recommended===4 && track.guide===0 && track.window.length===5 &&
+      track.window.filter(e=>e.outcome==='independent').length>=4;
+  });
+  const due=new Set(stable.filter(k=>pool.indexOf(k)%3===turn%3));
+  const replace=(kind:SlotKind, slots:readonly BoardSlotId[])=>{
+    if(Object.values(kinds).includes(kind))return;
+    const slot=slots.find(id=>isHands(kind)===isHands(kinds[id]) && !due.has(kinds[id]) && kinds[id]!=='teens');
+    if(slot) kinds[slot]=kind;
+  };
+  // Stagger maintenance across rides. A stable theme gets a slot on its
+  // own third ride even if the usual ring did not reach it that time.
+  for(const kind of due) {
+    replace(kind,[...BOARD_SLOT_IDS.filter(id=>stable.includes(kinds[id])),...BOARD_SLOT_IDS]);
+  }
+  if(teens && !stable.includes('teens') && turn%2===0) {
+    const numberSlots=BOARD_SLOT_IDS.filter(id=>kinds[id]==='count'||kinds[id]==='pods'||kinds[id]==='complement');
+    replace('teens',[...numberSlots,...BOARD_SLOT_IDS]);
+  }
+  const growth=shuffle(pool.filter(k=>!stable.includes(k) && k!=='teens'),boardRng(()=>ringTurn(turn)/0x100000000))
+    .sort((a,b)=>Number(level(a)===4)-Number(level(b)===4));
+  for(const id of BOARD_SLOT_IDS) {
+    const old=kinds[id];
+    if(!stable.includes(old)||due.has(old))continue;
+    const next=growth.find(k=>isHands(k)===isHands(old)&&!Object.values(kinds).includes(k));
+    if(next) kinds[id]=next;
+  }
+  return kinds;
+}
+
 /** Policy 7 (only to read a Board that has not moved to 8 yet): every station draws from its own family, and `turn` (the ride's
  * serial) walks each family in order, so a theme never fills two rides in a
  * row and all of them come round within a few. Tap-a-choice families sit at
@@ -520,7 +561,7 @@ export function rotatingKindsV7(turn:number,voice:boolean):Record<BoardSlotId,Sl
 }
 
 function createRotatingDeck(kinds:Record<BoardSlotId,SlotKind>,profile:Profile,turn:number,rng:()=>number,line:number,cognitive?:CognitiveDeck,
-  auto?:BoardSpatialLevels):BoardV3Deck {
+  auto?:BoardSpatialLevels,legacyCompose=false):BoardV3Deck {
   const theme=Math.max(0,Math.min(3,Math.trunc(line)||0)), brain=profile.brain ?? {};
   const ctx={known:profile.known,dotsProgress:profile.dotsProgress,tangramProgress:profile.tangramProgress};
   const level=(kind:BoardStationKind|'compose'|'mora')=>progressLevel(profile.progressSettings,kind)
@@ -536,7 +577,8 @@ function createRotatingDeck(kinds:Record<BoardSlotId,SlotKind>,profile:Profile,t
     }
     const seed=()=>Math.floor(random()*0x100000000)>>>0;
     switch(kind) {
-      case 'compose': case 'mora': return cognitiveGames[kind].create(level(kind),random);
+      case 'compose': return createCompose(level(kind),random,undefined,legacyCompose);
+      case 'mora': return cognitiveGames[kind].create(level(kind),random);
       case 'bridge': return createBridgeQuestion(level(kind),random);
       case 'camera': return createCameraQuestion(level(kind),random);
       case 'turntable': return createTurntableQuestion(level(kind),seed());

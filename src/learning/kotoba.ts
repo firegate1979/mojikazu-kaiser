@@ -2,6 +2,7 @@ import type { KanaProgress } from './kanaFoundation';
 import { kotobaWords } from './kotobaTopics';
 import { ranks } from './curriculum';
 import { strokes } from './strokes';
+import type { LearningEngineV1 } from './learningEngine';
 
 export const kotobaDomains = ['listen', 'dialogue', 'reading', 'writing'] as const;
 export type KotobaDomain = typeof kotobaDomains[number];
@@ -37,6 +38,30 @@ const roles = [
 export const roleReview = roles.flatMap(group => group.map(({line}) => line.replace(/^(\S+)が (\S+)を/u,'$2を $1が')));
 export const appleCards = [scene('🍎','おおきい りんご。'),scene('🍎','ちいさい りんご。')];
 export const colorBoxes = [scene('📦','あかい はこ。','#e54a59'),scene('📦','あおい はこ。','#448ef5')];
+const readingGroups = [[0,1,2],[3,4,5],[6,11]] as const;
+const readingItems = readingGroups.flat();
+export const readingWordIndex = (plan:KotobaPlan) => plan.stage===1 ? readingItems[plan.item] : plan.item;
+export function wordPictures(plan:KotobaPlan): readonly string[] {
+  if(plan.stage===0) return [plan.item,(plan.item+5)%12,(plan.item+8)%12].map(i=>kotobaWords[i][1]);
+  return plan.item<6 ? readingGroups[Math.floor(plan.item/3)].map(i=>kotobaWords[i][1])
+    : [...readingGroups[2].map(i=>kotobaWords[i][1]),'👞'];
+}
+export const wordPictureAnswer = (plan:KotobaPlan) => plan.stage===0 ? 0 : plan.item<6 ? plan.item%3 : plan.item-6;
+const readingScenes: {text:string; art:string; filter?:string; scale?:number}[][] = [
+  [
+    {text:'あかい くるま',art:'🚗'}, {text:'あおい くるま',art:'🚗',filter:'hue-rotate(225deg)'},
+    {text:'きいろい くるま',art:'🚗',filter:'hue-rotate(55deg)'},
+  ],
+  [
+    {text:'おおきい りんご',art:'🍎',scale:1.15}, {text:'ちいさい りんご',art:'🍎',scale:.65},
+    {text:'ちいさい ぶどう',art:'🍇',scale:.65},
+  ],
+  [
+    {text:'うさぎが ねてる',art:'🐰 💤'}, {text:'うさぎが たべてる',art:'🐰 🥕'},
+    {text:'くまが ねてる',art:'🐻 💤'},
+  ],
+];
+export const readingScene = (item:number) => ({cards:readingScenes[Math.floor(item/3)],correct:item%3});
 const listen:Comms[][] = [
   [
     ...pair(scene('🐻 🍎','たべてる。'),scene('🐻 💤','ねてる。'),1),
@@ -80,14 +105,18 @@ export const circuits = [
 const easy = [...'くへしつての'];
 const multi = ranks.flat().filter(g => /^[ぁ-ん]$/u.test(g) && strokes[g]?.length > 1 && g !== 'あ' && g !== 'お');
 const advanced = [...multi,'ひ','そ','ろ','あ','お'];
-const maxStage: Record<KotobaDomain,number> = {listen:3,dialogue:2,reading:2,writing:2};
+const maxStage: Record<KotobaDomain,number> = {listen:3,dialogue:2,reading:3,writing:2};
 const start:Progress = {stage:0,count:0,window:[]};
+const advancedStart:Record<KotobaDomain,number> = {listen:2,dialogue:1,reading:1,writing:0};
+export const advancedKotoba = (engine:LearningEngineV1|undefined) =>
+  (engine?.skills.read?.recommended??1)>=2 || (engine?.skills.word?.recommended??1)>=3;
 const sizes = {listen:listen.map(set=>set.length),dialogue:dialogue.map(set=>set.length),
-  reading:[12,6,12],writing:[circuits.length,easy.length,advanced.length]};
+  reading:[kotobaWords.length,readingItems.length,kotobaWords.length,readingScenes.length*3],
+  writing:[circuits.length,easy.length,advanced.length]};
 export const commsItem = (plan:KotobaPlan) => (plan.domain === 'listen' ? listen : dialogue)[plan.stage][plan.item];
 export const writingGlyph = (plan:KotobaPlan) => (plan.stage === 1 ? easy : advanced)[plan.item];
 export const kotobaTopic = (plan:KotobaPlan) =>
-  plan.domain === 'writing' ? undefined : plan.domain === 'reading' ? 8+plan.item : commsItem(plan).topic;
+  plan.domain === 'writing' ? undefined : plan.domain === 'reading' ? plan.stage===3 ? undefined : 8+readingWordIndex(plan) : commsItem(plan).topic;
 export const wordSound = (word:string) => word+'。';
 export const kotobaVoiceLines = () => [
   ...Object.values(kotobaLines), ...kotobaWords.map(([word]) => wordSound(word)),
@@ -124,18 +153,19 @@ export function readKotoba(value:unknown):KotobaV1|undefined {
   return {v:1,domains,...(counter(raw.boardWord)?{boardWord:raw.boardWord}:{}),...(counter(raw.boardStory)?{boardStory:raw.boardStory}:{})};
 }
 
-export function planKotoba(state:KotobaV1|undefined, domain:KotobaDomain, seed:number, kana?:KanaProgress, circuit?:number):KotobaPlan {
-  const progress=state?.domains[domain]??start;
-  const stage=circuit===undefined ? progress.stage : 0;
+export function planKotoba(state:KotobaV1|undefined, domain:KotobaDomain, seed:number, kana?:KanaProgress, circuit?:number,
+  options?:{advanced?:boolean; storyVisit?:number}):KotobaPlan {
+  const progress=state?.domains[domain]??{...start,stage:options?.advanced ? advancedStart[domain] : 0};
+  const stage=circuit!==undefined ? 0 : options?.storyVisit!==undefined ? 3 : progress.stage;
   const count=progress.count;
   let pool=Array.from({length:sizes[domain][stage]},(_,i)=>i);
   const score=(word:string)=>[...word].reduce((sum,char)=>sum+(kana?.letters[char as keyof KanaProgress['letters']]?.level??0),0)/word.length;
-  if(domain==='reading' || domain==='writing' && stage===1) {
-    const text=(i:number)=>domain==='reading'?kotobaWords[i][0]:easy[i];
+  if(domain==='reading' && stage!==3 || domain==='writing' && stage===1) {
+    const text=(i:number)=>domain==='reading'?kotobaWords[stage===1?readingItems[i]:i][0]:easy[i];
     pool.sort((a,b)=>(domain==='writing'?Number(a>=4)-Number(b>=4):0)||score(text(b))-score(text(a)));
   }
-  const cycle=domain==='reading' ? pool.slice(0,Math.ceil(pool.length/2)).concat(pool) : pool;
-  const item=circuit ?? cycle[count%cycle.length];
+  const cycle=domain==='reading' && stage!==3 ? pool.slice(0,Math.ceil(pool.length/2)).concat(pool) : pool;
+  const item=circuit ?? cycle[(options?.storyVisit??count)%cycle.length];
   const order=Array.from({length:orderLength(domain,stage,item)},(_,i)=>i);
   for(let i=order.length-1;i>0;i--) {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
@@ -146,9 +176,9 @@ export function planKotoba(state:KotobaV1|undefined, domain:KotobaDomain, seed:n
   return {kind:'kotoba',domain,stage,item,order};
 }
 
-export function recordKotoba(state:KotobaV1|undefined, plan:KotobaPlan, session:string, result:KotobaResult):KotobaV1 {
+export function recordKotoba(state:KotobaV1|undefined, plan:KotobaPlan, session:string, result:KotobaResult, advanced=false):KotobaV1 {
   const prior = state ?? {v:1,domains:{}};
-  const p=prior.domains[plan.domain]??start;
+  const p=prior.domains[plan.domain]??{...start,stage:advanced ? advancedStart[plan.domain] : 0};
   if(p.stage!==plan.stage) return prior;
   if(result==='kotoba-practice') return {...prior,domains:{...prior.domains,[plan.domain]:{...p,count:p.count+1}}};
   const window=[...p.window,{session,independent:result==='kotoba-independent'}].slice(-5);

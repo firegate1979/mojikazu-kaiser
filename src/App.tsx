@@ -1,6 +1,6 @@
 import { AnswerScaffold } from './ui/AnswerScaffold';
 import {numeralStart, planNumeral} from './learning/numeralFoundation';
-import {circuits, planKotoba} from './learning/kotoba';
+import {advancedKotoba, circuits, planKotoba} from './learning/kotoba';
 import { FoundationMission } from './ui/FoundationMission';
 import { foundationMode, planLesson, supportedKana, type FoundationResult, type FrozenLesson } from './learning/foundation';
 import { boardFoundationId, boardStudySession, frozenFoundation, rememberFoundationChoice, rememberFoundationSupport, rememberKanaAttempt, settleFoundation } from './game/foundationSlots';
@@ -1070,7 +1070,8 @@ export default function App() {
     const id=studySession.current+':kotoba:'+index;
     const domain=mode==='read'?'reading':index%2?'dialogue':'listen';
     setKotobaPractice({mode,index,lesson:{id,source:mode==='read'?'ことばよみ':'カイザーつうしん',
-      plan:planKotoba(current.kotobaV1,domain,studySeed(id),current.foundationV1?.kanaProgress)}});
+      plan:planKotoba(current.kotobaV1,domain,studySeed(id),current.foundationV1?.kanaProgress,undefined,
+        {advanced:advancedKotoba(current.learningEngineV1)})}});
   }
 
   function openKotobaPractice(mode:'comms'|'read') {
@@ -1600,7 +1601,7 @@ export default function App() {
           </div>
         </div>
         {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
-          : <small className="version">v12.4 カイザーマン覚醒</small>}
+          : <small className="version">v12.5 のびしろブースト</small>}
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -1645,7 +1646,7 @@ export default function App() {
         <div className="menu-grid">
           <Tap className="blue" onClick={() => start('read')}>🔤 よむ</Tap>
           <Tap className="blue" onClick={() => start('word')}>🚄 ことば</Tap>
-          {activePilot==='ao'&&foundationKana&&<>
+          {(foundationKana||activePilot==='riku')&&<>
             <Tap className="blue" onClick={()=>openKotobaPractice('comms')}>📡 カイザーつうしん</Tap>
             <Tap className="blue" onClick={()=>openKotobaPractice('read')}>📖 ことばよみ</Tap>
           </>}

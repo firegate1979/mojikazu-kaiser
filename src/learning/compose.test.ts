@@ -13,12 +13,12 @@ it('keeps 1–4 deterministic, with one correct choice and correct totals even a
       expect(q.level).toBe(level);
       expect(q.id).toBe(q.signature);
       expect(q.parts[0] + q.parts[1]).toBe(q.total);
-      expect(q.total).toBeGreaterThanOrEqual(level === 1 ? 3 : 5);
-      expect(q.total).toBeLessThanOrEqual(level === 1 ? 4 : 6);
+      expect(q.total).toBeGreaterThanOrEqual(level === 1 ? 3 : level === 4 ? 6 : 5);
+      expect(q.total).toBeLessThanOrEqual(level === 1 ? 4 : level === 4 ? 10 : 6);
       expect(new Set(q.choices.map(choice => typeof choice === 'number' ? choice : choice.join('+'))).size).toBe(3);
       expect(q.choices.filter(choice => isComposeAnswer(q, choice))).toHaveLength(1);
       if (q.level === 4) {
-        expect(q.choices.flat().every(x => x > 0 && x <= 5)).toBe(true);
+        expect(q.choices.flat().every(x => x > 0 && x <= 9)).toBe(true);
         expect(q.choices.some(pair => sameComposePair(pair, q.parts))).toBe(false);
         const alt = q.choices.find(pair => isComposeAnswer(q, pair))!;
         expect(alt[0] + alt[1]).toBe(q.total);
@@ -58,7 +58,7 @@ it('does not manufacture new facts from the same set of cars, or from left/right
   expect(count(1, 3)).toEqual(new Set(['compose:1:3:1:2', 'compose:1:4:1:3', 'compose:1:4:2:2']));
   count(2, 5);
   count(3, 9);
-  count(4, 5);
+  expect([...new Set([...count(4,19)].map(id=>Number(id.split(':')[2])))]).toEqual([6,7,8,9,10]);
   const draw = (second: number) => {
     const draws = [0, second];
     return createCompose(3, () => draws.shift() ?? 0);

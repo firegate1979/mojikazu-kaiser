@@ -74,11 +74,6 @@ const reportStates={sent:'21:00 に LINE WORKS へ送信しました',uncertain:
   scheduled:'今夜 21:00 に LINE WORKS へ送信予定です',none:'きょうは まだ記録がありません（遊ばなかった日は送信しません）',
   checking:'送信の準備中です',posting:'送信中です',deferred:'送信を少し遅らせています',blocked:'送信先の確認ができず、送信しませんでした'};
 const ioCats={animal:'どうぶつ',vehicle:'のりもの',food:'たべもの',color:'いろ',feeling:'きもち'};
-const ioIdeas={animal:'絵本やおさんぽで「わんわん、どこかな？」と指さし遊び。鳴き声をまねっこしてみましょう。',
-  vehicle:'窓の外やおもちゃで「でんしゃ、どれかな？」。見つけたら音を一緒に言ってみましょう。',
-  food:'おやつのとき本物を指さして「これ、なあに？」。食べながら「もぐもぐ」。',
-  color:'おうちで同じ いろの ものを一緒にさがしてみましょう（服・おもちゃ・食べもの）。',
-  feeling:'絵本の表情を見て「うれしいかな？」。大人が表情をまねして見せるだけで十分です。'};
 const ioPrizes=[['なかま','ぺんぎん'],['なかま','きつね'],['かざり','くろわっさん'],['なかま','ぶた'],['なかま','ねずみ'],['かざり','どーなつ'],
   ['なかま','らいおん'],['かざり','めろんぱん'],['かざり','ばげっと'],['かざり','ぷれっつぇる'],['かざり','かっぷけーき']];
 const fmtTime=t=>t?new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(t)):'—';
@@ -103,6 +98,10 @@ function reportCard(){
     panel.append(sec);
   }
   return add(panel,note('LINE WORKS の 2人トークへは この内容が届きます（通知の冒頭は名前や成績を含まない中立文です）。'));
+}
+function homeBridgeCard(slot){
+  const bridge=cloud?.bridges?.[slot];
+  return bridge?card(h('🏠 あした聞く1問（おうちで1分）'),p(bridge.question),note('見るポイント：'+bridge.observe)):null;
 }
 async function sendReportNow(){
   if(busy||!live())return;
@@ -193,7 +192,7 @@ function foundationCard(owner){
   add(panel,p('あといくつ：'+f.fill.replace(/^あといくつ：?\s*/,'')),p('すうじ：'+f.numbers),p('ひらがな：'+f.kana),
     p('とくいな ひらがな：'+(f.familiar.join('・')||'記録待ち')),
     p('れんしゅう中の ひらがな：'+(f.practicing.join('・')||'記録待ち')));
-  if(owner==='ao')for(const line of f.kotobaToday??[])panel.append(p(line));
+  if(owner==='ao')for(const line of (f.kotobaToday??[]).slice(0,cloud?.bridges?.ao?1:2))panel.append(p(line));
   for(const [domain,label] of [['numbers','かず'],['kana','ひらがな']]){
     const c=f.controls[domain];
     const selected=c.status==='pending'?c.requested:c.mode;
@@ -285,10 +284,8 @@ function ioContent(){
   const list=box('io-prizes');
   ioPrizes.forEach(([kind,name],i)=>{const s=node('span','',kind+'：'+name);if(i<v.opened)s.setAttribute('data-open','');list.append(s)});
   prizes.append(list);
-  const fresh=Object.keys(ioCats).find(c=>!ioWords.some(w=>w[1]===c&&v.words[w[0]]))??touched.map(([k])=>ioWords.find(w=>w[0]===k)?.[1]).find(Boolean)??'animal';
-  const ideas=card(h('おうちでの あそびヒント'),box('callout',sub(ioCats[fresh]),p(cloud.io.today?.idea??ioIdeas[fresh])),
+  return add(box1,words,steps,likes,cal,prizes,
     note('写真なかまの画像は その端末の中だけに保存され、クラウドには送られません。'));
-  return add(box1,words,steps,likes,cal,prizes,ideas);
 }
 
 let cogProfiles=null,cogController=null,cogHidden=false,cogStatus='',cogSaving=false;

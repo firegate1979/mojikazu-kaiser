@@ -4,7 +4,7 @@ import { boardTurn, commitSugorokuAnswer, currentSugorokuQuestion, makeSugorokuR
   readSugorokuRun, startJourney, upgradeSugorokuDeck, type Save, type SugorokuRun } from '../game/save';
 import { BOARD_SLOT_IDS, boardReducer, currentBoardChallenge, type BoardSlotId } from '../game/sugoroku';
 import { commitStudy, studyOffer } from '../game/studyV90';
-import { rotatingKinds, type Question } from './curriculum';
+import { adaptiveBoardKinds, rotatingKinds, type Question } from './curriculum';
 import { boardFoundationId, boardStudySession, settleFoundation } from '../game/foundationSlots';
 import {giantEnergyOf} from '../game/giantTicket';
 import { newFoundation, planLesson } from './foundation';
@@ -21,9 +21,13 @@ const kindsOf = (turn: number, voice = true) => { const k = rotatingKinds(turn, 
 /** Ten real rides in a row for one twin, through startJourney and prepareBoardStudy. */
 function rides(id: 'ao'|'riku', from: number, laps = 10) {
   const decks: Question['kind'][][] = [];
+  const save = newPilotSave(id);
   for (let i = 0; i < laps; i++) {
-    const s = startJourney({...newPilotSave(id), plays: from + i}, id, () => (i * .6180339887) % 1);
-    const run = {...s.sugoroku!, journeyRide: {...s.sugoroku!.journeyRide!, serial: from + i}};
+    const serial = from+i;
+    const s = startJourney({...save,plays:serial-1,journeyV1:{...save.journeyV1!,serial:serial-1,lastSettledSerial:serial-1,
+      daySeals:serial>1?['ocean']:[]}},
+      id, () => (i * .6180339887) % 1);
+    const run = s.sugoroku!;
     decks.push(questionsForSugoroku(run).map(q => q.kind).slice(0, 10));
   }
   return decks;
@@ -99,7 +103,9 @@ function tour(save: Save, run: SugorokuRun, visit: (s: Save) => void, latest = (
     board = boardReducer(board, slotId ? {type: 'solve', index: board.solved, slotId}
       : board.phase === 'idle' ? {type: 'roll', value: 1}
       : board.phase === 'branch' ? {type: 'choose', branch: 'reward'}
-      : {type: 'step', turn: board.turn, pos: board.pos});
+      : board.phase === 'event' ? {type:'event',turn:board.turn,pos:board.pos}
+      : board.phase === 'lucky' ? {type:'lucky',turn:board.turn,pos:board.pos,value:0}
+      : {type: 'step', turn: board.turn, pos: board.pos, segment:board.events?.segment});
   }
   expect(board.solved).toBe(13);
 }
@@ -169,7 +175,47 @@ it('きそを卒業（legacy）したら、コア数えも普通の問題に戻�
 });
 
 const engine = (recommended: number, owner: 'ao'|'riku' = 'riku') => readLearningEngine({v: 1, owner, recent: [], skills: Object.fromEntries(
-  themes.map(kind => [kind, {recommended, autoInitialized: true, independent: 20}]))}, owner)!;
+  theme.map(kind => [kind, {recommended, autoInitialized: true, independent: 20}]))}, owner)!;
+
+it('空いた枠を伸びしろに回し、安定Lv4は3周に1回、十進位取りは準備ができてから出す', () => {
+  const ready=engine(1);
+  const window=Array.from({length:5},(_,i)=>({fact:'fact:'+i,session:'ride:'+i,outcome:i===4?'supported' as const:'independent' as const}));
+  for(const kind of ['compose','complement','word']) {
+    Object.assign(ready.skills[kind],{recommended:4,guide:0,window});
+  }
+  Object.assign(ready.skills.bridge,{recommended:4,guide:1,window});
+  const early=engine(1,'ao');
+  early.skills.count.recommended=3;
+  const laps=Array.from({length:12},(_,turn)=>Object.values(adaptiveBoardKinds(turn,true,ready)));
+  for(const k of ['compose','complement','word'] as const) expect(laps.filter(lap=>lap.includes(k))).toHaveLength(4);
+  expect(laps.filter(lap=>lap.includes('bridge')).length).toBeGreaterThan(4);
+  expect(laps.filter(lap=>lap.includes('teens'))).toHaveLength(6);
+  expect(laps.every(lap=>new Set(lap).size===13)).toBe(true);
+  for(let turn=0;turn<12;turn++) expect(Object.values(adaptiveBoardKinds(turn,true,early))).not.toContain('teens');
+  early.skills.pods.recommended=3;
+  expect(Object.values(adaptiveBoardKinds(0,true,early))).toContain('teens');
+});
+
+it('きそoffの先行児は word 駅で単語読み、綴り、短文読み、綴りを交互に遊べる', () => {
+  const base=newPilotSave('riku');
+  let save={...base,learningEngineV1:engine(4)};
+  for (const [index,stage] of [1,undefined,3,undefined].entries()) {
+    const start=startJourney({...save,plays:index,sugoroku:undefined,journeyV1:base.journeyV1},'riku',()=>.37);
+    let word:Save|undefined;
+    tour(start,start.sugoroku!,s=>{if (currentSugorokuQuestion(s.sugoroku!)?.kind==='word')word=s;});
+    expect(word,'word station '+index).toBeDefined();
+    const station=word!, run=station.sugoroku!;
+    const frozen=station.foundationV1?.lessons.board;
+    const lesson=frozen?.id===boardFoundationId(run)?frozen:undefined;
+    expect(lesson?.plan).toEqual(stage===undefined ? undefined : expect.objectContaining({kind:'kotoba',domain:'reading',stage}));
+    const settled=lesson ? settleFoundation(station,'riku',lesson,boardStudySession(run),'kotoba-independent') : station;
+    const pending={index:run.board.solved,slotId:currentBoardChallenge(run.board)!.slotId,first:true,charge:1 as const,
+      ...(lesson ? {eligible:false,kotoba:true as const} : {})};
+    save=commitSugorokuAnswer({...settled,sugoroku:readSugorokuRun({...run,pending})}) as typeof save;
+    expect(save.sugoroku?.board.solved).toBe(run.board.solved+1);
+    expect(save.kotobaV1?.boardWord).toBe(index+1);
+  }
+});
 it('推奨レベルが下がれば、別系統の古い高スコアが残っていても盤の出題は易しくなる', () => {
   const stale: Save = {...newPilotSave('riku'), cognitiveProgress: {compose: {level: 4, seen: 30, first: 28, window: [], mastered: true, exposed: true}},
     spatialScores: Object.fromEntries((['bridge','camera','turntable','cargo'] as const).map(k => [k, {level: 4, seen: 30, first: 28, recent: []}])),
@@ -199,7 +245,7 @@ it('compose Lv4では、見た目の違うLv2・Lv3も順番に混ぜる。保�
 it('実際の旅の通し番号で巡回し、再読み込みしても同じ出題を続ける', () => {
   let s = startJourney(newPilotSave('riku'), 'riku', () => .37);
   const run = s.sugoroku!;
-  expect(run).toMatchObject({spatialVersion: 8, journeyRide: {serial: 1}});
+  expect(run).toMatchObject({spatialVersion: 9, journeyRide: {serial: 1}});
   const deck = questionsForSugoroku(run);
   expect(BOARD_SLOT_IDS.map(id => rotatingKinds(boardTurn(run), true)[id])).toEqual(deck.map(q => q.kind));
   const ao = startJourney(newPilotSave('ao'), 'ao', () => .37).sugoroku!;
@@ -217,7 +263,7 @@ function oldRide(version: 6|7, id: 'ao'|'riku') {
   const start = startJourney({...newPilotSave(id), plays: 34}, id, () => .37);
   const fresh = makeSugorokuRun(start, () => .37, true, 3, version);
   let s: Save = prepareBoardStudy({...start, sugoroku: {...start.sugoroku!, ...fresh, board: start.sugoroku!.board,
-    learningVersion: 1, journeyRide: {...start.sugoroku!.journeyRide!}}});
+    learningVersion: 1, scheduledKinds:undefined, journeyRide: {...start.sugoroku!.journeyRide!}}});
   for (let i = 0; i < 200; i++) {
     const run = s.sugoroku!, board = run.board;
     if (board.v !== 3) throw Error('Expected Board v3');

@@ -6,7 +6,7 @@ import type { Save, SugorokuRun } from './save';
 import type { PilotId } from './pilotProfiles';
 import { studySeed } from './studyV90';
 import type { Question } from '../learning/curriculum';
-import {isKotobaResult, recordKotoba} from '../learning/kotoba';
+import {advancedKotoba, isKotobaResult, recordKotoba} from '../learning/kotoba';
 import { commitFoundation, newFoundation, planLesson, type FoundationResult, type FrozenLesson } from '../learning/foundation';
 
 type Lane = 'board' | 'practice';
@@ -31,6 +31,8 @@ export function freezeFoundation(save:Save,lane:Lane,id:string,q:Question,source
   const plan=planLesson(owner,prior,question,studySeed(id),{
     session, board: rotating, voice:save.sound&&save.voice, autoLevel:offer?.fixed ? undefined : offer?.level,
     kotoba:save.kotobaV1,kotobaBoard:lane==='board',
+    advancedKotoba:advancedKotoba(save.learningEngineV1),
+    wordMastered:save.learningEngineV1?.skills.word?.recommended===4,
   });
   if(!plan)return save;
   const state=prior??newFoundation(owner);
@@ -71,7 +73,8 @@ export function settleFoundation(save:Save,owner:PilotId,lesson:FrozenLesson,ses
   const next=commitFoundation(state,lesson,session,result);
   if(state===next)return save;
   const plan=lesson.plan;
-  const kotobaV1=plan.kind==='kotoba' && isKotobaResult(result) ? recordKotoba(save.kotobaV1,plan,session,result) : save.kotobaV1;
+  const kotobaV1=plan.kind==='kotoba' && isKotobaResult(result) ?
+    recordKotoba(save.kotobaV1,plan,session,result,advancedKotoba(save.learningEngineV1)) : save.kotobaV1;
   const day = parentAnalyticsDayNumber(new Date());
   return {...save,...(kotobaV1?{kotobaV1}:{}),foundationV1:day === undefined ? next :
     noteFoundationDay(next,parentAnalyticsDayLabel(day),lesson,result)};
