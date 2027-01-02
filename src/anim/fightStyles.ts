@@ -1,7 +1,7 @@
 import type { Move } from './moves';
 
 export const weaponStyles = [
-  'saber','lance','drill','cannon','cannon','saber','cannon','cross','saber','lance','drill','cannon','hammer','hammer',
+  'saber','lance','drill','cannon','beam','saber','cannon','cross','saber','lance','drill','cannon','hammer','thunder',
 ] as const;
 export type FightStyle = typeof weaponStyles[number];
 export const styleFor = (weapon: number): FightStyle => weaponStyles[weapon] ?? 'saber';
@@ -76,6 +76,26 @@ export const styles: Record<FightStyle, Profile> = {
     counter:tech('カウンターアッパー',380,[125],1.8,'jab','upper','hop','rush',true),
     shot:'胸部カイザービーム',fx:'kick',reach:2.65,stop:.75,shake:.62,
   },
+  beam: {
+    mid:[tech('せんこう ビーム',280,[125],.4,'guard','aim'),
+      tech('ダブル レイ',330,[135,195],.45,'aim','aim'),
+      tech('スライド ビーム',370,[190],.5,'dash','aim','slide'),
+      tech('レール ブレイカー',565,[310],.65,'guard','thrust')],
+    high:tech('そらから ビーム',430,[235],1,'tuck','aim','hop','dive'),
+    low:tech('じめんを はしる ビーム',355,[205],.7,'aim','low','slide','spin'),
+    counter:tech('はねかえし ビーム',430,[175],1.8,'guard','aim'),
+    shot:'レール ビーム',fx:'thrust',reach:5,stop:1.05,shake:.76,
+  },
+  thunder: {
+    mid:[tech('いなずま ぎり',305,[150],.4,'heavyUp','saberDown'),
+      tech('でんげき きりあげ',345,[155,218],.45,'saberDown','heavyUp'),
+      tech('ぐるぐる らいげき',395,[185,240],.5,'guard','heavySweep','spin'),
+      tech('らいめい おとし',570,[300,360],.65,'heavyUp','heavyDown','hop')],
+    high:tech('おちる いなずま',480,[255,310],1,'heavyUp','heavyDown','hop','dive'),
+    low:tech('はしる いなずま',380,[190,250],.7,'heavyUp','low','spin','spin'),
+    counter:tech('かみなり がえし',450,[185,245],1.8,'guard','heavyDown'),
+    shot:'いなずま だん',fx:'shockwave',reach:3.5,stop:1.23,shake:.98,
+  },
   cannon: {
     mid:[tech('接近ショット',285,[135],.45,'guard','aim'),
       tech('砲身殴り・零距離砲',320,[145,195],.45,'saberUp','aim'),
@@ -88,19 +108,37 @@ export const styles: Record<FightStyle, Profile> = {
   },
 };
 
+export function comboMove(style: FightStyle, height: 'high'|'mid'|'low', stage: number): Technique {
+  const profile = styles[style];
+  if (height === 'mid') return profile.mid[stage];
+  const base = profile[height];
+  if (stage === 0) return {...base,weight:.65};
+  if (stage === 3) return {...base,weight:.8,label:base.label+' フィニッシュ！'};
+  const lead = profile.mid[stage];
+  return {...lead,keys:[base.keys[0],lead.keys[1],base.keys[2]],root:base.root,move:base.move,weight:stage === 1 ? .25 : .30};
+}
+
 export const flightRush = tech('新幹線ジェットタックル',530,[245],1.3,'tuck','dash','slide');
 export const drillRush = {...flightRush,label:'ドリルスピン突撃',keys:['guard','thrust','land'] as const,root:'spin' as const};
 export const chargeShot = tech('',430,[90],1.4,'aim','aim');
 export const clashWin = tech('おしかち！',510,[0],2,'guard','thrust');
 export const SUPER_CONTACT = 1500;
 export const SUPER_DURATION = 2800;
-const superMove = (wind: PoseName, contact: PoseName) =>
-  tech('',SUPER_DURATION,[SUPER_CONTACT],2.8,wind,contact,'step','weapon',false,SUPER_DURATION);
+const superMove = (label: string, wind: PoseName, contact: PoseName, root: Root = 'step') =>
+  tech(label,SUPER_DURATION,[SUPER_CONTACT],2.8,wind,contact,root,'weapon',false,SUPER_DURATION);
 export const finishers: Record<FightStyle, Technique> = {
-  saber:superMove('saberUp','saberSide'),
-  lance:superMove('guard','thrust'),
-  drill:superMove('tuck','thrust'),
-  hammer:superMove('heavyUp','heavyDown'),
-  cross:superMove('tuck','dive'),
-  cannon:superMove('aim','aim'),
+  saber:superMove('十文字スラッシュ','saberUp','saberSide'),
+  lance:superMove('たつまき つき','guard','thrust','spin'),
+  drill:superMove('きょだい ドリル','tuck','thrust','slide'),
+  cannon:superMove('ぜんぶ はっしゃ','aim','aim'),
+  beam:superMove('いっちょくせん ビーム','guard','aim'),
+  cross:superMove('ながれぼし なげ','tuck','dive','flip'),
+  hammer:superMove('だいち ドーン','heavyUp','heavyDown','hop'),
+  thunder:superMove('かみなり 3れんぱつ','heavyUp','heavySweep','spin'),
+};
+export const setFinishers = {
+  liner:superMove('', 'tuck','saberSide','slide'),
+  rising:superMove('', 'tuck','dive','flip'),
+  zenith:superMove('', 'aim','thrust','hop'),
+  plasma:superMove('', 'guard','aim'),
 };

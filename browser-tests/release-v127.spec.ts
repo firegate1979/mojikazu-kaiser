@@ -50,7 +50,7 @@ for (const [width,height] of sizes) {
     await page.setViewportSize({width,height});
     const errors=await prepare(page,base,false,totalTen);
     const captureThis=width===1180;
-    await expect(home(page).locator('.version')).toHaveText('v13.3');
+    await expect(home(page).locator('.version')).toHaveText('v14.0');
     await expect(page.locator('.topbar strong')).toContainText('🚩');
     await expect(page.locator('.giant-trigger')).toContainText('×');
     await expect(home(page).locator('.home-3d[data-renderer=webgl]')).toBeVisible();

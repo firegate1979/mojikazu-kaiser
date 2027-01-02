@@ -38,7 +38,7 @@ afterEach(()=>{
   vi.unstubAllGlobals();
 });
 
-it.each([[0,'saber'],[1,'lance'],[2,'drill'],[3,'cannon'],[7,'cross'],[12,'hammer'],[13,'hammer']] as const)(
+it.each([[0,'saber'],[1,'lance'],[2,'drill'],[3,'cannon'],[7,'cross'],[12,'hammer'],[13,'thunder']] as const)(
   'uses the direct attack bands for weapon %i (%s)', (weapon,style)=>{
     const snapshot=JSON.stringify(save);
     act(draw);

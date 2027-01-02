@@ -341,10 +341,12 @@ export function recipes(synth: Synth, A: { SX: Registry; sfx: GainNode; revIn: A
       const [bass, cutoff, length] = {
         saber:[220,3900,.075],lance:[215,2600,.06],drill:[165,1900,.05],
         hammer:[104,560,.16],cross:[270,950,.045],cannon:[137,820,.13],
+        beam:[310,4800,.10],thunder:[92,3250,.17],
       }[style];
       sub(t,bass*pitch,style === 'hammer' ? 40 : 72,length,.32);
       nz(t,length,{type:'highpass',f0:cutoff*pitch,g:.18,a:.001});
       if (style === 'drill') tn(t,.085,{type:'sawtooth',f0:130*pitch,f1:205*pitch,g:.12,lp:1600});
+      if (style === 'thunder') crackle(t,.11,4,.11);
       if (armored) fm(t, .15, { f:980 * pitch, r:2.4, idx:1.1, g:.12 });
     },
     weapon(t: number, w: number) {

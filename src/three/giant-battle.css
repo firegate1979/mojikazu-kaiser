@@ -75,3 +75,16 @@
 @keyframes giant-tap { 50% { translate:0 -14px; scale:.9 } }
 .giant-battle[data-reduced] * { animation-duration:.01s; animation-iteration-count:1; }
 .giant-battle[data-reduced] .giant-call { animation:none; }
+
+.giant-titan-title {
+  position:absolute; z-index:3; top:clamp(53px,12vmin,87px); right:12px;
+  padding:4px 9px; color:#ffefb7; background:#0d1832d9; border-radius:9px;
+  font-size:clamp(12px,3vmin,17px); font-weight:850; pointer-events:none;
+}
+
+@media (orientation:landscape) {
+  .giant-battle[data-titan] .giant-call {
+    left:3%; right:60%; top:clamp(66px,15%,122px); font-size:clamp(24px,5.1vmin,45px);
+  }
+  .giant-battle[data-titan] .giant-call[data-big] { font-size:clamp(28px,5.7vmin,50px); }
+}

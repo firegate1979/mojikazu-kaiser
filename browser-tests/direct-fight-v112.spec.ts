@@ -67,7 +67,7 @@ test('rainbow and star are ready at launch, then a single super pauses battle th
   } else await emblem.tap();
   await expect(battle).toHaveAttribute('data-super-phase','cutin');
   await expect(canvas).toHaveAttribute('data-super-camera','orbit');
-  await expect(battle.getByRole('status')).toHaveText('カイザー・クロスこうせん！');
+  await expect(battle.getByRole('status')).toHaveText('十文字スラッシュ');
   const time = await battle.getAttribute('data-battle-elapsed');
   await page.waitForTimeout(590);
   await screenshot(battle,'mojikazu-v112-super-finisher-cutin.png');
@@ -89,10 +89,9 @@ test('hangar preview switches to both heavy weapons and uses direct strikes and 
   await screen(page,'hangar').locator('[data-dummy-open]').tap();
   const dialog = screen(page,'target-dummy');
   const practice = dialog.locator('[data-practice=true]');
-  const selector = dialog.getByRole('combobox');
-  await selector.selectOption('12');
+  await dialog.locator('[data-dummy-weapon="12"]').tap();
   await expect(practice.locator('canvas')).toHaveAttribute('data-weapon-index','12');
-  await selector.selectOption('13');
+  await dialog.locator('[data-dummy-weapon="13"]').tap();
   await expect(practice.locator('canvas')).toHaveAttribute('data-weapon-index','13');
   await fits(dialog);
   const rect = await practice.locator('.pilot-stage').boundingBox();

@@ -1293,7 +1293,7 @@ function buildHeavyWeapon(holder: THREE.Group, m: Materials, axe: boolean, fx: E
 function buildWeapon(L: Loadout, M: Materials, g: THREE.Group, fx: Effects) {
   const kind = styleFor(L.weapon);
   const holder = grp(g, [0, 0, 0], kind === 'saber' ? [-PI / 2, 0, 0] : [PI, 0, 0]);
-  if (kind === 'hammer') {
+  if (kind === 'hammer' || kind === 'thunder') {
     buildHeavyWeapon(holder,M,L.weapon === 13,fx);
     return;
   }

@@ -1,3 +1,5 @@
+import { titanWeapon } from './Titan3D';
+import type { TitanId } from '../game/titan';
 import { SUPER_CONTACT, SUPER_DURATION, styles, type Technique } from '../anim/fightStyles';
 import { liveryPaint, paint } from '../game/parts';
 import type { StrikeKind } from '../game/fight';
@@ -29,6 +31,7 @@ import { PI, TAU, V, grp, mesh, clamp, damp, ease, lerp, seg, disposeTree, glowM
 export type PickTarget = ((x: number, y: number) => 'attack' | 'jump' | 'dash') | null;
 type Snapshot = {
   action: Action;
+  titan?: TitanId;
   move: Move;
   combo: number;
   foe: Enemy;
@@ -42,7 +45,7 @@ type Snapshot = {
   weaponClass?: WeaponClass;
   weakAge?: number;
   direct?: { height?: Height; finish: boolean; contact?: number; technique?: Technique; kind?: StrikeKind; power?: number;
-    practice:boolean; superAge?:number; superColor:string; full:boolean; tier:number; star:boolean; paused:boolean;
+    practice:boolean; retreatAge?:number; style:keyof typeof styles; set?:string; shieldRaised:boolean; counterForm:boolean; exposed?:boolean; superAge?:number; superColor:string; full:boolean; tier:number; star:boolean; paused:boolean;
     clash:boolean; dodge:boolean; airborne:boolean; age: number; hitAge: number; stopped: boolean };
 };
 type Props = { arena: Arena; night?: boolean; onImpact: (word: string) => void; reduced: boolean; robot: Robot; stars: number; weaponLevel?: number; state: Snapshot; pick?: RefObject<PickTarget>; projection?: RefObject<Bands | null> };
@@ -80,8 +83,8 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
           const unit = grp(scene),
             rig = Robot3D(robot, stars, weaponLevel),
             train = buildTrain(rig.loadout);
-          const profile = styles[rig.kind];
-          screen.dataset.weaponStyle = rig.kind;
+          const styleAtStart = latest.current.direct?.style ?? rig.kind;
+          screen.dataset.weaponStyle = styleAtStart;
           screen.dataset.weaponIndex = String(robot.weapon);
           screen.dataset.weaponLevel = String(rig.loadout.weaponLevel);
           unit.add(rig.root, train.group);
@@ -121,10 +124,18 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             goal = home.clone(),
             from = home.clone();
           let enemy = latest.current.foe.card,
-            boss = Kaiju3D(kaijuFor(enemy)),
+            boss = Kaiju3D(kaijuFor(enemy),latest.current.titan),
             effects = KaijuFx(scene, boss, fx, light, reduced, stage.floorY);
           const shell = mesh(new THREE.SphereGeometry(1, 32, 20), hexShader('#cc73ff'), scene);
           scene.add(boss.g);
+          const counterId = latest.current.direct?.counterForm ? latest.current.titan : undefined;
+          const counterTool = counterId ? titanWeapon(counterId === 3 ? rig.J.shieldMt : rig.J.weapon,counterId) : undefined;
+          if (counterTool) {
+            const mount = counterTool.parent!;
+            for (const child of mount.children) if (child !== counterTool)
+              child.traverse(object=>{ if (object instanceof THREE.Mesh) object.layers.disableAll(); });
+            counterTool.scale.setScalar(1.22);
+          }
           const dummy = grp(scene);
           dummy.visible = false;
           const stand = new THREE.MeshStandardMaterial({color:'#315580',metalness:.38,roughness:.53});
@@ -188,7 +199,7 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               effects.dispose();
               boss.dispose();
               enemy = s.foe.card;
-              boss = Kaiju3D(kaijuFor(enemy));
+              boss = Kaiju3D(kaijuFor(enemy),latest.current.titan);
               effects = KaijuFx(scene, boss, fx, light, reduced, stage.floorY);
               scene.add(boss.g);
               armor = suit();
@@ -202,8 +213,8 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             boss.g.position.set(1.6 * Math.sin(now * 0.55), stage.altitude(now + 1), -9.3 + Math.cos(now * 0.4));
             if (s.direct?.airborne) boss.g.position.y += reduced ? .55 : 1.5;
             const jointDt = !reduced && s.direct?.stopped && impact === s.foe.impact ? 0 : dt;
-            boss.update(now, jointDt, e, home, reduced, arena === 'sky',!!s.direct);
-            boss.g.scale.multiplyScalar(1.34);
+            boss.update(now, jointDt, e, home, reduced, arena === 'sky',!!s.direct,s.titan ? s.shield : 0,s.direct?.exposed);
+            boss.g.scale.multiplyScalar(s.titan ? 1.75 : 1.34);
             dummy.visible = !!s.direct?.practice;
             if (dummy.visible) {
               boss.g.visible = false;
@@ -261,7 +272,9 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             const cinematic = superAge >= 0;
             const launch = ease(seg(superAge,900,SUPER_CONTACT));
             const recovery = ease(seg(superAge,1690,SUPER_DURATION));
-            const style = rig.kind;
+            const setLook = {liner:'saber',rising:'cross',zenith:'cannon',plasma:'beam'} as const;
+            const style = cinematic && s.direct?.set ? setLook[s.direct.set as keyof typeof setLook] : s.direct?.style ?? rig.kind;
+            const profile = styles[style];
             const elapsed = now - started,
               u = seg(s.direct ? s.direct.age + (e.now - s.foe.now) * 1000 : elapsed * 1000, 0, s.duration || 1),
               arc = Math.sin(PI * u);
@@ -345,14 +358,14 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               pose = directCombat('mid',technique,poseAge,profile.reach,0,reduced).pose;
               thrust = 1.15;
               fold = 0;
-              if (style === 'cannon') {
+              if (style === 'cannon' || style === 'beam') {
                 pos.addScaledVector(direction,-.9*Math.sin(PI*seg(superAge,1390,2060)));
               } else {
                 const finish = target.clone().addScaledVector(direction,style === 'saber' ? 1.4 : -2.5).setY(0);
                 if (style === 'cross') pos.addScaledVector(side,4*Math.sin(PI*launch));
                 pos.lerp(home.clone().lerp(finish,launch),1-recovery);
                 const lift = Math.sin(PI*seg(superAge,790,SUPER_CONTACT));
-                pos.y += lift*({saber:.55,lance:1.2,drill:6.5,hammer:5.2,cross:6.8}[style])*(reduced ? .65 : 1);
+                pos.y += lift*({saber:.55,lance:1.2,drill:6.5,hammer:5.2,cross:6.8,thunder:4.6}[style])*(reduced ? .65 : 1);
                 if (!reduced && style === 'lance') rig.hover.rotation.z = TAU*launch;
                 if (!reduced && style === 'drill') rig.hover.rotation.set(.8*Math.sin(PI*launch),0,TAU*2*launch);
                 if (style === 'cross') rig.hover.rotation.x = .36*Math.sin(PI*launch);
@@ -371,6 +384,21 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             }
             if (action !== 'ram') pos.y += stage.altitude(now);
             unit.rotation.y = yaw;
+            if (s.direct?.retreatAge !== undefined) {
+              const age = s.direct.retreatAge;
+              const leaving = ease(seg(age,700,2800));
+              pose = P.guard;
+              fold = ease(seg(age,600,1150));
+              pos.copy(home).addScaledVector(direction,-leaving*12).addScaledVector(side,-leaving*4)
+                .add(V(0,Math.sin(leaving*PI*.68)*3.1,0));
+              unit.rotation.y = yaw + PI*fold;
+              if (age > 700 && !reduced && now >= nextEnergySpark) {
+                nextEnergySpark = now+.075;
+                fx.ring(pos.clone().add(V(0,.4,0)),['#faafee','#96f5fc','#ffe477'][Math.floor(age/75)%3],
+                  {r1:2.3,dur:.49,rot:[PI/2,0,0]});
+              }
+            } else if (s.direct?.shieldRaised && !strike && !cinematic) pose = P.guard;
+            if (counterTool) counterTool.rotation.z = s.titan === 3 && (s.direct?.shieldRaised || s.direct?.kind === 'counter') ? now*7 : 0;
             morph(rig, train, fold);
             const weaponVisible = String(rig.root.visible && rig.J.weapon.visible);
             if (screen.dataset.weaponVisible !== weaponVisible) screen.dataset.weaponVisible = weaponVisible;
@@ -411,11 +439,11 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               blade.rotateZ(PI*(launch-.45));
               blade.scale.setScalar(1.8+1.3*launch);
             }
-            const firingAge = cinematic && style === 'cannon' && superAge >= 1090 ? seg(superAge,1090,1790) : 0;
+            const firingAge = cinematic && (style === 'cannon' || style === 'beam') && superAge >= 1090 ? seg(superAge,1090,1790) : 0;
             superRays.forEach((ray,i)=>{
               const muzzle = rig.fx.muzzles[i];
               const origin = muzzle ? world(muzzle) : center.clone().addScaledVector(side,(i%2 ? 1 : -1)*1.55);
-              ray(origin,target,13,firingAge);
+              ray(origin,target,style === 'beam' ? 21 : 13,style === 'beam' && i > 0 ? 0 : firingAge);
             });
             if (cinematic && superAge >= 900 && superAge < SUPER_CONTACT && now >= nextClashSpark) {
               nextClashSpark = now+.06;
@@ -424,6 +452,14 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             }
             if (cinematic && superAge >= SUPER_CONTACT && previousSuperAge < SUPER_CONTACT) {
               fx.ring(target,superColor,{r1:style === 'hammer' ? 8 : 4.2,dur:.54,rot:[PI/2,0,0]});
+              if (style === 'saber') for (const angle of [-.66,.66]) {
+                const spread = V(Math.cos(angle)*3,Math.sin(angle)*3,0);
+                fx.laser(target.clone().sub(spread),target.clone().add(spread),superColor);
+              }
+              if (style === 'thunder') for (let i=-1;i<=1;i++) {
+                const point=target.clone().addScaledVector(side,i*.82);
+                fx.laser(point.clone().add(V(i*.55,6,0)),point,superColor);
+              }
               if (style === 'hammer') fx.ring(target.clone().setY(stage.floorY+.1),superColor,{r1:11,dur:.78,rot:[PI/2,0,0]});
               fx.emit(target,reduced ? 9 : 46,[superColor,'#fff4cc'],{speed:11,life:.48});
             }
@@ -527,6 +563,8 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
                   } else if (profile.fx === 'thrust') fx.laser(trailTip,point,weaponLight);
                   else if (profile.fx === 'multi') fx.emit(trailTip,11,[weaponLight,'#ffbc56'],{speed:5,life:.18});
                   else if (profile.fx === 'blast') fx.ring(point,weaponLight,{r1:2.7,dur:.4});
+                  if (s.direct.height === 'high' && s.direct.finish && robot.head && robot.head%2 === 0)
+                    fx.laser(world(rig.J.head),target,wingLight);
                   if (s.direct.height === 'high') fx.ring(pos.clone().setY(stage.floorY+.1),wingLight,{rot:[PI/2,0,0],r1:3.1,dur:.4});
                   if (s.direct.finish && weaponLevel >= 3) fx.ring(point,weaponLight,{r1:3,dur:.35});
                   if (s.combo === 1 || kind === 'rush') fx.emit(center,10,[shoulderLight,wingLight],{speed:5,life:.22});
@@ -544,8 +582,8 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
             const shot = s.direct?.kind === 'shot';
             const shotPower = shot ? (s.direct?.power ?? 1)*(rig.kind === 'cannon' ? 15 : 6) : s.power;
             const shotAge = firing && s.weakAge === undefined ? u : 0;
-            const wave = shot && rig.kind === 'saber';
-            beam(rig.kind === 'cannon' ? tip : core,target,shotPower,wave ? 0 : shotAge);
+            const wave = shot && rig.kind === 'saber' && !robot.wing;
+            beam(shot && robot.wing ? world(rig.fx.muzzles[0] ?? rig.J.shL) : rig.kind === 'cannon' ? tip : core,target,shotPower,wave ? 0 : shotAge);
             hornBeam(world(rig.J.head).add(V(0,.16,0)),target,shotPower*.27,shot && [1,2,7,8,11].includes(robot.head) ? shotAge : 0);
             slashBeam.visible = !!wave && shotAge > 0 && shotAge < .88;
             if (slashBeam.visible) {
@@ -555,13 +593,13 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               slashBeam.scale.setScalar(1.3+shotPower*.19);
             }
             flash = Math.max(0, flash - dt * 4);
-            shell.visible = s.shield > 0 && e.hp > 0;
+            shell.visible = !s.titan && s.shield > 0 && e.hp > 0;
             shell.position.copy(target);
             shell.scale.setScalar(3.25 * boss.base);
             shell.material.uniforms.uTime.value = now;
             shell.material.uniforms.uHit.value = reduced ? 0 : flash * 0.4;
             shell.material.uniforms.uAlpha.value = 0.08 + s.shield * 0.045;
-            barrier.visible = action === 'guard' || guarding || (!!s.direct && pushing);
+            barrier.visible = !!s.direct?.shieldRaised || s.direct?.retreatAge !== undefined && s.direct.retreatAge < 780 || action === 'guard' && s.direct?.retreatAge === undefined || guarding || (!!s.direct && pushing);
             barrier.position.copy(center);
             barrier.rotation.y = now * 0.6;
             barrier.material.uniforms.uTime.value = now;
@@ -578,6 +616,14 @@ export default function Pilot3D({ onImpact, arena, robot, reduced, night=false, 
               .addScaledVector(direction, -(fold ? 10 : 6) * narrow)
               .addScaledVector(side, fold ? 3 : focus ? 6 : 4.6)
               .add(V(0, fold ? 3.7 : 2.3, 0));
+            if (s.titan && !cinematic) {
+              aim.lerp(target,.28).add(V(0,.55,0));
+              offset.addScaledVector(direction,-6.2*narrow).addScaledVector(side,3.3).add(V(0,2.5,0));
+            }
+            if (s.direct?.retreatAge !== undefined) {
+              aim.copy(home).lerp(target,.32).add(V(0,1.9,0));
+              offset.copy(home).addScaledVector(direction,-(s.titan ? 22 : 19)*narrow).addScaledVector(side,10).add(V(0,6.0,0));
+            }
             if (s.direct?.height === 'high') offset.y -= .75 * arc;
             if (s.direct?.clash && !reduced) { offset.addScaledVector(side,-1.4); fov = 45; }
             if (!reduced && action === 'attack' && melee && (!s.direct || s.direct.finish)) {

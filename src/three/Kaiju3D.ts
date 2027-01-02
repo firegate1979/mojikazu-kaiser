@@ -1,3 +1,5 @@
+import { titanBody } from './Titan3D';
+import type { TitanId } from '../game/titan';
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
@@ -1110,12 +1112,12 @@ function shadowTwin(root: Group) {
   root.add(twin);
   return twin;
 }
-export function Kaiju3D(spec: KaijuSpec) {
+export function Kaiju3D(spec: KaijuSpec, titan?:TitanId) {
   const g = new THREE.Group(),
     pivot = grp(g),
     hover = grp(pivot);
   g.name = 'kaiju';
-  const base = spec.scale * (spec.form === 'final' ? 1.35 : spec.form === 'mid' ? 1.15 : 1);
+  const base = titan ? 1.55 : spec.scale * (spec.form === 'final' ? 1.35 : spec.form === 'mid' ? 1.15 : 1);
   const k: Model = {
     card: spec.card,
     type: spec.rig,
@@ -1151,20 +1153,26 @@ export function Kaiju3D(spec: KaijuSpec) {
     if (o instanceof THREE.Mesh && o.material.transparent) o.material.forceSinglePass = true;
   });
   mergeStatic(g);
-  const twin = spec.card === 16 ? shadowTwin(g) : null;
+  let updateTitan:ReturnType<typeof titanBody> | undefined;
+  if (titan) {
+    g.traverse(o=>{ if (o instanceof THREE.Mesh) o.layers.disableAll(); });
+    updateTitan = titanBody(hover,titan);
+  }
+  const twin = !titan && spec.card === 16 ? shadowTwin(g) : null;
   g.scale.setScalar(base);
   const palette = EL[k.el];
 
   const plate = k.m.plate.color.clone();
   const shard = new THREE.Object3D();
   shard.scale.set(1, 1.6, 1);
-  function update(time: number, dt: number, e: Enemy, home: THREE.Vector3, reduced: boolean, sky = false, direct = false) {
+  function update(time: number, dt: number, e: Enemy, home: THREE.Vector3, reduced: boolean, sky = false, direct = false, barriers = 0, exposed = false) {
     const O: Pose = {},
       C = { h: 0, lean: 0 },
       t = age(e),
       active = awake(e);
     const attack = e.act === 'attack' ? e.attack : null;
     const charge = e.act === 'charge' ? seg(t, 0, warningTime(e.card, e.misses)) : e.act === 'fire' ? 1 : 0;
+    updateTitan?.(time,e.act === 'charge' || e.act === 'roar' ? seg(t,0,2.5) : 0,barriers,reduced,exposed,e.act === 'push' || e.act === 'attack' ? seg(t,0,e.act === 'push' ? .44 : 1.6) : 0);
     const dir = home.clone().sub(g.position).setY(0),
       dist = dir.length();
     dir.normalize();

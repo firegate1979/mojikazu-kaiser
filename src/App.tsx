@@ -1,3 +1,5 @@
+import { counterForm, markTitan, titanBarriers, titanIds, titans, titanUnlocked, type TitanId } from './game/titan';
+import type { GiantSetup } from './game/giantFight';
 import { AnswerScaffold } from './ui/AnswerScaffold';
 import {numeralStart, planNumeral} from './learning/numeralFoundation';
 import {advancedKotoba, circuits, planKotoba} from './learning/kotoba';
@@ -112,7 +114,7 @@ import { Tier2Mission } from './ui/Tier2Mission';
 import {isTier2,tier2AttemptId,tier2QuestionFor,tier2Solved,type Tier2Input,type Tier2Kind} from './game/tier2Practice';
 import {advanceTier2Practice,finishTier2Practice,latchTier2Practice,saveTier2PracticeInput,startTier2Practice,storeSugorokuTier2} from './game/save';
 
-type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'numeral-practice' | 'kotoba-practice' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice' | 'energy-check';
+type Screen = 'adventure-map' | 'gate-replay' | 'board-retry' | 'journey-retry' | 'journey-gate' | 'journey-break' | 'tier2-practice' | 'story-practice' | 'gridmap-practice' | 'share-practice' | 'spatial-practice' | 'numbers' | 'numeral-practice' | 'kotoba-practice' | 'cognitive' | 'sugoroku' | 'pilot' | 'test' | 'wanted' | 'titan' | 'map' | 'title' | 'home' | 'letters' | 'brain' | 'mission' | 'capsule' | 'saved-gift' | 'theater' | 'break' | 'finish' | 'hangar' | 'book' | 'parent' | 'dock' | 'practice' | 'energy-check';
 const cognitiveVoices = { compose: composeVoices, mora: moraVoices };
 type BoardRunKey = Pick<NonNullable<Save['sugoroku']>, 'v'|'seed'|'atPlay'|'atDistance'|'journeyRide'>;
 const boardStudyId=(b:BoardRunKey,n:number)=>boardStudySession(b)+':'+n;
@@ -224,7 +226,7 @@ export default function App() {
   const [kotobaPractice, setKotobaPractice] = useState<{mode:'comms'|'read';index:number;lesson:FrozenLesson}>();
   const fiveDone=(screen==='numeral-practice'&&numeralPractice?.index===5) ||
     (screen==='kotoba-practice'&&kotobaPractice?.index===5);
-  const timingPlay=!fiveDone&&['mission','sugoroku','pilot','test','wanted','hangar','practice','cognitive','numeral-practice',
+  const timingPlay=!fiveDone&&['mission','sugoroku','pilot','test','wanted','titan','hangar','practice','cognitive','numeral-practice',
     'kotoba-practice','spatial-practice','share-practice','story-practice','gridmap-practice','tier2-practice'].includes(screen);
   useEffect(()=>{
     if(timingPlay) return trackPlayTime(activePilot);
@@ -232,7 +234,9 @@ export default function App() {
   const [showGiantNeed, setShowGiantNeed] = useState(false);
   // The second half of the current robot battle. The screen stays the robot
   // battle's own, so its one exit still owns the receipt and the reward.
-  const [giantRun, setGiantRun] = useState<{ card: number; awakening: Awakening }>();
+  const [giantRun, setGiantRun] = useState<{card:number; awakening:Awakening; setup:GiantSetup; wanted?:WantedProgress; lost?:boolean}>();
+  const [titanRun,setTitanRun] = useState<{id:TitanId; practice:boolean; serial:number}>();
+  const battleLosses = useRef<Record<string,number>>({});
   const giantPaid = useRef(false);
   const liveScreen = useRef<Screen>('title');
   const [replayFrom,setReplayFrom]=useState<WorldId>();
@@ -546,9 +550,9 @@ export default function App() {
     sound.stopLaser();
     // Theater starts its one-shot on mount using the same clock as the 3D cues.
     if (destination !== 'theater' && destination !== 'parent') {
-      const battle = destination === 'mission' || destination === 'pilot' || destination === 'wanted';
+      const battle = destination === 'mission' || destination === 'pilot' || destination === 'wanted' || destination === 'titan';
       const track = battle && (boss || arena === 'dark-orbit') ? 'boss'
-        : destination === 'pilot' || destination === 'wanted' ? 'pilot'
+        : destination === 'pilot' || destination === 'wanted' || destination === 'titan' ? 'pilot'
         : destination === 'mission' || destination === 'test' ? 'belt'
         : destination === 'capsule' || destination === 'saved-gift' || destination === 'book' ? 'capsule' : 'base';
       sound.music(track, { stage: arena });
@@ -1508,14 +1512,26 @@ export default function App() {
       muted={!save.sound} reduced={reduced} onSound={toggleSound} afterOpen={handover}
       onHome={()=>closeGate(pendingGate,false)} onNext={()=>closeGate(pendingGate,true)}/>
   </div>;
-  if (screen === 'pilot' || screen === 'test' || screen==='wanted') {
-    const test = screen === 'test', direct=screen==='wanted';
-    const boardReward=mission?.sugoroku?save.sugorokuReward:undefined;
+  function enterTitan(id:TitanId,practice = false) {
+    if (!isCurrentPilot() || liveScreen.current !== screen) return;
+    const current = saveRef.current;
+    if (practice ? !counterForm(id,battleStats(current)) || !current.titanV1?.met[id] : !titanUnlocked(current,id)) return;
+    if (!practice && dailyLimitReached(current)) { openDock(); return; }
+    if (!practice) update(s=>markTitan(s,id,'met'),true);
+    setTitanRun(prev=>({id,practice,serial:(prev?.serial ?? 0)+1}));
+    go('titan','',!practice,stageFor(current,here));
+  }
+
+  if (screen === 'pilot' || screen === 'test' || screen==='wanted' || screen==='titan') {
+    const test = screen === 'test', direct=screen==='wanted', titan=titanRun && screen==='titan' ? titanRun.id : undefined;
+    const standalone = test || direct || !!titan;
+    const lossKey = activePilot+':'+(direct ? 'wanted:'+wantedTarget(save.wanted)?.id : 'station:'+(mission?.trip?.distance ?? here.distance));
+    const boardReward=!standalone&&mission?.sugoroku?save.sugorokuReward:undefined;
     const quiet=!boardReward&&result?.drops.length===0;
     const boost:PatrolBoost|undefined=!test&&!direct&&(!!boardReward||quiet)
       ? boardReward?.boost??{charge:0,weakBonus:false}:undefined;
     const leaveBattle = () => {
-      if(direct){go('hangar');return;}
+      if(direct || titan){go('hangar');return;}
       if (!test) {
         if (boardReward) advanceReceipt();
         else go(quiet?'finish':'capsule',quiet?'ミッション クリア！':'');
@@ -1526,32 +1542,49 @@ export default function App() {
     if (giantRun) return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
       <section className="giant-screen" data-screen="giant" data-awakening={giantRun.awakening} data-card={giantRun.card}>
         <View fallback={<Tap onClick={leaveBattle}>🎁 つぎへ</Tap>}>
-          <GiantBattle3D card={giantRun.card} reduced={reduced} soundEnabled={save.sound} onSound={toggleSound} onExit={leaveBattle} onWin={() => {
+          <GiantBattle3D setup={giantRun.setup} card={giantRun.card} reduced={reduced} soundEnabled={save.sound} onSound={toggleSound} onExit={leaveBattle} onLoss={()=>{
+            if (titan && !giantRun.lost) update(s=>markTitan(s,titan,'lost'),true);
+          }} onWin={() => {
             // Only a won giant battle costs the ticket, and a perfect fight never does.
-            if (giantRun.awakening !== 'ticket' || giantPaid.current) return;
+            if (giantPaid.current) return;
             giantPaid.current = true;
-            update(spendGiantTicket, true);
+            update(previous=>{
+              const spent = giantRun.awakening === 'ticket' ? spendGiantTicket(previous) : previous;
+              if (titan) return giantRun.setup.fraction === undefined ? spent : markTitan(spent,titan,'won');
+              if (giantRun.wanted && (spent.wanted?.bossId ?? 1) === (giantRun.wanted.bossId ?? 1)) {
+                return {...spent,wanted:{...giantRun.wanted,hp:0,defeated:true}};
+              }
+              return spent;
+            },true);
           }}/>
         </View>
       </section>
     </div>;
     return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
-      <Pilot key={`${pilotEpoch}:${screen}:${mission?.id??0}`} arena={test||direct ? stageFor(save,here) : mission!.arena}
+      <Pilot key={`${pilotEpoch}:${screen}:${titan ? titanRun?.serial : mission?.id??0}`} arena={standalone ? stageFor(save,here) : mission!.arena}
+        titan={titan} practice={!!(titan&&titanRun?.practice)} losses={battleLosses.current[lossKey] ?? 0}
+        laterTour={boardReward?.journeyRide?.tour==='night' || (mission?.trip?.lap ?? here.lap)>1}
+        onOutcome={outcome=>{
+          if (titan && !titanRun?.practice) update(s=>markTitan(s,titan,outcome),true);
+          else battleLosses.current[lossKey] = outcome === 'won' ? 0 : (battleLosses.current[lossKey] ?? 0)+1;
+        }}
+        onStrengthen={standalone ? ()=>go('hangar',voiceIds('ぶきを つよく しよう！') ? 'ぶきを つよく しよう！' : '') : leaveBattle}
+        onRetry={titan ? ()=>enterTitan(titan) : undefined}
         night={!test&&!direct&&boardReward?.journeyRide?.tour==='night'}
-        save={save} reduced={reduced} test={test} trip={test||direct ? here : mission!.trip!}
+        save={save} reduced={reduced} test={test} trip={standalone ? here : mission!.trip!}
         forceWanted={direct} wantedBossId={!test&&!direct&&boardReward?boardReward.wantedBossId??1:undefined}
-        classic={classicBattle} patrolSeconds={mission?.sugoroku && !test && !direct ? classicBattle ? 30 : FIGHT_SECONDS : undefined}
+        classic={classicBattle && !titan} patrolSeconds={mission?.sugoroku && !standalone ? classicBattle ? 30 : FIGHT_SECONDS : undefined}
         onBattleComplete={boardReward?.qualityTier!==undefined?latchBattleEnd:undefined}
         patrolBoost={boost} rideStar={!test&&!direct?boardReward?.rideStar:undefined}
         onRideStarSpent={(nextBoost,wanted)=>{if(!test&&!direct)updatePatrolBattle(wanted,nextBoost,true);}}
-        onWanted={(wanted,nextBoost)=>{if(!test)updatePatrolBattle(wanted,nextBoost);}}
+        onWanted={(wanted,nextBoost)=>{if(!test && !titan)updatePatrolBattle(wanted,nextBoost);}}
         onBoostChange={nextBoost=>{if(!test&&!direct)updatePatrolBattle(undefined,nextBoost);}}
         register={id => { if (!test && !direct && !mission?.sugoroku) update(previous => collect(previous, id)); }}
         tickets={giantTicketState(save).tickets}
-        onTransform={(card, awakening) => {
+        onTransform={(card, awakening, setup, wanted, lost) => {
           giantPaid.current = false;
           sound.stopVoice();
-          setGiantRun({ card, awakening });
+          setGiantRun({ card, awakening, setup, wanted, lost });
         }}
         onSound={toggleSound} exit={leaveBattle}/>
     </div>;
@@ -1696,7 +1729,7 @@ export default function App() {
           </div>
         </div>
         {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
-          : <small className="version">v13.3</small>}
+          : <small className="version">v14.0</small>}
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
@@ -2046,6 +2079,23 @@ export default function App() {
             {picker}
             <Tap className="theater-trigger" onClick={() => openTheater(true)}><PlayCue name="movie"/> ガッタイ</Tap>
           </div>
+          <details className="titan-roster">
+            <summary>⬡ ちょうきょうてき</summary>
+            <div className="titan-entries">{titanIds.map(id=>{
+              const met = !!save.titanV1?.met[id];
+              const form = counterForm(id,battleStats(save));
+              const unlocked = titanUnlocked(save,id);
+              return <div className="titan-entry" key={id}>
+                <Tap className="blue" disabled={!unlocked} onClick={()=>enterTitan(id)} data-titan-enter={id}>
+                  <span aria-hidden="true">{unlocked ? titans[id].icon : '🔒'}</span>
+                  <b>{unlocked ? titans[id].name : '？？？'}</b>
+                  {unlocked && <small>{save.titanV1?.won[id] ? '🏅' : '⬢'.repeat(titanBarriers(save,id)) || '✨'}</small>}
+                </Tap>
+                {met && <small>{form ?? titans[id].form+' 🔒'}</small>}
+                {met && form && <Tap onClick={()=>enterTitan(id,true)}>⚔️ ためしぎり</Tap>}
+              </div>;
+            })}</div>
+          </details>
           <WantedRosterV92 progress={save.wanted} onEnter={(id:BossId)=>{
           if(!isCurrentPilot()||enteringWanted.current||wantedTarget(saveRef.current.wanted)?.id!==id)return;
           if(dailyLimitReached(saveRef.current)){openDock();return;}
@@ -2125,6 +2175,12 @@ export default function App() {
               : <span aria-hidden="true">{save.collected.includes(i) ? icon : '◈'}</span>}
             {save.collected.includes(i) ? cardName(i) : '🔒'}
           </Tap>)}</div>
+        {titanIds.some(id=>save.titanV1?.met[id]) && <section className="titan-book">
+          <h2>⬡ ちょうきょうてき</h2>
+          {titanIds.filter(id=>save.titanV1?.met[id]).map(id=><div key={id}>
+            {titans[id].icon} {titans[id].name} {save.titanV1?.won[id] ? '🏅' : ''} <small>{titans[id].form}</small>
+          </div>)}
+        </section>}
         {card !== undefined && <View><Zukan3D card={card} unlocked={save.collected.includes(card)} reduced={reduced}
           close={() => { setCard(undefined); sound.stopVoice(); sound.effect('small'); }}/></View>}
       </section>}

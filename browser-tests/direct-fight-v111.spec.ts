@@ -1,3 +1,4 @@
+import { showHangarActions } from './controls';
 import { expect, test, type Locator } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -20,8 +21,9 @@ async function start(battle: Locator, weapon: number) {
   const errors = await prepare(page,{...seed,reducedFx:false,owned:[...seed.owned,'weapon:'+weapon],
     robot:{...seed.robot,weapon}},false);
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();
+  await showHangarActions(page);
   await page.locator('[data-wanted-notice]').getByLabel('こうてつアームに いく').tap();
-  await expect(battle).toHaveAttribute('data-fight-style','hammer');
+  await expect(battle).toHaveAttribute('data-fight-style',weapon===13?'thunder':'hammer');
   const canvas = battle.locator('canvas[data-weapon-index]');
   await expect(canvas).toHaveAttribute('data-weapon-index',String(weapon));
   await expect(canvas).toHaveAttribute('data-weapon-visible','true');
@@ -80,7 +82,7 @@ test('hammer contact has a ground shockwave; flick and hold upgrade on the stage
   expect(errors).toEqual([]);
 });
 
-test('battle axe dodges into a plate-breaking counter and wins a later clash',async ({page}) => {
+test('battle axe dodges into a plate-breaking counter and shields a later heavy attack',async ({page}) => {
   const battle = screen(page,'pilot');
   const {canvas,errors} = await start(battle,13);
   const at = await points(battle);
@@ -95,14 +97,10 @@ test('battle axe dodges into a plate-breaking counter and wins a later clash',as
   await expect(battle).toHaveAttribute('data-technique','counter');
   await expect(battle).toHaveAttribute('data-part-break-bits','4');
   await expect(battle).toHaveAttribute('data-foe','tele',{timeout:9000});
-  await page.waitForTimeout(690);
-  for (let i=0; i<9 && await battle.getAttribute('data-foe') !== 'down'; i++) {
-    await page.mouse.click(point.x,point.y);
-    await page.waitForTimeout(120);
-    if (await battle.getAttribute('data-technique') === 'clashWin') break;
-  }
-  await expect(battle).toHaveAttribute('data-technique','clashWin');
-  await expect(battle).toHaveAttribute('data-foe','down');
+  await battle.getByRole('button',{name:'シールド'}).tap();
+  await expect(battle).toHaveAttribute('data-shield-raised','true');
+  await expect(battle).toHaveAttribute('data-technique','counter',{timeout:6000});
+  await expect(battle).not.toHaveAttribute('data-shield-raised','true');
   await expect.poll(async () => Number(await battle.getAttribute('data-part-break-bits'))).toBeGreaterThan(4);
   await expect(canvas).toHaveAttribute('data-contact-fx','shockwave');
   if (evidence) {

@@ -256,14 +256,14 @@ describe('そうじゅう', () => {
     expect(pilot.querySelector('.pilot-pad,.pilot-ring')).toBeNull();
   });
 
-  it('怪獣の予告後は自動ガードで、長期路線の記録は残る', ()=>{
+  it('怪獣の予告後にダメージを受け、長期路線の記録は残る', ()=>{
     reachMovie('しゅつどう');
     click('スキップ');
     const pilot=container.querySelector<HTMLElement>('[data-screen="pilot"]')!;
     expect(pilot.dataset).toMatchObject({limit:'60',hp:'62'});
     tick(4520);
     expect(pilot.dataset.foe).toBe('tele');
-    tick(1160);
+    tick(1920);
     expect(pilot.dataset).toMatchObject({foe:'strike',hp:'62'});
     act(()=>pilot.querySelector('.pilot-stage')!.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,clientY:-10})));
     tick(300);
@@ -422,7 +422,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['かず','もじ','ひらめき','ぼうけん ちず','ロボ','ずかん']);
-    expect(container.textContent).toContain('v13.3');
+    expect(container.textContent).toContain('v14.0');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -589,7 +589,8 @@ describe('てつどう すごろく', () => {
       reloadPilot();
       expect(hud()).toMatchObject({charge:'2',weakBonus:String(weakBonus),hp});
     } else if(mode==='escape') {
-      act(()=>vi.advanceTimersByTime(60100));
+      click('いっしょに');
+      act(()=>vi.advanceTimersByTime(75100));
       expect(hud().v90Phase).toBe('escaped');
     } else { click('もどる'); click('おわる？'); }
     expect(readSave().sugorokuReward?.rideStar).toBeUndefined();
@@ -1253,10 +1254,28 @@ describe('v10: one completed Board, one presentation',()=>{
     startApp();
     click('しゅつどう');
   }
+  it('a robot retreat keeps the ticket and pays exactly one capsule across reload',()=>{
+    resume();
+    const initial=readSave();
+    act(()=>vi.advanceTimersByTime(60500));
+    expect(container.querySelector('[data-screen=pilot]')?.getAttribute('data-v90-phase')).toBe('lost');
+    const paid=readSave();
+    expect(paid.sugorokuReward?.phase).toBe('capsule');
+    expect(paid.sugorokuReward?.drops).toHaveLength(1);
+    expect(paid.autoGachaV100?.count).toBe(1);
+    expect(paid.giantEnergy).toEqual(initial.giantEnergy);
+    expect(paid.distance).toBe(initial.distance);
+    expect(paid.stamps).toBe(initial.stamps);
+    act(()=>root.unmount()); root=createRoot(container);
+    startApp(); click('しゅつどう');
+    expect(readSave().sugorokuReward?.drops).toEqual(paid.sugorokuReward?.drops);
+    expect(readSave().autoGachaV100).toEqual(paid.autoGachaV100);
+  });
   it('escape pays once before the animation, auto-launches, and survives cap, reload and failed equip',()=>{
     resume();
     expect(container.querySelector('[data-screen=pilot]')).toBeTruthy();
-    act(()=>vi.advanceTimersByTime(60300));
+    click('いっしょに');
+    act(()=>vi.advanceTimersByTime(75300));
     const earned=readSave(), drop=earned.sugorokuReward!.drops[0];
     expect(drop).toMatchObject({category:'weapon',isNew:true,rarity:'rainbow'});
     expect(earned.owned).toContain(drop.key);

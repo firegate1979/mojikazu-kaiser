@@ -1,3 +1,4 @@
+import { barrierAttack, giantBarrier, type BarrierCount, type TitanId } from './titan';
 // カイザーマン: a tap-and-swipe giant battle for a four-year-old.
 // Pure rules in milliseconds; the 3D view and the sounds only read this state.
 // Nothing here is saved, and the hero can be hurt but never loses.
@@ -52,7 +53,7 @@ export const combos: Record<Height, readonly [GiantStrike, GiantStrike, GiantStr
 };
 
 export type GiantEvent =
-  | { type: 'land' | 'pinch' | 'pulse' | 'full' | 'super' | 'beam' | 'superHit' | 'won' | 'tele' | 'foeSwing' | 'hurt' | 'evade' | 'knock' }
+  | { type: 'land' | 'pinch' | 'pulse' | 'full' | 'super' | 'beam' | 'superHit' | 'won' | 'tele' | 'foeSwing' | 'hurt' | 'evade' | 'knock' | 'lost' }
   | { type: 'swing' | 'hit'; strike: GiantStrike; stage: number }
   | { type: 'dodge'; dir: Dodge };
 export type Dodge = 'back' | 'side';
@@ -60,7 +61,16 @@ type Hero = { strike: GiantStrike; stage: number; height: Height; at: number; la
 type FoeAct = 'idle' | 'tele' | 'attack' | 'knock' | 'down';
 
 export type Giant = {
-  phase: 'entrance' | 'fight' | 'super' | 'won';
+  phase: 'entrance' | 'fight' | 'super' | 'won' | 'lost';
+  maxFoeHp: number;
+  ap: number;
+  titan?: TitanId;
+  barriers: BarrierCount;
+  gentle: boolean;
+  losses: number;
+  attacks: number;
+  absorption: number;
+  exposedUntil: number;
   card: number;
   now: number;
   phaseAt: number;
@@ -92,9 +102,15 @@ export type Giant = {
   seq: number;
 };
 
-export function newGiant(card = 2): Giant {
+export type GiantSetup = {
+  fraction?: number; ap?: number; titan?: TitanId; barriers?: BarrierCount; gentle?: boolean; losses?: number;
+};
+export function newGiant(card = 2, setup: GiantSetup = {}): Giant {
+  const { fraction = 1, ap = 4, titan, barriers = 0, gentle = false, losses = 0 } = setup;
+  const maxFoeHp = titan ? 600 : FOE_HP;
   return {
-    phase: 'entrance', card, now: 0, phaseAt: 0, hp: HERO_HP, foeHp: FOE_HP, gauge: 0,
+    phase: 'entrance', card, now: 0, phaseAt: 0, hp:HERO_HP, foeHp:Math.max(1,Math.min(1,fraction)*maxFoeHp), gauge:0,
+    maxFoeHp, ap, titan, barriers, gentle, losses, attacks:0, absorption:0, exposedUntil:-Infinity,
     hero: null, buffer: null, stage: 0, comboUntil: 0, hits: 0, dodge: null, counterUntil: 0, counters: 0,
     holdAt: null, shooting: false, stopUntil: 0,
     foe: 'idle', foeAt: 0, foeNext: Infinity, foeStruck: false, heavies: 0, foeHitAt: -9999, hurtAt: -9999,
@@ -131,10 +147,14 @@ function combo(g: Giant, height: Height) {
   if (g.now < g.counterUntil) {
     g.counterUntil = 0;
     g.stage = 0;
-    return begin(g, g.counters++ % 2 ? 'boltChop' : 'starDisc', height, 3);
+    const counter = g.titan === 1 ? 'boltChop' : g.titan === 2 || g.titan === 3 ? 'toss'
+      : g.counters % 2 ? 'boltChop' : 'starDisc';
+    g.counters++;
+    return begin(g,counter,height,3);
   }
   const stage = g.now <= g.comboUntil ? g.stage : 0;
-  begin(g, combos[height][stage], height, stage);
+  const signature = g.titan === 1 ? 'boltChop' : g.titan === 2 ? 'axeKick' : 'toss';
+  begin(g,g.titan && stage === 3 && height === 'mid' ? signature : combos[height][stage],height,stage);
   g.stage = (stage + 1) % 4;
   g.comboUntil = g.now + strikes[g.hero!.strike].ms + COMBO_MS;
 }
@@ -187,7 +207,8 @@ export function finisher(g: Giant): boolean {
 }
 
 function damage(g: Giant, amount: number, gain: number, floor: number) {
-  g.foeHp = Math.max(floor, g.foeHp - amount);
+  const scale = (1+.05*(g.ap-4)) * (g.titan ? giantBarrier[g.barriers] : 1);
+  g.foeHp = Math.max(floor, g.foeHp - amount*scale);
   g.foeHitAt = g.now;
   g.hits++;
   const before = g.gauge;
@@ -205,7 +226,11 @@ function knock(g: Giant) {
 function land(g: Giant, hero: Hero) {
   const spec = strikes[hero.strike];
   hero.landed = true;
-  damage(g, spec.damage, spec.gain, 1);
+  const counter = g.titan === 1 && (hero.strike === 'boltChop' || hero.strike === 'highChop')
+    || g.titan === 2 && (hero.strike === 'axeKick' || hero.strike === 'toss')
+    || g.titan === 3 && hero.strike === 'toss';
+  const vulnerable = g.titan === 2 && g.now < g.exposedUntil;
+  damage(g,spec.damage*(counter ? 2.5 : 1)*(vulnerable ? 1.5 : 1),spec.gain,1);
   g.stopUntil = g.now + (spec.heavy ? 95 : hero.strike === 'shot' ? 0 : 45);
   emit(g, { type: 'hit', strike: hero.strike, stage: hero.stage });
   if (!spec.heavy) return;
@@ -228,7 +253,7 @@ function tick(g: Giant) {
     if (now - g.phaseAt >= ENTRANCE_MS) enter(g);
     return;
   }
-  if (g.phase === 'won') return;
+  if (g.phase === 'won' || g.phase === 'lost') return;
   if (pinch(g) && now >= g.pulseAt) {
     g.pulseAt = now + 860;
     emit(g, { type: 'pulse' });
@@ -238,7 +263,11 @@ function tick(g: Giant) {
     if (age >= SUPER.beam && age - 20 < SUPER.beam) emit(g, { type: 'beam' });
     if (!g.superHit && age >= SUPER.contact) {
       g.superHit = true;
-      damage(g, SUPER_DAMAGE, 0, 0);
+      const absorbs = g.titan === 2 && g.barriers > 0 && g.now >= g.exposedUntil;
+      if (absorbs) {
+        if (++g.absorption === 3) {g.exposedUntil = now+8100; g.absorption = 0;}
+        damage(g,SUPER_DAMAGE*.3,0,0);
+      } else damage(g,SUPER_DAMAGE,0,0);
       g.gauge = 0;
       g.stopUntil = now + 140;
       emit(g, { type: 'superHit' });
@@ -279,6 +308,7 @@ function tick(g: Giant) {
 
   if (g.foe === 'idle' && now >= g.foeNext) {
     g.foe = 'tele';
+    g.attacks++;
     g.foeAt = now;
     g.foeStruck = false;
     emit(g, { type: 'tele' });
@@ -297,7 +327,19 @@ function tick(g: Giant) {
         if (g.gauge >= FULL) emit(g, { type: 'full' });
       } else {
         const was = pinch(g);
-        g.hp = Math.max(8, g.hp - (g.hero ? 9 : 17));
+        const heavy = g.attacks % 3 === 0;
+        const damage = g.titan ? (heavy ? 28*barrierAttack[g.barriers] : 13) *
+          (g.gentle || g.losses >= 2 ? .4 : 1) * (g.hero?.strike === 'toss' && g.titan === 3 ? .25 : 1)
+          : g.hero ? 9 : 17;
+        g.hp = Math.max(g.titan ? 0 : 8,g.hp-damage);
+        if (!g.hp) {
+          g.phase = 'lost';
+          g.phaseAt = now;
+          g.hero = g.buffer = null;
+          release(g);
+          emit(g,{type:'lost'});
+          return;
+        }
         g.hurtAt = now;
         emit(g, { type: 'hurt' });
         if (!was && pinch(g)) emit(g, { type: 'pinch' });

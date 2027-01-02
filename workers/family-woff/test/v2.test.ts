@@ -113,6 +113,25 @@ function push(d: Dev, slot: string, baseRev: number, doc: object, manifest: Reco
     base: {resetEpoch: extra.baseEpoch ?? 0, revision: baseRev}, opSeq: ++seq, resetEpoch: extra.resetEpoch ?? 0, schemaV: extra.schemaV ?? 1,
     doc, manifest, cards: extra.cards ?? [], view: extra.view ?? null}, d.key);
 }
+it('round-trips an optional titan ledger via two clients using the original manifest', async () => {
+  const first = await login('kaiser');
+  const second = await login('kaiser');
+  const old = newPilotSave('ao');
+  const titanV1 = {v:1 as const,met:{1:2},lost:{1:1},won:{},from:{1:0}};
+  const app = kaiserAdapter({safe:()=>true,apply:()=>true},{getItem:()=>JSON.stringify(old)},pwa);
+  const {doc} = app.read('ao');
+  const manifest = app.manifest(doc!);
+  expect(Object.keys(manifest).sort()).toEqual(['distance','plays','totalTests']);
+  expect((await push(first,'ao',0,{...doc,titanV1},manifest)).status).toBe(200);
+  const remote = await (await pull(second,'ao')).json();
+  expect(remote.doc.titanV1).toEqual(titanV1);
+  // The v13.3 reader spreads unknown top-level fields through its save.
+  expect((await push(second,'ao',remote.revision,{...remote.doc,plays:1},{...manifest,plays:1})).status).toBe(200);
+  const roundTrip = await (await pull(first,'ao')).json();
+  expect(roundTrip.doc.titanV1).toEqual(titanV1);
+  expect(roundTrip.doc.plays).toBe(1);
+});
+
 it('accepts numeral 0 and 10 progress and the v1 day card through actual push and pull', async () => {
   vi.useFakeTimers({toFake:['Date']});
   vi.setSystemTime(noonJst);

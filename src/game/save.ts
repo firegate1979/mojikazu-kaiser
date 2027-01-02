@@ -1,3 +1,4 @@
+import { readTitan, type TitanV1 } from './titan';
 import { foundationMode, foundationNumber, readFoundation } from '../learning/foundation';
 import {readKotoba, type KotobaV1} from '../learning/kotoba';
 import { readEnergyCheckReceipt, type EnergyCheckReceipt } from '../cog/energyCheck';
@@ -78,6 +79,7 @@ export type Save = Profile & {
   parentPilotLabel?: string;
   /** Kaiserman transformation energy & ticket ledger (monotone counters for cloud merge). */
   giantEnergy?: GiantEnergy;
+  titanV1?: TitanV1;
   energyCheckV1?: EnergyCheckReceipt;
   foundationV1?: FoundationV1;
   kotobaV1?: KotobaV1;
@@ -263,6 +265,7 @@ export function readSave(storage: Pick<Storage, 'getItem'> = localStorage, initi
       parentFocusV101:privateOwner?readParentFocus(value.parentFocusV101,privateOwner):undefined,
       parentPilotLabel: sanitizePilotLabel(value.parentPilotLabel) || undefined,
       giantEnergy: readGiantEnergy(value.giantEnergy),
+      titanV1: readTitan(value.titanV1),
       energyCheckV1: readEnergyCheckReceipt(value.energyCheckV1),
       sugoroku: readSugorokuRun(value.sugoroku),
       sugorokuReward: readSugorokuReward(value.sugorokuReward),

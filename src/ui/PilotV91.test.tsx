@@ -84,6 +84,7 @@ it.each(['test','direct'] as const)('%s never borrows or debits the waiting Boar
   expect(hud()).toMatchObject({ap:'6',charge:'0',weakBonus:'false'});
   const hp=Number(hud().hp);
   attack();
+  attack();
   expect(Number(hud().hp)).toBeLessThan(hp);
   expect(hud()).toMatchObject({charge:'0',weakBonus:'false'});
   expect(consume).not.toHaveBeenCalled();

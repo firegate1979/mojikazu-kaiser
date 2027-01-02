@@ -45,7 +45,7 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
     const ribbon = trail(scene, '#d98a24'), jet = trail(scene, '#1f7fd0');
 
     let card = view.current.state.card;
-    let boss = Kaiju3D(kaijuFor(card));
+    let boss = Kaiju3D(kaijuFor(card),view.current.state.titan);
     let effects = KaijuFx(scene, boss, fx, '#ffe08a', reduced, stage.floorY);
     scene.add(boss.g);
     const enemy = spawn(card);
@@ -73,7 +73,7 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
           effects.dispose();
           boss.dispose();
           card = g.card;
-          boss = Kaiju3D(kaijuFor(card));
+          boss = Kaiju3D(kaijuFor(card),view.current.state.titan);
           effects = KaijuFx(scene, boss, fx, '#ffe08a', reduced, stage.floorY);
           scene.add(boss.g);
           enemy.card = card;
@@ -114,9 +114,9 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
       const burning = beamAge > SUPER.contact - SUPER.beam && phaseAge < SUPER.end - 350;
       boss.g.visible = true;
       boss.g.position.set(FOE_X, 0, 0);
-      boss.update(clock, jointDt, enemy, V(HERO_X, 0, 2.4), reduced, false, true);
+      boss.update(clock, jointDt, enemy, V(HERO_X, 0, 2.4), reduced, false, true,g.barriers,now < g.exposedUntil);
       // Both giants share the frame, so the rival is a head taller at most.
-      boss.g.scale.multiplyScalar(FOE_FIT);
+      boss.g.scale.multiplyScalar(g.titan ? .98 : FOE_FIT);
       const pain = reduced ? 0 : 1 - seg(now - g.foeHitAt, 40, 150);
       if (pain > 0) for (const { mat } of boss.m.flashable) mat.emissive.lerp(HOT, .42 * pain);
       const shift = boss.g.position.x - FOE_X;
@@ -253,6 +253,7 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
       let wantFov = lerp(38, 47, tall), blend = damp(7, dt), fit = 0;
       let crossClose = 0;
       const foeRadius = 2.45 * FOE_FIT * boss.base * (boss.type === 'wyvern' ? 1.35 : 1.1);
+      const titanHalfHeight = g.titan ? (g.titan === 3 ? 3.95 : 4.65)*boss.g.scale.y/2 : 0;
       const mid = pos.clone().lerp(boss.g.position, .5);
       if (tunnelView) {
         const u = seg(phaseAge, 0, ARRIVE_MS), narrow = Math.max(1, .83 / aspect);
@@ -293,7 +294,7 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
         fit = 1 - u;
         blend = damp(5, dt);
       } else {
-        aim.copy(mid).add(V(0, 2.05 + motion.lift * .2, 0));
+        aim.copy(mid).add(V(0, Math.max(2.05,titanHalfHeight*.88) + motion.lift * .2, 0));
         offset.copy(aim).addScaledVector(side, 7).setY(2.0 + tall * 2.5);
         fit = 1;
       }
@@ -302,7 +303,9 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
         const dir = offset.clone().sub(aim).normalize(), right = V().crossVectors(V(0, 1, 0), dir).normalize(), up = V().crossVectors(dir, right);
         const v = Math.tan(wantFov * PI / 360), h = v * aspect;
         let need = 0;
-        for (const [p, r, top] of [[center, lerp(2.15, 1.25, tall), 2.35], [chest.clone().setY(2), foeRadius * lerp(1, .86, tall), foeRadius]] as const) {
+        const foeMid = g.titan ? boss.g.position.clone().add(V(0,titanHalfHeight,0)) : chest.clone().setY(2);
+        for (const [p, r, top] of [[center, lerp(2.15, 1.25, tall), 2.35],
+          [foeMid, foeRadius * lerp(1, .86, tall), Math.max(foeRadius,titanHalfHeight+.55)]] as const) {
           const d = p.clone().sub(aim), z = d.dot(dir);
           need = Math.max(need, z + (Math.abs(d.dot(right)) + r) / h, z + (Math.abs(d.dot(up)) + top) / (v * .86));
         }
@@ -313,7 +316,7 @@ export function giantFrame(screen: HTMLCanvasElement, view: { current: GiantView
         aim.lerp(pos.clone().add(V(1.32, 2.40, 0)), crossClose);
         offset.lerp(pos.clone().add(V(4.0, 2.40, 3.30)), crossClose);
       }
-      if (first) blend = 1;
+      if (first || g.titan && g.phase === 'fight' && phaseAge < 100) blend = 1;
       eye.lerp(offset, blend);
       look.lerp(aim, blend);
       fov = lerp(fov, wantFov, blend);

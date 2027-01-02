@@ -1,7 +1,8 @@
+import { titans } from '../game/titan';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { sound } from '../audio/sound';
 import { HOLD_SLOP } from '../game/fight';
-import { FOE_HP, FULL, HERO_HP, finisher, newGiant, pinch, press, release, strikes, superReady, swipe, type Giant, type GiantEvent } from '../game/giantFight';
+import { FULL, HERO_HP, finisher, newGiant, pinch, press, release, strikes, superReady, swipe, type Giant, type GiantEvent, type GiantSetup } from '../game/giantFight';
 import { kaijuFor } from '../game/kaiju';
 import {PlayCue} from '../ui/PlayCue';
 import { HapticButton as Tap } from '../ui/HapticButton';
@@ -16,7 +17,7 @@ type Hud = { phase: Giant['phase']; hp: number; foeHp: number; gauge: number; re
 const hudOf = (g: Giant, touched: number): Hud => ({
   phase: g.phase, hp: g.hp, foeHp: g.foeHp, gauge: Math.floor(g.gauge / FULL * 5), ready: superReady(g), pinched: pinch(g),
   warn: g.phase === 'fight' && g.foe === 'tele', hint: g.phase === 'fight' && (touched===0 || g.now-touched>HINT_MS) && g.foe !== 'knock',
-  finished: g.phase === 'won' && g.now - g.phaseAt > 2300,
+  finished: (g.phase === 'won' || g.phase === 'lost') && g.now - g.phaseAt > (g.phase === 'won' ? 2300 : 650),
 });
 const buzz = (ms: number | number[]) => { try { navigator.vibrate?.(ms); } catch { /* optional */ } };
 
@@ -44,13 +45,14 @@ function hear(event: GiantEvent, g: Giant) {
     case 'beam': return sound.effect('cannon');
     case 'superHit': sound.effect('boom'); return buzz([60, 30, 90]);
     case 'knock': return sound.effect('thud');
+    case 'lost': return sound.say('つぎは ここから！');
     case 'won': sound.effect('fallBoom', { delay: .5 }); return sound.say('だいしょうり！');
   }
 }
 
 /** The second half of a robot battle: the very same rival, now giant. */
-export default function GiantBattle3D({ card, reduced = false, soundEnabled, onSound, onWin, onExit }: {
-  card: number; soundEnabled?:boolean; onSound?:()=>void;
+export default function GiantBattle3D({ card, reduced = false, soundEnabled, onSound, setup, onWin, onLoss, onExit }: {
+  card: number; setup?:GiantSetup; onLoss?:()=>void; soundEnabled?:boolean; onSound?:()=>void;
   reduced?: boolean;
   /** Called once, at the moment of victory. */
   onWin?: () => void;
@@ -61,8 +63,10 @@ export default function GiantBattle3D({ card, reduced = false, soundEnabled, onS
   const left = useRef(false);
   const onWinRef = useRef(onWin);
   onWinRef.current = onWin;
+  const onLossRef = useRef(onLoss);
+  onLossRef.current = onLoss;
   const view = useRef<GiantView>(null!);
-  view.current ??= { state: newGiant(card), bands: null };
+  view.current ??= { state: newGiant(card,setup), bands: null };
   const touched = useRef(0);
   const [hud, setHud] = useState<Hud>(() => hudOf(view.current.state, 0));
   const [confirmBack,setConfirmBack]=useState(false);
@@ -81,7 +85,12 @@ export default function GiantBattle3D({ card, reduced = false, soundEnabled, onS
     return mount(screen, recovery, giantFrame(screen, view, reduced, (g, events) => {
       for (const event of events) {
         hear(event, g);
-        if (event.type === 'hit') setCall({ word: strikes[event.strike].word, id: g.seq, big: !!strikes[event.strike].heavy });
+        if (event.type === 'hit') {
+          const dedicated = g.titan === 1 && event.strike === 'boltChop' || g.titan === 2 && event.strike === 'axeKick'
+            || g.titan === 3 && event.strike === 'toss';
+          setCall({word:dedicated && g.titan ? titans[g.titan].technique+'！' : strikes[event.strike].word,
+            id:g.seq,big:!!strikes[event.strike].heavy});
+        } else if (event.type === 'lost') onLossRef.current?.();
         else if (event.type === 'evade') setCall({ word: 'ひらり！', id: g.seq, big: true });
         else if (event.type === 'super') setCall(null);
         else if (event.type === 'beam') setCall({ word: 'クロス こうせん！！', id: g.seq, big: true });
@@ -134,7 +143,7 @@ export default function GiantBattle3D({ card, reduced = false, soundEnabled, onS
   };
 
   const fighting = hud.phase === 'fight';
-  return <div className="giant-battle" data-phase={hud.phase} data-pinched={hud.pinched || undefined} data-reduced={reduced || undefined}
+  return <div className="giant-battle" data-titan={setup?.titan} data-phase={hud.phase} data-pinched={hud.pinched || undefined} data-reduced={reduced || undefined}
     onPointerDownCapture={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
     onContextMenu={e => e.preventDefault()}
     onKeyDown={e => {
@@ -155,12 +164,15 @@ export default function GiantBattle3D({ card, reduced = false, soundEnabled, onS
         }}><PlayCue name="undo"/><span>{confirmBack?'おわる？':'もどる'}</span></Tap>
       {hud.phase !== 'entrance' && <>
         <div className="giant-life" aria-label="カイザーマン"><b aria-hidden="true">🌟</b><span><i style={{ width: `${100 * hud.hp / HERO_HP}%` }}/></span></div>
-        <div className="giant-life foe" aria-label="あいての たいりょく"><span><i style={{ width: `${100 * hud.foeHp / FOE_HP}%` }}/></span><b aria-hidden="true">{kaijuFor(card).rig==='mecha'?'🤖':'🦖'}</b></div>
+        <div className="giant-life foe" aria-label="あいての たいりょく"><span><i style={{ width: `${100 * hud.foeHp / view.current.state.maxFoeHp}%` }}/></span><b aria-hidden="true">{setup?.titan ? titans[setup.titan].icon : kaijuFor(card).rig==='mecha'?'🤖':'🦖'}</b></div>
       </>}
       {onSound && <button type="button" className="giant-ui battle-audio" aria-label="おと" aria-pressed={soundEnabled} onClick={onSound}>
         <PlayCue name={soundEnabled?'listen':'muted'}/>
       </button>}
     </div>
+    {setup?.titan && hud.phase !== 'entrance' && <div className="giant-titan-title">
+      {titans[setup.titan].name} <span>{'⬡'.repeat(setup.barriers ?? 0)}</span>
+    </div>}
     {hud.phase === 'entrance' && <p className="giant-name">ひかりの きょじん<strong>カイザーマン</strong></p>}
     {call && hud.phase !== 'entrance' && !hud.finished && <p key={call.id} className="giant-call" data-big={call.big || undefined} role="status">{call.word}</p>}
     {hud.warn && <p className="giant-warn" aria-hidden="true">⚠️</p>}
@@ -171,8 +183,8 @@ export default function GiantBattle3D({ card, reduced = false, soundEnabled, onS
     {hud.ready && <Tap className="giant-ui giant-special" label="ひっさつ クロスこうせん" onClick={special}><span aria-hidden="true">✨</span>ひっさつ こうせん！</Tap>}
     {hud.hint && !hud.ready && <div className="giant-hint" role="status"><span aria-hidden="true">👆</span> タップ！</div>}
     {hud.finished && <div className="giant-win">
-      <strong>だいしょうり！</strong>
-      <div><Tap className="giant-ui gold" label="つぎへ" onClick={leave}>🎁 つぎへ</Tap></div>
+      <strong>{hud.phase === 'lost' ? 'つぎは ここから！' : 'だいしょうり！'}</strong>
+      <div><Tap className="giant-ui gold" label="つぎへ" onClick={leave}>{hud.phase === 'lost' ? '🔧 つよくなろう' : '🎁 つぎへ'}</Tap></div>
     </div>}
   </div>;
 }
