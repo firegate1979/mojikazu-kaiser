@@ -107,7 +107,7 @@ test('a ticket awakens the giant once and is spent only by winning', async ({ pa
 
 test('the badge explains the power and never opens the giant', async ({ page }) => {
   const errors = await prepare(page, { ...empty('ao'), reducedFx: false }, false);
-  await expect(home(page).locator('.version')).toHaveText('v14.0');
+  await expect(home(page).locator('.version')).toHaveText('v14.0.1');
   const badge = page.locator('.giant-trigger'), modal = page.locator('.giant-ticket-modal');
   await expect(badge).toHaveAccessibleName('へんしん きっぷ ×1');
   await badge.tap();

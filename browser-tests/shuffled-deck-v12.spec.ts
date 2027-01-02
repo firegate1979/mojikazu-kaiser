@@ -14,10 +14,10 @@ const shoot = async (page: import('@playwright/test').Page, name: string) => {
   await page.screenshot({path: shots + '/' + name + '.png'});
 };
 
-test('ホームに v14.0 と出る', async ({ page }, info) => {
+test('ホームに v14.0.1 と出る', async ({ page }, info) => {
   test.skip(info.project.name !== layout && info.project.name !== 'chromium-390x844', 'iPad と iPhone');
   const errors = await prepare(page, empty('ao'), false);
-  await expect(page.locator('.version')).toHaveText('v14.0');
+  await expect(page.locator('.version')).toHaveText('v14.0.1');
   await expect(page.locator('.version')).toBeInViewport({ratio: .95});
   await shoot(page, 'v12-home-' + info.project.name.replace('chromium-', ''));
   expect(errors).toEqual([]);

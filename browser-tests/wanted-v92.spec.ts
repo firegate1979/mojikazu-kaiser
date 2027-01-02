@@ -22,7 +22,7 @@ async function hitbox(loc: Locator) {
   expect(Math.min(box.w,box.h), String(loc)).toBeGreaterThanOrEqual(43.8);
 }
 async function open(page: Page) {
-  await expect(home(page).locator('.version')).toHaveText('v14.0');
+  await expect(home(page).locator('.version')).toHaveText('v14.0.1');
   await home(page).locator('.menu-grid .tap',{hasText:'ロボ'}).tap();
   await showHangarActions(page);
   await expect(notice(page)).toBeVisible();

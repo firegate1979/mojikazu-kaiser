@@ -39,6 +39,8 @@ type Props = {
   titan?: TitanId;
   losses?: number;
   laterTour?: boolean;
+  /** The real five-station boss. A ride's trip.boss is only its visual cast. */
+  bossStation?: boolean;
   onOutcome?: (outcome:'won'|'lost') => void;
   onStrengthen?: () => void;
   onRetry?: () => void;
@@ -111,14 +113,14 @@ function announceBoss(s:Battle) {
   sound.say(boss.id === 1 ? 'こうてつアームだ！' : boss.id === 2 ? 'つばさガードだ！' : 'ほしぞらキングだ！');
 }
 
-export function Pilot({ arena, titan, losses = 0, laterTour = false, onOutcome, onStrengthen, onRetry, night=false, save, trip, test, practice=false, reduced, patrolSeconds, classic=false, forceWanted, wantedBossId, register, onWanted, patrolBoost, rideStar, onRideStarSpent, onBoostChange, onBattleComplete, tickets = 0, onTransform, onSound, exit }: Props) {
+export function Pilot({ arena, titan, losses = 0, laterTour = false, bossStation, onOutcome, onStrengthen, onRetry, night=false, save, trip, test, practice=false, reduced, patrolSeconds, classic=false, forceWanted, wantedBossId, register, onWanted, patrolBoost, rideStar, onRideStarSpent, onBoostChange, onBattleComplete, tickets = 0, onTransform, onSound, exit }: Props) {
   const [robot] = useState(()=>robotLook(save));
   const [stars] = useState(()=>equippedStars(save));
   const learningReward = !test && !forceWanted && !titan;
   const [stats] = useState(() => battleStats(save));
   const [options] = useState(() => ({
     titan, losses:titan ? save.titanV1?.lost[titan] ?? 0 : losses, laterTour,
-    bossStation:!test && trip.boss,
+    bossStation:!test && (bossStation ?? trip.boss),
     shieldRank:(stats.shield-2400)/200, head:robot.head, wing:robot.wing, set:awakenedSet(robot)?.id,
     barriers:titan ? titanBarriers(save,titan) : undefined,
     counterForm:!!(titan && counterForm(titan,stats)),
@@ -266,7 +268,16 @@ export function Pilot({ arena, titan, losses = 0, laterTour = false, onOutcome, 
     const won=current.current.phase==='won';
     if (current.current.phase === 'lost') {
       if (timer.after < 700 && timer.after+elapsed >= 700) sound.effect('shinkansen');
-      if (timer.after < 2900) { timer.after += elapsed; setAfter(timer.after); }
+      const shown = timer.after < 2900;
+      timer.after += elapsed;
+      // A lost ride still owns its capsule. Leave time to choose カイザーマン,
+      // but never strand the prize behind a button.
+      if (automatic && timer.after >= (offer() ? reduced ? 8600 : 10800 : reduced ? 1400 : 4200)) {
+        left.current = true;
+        callbacks.current.exit();
+        return;
+      }
+      if (shown) setAfter(timer.after);
       return;
     }
     // The awakening is the child's own choice, so its button never times out.

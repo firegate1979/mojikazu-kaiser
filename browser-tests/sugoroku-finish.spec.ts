@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { FIGHT_SECONDS } from '../src/game/fight';
 import { newSave, makeSugorokuRun } from '../src/game/save';
 import { saveKey } from './pilot-fixture';
 import { newBoard, boardReducer } from '../src/game/sugoroku';
@@ -33,8 +32,8 @@ test('10問目の途中から復帰し、3D合体と操縦・カプセルへ一�
   await skip.evaluate(el=>(el.querySelector('input')??el as HTMLElement).click());
   const pilot=page.locator('[data-screen="pilot"]');
   await expect(pilot).toBeVisible();
-  expect(await pilot.locator('.fuel').evaluate(el=>(el as HTMLElement).style.getPropertyValue('--battle'))).toBe(FIGHT_SECONDS + 's');
-  const battleSkip = pilot.getByLabel('ごほうびへ');
+  expect(await pilot.locator('.fuel').evaluate(el=>(el as HTMLElement).style.getPropertyValue('--battle'))).toBe('75s'); // v14: a wanted rival
+  const battleSkip = pilot.locator('.pilot-skip');
   await battleSkip.click();
   await expect(battleSkip).toHaveAttribute('data-confirm-skip','true');
   await battleSkip.click();

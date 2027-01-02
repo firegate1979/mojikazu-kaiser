@@ -422,7 +422,7 @@ describe('🔷 ひらめき', () => {
     startApp();
     const menu = container.querySelector('.home-actions .menu-grid')!;
     expect([...menu.querySelectorAll('button')].map(b => b.textContent)).toEqual(['かず','もじ','ひらめき','ぼうけん ちず','ロボ','ずかん']);
-    expect(container.textContent).toContain('v14.0');
+    expect(container.textContent).toContain('v14.0.1');
     click('ひらめき');
     expect(container.querySelector('[data-screen="brain"]')).toBeTruthy();
     expect(vi.mocked(sound.say)).toHaveBeenCalledWith('ひらめきラボ！ すきな あそびを えらぼう！', false);
@@ -1245,20 +1245,57 @@ describe('v9.6 ぼうけん ちず',()=>{
 });
 
 describe('v10: one completed Board, one presentation',()=>{
-  function resume(phase:'pilot'|'patrol-rewards'='pilot',used=false) {
+  function resume(phase:'pilot'|'patrol-rewards'='pilot',used=false,giantEnergy?:Save['giantEnergy']) {
     const s=newPilotSave('ao');
-    persist({...s,limit:3,stamps:3,reducedFx:true,sound:false,
+    persist({...s,giantEnergy,limit:3,stamps:3,reducedFx:true,sound:false,
       progressionV91:{...progression(s),xp:4,patrols:1},
       sugorokuReward:{v:1,phase,qualityTier:2,drops:[],theme:1,atDistance:0,tripDistance:0,
         fullMovie:false,ownedBefore:s.owned,card:null,capsuleIndex:0,...(used?{receipt:'used'}:{})}});
     startApp();
     click('しゅつどう');
   }
+  function untilRetreat() {
+    const phase=()=>container.querySelector<HTMLElement>('[data-screen=pilot]')?.dataset.v90Phase;
+    for(let i=0;i<800 && phase()!=='lost';i++) act(()=>vi.advanceTimersByTime(100));
+    expect(phase()).toBe('lost');
+  }
+  // v14.0.1: the movie's cast is always a boss. Only each fifth station may fight like one.
+  it.each([[0,'60','62'],[2,'60','62'],[4,'75','74'],[9,'75','74']] as const)(
+    'station %i fights by its real rank, not by the boss cast of every movie',(tripDistance,limit,hp)=>{
+      const s=newPilotSave('ao');
+      persist({...s,reducedFx:true,sound:false,distance:tripDistance+1,progressionV91:{...progression(s),xp:4,patrols:1},
+        sugorokuReward:{v:1,phase:'pilot',qualityTier:0,wantedBossId:0,drops:[],theme:1,atDistance:tripDistance,tripDistance,
+          fullMovie:false,ownedBefore:s.owned,card:null,capsuleIndex:0}});
+      startApp(); click('しゅつどう');
+      expect(container.querySelector<HTMLElement>('[data-screen=pilot]')!.dataset).toMatchObject({limit,hp});
+    });
+  it.each([['with a ticket',0,10000],['without a ticket',1,2000]] as const)(
+    'a retreat %s reaches the capsule without a single tap',(_,used,wait)=>{
+      resume('pilot',false,{charge:0,bonus:0,used});
+      const pilot=()=>container.querySelector<HTMLElement>('[data-screen=pilot]');
+      untilRetreat();
+      act(()=>vi.advanceTimersByTime(900));
+      expect(pilot()).toBeTruthy();
+      expect(!!container.querySelector('.giant-awaken')).toBe(!used);
+      expect(container.querySelector('.strengthen')).toBeNull();
+      expect(container.querySelector('[data-v90-exit]')?.textContent).toContain('🎁');
+      act(()=>vi.advanceTimersByTime(wait));
+      expect(container.querySelector('[data-screen=capsule][data-automatic=true]')).toBeTruthy();
+      expect(readSave().autoGachaV100?.count).toBe(1);
+      expect(readSave().giantEnergy?.used??0).toBe(used);
+    });
+  it('the gift button after a retreat opens the same single capsule at once',()=>{
+    resume();
+    untilRetreat();
+    act(()=>vi.advanceTimersByTime(900));
+    act(()=>container.querySelector<HTMLButtonElement>('[data-v90-exit]')!.click());
+    expect(container.querySelector('[data-screen=capsule][data-automatic=true]')).toBeTruthy();
+    expect(readSave().autoGachaV100?.count).toBe(1);
+  });
   it('a robot retreat keeps the ticket and pays exactly one capsule across reload',()=>{
     resume();
     const initial=readSave();
-    act(()=>vi.advanceTimersByTime(60500));
-    expect(container.querySelector('[data-screen=pilot]')?.getAttribute('data-v90-phase')).toBe('lost');
+    untilRetreat();
     const paid=readSave();
     expect(paid.sugorokuReward?.phase).toBe('capsule');
     expect(paid.sugorokuReward?.drops).toHaveLength(1);

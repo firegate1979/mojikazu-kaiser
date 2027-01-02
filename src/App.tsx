@@ -1563,12 +1563,13 @@ export default function App() {
     return <div className="app" data-reduced={reduced || undefined} data-active-pilot={activePilot}>
       <Pilot key={`${pilotEpoch}:${screen}:${titan ? titanRun?.serial : mission?.id??0}`} arena={standalone ? stageFor(save,here) : mission!.arena}
         titan={titan} practice={!!(titan&&titanRun?.practice)} losses={battleLosses.current[lossKey] ?? 0}
+        bossStation={boardReward ? station(boardReward.tripDistance).boss : undefined}
         laterTour={boardReward?.journeyRide?.tour==='night' || (mission?.trip?.lap ?? here.lap)>1}
         onOutcome={outcome=>{
           if (titan && !titanRun?.practice) update(s=>markTitan(s,titan,outcome),true);
           else battleLosses.current[lossKey] = outcome === 'won' ? 0 : (battleLosses.current[lossKey] ?? 0)+1;
         }}
-        onStrengthen={standalone ? ()=>go('hangar',voiceIds('ぶきを つよく しよう！') ? 'ぶきを つよく しよう！' : '') : leaveBattle}
+        onStrengthen={standalone ? ()=>go('hangar',voiceIds('ぶきを つよく しよう！') ? 'ぶきを つよく しよう！' : '') : undefined}
         onRetry={titan ? ()=>enterTitan(titan) : undefined}
         night={!test&&!direct&&boardReward?.journeyRide?.tour==='night'}
         save={save} reduced={reduced} test={test} trip={standalone ? here : mission!.trip!}
@@ -1729,7 +1730,7 @@ export default function App() {
           </div>
         </div>
         {newVersion && !saveNotice ? <button className="version update" onClick={applyUpdate}>🔄 あたらしい ばんに する</button>
-          : <small className="version">v14.0</small>}
+          : <small className="version">v14.0.1</small>}
       </section>}
       {screen==='adventure-map' && <AdventureMap key={mapTour} tour={mapTour} initialChoice={replayFrom} onSwitch={canSwitch?switchTour:undefined}
         stops={journeyMap(save,mapTour).map((stop):JournalStop=>stop.kind==='cloud' ? stop : {
